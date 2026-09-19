@@ -1,0 +1,29 @@
+package io.github.c_like_900.simpleresourcenetwork.init;
+
+import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+/**
+ * Creative tab registry for Simple Resource Network.
+ */
+public class ModCreativeTabs {
+    public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
+            DeferredRegister.create(Registries.CREATIVE_MODE_TAB, SimpleResourceNetwork.MODID);
+
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAIN_TAB =
+            CREATIVE_MODE_TABS.register("main", () -> CreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup." + SimpleResourceNetwork.MODID))
+                    .icon(() -> new ItemStack(ModBlocks.CONTROLLER.get()))
+                    .displayItems((params, output) -> {
+                        output.accept(ModBlocks.CONTROLLER.get());
+                        output.accept(ModBlocks.CABLE.get());
+                        output.accept(ModBlocks.STORAGE_BUS.get());
+                        output.accept(ModBlocks.GRID.get());
+                    })
+                    .build());
+}

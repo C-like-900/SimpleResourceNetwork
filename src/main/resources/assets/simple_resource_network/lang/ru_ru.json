@@ -1,0 +1,8 @@
+{
+  "block.simple_resource_network.controller": "Контроллер сети",
+  "block.simple_resource_network.cable": "Сетевая труба",
+  "block.simple_resource_network.storage_bus": "Шина хранения",
+  "block.simple_resource_network.grid": "Складской терминал",
+  "itemGroup.simple_resource_network": "Simple Resource Network",
+  "gui.simple_resource_network.grid": "Складской терминал"
+}

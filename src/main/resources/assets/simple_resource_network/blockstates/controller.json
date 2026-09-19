@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "facing=north,lit=false": { "model": "simple_resource_network:block/controller" },
+    "facing=south,lit=false": { "model": "simple_resource_network:block/controller", "y": 180 },
+    "facing=west,lit=false":  { "model": "simple_resource_network:block/controller", "y": 270 },
+    "facing=east,lit=false":  { "model": "simple_resource_network:block/controller", "y": 90 },
+    "facing=north,lit=true":  { "model": "simple_resource_network:block/controller_lit" },
+    "facing=south,lit=true":  { "model": "simple_resource_network:block/controller_lit", "y": 180 },
+    "facing=west,lit=true":   { "model": "simple_resource_network:block/controller_lit", "y": 270 },
+    "facing=east,lit=true":   { "model": "simple_resource_network:block/controller_lit", "y": 90 }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "textures": {
+    "particle": "simple_resource_network:block/storage_bus",
+    "bus": "simple_resource_network:block/storage_bus",
+    "cable": "simple_resource_network:block/cable"
+  },
+  "elements": [
+    {
+      "from": [2, 2, 0],
+      "to": [14, 14, 4],
+      "faces": {
+        "north": { "uv": [2, 2, 14, 14], "texture": "#bus" },
+        "south": { "uv": [2, 2, 14, 14], "texture": "#bus" },
+        "west":  { "uv": [0, 2, 4, 14],  "texture": "#bus" },
+        "east":  { "uv": [12, 2, 16, 14], "texture": "#bus" },
+        "up":    { "uv": [2, 0, 14, 4],  "texture": "#bus" },
+        "down":  { "uv": [2, 12, 14, 16], "texture": "#bus" }
+      }
+    },
+    {
+      "from": [4, 4, 4],
+      "to": [12, 12, 12],
+      "faces": {
+        "north": { "uv": [4, 4, 12, 12], "texture": "#cable" },
+        "south": { "uv": [4, 4, 12, 12], "texture": "#cable" },
+        "west":  { "uv": [4, 4, 12, 12], "texture": "#cable" },
+        "east":  { "uv": [4, 4, 12, 12], "texture": "#cable" },
+        "up":    { "uv": [4, 4, 12, 12], "texture": "#cable" },
+        "down":  { "uv": [4, 4, 12, 12], "texture": "#cable" }
+      }
+    }
+  ]
+}

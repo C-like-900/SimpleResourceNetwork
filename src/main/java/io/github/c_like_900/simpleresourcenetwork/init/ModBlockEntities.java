@@ -1,0 +1,37 @@
+package io.github.c_like_900.simpleresourcenetwork.init;
+
+import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CableBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.GridBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+import java.util.Set;
+
+/**
+ * Registry for all Simple Resource Network BlockEntity types.
+ */
+public class ModBlockEntities {
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
+            DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, SimpleResourceNetwork.MODID);
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ControllerBlockEntity>> CONTROLLER =
+            BLOCK_ENTITIES.register("controller", () ->
+                    new BlockEntityType<>(ControllerBlockEntity::new, Set.of(ModBlocks.CONTROLLER.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CableBlockEntity>> CABLE =
+            BLOCK_ENTITIES.register("cable", () ->
+                    new BlockEntityType<>(CableBlockEntity::new, Set.of(ModBlocks.CABLE.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StorageBusBlockEntity>> STORAGE_BUS =
+            BLOCK_ENTITIES.register("storage_bus", () ->
+                    new BlockEntityType<>(StorageBusBlockEntity::new, Set.of(ModBlocks.STORAGE_BUS.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GridBlockEntity>> GRID =
+            BLOCK_ENTITIES.register("grid", () ->
+                    new BlockEntityType<>(GridBlockEntity::new, Set.of(ModBlocks.GRID.get())));
+}

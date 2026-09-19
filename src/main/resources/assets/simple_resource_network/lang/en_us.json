@@ -1,0 +1,8 @@
+{
+  "block.simple_resource_network.controller": "Network Controller",
+  "block.simple_resource_network.cable": "Network Pipe",
+  "block.simple_resource_network.storage_bus": "Storage Bus",
+  "block.simple_resource_network.grid": "Storage Grid",
+  "itemGroup.simple_resource_network": "Simple Resource Network",
+  "gui.simple_resource_network.grid": "Storage Grid"
+}

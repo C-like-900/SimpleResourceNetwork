@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "simple_resource_network:block/casing",
+    "down": "simple_resource_network:block/casing",
+    "up": "simple_resource_network:block/casing",
+    "north": "simple_resource_network:block/controller_front_lit",
+    "south": "simple_resource_network:block/casing",
+    "west": "simple_resource_network:block/casing",
+    "east": "simple_resource_network:block/casing"
+  }
+}
