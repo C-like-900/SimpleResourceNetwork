@@ -166,15 +166,17 @@ public class CableBlock extends Block implements EntityBlock {
         boolean up = state.getValue(UP);
         boolean down = state.getValue(DOWN);
 
+        boolean zAxis = north && south;
+        boolean xAxis = east && west;
+        boolean yAxis = up && down;
+
         CableType type = CableType.JUNCTION;
-        if (count == 2) {
-            if (north && south) {
-                type = CableType.STRAIGHT_Z;
-            } else if (east && west) {
-                type = CableType.STRAIGHT_X;
-            } else if (up && down) {
-                type = CableType.STRAIGHT_Y;
-            }
+        if (zAxis && !xAxis && !yAxis) {
+            type = CableType.STRAIGHT_Z;
+        } else if (xAxis && !zAxis && !yAxis) {
+            type = CableType.STRAIGHT_X;
+        } else if (yAxis && !zAxis && !xAxis) {
+            type = CableType.STRAIGHT_Y;
         }
         return state.setValue(CORE_TYPE, type);
     }

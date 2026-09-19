@@ -184,19 +184,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             extractor.fill(sx, pHotbarY, sx + 18, pHotbarY + 18, 0xFF1E1E22);
             extractor.outline(sx, pHotbarY, 18, 18, 0xFF383842);
         }
-    }
-
-    @Override
-    protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        extractor.text(this.font, this.title, 8, 6, 0xFFE0C060, false);
-        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFFA0A0A0, false);
-    }
-
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(extractor, mouseX, mouseY, partialTick);
 
         // Render network items (up to 72 slots = 8 rows x 9 cols)
+        // Rendering them in extractBackground guarantees that carried items (held on cursor) are drawn ON TOP!
         List<ItemStack> allItems = getFilteredItems();
         int startIndex = scrollOffset * ITEMS_PER_ROW;
 
@@ -212,10 +202,38 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
             extractor.item(stack, itemX, itemY);
             extractor.itemDecorations(this.font, stack, itemX, itemY, String.valueOf(stack.getCount()));
+        }
+    }
 
-            // Hover tooltip
-            if (mouseX >= itemX && mouseX <= itemX + 16 && mouseY >= itemY && mouseY <= itemY + 16) {
-                extractor.setTooltipForNextFrame(this.font, stack, mouseX, mouseY);
+    @Override
+    protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
+        extractor.text(this.font, this.title, 8, 6, 0xFFE0C060, false);
+        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFFA0A0A0, false);
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(extractor, mouseX, mouseY, partialTick);
+
+        // Hover tooltip for network items (only when cursor is not carrying an item)
+        if (this.menu.getCarried().isEmpty()) {
+            List<ItemStack> allItems = getFilteredItems();
+            int startIndex = scrollOffset * ITEMS_PER_ROW;
+
+            for (int i = 0; i < ITEMS_PER_PAGE; i++) {
+                int itemIndex = startIndex + i;
+                if (itemIndex >= allItems.size()) break;
+
+                ItemStack stack = allItems.get(itemIndex);
+                int col = i % ITEMS_PER_ROW;
+                int row = i / ITEMS_PER_ROW;
+                int itemX = this.leftPos + 8 + col * 18;
+                int itemY = this.topPos + 20 + row * 18;
+
+                if (mouseX >= itemX && mouseX <= itemX + 16 && mouseY >= itemY && mouseY <= itemY + 16) {
+                    extractor.setTooltipForNextFrame(this.font, stack, mouseX, mouseY);
+                    break;
+                }
             }
         }
     }
