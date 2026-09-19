@@ -56,6 +56,11 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         public boolean isItemValid(int slot, ItemStack stack) {
             return stack.getItem() instanceof UpgradeItem;
         }
+
+        @Override
+        public int getSlotLimit(int slot) {
+            return 1;
+        }
     };
 
     private ResourceNetwork network;
@@ -256,6 +261,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         super.loadAdditional(input);
         for (int i = 0; i < upgradeInventory.getSlots(); i++) {
             ItemStack stack = input.read("Upgrade_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
+            if (!stack.isEmpty() && stack.getCount() > 1) {
+                stack.setCount(1);
+            }
             upgradeInventory.setStackInSlot(i, stack);
         }
         int savedEnergy = input.getIntOr("Energy", 0);
