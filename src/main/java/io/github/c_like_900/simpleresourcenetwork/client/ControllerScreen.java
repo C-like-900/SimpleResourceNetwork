@@ -47,7 +47,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         }
 
         // Dedicated Upgrade slots backdrop (3 slots: 0=Import, 1=Export, 2=Energy)
-        int[] slotXPositions = {37, 78, 119};
+        int[] slotXPositions = {21, 79, 137};
         for (int i = 0; i < 3; i++) {
             int slotX = x + slotXPositions[i];
             int slotY = y + 61;
@@ -101,7 +101,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         }
 
         // Dedicated slot labels centered above each slot
-        int[] slotCenters = {37 + 9, 78 + 9, 119 + 9};
+        int[] slotCenters = {21 + 9, 79 + 9, 137 + 9};
         Component[] labels = {
             Component.literal("Импорт"),
             Component.literal("Экспорт"),

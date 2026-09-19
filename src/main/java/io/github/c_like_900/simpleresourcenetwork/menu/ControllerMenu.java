@@ -38,7 +38,7 @@ public class ControllerMenu extends AbstractContainerMenu {
 
         // 3 Dedicated Upgrade Slots: 0=Import, 1=Export, 2=Energy
         if (blockEntity != null) {
-            int[] slotX = {38, 79, 120};
+            int[] slotX = {22, 80, 138};
             for (int i = 0; i < 3; i++) {
                 this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), i, slotX[i], 62) {
                     @Override
