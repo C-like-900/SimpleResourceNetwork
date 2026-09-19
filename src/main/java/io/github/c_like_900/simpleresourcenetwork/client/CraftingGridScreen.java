@@ -93,6 +93,11 @@ public class CraftingGridScreen extends AbstractContainerScreen<CraftingGridMenu
             extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E1E);
             extractor.outline(px, py, 18, 18, 0xFF555555);
         }
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(extractor, mouseX, mouseY, partialTick);
 
         // Render network stored items in mini storage area
         List<ItemStack> allItems = getFilteredItems();
@@ -105,8 +110,8 @@ public class CraftingGridScreen extends AbstractContainerScreen<CraftingGridMenu
             ItemStack stack = allItems.get(itemIndex);
             int col = i % ITEMS_PER_ROW;
             int row = i / ITEMS_PER_ROW;
-            int itemX = x + 20 + col * 18;
-            int itemY = y + 19 + row * 18;
+            int itemX = this.leftPos + 20 + col * 18;
+            int itemY = this.topPos + 19 + row * 18;
 
             extractor.item(stack, itemX, itemY);
             extractor.itemDecorations(this.font, stack, itemX, itemY, String.valueOf(stack.getCount()));
@@ -159,14 +164,18 @@ public class CraftingGridScreen extends AbstractContainerScreen<CraftingGridMenu
             if (mouseX >= itemX && mouseX <= itemX + 16 && mouseY >= itemY && mouseY <= itemY + 16) {
                 ItemStack clicked = items.get(itemIndex);
                 int amount = (button == 1) ? 1 : clicked.getMaxStackSize();
-                this.menu.extractToHand(clicked, amount);
+                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                        new io.github.c_like_900.simpleresourcenetwork.network.payload.GridActionPayload(clicked, amount, true)
+                );
                 return true;
             }
         }
 
         // Click in empty mini storage area to insert carried item
         if (mouseX >= x + 19 && mouseX <= x + 181 && mouseY >= y + 18 && mouseY <= y + 56) {
-            this.menu.insertFromHand(this.minecraft.player);
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                    new io.github.c_like_900.simpleresourcenetwork.network.payload.GridActionPayload(ItemStack.EMPTY, 0, false)
+            );
             return true;
         }
 

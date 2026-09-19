@@ -57,8 +57,28 @@ public class StorageBusBlock extends Block implements EntityBlock {
     @Nullable
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        // Naturally face towards the clicked block face (e.g. chest)
-        return defaultBlockState().setValue(FACING, context.getClickedFace().getOpposite());
+        Level level = context.getLevel();
+        BlockPos pos = context.getClickedPos();
+        Direction clickedFace = context.getClickedFace();
+        BlockPos clickedBlockPos = pos.relative(clickedFace.getOpposite());
+
+        // 1. If clicked directly on an inventory, face towards it
+        if (level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, clickedBlockPos, clickedFace) != null ||
+            level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, clickedBlockPos, null) != null) {
+            return defaultBlockState().setValue(FACING, clickedFace.getOpposite());
+        }
+
+        // 2. Check all neighboring directions for an inventory
+        for (Direction dir : Direction.values()) {
+            BlockPos neighborPos = pos.relative(dir);
+            if (level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, neighborPos, dir.getOpposite()) != null ||
+                level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, neighborPos, null) != null) {
+                return defaultBlockState().setValue(FACING, dir);
+            }
+        }
+
+        // 3. Fallback: face opposite to clicked face
+        return defaultBlockState().setValue(FACING, clickedFace.getOpposite());
     }
 
     @Override
@@ -70,12 +90,16 @@ public class StorageBusBlock extends Block implements EntityBlock {
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
         super.onPlace(state, level, pos, oldState, isMoving);
         notifyNeighbors(level, pos);
+        io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
     }
 
     @Override
     protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         notifyNeighbors(level, pos);
+        for (Direction dir : Direction.values()) {
+            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
+        }
     }
 
     private void notifyNeighbors(Level level, BlockPos pos) {

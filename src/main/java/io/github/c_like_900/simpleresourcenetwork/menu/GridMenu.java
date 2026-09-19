@@ -22,6 +22,9 @@ import java.util.List;
 public class GridMenu extends AbstractContainerMenu {
     private final GridBlockEntity blockEntity;
     private final ContainerLevelAccess access;
+    private final Player player;
+    private List<ItemStack> clientStoredItems = new java.util.ArrayList<>();
+    private int syncTicks = 0;
 
     // Client constructor
     public GridMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
@@ -32,7 +35,10 @@ public class GridMenu extends AbstractContainerMenu {
     public GridMenu(int containerId, Inventory playerInventory, GridBlockEntity blockEntity) {
         super(ModMenuTypes.GRID_MENU.get(), containerId);
         this.blockEntity = blockEntity;
-        this.access = ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos());
+        this.player = playerInventory.player;
+        this.access = blockEntity != null && blockEntity.getLevel() != null
+                ? ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos())
+                : ContainerLevelAccess.NULL;
 
         // Player Inventory (3 rows x 9 columns)
         int startX = 8;
@@ -48,17 +54,47 @@ public class GridMenu extends AbstractContainerMenu {
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, startX + col * 18, hotbarY));
         }
+
+        if (!player.level().isClientSide() && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            syncToPlayer(serverPlayer);
+        }
     }
 
     public GridBlockEntity getBlockEntity() {
         return blockEntity;
     }
 
+    public void setClientStoredItems(List<ItemStack> items) {
+        this.clientStoredItems = items;
+    }
+
     public List<ItemStack> getStoredItems() {
+        if (this.player.level().isClientSide()) {
+            return clientStoredItems;
+        }
         if (blockEntity != null && blockEntity.getNetwork() != null) {
             return blockEntity.getNetwork().getAllStoredItems();
         }
         return Collections.emptyList();
+    }
+
+    @Override
+    public void broadcastChanges() {
+        super.broadcastChanges();
+        if (!this.player.level().isClientSide() && this.player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            syncTicks++;
+            if (syncTicks >= 10 || syncTicks == 1) {
+                syncTicks = 1;
+                syncToPlayer(serverPlayer);
+            }
+        }
+    }
+
+    public void syncToPlayer(net.minecraft.server.level.ServerPlayer serverPlayer) {
+        if (this.blockEntity != null && this.blockEntity.getNetwork() != null) {
+            List<ItemStack> items = this.blockEntity.getNetwork().getAllStoredItems();
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(serverPlayer, new io.github.c_like_900.simpleresourcenetwork.network.payload.SyncGridItemsPayload(items));
+        }
     }
 
     public void insertFromHand(Player player) {
@@ -98,6 +134,9 @@ public class GridMenu extends AbstractContainerMenu {
                 slot.set(remaining);
                 if (remaining.isEmpty()) {
                     slot.onTake(player, stackInSlot);
+                }
+                if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+                    syncToPlayer(serverPlayer);
                 }
                 return copy;
             }

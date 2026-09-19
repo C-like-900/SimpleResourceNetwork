@@ -40,13 +40,6 @@ public class CraftingGridMenu extends AbstractContainerMenu {
                 ? ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos())
                 : ContainerLevelAccess.NULL;
 
-        // Populate crafting slots from blockEntity
-        if (blockEntity != null) {
-            for (int i = 0; i < 9; i++) {
-                craftSlots.setItem(i, blockEntity.getCraftMatrix().getStackInSlot(i));
-            }
-        }
-
         // Slot 0: Crafting Result Slot
         this.addSlot(new ResultSlot(playerInventory.player, this.craftSlots, this.resultSlots, 0, 102, 80));
 
@@ -72,19 +65,59 @@ public class CraftingGridMenu extends AbstractContainerMenu {
             this.addSlot(new Slot(playerInventory, col, startX + col * 18, hotbarY));
         }
 
+        // Populate crafting slots from blockEntity AFTER all slots are added!
+        if (blockEntity != null) {
+            for (int i = 0; i < 9; i++) {
+                craftSlots.setItem(i, blockEntity.getCraftMatrix().getStackInSlot(i));
+            }
+        }
+
         // Trigger initial recipe check
         slotsChanged(this.craftSlots);
+
+        if (!player.level().isClientSide() && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            syncToPlayer(serverPlayer);
+        }
     }
+
+    private List<ItemStack> clientStoredItems = new java.util.ArrayList<>();
+    private int syncTicks = 0;
 
     public CraftingGridBlockEntity getBlockEntity() {
         return blockEntity;
     }
 
+    public void setClientStoredItems(List<ItemStack> items) {
+        this.clientStoredItems = items;
+    }
+
     public List<ItemStack> getStoredItems() {
+        if (this.player.level().isClientSide()) {
+            return clientStoredItems;
+        }
         if (blockEntity != null && blockEntity.getNetwork() != null) {
             return blockEntity.getNetwork().getAllStoredItems();
         }
         return Collections.emptyList();
+    }
+
+    @Override
+    public void broadcastChanges() {
+        super.broadcastChanges();
+        if (!this.player.level().isClientSide() && this.player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            syncTicks++;
+            if (syncTicks >= 10 || syncTicks == 1) {
+                syncTicks = 1;
+                syncToPlayer(serverPlayer);
+            }
+        }
+    }
+
+    public void syncToPlayer(net.minecraft.server.level.ServerPlayer serverPlayer) {
+        if (this.blockEntity != null && this.blockEntity.getNetwork() != null) {
+            List<ItemStack> items = this.blockEntity.getNetwork().getAllStoredItems();
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(serverPlayer, new io.github.c_like_900.simpleresourcenetwork.network.payload.SyncGridItemsPayload(items));
+        }
     }
 
     public void insertFromHand(Player player) {
@@ -188,6 +221,9 @@ public class CraftingGridMenu extends AbstractContainerMenu {
                     slot.set(remaining);
                     if (remaining.isEmpty()) {
                         slot.onTake(player, stackInSlot);
+                    }
+                    if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+                        syncToPlayer(serverPlayer);
                     }
                     return itemstack;
                 }

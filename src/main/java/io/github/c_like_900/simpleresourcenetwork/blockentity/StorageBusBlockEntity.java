@@ -116,7 +116,18 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
         BlockPos targetPos = worldPosition.relative(facing);
 
-        return level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
+        ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
+        if (handler == null) {
+            handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, null);
+        }
+        if (handler == null) {
+            BlockPos oppPos = worldPosition.relative(facing.getOpposite());
+            handler = level.getCapability(Capabilities.Item.BLOCK, oppPos, facing);
+            if (handler == null) {
+                handler = level.getCapability(Capabilities.Item.BLOCK, oppPos, null);
+            }
+        }
+        return handler;
     }
 
     @Override
@@ -143,6 +154,9 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
     @Nullable
     @Override
     public ResourceNetwork getNetwork() {
+        if (network == null && level != null && !level.isClientSide()) {
+            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, worldPosition);
+        }
         return network;
     }
 

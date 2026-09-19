@@ -33,6 +33,7 @@ public class GridBlockEntity extends BlockEntity implements INetworkNode, MenuPr
     @Nullable
     @Override
     public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
+        getNetwork();
         return new GridMenu(containerId, playerInventory, this);
     }
 
@@ -49,6 +50,9 @@ public class GridBlockEntity extends BlockEntity implements INetworkNode, MenuPr
     @Nullable
     @Override
     public ResourceNetwork getNetwork() {
+        if (network == null && level != null && !level.isClientSide()) {
+            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, worldPosition);
+        }
         return network;
     }
 

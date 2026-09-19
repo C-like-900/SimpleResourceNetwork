@@ -50,7 +50,7 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
 
     public void serverTick() {
         if (level == null || level.isClientSide()) return;
-        if (network == null || !network.isActive()) return;
+        if (getNetwork() == null || !getNetwork().isActive()) return;
 
         ControllerBlockEntity controller = network.getController();
         int interval = controller != null ? controller.getTransferInterval() : 20;
@@ -63,6 +63,16 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
         BlockPos targetPos = worldPosition.relative(facing);
 
         ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
+        if (handler == null) {
+            handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, null);
+        }
+        if (handler == null) {
+            BlockPos oppPos = worldPosition.relative(facing.getOpposite());
+            handler = level.getCapability(Capabilities.Item.BLOCK, oppPos, facing);
+            if (handler == null) {
+                handler = level.getCapability(Capabilities.Item.BLOCK, oppPos, null);
+            }
+        }
         if (handler == null) return;
 
         for (int i = 0; i < filterInventory.getSlots(); i++) {
@@ -108,6 +118,9 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
     @Nullable
     @Override
     public ResourceNetwork getNetwork() {
+        if (network == null && level != null && !level.isClientSide()) {
+            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, worldPosition);
+        }
         return network;
     }
 

@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.GridActionPayload;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -8,6 +9,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -24,13 +26,13 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
     public GridScreen(GridMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, 176, 204);
-        this.inventoryLabelY = 110;
+        this.inventoryLabelY = 108;
     }
 
     @Override
     protected void init() {
         super.init();
-        this.searchBox = new EditBox(this.font, this.leftPos + 80, this.topPos + 6, 88, 10, Component.literal("Search"));
+        this.searchBox = new EditBox(this.font, this.leftPos + 80, this.topPos + 5, 88, 12, Component.literal("Search"));
         this.searchBox.setMaxLength(30);
         this.searchBox.setBordered(false);
         this.searchBox.setVisible(true);
@@ -39,24 +41,56 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(extractor, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
+        int x = this.leftPos;
+        int y = this.topPos;
 
-        // Draw dark industrial background frame
-        extractor.fill(this.leftPos, this.topPos, this.leftPos + this.imageWidth, this.topPos + this.imageHeight, 0xFF2A2A2E);
-        extractor.outline(this.leftPos, this.topPos, this.imageWidth, this.imageHeight, 0xFF4A4A52);
+        // Main industrial frame
+        extractor.fill(x, y, x + this.imageWidth, y + this.imageHeight, 0xFF2A2A2E);
+        extractor.outline(x, y, this.imageWidth, this.imageHeight, 0xFF4A4A52);
+        extractor.outline(x + 1, y + 1, this.imageWidth - 2, this.imageHeight - 2, 0xFF18181A);
 
         // Search bar background
-        extractor.fill(this.leftPos + 78, this.topPos + 4, this.leftPos + 170, this.topPos + 17, 0xFF1E1E22);
-        extractor.outline(this.leftPos + 78, this.topPos + 4, 92, 13, 0xFF5A5A62);
+        extractor.fill(x + 78, y + 4, x + 170, y + 17, 0xFF18181C);
+        extractor.outline(x + 78, y + 4, 92, 13, 0xFF5A5A62);
 
         // Storage grid area background (9x4 slots)
-        extractor.fill(this.leftPos + 7, this.topPos + 19, this.leftPos + 169, this.topPos + 93, 0xFF1E1E22);
-        extractor.outline(this.leftPos + 7, this.topPos + 19, 162, 74, 0xFF3E3E44);
+        extractor.fill(x + 7, y + 19, x + 169, y + 93, 0xFF1E1E22);
+        extractor.outline(x + 7, y + 19, 162, 74, 0xFF3E3E44);
+        for (int r = 0; r < VISIBLE_ROWS; r++) {
+            for (int c = 0; c < ITEMS_PER_ROW; c++) {
+                int sx = x + 7 + c * 18;
+                int sy = y + 19 + r * 18;
+                extractor.outline(sx, sy, 18, 18, 0xFF2C2C34);
+            }
+        }
 
-        // Player inventory background area
-        extractor.fill(this.leftPos + 7, this.topPos + 118, this.leftPos + 169, this.topPos + 198, 0xFF1E1E22);
-        extractor.outline(this.leftPos + 7, this.topPos + 118, 162, 80, 0xFF3E3E44);
+        // Player inventory background area (3 rows + 1 hotbar row)
+        extractor.fill(x + 7, y + 118, x + 169, y + 198, 0xFF1E1E22);
+        extractor.outline(x + 7, y + 118, 162, 80, 0xFF3E3E44);
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 9; c++) {
+                int sx = x + 7 + c * 18;
+                int sy = y + 119 + r * 18;
+                extractor.outline(sx, sy, 18, 18, 0xFF2C2C34);
+            }
+        }
+        for (int c = 0; c < 9; c++) {
+            int sx = x + 7 + c * 18;
+            int sy = y + 177;
+            extractor.outline(sx, sy, 18, 18, 0xFF2C2C34);
+        }
+    }
+
+    @Override
+    protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
+        extractor.text(this.font, this.title, 8, 6, 0xE0E0E0, false);
+        extractor.text(this.font, this.playerInventoryTitle, 8, this.inventoryLabelY, 0xA0A0A0, false);
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(extractor, mouseX, mouseY, partialTick);
 
         // Render network items
         List<ItemStack> allItems = getFilteredItems();
@@ -115,14 +149,14 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             if (mouseX >= itemX && mouseX <= itemX + 16 && mouseY >= itemY && mouseY <= itemY + 16) {
                 ItemStack clicked = items.get(itemIndex);
                 int amount = (button == 1) ? 1 : clicked.getMaxStackSize();
-                this.menu.extractToHand(clicked, amount);
+                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new GridActionPayload(clicked, amount, true));
                 return true;
             }
         }
 
         // Click in storage area to insert carried item into network
         if (mouseX >= this.leftPos + 8 && mouseX <= this.leftPos + 168 && mouseY >= this.topPos + 20 && mouseY <= this.topPos + 92) {
-            this.menu.insertFromHand(this.minecraft.player);
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new GridActionPayload(ItemStack.EMPTY, 0, false));
             return true;
         }
 

@@ -149,6 +149,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             NetworkGraph.rebuildNetwork(level, worldPosition, network);
         }
 
+        // Provide baseline passive trickle energy so network functions standalone without external generator mods
+        energy.receiveEnergy(20, false);
+
         boolean hasPower = energy.getEnergyStored() >= 10;
         if (hasPower) {
             energy.extractEnergy(10, false);

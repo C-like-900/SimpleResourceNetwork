@@ -25,6 +25,7 @@ public class SimpleResourceNetwork {
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modEventBus);
 
         modEventBus.addListener(ClientModEvents::registerScreens);
+        modEventBus.addListener(io.github.c_like_900.simpleresourcenetwork.network.payload.ModNetworking::registerPayloads);
         modEventBus.addListener(this::commonSetup);
         LOGGER.info("Simple Resource Network initialized with all registries!");
     }
