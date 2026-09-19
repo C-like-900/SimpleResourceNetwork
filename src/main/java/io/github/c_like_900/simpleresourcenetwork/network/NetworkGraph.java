@@ -12,55 +12,63 @@ import java.util.*;
  */
 public class NetworkGraph {
 
+    private static final ThreadLocal<Boolean> IS_REBUILDING = ThreadLocal.withInitial(() -> false);
+
     /**
      * Traverses connected nodes starting from the controller and connects them to the given network.
      * If more than 1 controller is detected, sets conflict on all of them and disables the network.
      */
     public static void rebuildNetwork(Level level, BlockPos controllerPos, ResourceNetwork network) {
-        if (level == null || level.isClientSide()) return;
+        if (level == null || level.isClientSide() || network == null) return;
+        if (IS_REBUILDING.get()) return;
 
-        network.clear();
+        IS_REBUILDING.set(true);
+        try {
+            network.clear();
 
-        Set<BlockPos> visited = new HashSet<>();
-        Queue<BlockPos> queue = new ArrayDeque<>();
-        List<io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity> controllers = new ArrayList<>();
+            Set<BlockPos> visited = new HashSet<>();
+            Queue<BlockPos> queue = new ArrayDeque<>();
+            List<io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity> controllers = new ArrayList<>();
 
-        BlockEntity rootBe = level.getBlockEntity(controllerPos);
-        if (rootBe instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity rootController) {
-            controllers.add(rootController);
-        }
+            BlockEntity rootBe = level.getBlockEntity(controllerPos);
+            if (rootBe instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity rootController) {
+                controllers.add(rootController);
+            }
 
-        visited.add(controllerPos);
-        queue.add(controllerPos);
+            visited.add(controllerPos);
+            queue.add(controllerPos);
 
-        while (!queue.isEmpty()) {
-            BlockPos currentPos = queue.poll();
+            while (!queue.isEmpty()) {
+                BlockPos currentPos = queue.poll();
 
-            for (Direction dir : Direction.values()) {
-                BlockPos neighborPos = currentPos.relative(dir);
-                if (visited.contains(neighborPos)) continue;
+                for (Direction dir : Direction.values()) {
+                    BlockPos neighborPos = currentPos.relative(dir);
+                    if (visited.contains(neighborPos)) continue;
 
-                BlockEntity be = level.getBlockEntity(neighborPos);
-                if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity otherController) {
-                    visited.add(neighborPos);
-                    controllers.add(otherController);
-                    queue.add(neighborPos);
-                } else if (be instanceof INetworkNode neighborNode) {
-                    visited.add(neighborPos);
-                    network.addNode(neighborNode);
-                    queue.add(neighborPos);
+                    BlockEntity be = level.getBlockEntity(neighborPos);
+                    if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity otherController) {
+                        visited.add(neighborPos);
+                        controllers.add(otherController);
+                        queue.add(neighborPos);
+                    } else if (be instanceof INetworkNode neighborNode) {
+                        visited.add(neighborPos);
+                        network.addNode(neighborNode);
+                        queue.add(neighborPos);
+                    }
                 }
             }
-        }
 
-        boolean hasConflict = controllers.size() > 1;
-        for (io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity c : controllers) {
-            c.setConflict(hasConflict);
-        }
+            boolean hasConflict = controllers.size() > 1;
+            for (io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity c : controllers) {
+                c.setConflict(hasConflict);
+            }
 
-        if (hasConflict) {
-            network.clear();
-            network.setActive(false);
+            if (hasConflict) {
+                network.clear();
+                network.setActive(false);
+            }
+        } finally {
+            IS_REBUILDING.set(false);
         }
     }
 
@@ -92,6 +100,9 @@ public class NetworkGraph {
     }
 
     public static void findControllerAndRebuild(Level level, BlockPos startPos) {
+        if (level == null || level.isClientSide()) return;
+        if (IS_REBUILDING.get()) return;
+
         io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity controller = findController(level, startPos);
         if (controller != null) {
             ResourceNetwork network = controller.getNetwork();

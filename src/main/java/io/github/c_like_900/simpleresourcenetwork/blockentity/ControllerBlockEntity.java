@@ -190,7 +190,6 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     public ResourceNetwork getNetwork() {
         if (network == null && level != null && !level.isClientSide()) {
             network = new ResourceNetwork(level, worldPosition);
-            NetworkGraph.rebuildNetwork(level, worldPosition, network);
         }
         return network;
     }
@@ -198,6 +197,15 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     @Override
     public void setNetwork(@Nullable ResourceNetwork network) {
         this.network = network;
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (network != null) {
+            network.clear();
+            network.setActive(false);
+        }
     }
 
     public void serverTick() {

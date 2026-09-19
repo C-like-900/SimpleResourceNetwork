@@ -168,9 +168,6 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
     @Nullable
     @Override
     public ResourceNetwork getNetwork() {
-        if (network == null && level != null && !level.isClientSide()) {
-            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, worldPosition);
-        }
         return network;
     }
 

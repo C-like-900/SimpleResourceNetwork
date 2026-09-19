@@ -72,8 +72,10 @@ public class ResourceNetwork {
         for (BlockPos pos : connectedNodes) {
             if (level != null && !pos.equals(controllerPos)) {
                 net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(pos);
-                if (be instanceof INetworkNode node && node.getNetwork() == this) {
-                    node.setNetwork(null);
+                if (be instanceof INetworkNode node) {
+                    if (node.getNetwork() == this) {
+                        node.setNetwork(null);
+                    }
                 }
             }
         }

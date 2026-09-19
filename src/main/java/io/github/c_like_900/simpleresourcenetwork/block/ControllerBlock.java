@@ -98,4 +98,12 @@ public class ControllerBlock extends Block implements EntityBlock {
                 ? (lvl, pos, st, be) -> ((ControllerBlockEntity) be).serverTick()
                 : null;
     }
+
+    @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+        for (Direction dir : Direction.values()) {
+            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
+        }
+    }
 }
