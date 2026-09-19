@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
 
 /**
  * Screen for the Storage Grid Terminal with search, item extraction/insertion,
- * sorting, and a 6-row 54-item scrollable inventory display.
+ * sorting, and a massive 8-row 72-item scrollable inventory display.
  */
 public class GridScreen extends AbstractContainerScreen<GridMenu> {
     public enum SortMode {
@@ -52,8 +52,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private EditBox searchBox;
     private int scrollOffset = 0;
     private static final int ITEMS_PER_ROW = 9;
-    private static final int VISIBLE_ROWS = 6;
-    private static final int ITEMS_PER_PAGE = ITEMS_PER_ROW * VISIBLE_ROWS;
+    private static final int VISIBLE_ROWS = 8;
+    private static final int ITEMS_PER_PAGE = ITEMS_PER_ROW * VISIBLE_ROWS; // 72 items!
 
     private SortMode sortMode = SortMode.COUNT;
     private SortDirection sortDirection = SortDirection.DESCENDING;
@@ -62,9 +62,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private boolean isScrolling = false;
 
     public GridScreen(GridMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 198, 232);
+        super(menu, playerInventory, title, 198, 266);
         this.inventoryLabelX = 18;
-        this.inventoryLabelY = 134;
+        this.inventoryLabelY = 170;
     }
 
     @Override
@@ -72,7 +72,6 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         super.init();
 
         // Search bar: x = leftPos + 68, y = topPos + 4, width = 118, height = 11
-        // Title is drawn at x = 8, y = 6 (~45px wide), leaving a clear gap with no overlap
         this.searchBox = new EditBox(this.font, this.leftPos + 68, this.topPos + 4, 118, 11, Component.literal("Search"));
         this.searchBox.setMaxLength(30);
         this.searchBox.setBordered(false);
@@ -80,16 +79,16 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         this.searchBox.setTextColor(0xFFFFFF);
         this.addRenderableWidget(this.searchBox);
 
-        // Sorting controls bar at y = 130
+        // Sorting controls bar at y = 166
         this.modeBtn = this.addRenderableWidget(DarkButton.builder(Component.literal(sortMode.getLabel()), b -> {
             sortMode = sortMode.next();
             b.setMessage(Component.literal(sortMode.getLabel()));
-        }).bounds(this.leftPos + 94, this.topPos + 130, 56, 14).build());
+        }).bounds(this.leftPos + 94, this.topPos + 166, 56, 14).build());
 
         this.dirBtn = this.addRenderableWidget(DarkButton.builder(Component.literal(sortDirection.getLabel()), b -> {
             sortDirection = sortDirection.toggle();
             b.setMessage(Component.literal(sortDirection.getLabel()));
-        }).bounds(this.leftPos + 154, this.topPos + 130, 26, 14).build());
+        }).bounds(this.leftPos + 154, this.topPos + 166, 26, 14).build());
     }
 
     @Override
@@ -122,7 +121,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Main industrial frame (198 x 232)
+        // Main industrial frame (198 x 266)
         extractor.fill(x, y, x + this.imageWidth, y + this.imageHeight, 0xFF2A2A2E);
         extractor.outline(x, y, this.imageWidth, this.imageHeight, 0xFF4A4A52);
         extractor.outline(x + 1, y + 1, this.imageWidth - 2, this.imageHeight - 2, 0xFF18181A);
@@ -131,9 +130,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         extractor.fill(x + 66, y + 3, x + 188, y + 16, 0xFF18181C);
         extractor.outline(x + 66, y + 3, 122, 13, 0xFF5A5A62);
 
-        // Storage grid area background (9 cols x 6 rows = 54 items)
-        extractor.fill(x + 7, y + 19, x + 170, y + 128, 0xFF1E1E22);
-        extractor.outline(x + 7, y + 19, 163, 109, 0xFF3E3E44);
+        // Storage grid area background (9 cols x 8 rows = 72 items!)
+        extractor.fill(x + 7, y + 19, x + 170, y + 164, 0xFF1E1E22);
+        extractor.outline(x + 7, y + 19, 163, 145, 0xFF3E3E44);
         for (int r = 0; r < VISIBLE_ROWS; r++) {
             for (int c = 0; c < ITEMS_PER_ROW; c++) {
                 int sx = x + 7 + c * 18;
@@ -142,11 +141,11 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             }
         }
 
-        // Vertical Scrollbar track (x = 174..188, y = 20..128)
+        // Vertical Scrollbar track (x = 174..188, y = 20..164, height = 144)
         int sbX = x + 174;
         int sbY = y + 20;
         int sbW = 14;
-        int sbH = 108;
+        int sbH = 144;
         extractor.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xFF141416);
         extractor.outline(sbX, sbY, sbW, sbH, 0xFF35353C);
 
@@ -168,9 +167,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             extractor.outline(sbX + 1, sbY + 1, sbW - 2, thumbH, 0xFF2D2D33);
         }
 
-        // Player inventory background area (startX = 18, startY = 148)
+        // Player inventory background area (startX = 18, startY = 184)
         int pStartX = x + 17;
-        int pStartY = y + 147;
+        int pStartY = y + 183;
         for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 9; c++) {
                 int sx = pStartX + c * 18;
@@ -179,7 +178,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 extractor.outline(sx, sy, 18, 18, 0xFF2C2C34);
             }
         }
-        int pHotbarY = y + 205;
+        int pHotbarY = y + 241;
         for (int c = 0; c < 9; c++) {
             int sx = pStartX + c * 18;
             extractor.fill(sx, pHotbarY, sx + 18, pHotbarY + 18, 0xFF1E1E22);
@@ -197,7 +196,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     public void extractRenderState(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(extractor, mouseX, mouseY, partialTick);
 
-        // Render network items (up to 54 slots)
+        // Render network items (up to 72 slots = 8 rows x 9 cols)
         List<ItemStack> allItems = getFilteredItems();
         int startIndex = scrollOffset * ITEMS_PER_ROW;
 
@@ -254,18 +253,18 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         double mouseY = event.y();
         int button = event.button();
 
-        // Check scrollbar click
+        // Check scrollbar click (height 144px)
         int sbX = this.leftPos + 174;
         int sbY = this.topPos + 20;
         int sbW = 14;
-        int sbH = 108;
+        int sbH = 144;
         if (button == 0 && mouseX >= sbX && mouseX <= sbX + sbW && mouseY >= sbY && mouseY <= sbY + sbH) {
             this.isScrolling = true;
             updateScrollFromMouse(mouseY);
             return true;
         }
 
-        // Check click in grid items area
+        // Check click in grid items area (8 rows)
         List<ItemStack> items = getFilteredItems();
         int startIndex = scrollOffset * ITEMS_PER_ROW;
 
@@ -286,8 +285,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             }
         }
 
-        // Click in storage area to insert carried item into network
-        if (mouseX >= this.leftPos + 8 && mouseX <= this.leftPos + 170 && mouseY >= this.topPos + 20 && mouseY <= this.topPos + 128) {
+        // Click in storage area to insert carried item into network (y = 20..164)
+        if (mouseX >= this.leftPos + 8 && mouseX <= this.leftPos + 170 && mouseY >= this.topPos + 20 && mouseY <= this.topPos + 164) {
             net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new GridActionPayload(ItemStack.EMPTY, 0, false));
             return true;
         }
@@ -321,7 +320,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             return;
         }
         int sbY = this.topPos + 20;
-        int sbH = 108;
+        int sbH = 144;
         int thumbH = Math.max(16, (int) ((float) VISIBLE_ROWS / Math.max(VISIBLE_ROWS, totalRows) * sbH));
         int availableH = sbH - thumbH;
         if (availableH <= 0) return;
