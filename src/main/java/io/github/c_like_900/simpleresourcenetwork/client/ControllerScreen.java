@@ -46,13 +46,13 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             extractor.fillGradient(energyX + 1, energyY + 1, energyX + 1 + fillWidth, energyY + barHeight - 1, 0xFFDD3311, 0xFFFFAA00);
         }
 
-        // Dedicated Upgrade slots backdrop (4 slots: 0=Import, 1=Export, 2=Storage, 3=Energy)
-        int[] slotXPositions = {19, 59, 99, 139};
-        for (int i = 0; i < 4; i++) {
+        // Dedicated Upgrade slots backdrop (3 slots: 0=Import, 1=Export, 2=Energy)
+        int[] slotXPositions = {37, 78, 119};
+        for (int i = 0; i < 3; i++) {
             int slotX = x + slotXPositions[i];
             int slotY = y + 61;
             extractor.fill(slotX, slotY, slotX + 18, slotY + 18, 0xFF1E1E1E);
-            extractor.outline(slotX, slotY, 18, 18, 0xFF886622);
+            extractor.outline(slotX, slotY, 18, 18, 0xFF775522);
         }
 
         // Player Inventory slots backdrop
@@ -91,7 +91,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         } else {
             boolean active = menu.isNetworkActive();
             String statusStr = active ? "Сеть: Активна" : "Сеть: Нет энергии";
-            int statusColor = active ? 0xFF55FF55 : 0xFFFF5555;
+            int statusColor = active ? 0xFFFFCC33 : 0xFFFF5555;
             extractor.text(this.font, Component.literal(statusStr), 8, 38, statusColor, false);
 
             int discount = menu.getEnergyDiscount();
@@ -101,16 +101,15 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         }
 
         // Dedicated slot labels centered above each slot
-        int[] slotCenters = {19 + 9, 59 + 9, 99 + 9, 139 + 9};
+        int[] slotCenters = {37 + 9, 78 + 9, 119 + 9};
         Component[] labels = {
             Component.literal("Импорт"),
             Component.literal("Экспорт"),
-            Component.literal("Хран."),
-            Component.literal("Энерг.")
+            Component.literal("Энергия")
         };
-        int[] labelColors = {0xFF70C0E0, 0xFFFFAA44, 0xFFFFDD66, 0xFF88FF88};
+        int[] labelColors = {0xFF70C0E0, 0xFFFFAA44, 0xFFFFCC22};
 
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 3; i++) {
             Component lbl = labels[i];
             int lx = slotCenters[i] - (this.font.width(lbl) / 2);
             extractor.text(this.font, lbl, lx, 50, labelColors[i], false);

@@ -67,22 +67,22 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
 
         // Dark industrial background panel
         extractor.fill(x, y, x + imageWidth, y + imageHeight, 0xFF2B2B2B);
-        extractor.outline(x, y, imageWidth, imageHeight, 0xFF554422);
+        extractor.outline(x, y, imageWidth, imageHeight, 0xFF1B6B40);
         extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF181818);
 
         // Header bar
-        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF3D3525);
+        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF1B3D2B);
 
         // Priority display box
         extractor.fill(x + 56, y + 27, x + 88, y + 41, 0xFF181818);
-        extractor.outline(x + 56, y + 27, 32, 14, 0xFF665533);
+        extractor.outline(x + 56, y + 27, 32, 14, 0xFF228850);
 
         // 9 Filter slots backdrop
         for (int i = 0; i < 9; i++) {
             int px = x + 7 + i * 18;
             int py = y + 62;
             extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E1E);
-            extractor.outline(px, py, 18, 18, 0xFF886622);
+            extractor.outline(px, py, 18, 18, 0xFF1F804C);
         }
 
         // Player Inventory backdrop
@@ -108,14 +108,14 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        extractor.text(this.font, this.title, 8, 5, 0xFFE0C060, false);
+        extractor.text(this.font, this.title, 8, 5, 0xFF66FFAA, false);
 
         extractor.text(this.font, Component.literal("Приоритет:"), 8, 16, 0xFFAAAAAA, false);
 
         int prio = menu.getPriority();
         String prioText = String.valueOf(prio);
         int textX = 56 + (32 - this.font.width(prioText)) / 2;
-        extractor.text(this.font, Component.literal(prioText), textX, 30, 0xFFFFAA00, false);
+        extractor.text(this.font, Component.literal(prioText), textX, 30, 0xFF44FF99, false);
 
         extractor.text(this.font, Component.literal("Фильтр:"), 8, 48, 0xFFAAAAAA, false);
 

@@ -36,10 +36,10 @@ public class ControllerMenu extends AbstractContainerMenu {
                 : ContainerLevelAccess.NULL;
         this.data = data;
 
-        // 4 Dedicated Upgrade Slots: 0=Import, 1=Export, 2=Storage, 3=Energy
+        // 3 Dedicated Upgrade Slots: 0=Import, 1=Export, 2=Energy
         if (blockEntity != null) {
-            int[] slotX = {20, 60, 100, 140};
-            for (int i = 0; i < 4; i++) {
+            int[] slotX = {38, 79, 120};
+            for (int i = 0; i < 3; i++) {
                 this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), i, slotX[i], 62) {
                     @Override
                     public boolean mayPlace(ItemStack stack) {
@@ -117,22 +117,22 @@ public class ControllerMenu extends AbstractContainerMenu {
             ItemStack stackInSlot = slot.getItem();
             itemstack = stackInSlot.copy();
 
-            if (index < 4) {
+            if (index < 3) {
                 // From upgrade slots to player inventory
-                if (!this.moveItemStackTo(stackInSlot, 4, 40, true)) {
+                if (!this.moveItemStackTo(stackInSlot, 3, 39, true)) {
                     return ItemStack.EMPTY;
                 }
             } else {
                 // From player inventory to upgrade slots
                 if (stackInSlot.getItem() instanceof UpgradeItem) {
-                    if (!this.moveItemStackTo(stackInSlot, 0, 4, false)) {
+                    if (!this.moveItemStackTo(stackInSlot, 0, 3, false)) {
                         return ItemStack.EMPTY;
                     }
-                } else if (index < 31) {
-                    if (!this.moveItemStackTo(stackInSlot, 31, 40, false)) {
+                } else if (index < 30) {
+                    if (!this.moveItemStackTo(stackInSlot, 30, 39, false)) {
                         return ItemStack.EMPTY;
                     }
-                } else if (index < 40 && !this.moveItemStackTo(stackInSlot, 4, 31, false)) {
+                } else if (index < 39 && !this.moveItemStackTo(stackInSlot, 3, 30, false)) {
                     return ItemStack.EMPTY;
                 }
             }

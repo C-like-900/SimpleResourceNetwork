@@ -46,7 +46,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             return energyReceived;
         }
     };
-    private final ItemStackHandler upgradeInventory = new ItemStackHandler(4) {
+    private final ItemStackHandler upgradeInventory = new ItemStackHandler(3) {
         @Override
         protected void onContentsChanged(int slot) {
             setChanged();
@@ -135,14 +135,6 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return 4;
     }
 
-    public int getStorageInterval() {
-        ItemStack stack = upgradeInventory.getStackInSlot(2);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return upgrade.getTier().getTickDelay();
-        }
-        return 20;
-    }
-
     public boolean hasConflict() {
         return hasConflict;
     }
@@ -152,7 +144,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     }
 
     public int getMaxEnergyBonus() {
-        ItemStack stack = upgradeInventory.getStackInSlot(3);
+        ItemStack stack = upgradeInventory.getStackInSlot(2);
         if (stack.getItem() instanceof UpgradeItem upgrade) {
             return upgrade.getTier().getEnergyBufferBonus();
         }
@@ -160,7 +152,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     }
 
     public double getEnergyDiscount() {
-        ItemStack stack = upgradeInventory.getStackInSlot(3);
+        ItemStack stack = upgradeInventory.getStackInSlot(2);
         if (stack.getItem() instanceof UpgradeItem upgrade) {
             return upgrade.getTier().getEnergyDiscount();
         }
