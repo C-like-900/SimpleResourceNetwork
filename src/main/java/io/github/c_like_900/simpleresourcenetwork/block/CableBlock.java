@@ -29,12 +29,32 @@ import java.util.Map;
  * 8x8 chunky industrial resource pipe inspired by Create / Vanilla-Tech aesthetics.
  */
 public class CableBlock extends Block implements EntityBlock {
+    public enum CableType implements net.minecraft.util.StringRepresentable {
+        STRAIGHT_X("straight_x"),
+        STRAIGHT_Y("straight_y"),
+        STRAIGHT_Z("straight_z"),
+        JUNCTION("junction");
+
+        private final String name;
+
+        CableType(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String getSerializedName() {
+            return this.name;
+        }
+    }
+
     public static final BooleanProperty NORTH = PipeBlock.NORTH;
     public static final BooleanProperty EAST = PipeBlock.EAST;
     public static final BooleanProperty SOUTH = PipeBlock.SOUTH;
     public static final BooleanProperty WEST = PipeBlock.WEST;
     public static final BooleanProperty UP = PipeBlock.UP;
     public static final BooleanProperty DOWN = PipeBlock.DOWN;
+    public static final net.minecraft.world.level.block.state.properties.EnumProperty<CableType> CORE_TYPE =
+            net.minecraft.world.level.block.state.properties.EnumProperty.create("core_type", CableType.class);
 
     public static final Map<Direction, BooleanProperty> PROPERTY_BY_DIRECTION = new EnumMap<>(Direction.class);
 
@@ -68,12 +88,13 @@ public class CableBlock extends Block implements EntityBlock {
                 .setValue(EAST, false)
                 .setValue(WEST, false)
                 .setValue(UP, false)
-                .setValue(DOWN, false));
+                .setValue(DOWN, false)
+                .setValue(CORE_TYPE, CableType.JUNCTION));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(NORTH, SOUTH, EAST, WEST, UP, DOWN);
+        builder.add(NORTH, SOUTH, EAST, WEST, UP, DOWN, CORE_TYPE);
     }
 
     @Override
@@ -95,8 +116,7 @@ public class CableBlock extends Block implements EntityBlock {
 
     @Override
     protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess tickAccess, BlockPos pos, Direction direction, BlockPos neighborPos, BlockState neighborState, RandomSource random) {
-        boolean connects = canConnectTo(level, neighborPos, direction);
-        return state.setValue(PROPERTY_BY_DIRECTION.get(direction), connects);
+        return makeConnections(level, pos);
     }
 
     @Override
@@ -130,11 +150,33 @@ public class CableBlock extends Block implements EntityBlock {
 
     public BlockState makeConnections(BlockGetter level, BlockPos pos) {
         BlockState state = defaultBlockState();
+        int count = 0;
         for (Direction dir : Direction.values()) {
             boolean connects = canConnectTo(level, pos.relative(dir), dir);
             state = state.setValue(PROPERTY_BY_DIRECTION.get(dir), connects);
+            if (connects) {
+                count++;
+            }
         }
-        return state;
+
+        boolean north = state.getValue(NORTH);
+        boolean south = state.getValue(SOUTH);
+        boolean east = state.getValue(EAST);
+        boolean west = state.getValue(WEST);
+        boolean up = state.getValue(UP);
+        boolean down = state.getValue(DOWN);
+
+        CableType type = CableType.JUNCTION;
+        if (count == 2) {
+            if (north && south) {
+                type = CableType.STRAIGHT_Z;
+            } else if (east && west) {
+                type = CableType.STRAIGHT_X;
+            } else if (up && down) {
+                type = CableType.STRAIGHT_Y;
+            }
+        }
+        return state.setValue(CORE_TYPE, type);
     }
 
     private boolean canConnectTo(BlockGetter level, BlockPos neighborPos, Direction direction) {

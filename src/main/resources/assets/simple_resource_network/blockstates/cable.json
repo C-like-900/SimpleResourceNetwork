@@ -1,7 +1,20 @@
 {
   "multipart": [
     {
-      "apply": { "model": "simple_resource_network:block/cable_core" }
+      "when": { "core_type": "straight_z" },
+      "apply": { "model": "simple_resource_network:block/cable_core_z" }
+    },
+    {
+      "when": { "core_type": "straight_x" },
+      "apply": { "model": "simple_resource_network:block/cable_core_x" }
+    },
+    {
+      "when": { "core_type": "straight_y" },
+      "apply": { "model": "simple_resource_network:block/cable_core_y" }
+    },
+    {
+      "when": { "core_type": "junction" },
+      "apply": { "model": "simple_resource_network:block/cable_core_junction" }
     },
     {
       "when": { "north": "true" },

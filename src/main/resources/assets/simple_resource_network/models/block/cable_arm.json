@@ -11,7 +11,7 @@
       "faces": {
         "down":  { "uv": [4, 0, 12, 4], "texture": "#cable" },
         "up":    { "uv": [4, 0, 12, 4], "texture": "#cable" },
-        "north": { "uv": [4, 4, 12, 12], "texture": "#cable" },
+        "north": { "uv": [4, 4, 12, 12], "texture": "#cable", "cullface": "north" },
         "west":  { "uv": [4, 0, 12, 4], "rotation": 90, "texture": "#cable" },
         "east":  { "uv": [4, 0, 12, 4], "rotation": 270, "texture": "#cable" }
       }

@@ -1,0 +1,19 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "simple_resource_network:block/cable",
+    "cable": "simple_resource_network:block/cable"
+  },
+  "elements": [
+    {
+      "from": [4, 4, 4],
+      "to": [12, 12, 12],
+      "faces": {
+        "down":  { "uv": [4, 4, 12, 12], "rotation": 90, "texture": "#cable" },
+        "up":    { "uv": [4, 4, 12, 12], "rotation": 90, "texture": "#cable" },
+        "north": { "uv": [4, 4, 12, 12], "rotation": 90, "texture": "#cable" },
+        "south": { "uv": [4, 4, 12, 12], "rotation": 270, "texture": "#cable" }
+      }
+    }
+  ]
+}
