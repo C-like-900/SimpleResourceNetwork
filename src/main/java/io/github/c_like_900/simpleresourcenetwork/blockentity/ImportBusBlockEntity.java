@@ -103,14 +103,15 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
         }
         if (handler == null) return;
 
-        for (int slot = 0; slot < handler.size(); slot++) {
+        int remainingLimit = stackLimit;
+        for (int slot = 0; slot < handler.size() && remainingLimit > 0; slot++) {
             ItemResource res = handler.getResource(slot);
             if (res == null || res.isEmpty()) continue;
 
             ItemStack preview = ItemUtil.getStack(handler, slot);
             if (!matchesFilter(preview)) continue;
 
-            int toExtract = Math.min(stackLimit, preview.getCount());
+            int toExtract = Math.min(remainingLimit, preview.getCount());
             ItemStack candidate = res.toStack(toExtract);
             ItemStack remainder = network.insertItem(candidate, true);
             int accepted = candidate.getCount() - remainder.getCount();
@@ -127,7 +128,7 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
                     if (!dropped.isEmpty()) {
                         net.minecraft.world.Containers.dropItemStack(level, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(), dropped);
                     }
-                    break;
+                    remainingLimit -= extracted;
                 }
             }
         }

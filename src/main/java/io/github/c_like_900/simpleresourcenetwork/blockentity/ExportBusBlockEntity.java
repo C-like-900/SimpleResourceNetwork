@@ -103,23 +103,23 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
         }
         if (handler == null) return;
 
+        int remainingLimit = stackLimit;
         if (!isBlacklist) {
-            for (int i = 0; i < filterInventory.getSlots(); i++) {
+            for (int i = 0; i < filterInventory.getSlots() && remainingLimit > 0; i++) {
                 ItemStack filter = filterInventory.getStackInSlot(i);
                 if (filter.isEmpty()) continue;
 
-                if (exportStack(handler, filter, stackLimit)) {
-                    break;
-                }
+                int exported = exportStack(handler, filter, remainingLimit);
+                remainingLimit -= exported;
             }
         } else {
             List<ItemStack> storedItems = network.getAllStoredItems();
             for (ItemStack stored : storedItems) {
+                if (remainingLimit <= 0) break;
                 if (stored.isEmpty()) continue;
                 if (!isInFilter(stored)) {
-                    if (exportStack(handler, stored, stackLimit)) {
-                        break;
-                    }
+                    int exported = exportStack(handler, stored, remainingLimit);
+                    remainingLimit -= exported;
                 }
             }
         }
@@ -135,9 +135,9 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
         return false;
     }
 
-    private boolean exportStack(ResourceHandler<ItemResource> handler, ItemStack target, int stackLimit) {
+    private int exportStack(ResourceHandler<ItemResource> handler, ItemStack target, int stackLimit) {
         ItemStack simulatedExtract = network.extractItem(target, stackLimit, true);
-        if (simulatedExtract.isEmpty()) return false;
+        if (simulatedExtract.isEmpty()) return 0;
 
         ItemStack remainder = ItemUtil.insertItemReturnRemaining(handler, simulatedExtract, true, null);
         int accepted = simulatedExtract.getCount() - remainder.getCount();
@@ -145,10 +145,10 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
             ItemStack actualExtract = network.extractItem(target, accepted, false);
             if (!actualExtract.isEmpty()) {
                 ItemUtil.insertItemReturnRemaining(handler, actualExtract, false, null);
-                return true;
+                return actualExtract.getCount();
             }
         }
-        return false;
+        return 0;
     }
 
     @Override

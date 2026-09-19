@@ -1,8 +1,8 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
+import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.menu.ExportBusMenu;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -11,7 +11,7 @@ import net.minecraft.world.entity.player.Inventory;
  * Screen for the Export Bus.
  */
 public class ExportBusScreen extends AbstractContainerScreen<ExportBusMenu> {
-    private Button modeButton;
+    private DarkButton modeButton;
 
     public ExportBusScreen(ExportBusMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, 176, 154);
@@ -25,7 +25,7 @@ public class ExportBusScreen extends AbstractContainerScreen<ExportBusMenu> {
         int y = this.topPos;
 
         // Whitelist / Blacklist Mode Button
-        this.modeButton = this.addRenderableWidget(Button.builder(getModeText(), b -> sendButton(0))
+        this.modeButton = this.addRenderableWidget(DarkButton.builder(getModeText(), b -> sendButton(0))
                 .bounds(x + 76, y + 17, 92, 14).build());
     }
 

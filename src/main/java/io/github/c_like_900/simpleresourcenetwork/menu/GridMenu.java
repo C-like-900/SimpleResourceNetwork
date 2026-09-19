@@ -41,8 +41,8 @@ public class GridMenu extends AbstractContainerMenu {
                 : ContainerLevelAccess.NULL;
 
         // Player Inventory (3 rows x 9 columns)
-        int startX = 8;
-        int startY = 120;
+        int startX = 18;
+        int startY = 148;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 this.addSlot(new Slot(playerInventory, col + row * 9 + 9, startX + col * 18, startY + row * 18));
@@ -50,7 +50,7 @@ public class GridMenu extends AbstractContainerMenu {
         }
 
         // Player Hotbar (1 row x 9 columns)
-        int hotbarY = startY + 58;
+        int hotbarY = 206;
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, startX + col * 18, hotbarY));
         }

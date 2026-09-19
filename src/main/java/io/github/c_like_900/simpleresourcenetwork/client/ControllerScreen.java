@@ -86,19 +86,35 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         int textX = (imageWidth - this.font.width(energyText)) / 2;
         extractor.text(this.font, Component.literal(energyText), textX, 24, 0xFFFFFFFF, true);
 
-        boolean active = menu.isNetworkActive();
-        String statusStr = active ? "Сеть: Активна" : "Сеть: Нет энергии";
-        int statusColor = active ? 0xFF55FF55 : 0xFFFF5555;
-        extractor.text(this.font, Component.literal(statusStr), 10, 38, statusColor, false);
+        if (menu.hasConflict()) {
+            extractor.text(this.font, Component.literal("ОШИБКА: Конфликт контроллеров!"), 8, 38, 0xFFFF3333, true);
+        } else {
+            boolean active = menu.isNetworkActive();
+            String statusStr = active ? "Сеть: Активна" : "Сеть: Нет энергии";
+            int statusColor = active ? 0xFF55FF55 : 0xFFFF5555;
+            extractor.text(this.font, Component.literal(statusStr), 8, 38, statusColor, false);
 
-        String nodesStr = "Узлов: " + menu.getNodeCount();
-        extractor.text(this.font, Component.literal(nodesStr), 110, 38, 0xFFAAAAAA, false);
+            int discount = menu.getEnergyDiscount();
+            int drain = menu.getDrain();
+            String drainStr = discount > 0 ? (drain + " FE/t (-" + discount + "%)") : (drain + " FE/t");
+            extractor.text(this.font, Component.literal(drainStr), imageWidth - 8 - this.font.width(drainStr), 38, 0xFFAAAAAA, false);
+        }
 
-        // Dedicated slot labels
-        extractor.text(this.font, Component.literal("Импорт"), 16, 51, 0xFF70C0E0, false);
-        extractor.text(this.font, Component.literal("Экспорт"), 54, 51, 0xFFFFAA44, false);
-        extractor.text(this.font, Component.literal("Хран."), 96, 51, 0xFFFFDD66, false);
-        extractor.text(this.font, Component.literal("Энерг."), 134, 51, 0xFF88FF88, false);
+        // Dedicated slot labels centered above each slot
+        int[] slotCenters = {19 + 9, 59 + 9, 99 + 9, 139 + 9};
+        Component[] labels = {
+            Component.literal("Импорт"),
+            Component.literal("Экспорт"),
+            Component.literal("Хран."),
+            Component.literal("Энерг.")
+        };
+        int[] labelColors = {0xFF70C0E0, 0xFFFFAA44, 0xFFFFDD66, 0xFF88FF88};
+
+        for (int i = 0; i < 4; i++) {
+            Component lbl = labels[i];
+            int lx = slotCenters[i] - (this.font.width(lbl) / 2);
+            extractor.text(this.font, lbl, lx, 50, labelColors[i], false);
+        }
 
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }

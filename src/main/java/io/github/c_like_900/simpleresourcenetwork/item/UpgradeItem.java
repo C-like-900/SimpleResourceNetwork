@@ -15,21 +15,25 @@ import java.util.function.Consumer;
  */
 public class UpgradeItem extends Item {
     public enum Tier {
-        IRON(1, 15, 8, "item.simple_resource_network.upgrade_iron.desc"),
-        GOLD(2, 10, 16, "item.simple_resource_network.upgrade_gold.desc"),
-        DIAMOND(3, 5, 32, "item.simple_resource_network.upgrade_diamond.desc"),
-        NETHERITE(4, 2, 64, "item.simple_resource_network.upgrade_netherite.desc"),
-        END(5, 1, 64, "item.simple_resource_network.upgrade_end.desc");
+        IRON(1, 12, 16, 0.15, 50_000, "item.simple_resource_network.upgrade_iron.desc"),
+        GOLD(2, 8, 32, 0.30, 100_000, "item.simple_resource_network.upgrade_gold.desc"),
+        DIAMOND(3, 4, 64, 0.50, 250_000, "item.simple_resource_network.upgrade_diamond.desc"),
+        NETHERITE(4, 2, 192, 0.70, 500_000, "item.simple_resource_network.upgrade_netherite.desc"),
+        END(5, 1, 1728, 0.85, 1_000_000, "item.simple_resource_network.upgrade_end.desc");
 
         private final int level;
         private final int tickDelay;
         private final int stackSize;
+        private final double energyDiscount;
+        private final int energyBufferBonus;
         private final String descriptionKey;
 
-        Tier(int level, int tickDelay, int stackSize, String descriptionKey) {
+        Tier(int level, int tickDelay, int stackSize, double energyDiscount, int energyBufferBonus, String descriptionKey) {
             this.level = level;
             this.tickDelay = tickDelay;
             this.stackSize = stackSize;
+            this.energyDiscount = energyDiscount;
+            this.energyBufferBonus = energyBufferBonus;
             this.descriptionKey = descriptionKey;
         }
 
@@ -43,6 +47,14 @@ public class UpgradeItem extends Item {
 
         public int getStackSize() {
             return stackSize;
+        }
+
+        public double getEnergyDiscount() {
+            return energyDiscount;
+        }
+
+        public int getEnergyBufferBonus() {
+            return energyBufferBonus;
         }
 
         public String getDescriptionKey() {
@@ -65,5 +77,11 @@ public class UpgradeItem extends Item {
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltipAdder, TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltipAdder, flag);
         tooltipAdder.accept(Component.translatable(tier.getDescriptionKey()));
+        String stackInfo = tier.getStackSize() >= 64
+                ? (tier.getStackSize() / 64) + " стак. (" + tier.getStackSize() + " шт.)"
+                : tier.getStackSize() + " шт.";
+        tooltipAdder.accept(Component.literal("§7• Скорость: §fкаждые " + tier.getTickDelay() + " такта(ов)"));
+        tooltipAdder.accept(Component.literal("§7• Передача: §e" + stackInfo));
+        tooltipAdder.accept(Component.literal("§7• Энергия: §a-" + (int)(tier.getEnergyDiscount() * 100) + "% §7расхода, §6+" + String.format("%,d", tier.getEnergyBufferBonus()) + " FE"));
     }
 }

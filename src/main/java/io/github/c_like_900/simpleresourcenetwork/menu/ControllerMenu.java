@@ -24,7 +24,7 @@ public class ControllerMenu extends AbstractContainerMenu {
     public ControllerMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory,
                 (ControllerBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()),
-                new SimpleContainerData(4));
+                new SimpleContainerData(9));
     }
 
     // Server constructor
@@ -83,7 +83,10 @@ public class ControllerMenu extends AbstractContainerMenu {
     }
 
     public int getMaxEnergy() {
-        return 50_000;
+        int low = data.get(5) & 0xFFFF;
+        int high = data.get(6) & 0xFFFF;
+        int val = (high << 16) | low;
+        return val > 0 ? val : 50_000;
     }
 
     public int getNodeCount() {
@@ -92,6 +95,18 @@ public class ControllerMenu extends AbstractContainerMenu {
 
     public boolean isNetworkActive() {
         return data.get(3) == 1;
+    }
+
+    public boolean hasConflict() {
+        return data.get(4) == 1;
+    }
+
+    public int getEnergyDiscount() {
+        return data.get(7);
+    }
+
+    public int getDrain() {
+        return data.get(8);
     }
 
     @Override

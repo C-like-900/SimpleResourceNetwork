@@ -28,7 +28,24 @@ import org.jetbrains.annotations.Nullable;
  * Master Controller tile entity managing network state, FE power, and global upgrades.
  */
 public class ControllerBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
-    private final EnergyStorage energy = new EnergyStorage(50_000, 1_000, 1_000, 50_000);
+    private final EnergyStorage energy = new EnergyStorage(50_000, 10_000, 10_000, 0) {
+        @Override
+        public int getMaxEnergyStored() {
+            return 50_000 + getMaxEnergyBonus();
+        }
+
+        @Override
+        public int receiveEnergy(int maxReceive, boolean simulate) {
+            if (!canReceive())
+                return 0;
+
+            int maxCapacity = getMaxEnergyStored();
+            int energyReceived = Math.min(maxCapacity - this.energy, Math.min(this.maxReceive, maxReceive));
+            if (!simulate)
+                this.energy += energyReceived;
+            return energyReceived;
+        }
+    };
     private final ItemStackHandler upgradeInventory = new ItemStackHandler(4) {
         @Override
         protected void onContentsChanged(int slot) {
@@ -43,6 +60,8 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
 
     private ResourceNetwork network;
     private int tickCount = 0;
+    private boolean hasConflict = false;
+    private int lastDrain = 0;
 
     protected final ContainerData dataAccess = new ContainerData() {
         @Override
@@ -52,6 +71,11 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
                 case 1 -> (energy.getEnergyStored() >> 16) & 0xFFFF;
                 case 2 -> network != null ? network.getFunctionalNodeCount() : 1;
                 case 3 -> (network != null && network.isActive()) ? 1 : 0;
+                case 4 -> hasConflict ? 1 : 0;
+                case 5 -> energy.getMaxEnergyStored() & 0xFFFF;
+                case 6 -> (energy.getMaxEnergyStored() >> 16) & 0xFFFF;
+                case 7 -> (int) Math.round(getEnergyDiscount() * 100);
+                case 8 -> lastDrain;
                 default -> 0;
             };
         }
@@ -63,7 +87,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
 
         @Override
         public int getCount() {
-            return 4;
+            return 9;
         }
     };
 
@@ -119,16 +143,26 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return 20;
     }
 
+    public boolean hasConflict() {
+        return hasConflict;
+    }
+
+    public void setConflict(boolean conflict) {
+        this.hasConflict = conflict;
+    }
+
+    public int getMaxEnergyBonus() {
+        ItemStack stack = upgradeInventory.getStackInSlot(3);
+        if (stack.getItem() instanceof UpgradeItem upgrade) {
+            return upgrade.getTier().getEnergyBufferBonus();
+        }
+        return 0;
+    }
+
     public double getEnergyDiscount() {
         ItemStack stack = upgradeInventory.getStackInSlot(3);
         if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return switch (upgrade.getTier()) {
-                case IRON -> 0.15;
-                case GOLD -> 0.30;
-                case DIAMOND -> 0.45;
-                case NETHERITE -> 0.60;
-                case END -> 0.75;
-            };
+            return upgrade.getTier().getEnergyDiscount();
         }
         return 0.0;
     }
@@ -181,16 +215,28 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             NetworkGraph.rebuildNetwork(level, worldPosition, network);
         }
 
+        if (hasConflict) {
+            if (network != null) {
+                network.setActive(false);
+            }
+            lastDrain = 0;
+            if (getBlockState().getValue(ControllerBlock.LIT)) {
+                level.setBlock(worldPosition, getBlockState().setValue(ControllerBlock.LIT, false), 3);
+            }
+            return;
+        }
+
         int functionalNodes = network != null ? network.getFunctionalNodeCount() : 1;
         int baseDrain = functionalNodes * 2;
         int finalDrain = Math.max(1, (int) Math.round(baseDrain * (1.0 - getEnergyDiscount())));
+        lastDrain = finalDrain;
 
         boolean hasPower = energy.getEnergyStored() >= finalDrain;
         if (hasPower) {
             energy.extractEnergy(finalDrain, false);
         }
 
-        boolean isActive = hasPower || energy.getMaxEnergyStored() == 0;
+        boolean isActive = hasPower;
         if (network != null) {
             network.setActive(isActive);
         }
@@ -216,12 +262,12 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
-        int savedEnergy = input.getIntOr("Energy", 0);
-        energy.extractEnergy(energy.getEnergyStored(), false);
-        energy.receiveEnergy(savedEnergy, false);
         for (int i = 0; i < upgradeInventory.getSlots(); i++) {
             ItemStack stack = input.read("Upgrade_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
             upgradeInventory.setStackInSlot(i, stack);
         }
+        int savedEnergy = input.getIntOr("Energy", 0);
+        energy.extractEnergy(energy.getEnergyStored(), false);
+        energy.receiveEnergy(Math.min(savedEnergy, energy.getMaxEnergyStored()), false);
     }
 }

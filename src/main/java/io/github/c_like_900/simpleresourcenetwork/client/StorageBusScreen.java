@@ -1,8 +1,8 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
+import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.menu.StorageBusMenu;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -12,7 +12,7 @@ import net.minecraft.world.entity.player.Inventory;
  * Allows setting storage priority (-10, -1, +1, +10) and configuring filter items.
  */
 public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
-    private Button modeButton;
+    private DarkButton modeButton;
 
     public StorageBusScreen(StorageBusMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, 176, 178);
@@ -26,17 +26,17 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
         int y = this.topPos;
 
         // Priority Buttons
-        this.addRenderableWidget(Button.builder(Component.literal("-10"), b -> sendButton(0))
+        this.addRenderableWidget(DarkButton.builder(Component.literal("-10"), b -> sendButton(0))
                 .bounds(x + 8, y + 27, 24, 14).build());
-        this.addRenderableWidget(Button.builder(Component.literal("-1"), b -> sendButton(1))
+        this.addRenderableWidget(DarkButton.builder(Component.literal("-1"), b -> sendButton(1))
                 .bounds(x + 34, y + 27, 20, 14).build());
-        this.addRenderableWidget(Button.builder(Component.literal("+1"), b -> sendButton(2))
+        this.addRenderableWidget(DarkButton.builder(Component.literal("+1"), b -> sendButton(2))
                 .bounds(x + 90, y + 27, 20, 14).build());
-        this.addRenderableWidget(Button.builder(Component.literal("+10"), b -> sendButton(3))
+        this.addRenderableWidget(DarkButton.builder(Component.literal("+10"), b -> sendButton(3))
                 .bounds(x + 112, y + 27, 24, 14).build());
 
         // Whitelist / Blacklist Mode Button
-        this.modeButton = this.addRenderableWidget(Button.builder(getModeText(), b -> sendButton(4))
+        this.modeButton = this.addRenderableWidget(DarkButton.builder(getModeText(), b -> sendButton(4))
                 .bounds(x + 76, y + 45, 92, 14).build());
     }
 
