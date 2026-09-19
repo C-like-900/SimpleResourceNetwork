@@ -1,7 +1,8 @@
 package io.github.c_like_900.simpleresourcenetwork.network;
 
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -22,7 +23,7 @@ public interface IStorageNode extends INetworkNode {
      * Returns the underlying item handler representing the connected inventory.
      */
     @Nullable
-    IItemHandler getItemHandler();
+    ResourceHandler<ItemResource> getItemHandler();
 
     /**
      * Checks if the given item is allowed to be inserted (filter check).

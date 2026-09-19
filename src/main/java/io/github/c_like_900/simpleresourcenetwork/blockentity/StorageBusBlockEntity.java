@@ -6,22 +6,20 @@ import io.github.c_like_900.simpleresourcenetwork.network.IStorageNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import net.neoforged.neoforge.capabilities.BlockCapability;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Tile entity for Storage Bus reading connected inventories via NeoForge Capabilities.
  */
 public class StorageBusBlockEntity extends BlockEntity implements IStorageNode {
-    public static final BlockCapability<IItemHandler, Direction> ITEM_HANDLER =
-            BlockCapability.createSided(Identifier.fromNamespaceAndPath("neoforge", "item_handler"), IItemHandler.class);
 
     private ResourceNetwork network;
     private int priority = 0;
@@ -46,13 +44,13 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode {
 
     @Nullable
     @Override
-    public IItemHandler getItemHandler() {
+    public ResourceHandler<ItemResource> getItemHandler() {
         if (level == null || level.isClientSide()) return null;
 
         Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
         BlockPos targetPos = worldPosition.relative(facing);
 
-        return level.getCapability(ITEM_HANDLER, targetPos, facing.getOpposite());
+        return level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
     }
 
     @Override

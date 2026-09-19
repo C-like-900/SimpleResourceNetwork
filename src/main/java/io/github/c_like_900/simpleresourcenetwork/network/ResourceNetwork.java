@@ -3,8 +3,10 @@ package io.github.c_like_900.simpleresourcenetwork.network;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 import java.util.*;
 
@@ -82,11 +84,11 @@ public class ResourceNetwork {
         Map<ItemKey, ItemStack> merged = new LinkedHashMap<>();
 
         for (IStorageNode node : storageNodes) {
-            IItemHandler handler = node.getItemHandler();
+            ResourceHandler<ItemResource> handler = node.getItemHandler();
             if (handler == null) continue;
 
-            for (int slot = 0; slot < handler.getSlots(); slot++) {
-                ItemStack inSlot = handler.getStackInSlot(slot);
+            for (int slot = 0; slot < handler.size(); slot++) {
+                ItemStack inSlot = ItemUtil.getStack(handler, slot);
                 if (inSlot.isEmpty()) continue;
 
                 ItemKey key = new ItemKey(inSlot);
@@ -111,10 +113,10 @@ public class ResourceNetwork {
         ItemStack remaining = stack.copy();
         for (IStorageNode node : storageNodes) {
             if (!node.canInsert(remaining)) continue;
-            IItemHandler handler = node.getItemHandler();
+            ResourceHandler<ItemResource> handler = node.getItemHandler();
             if (handler == null) continue;
 
-            remaining = ItemHandlerHelper.insertItemStacked(handler, remaining, simulate);
+            remaining = ItemUtil.insertItemReturnRemaining(handler, remaining, simulate, null);
             if (remaining.isEmpty()) break;
         }
 
@@ -129,25 +131,31 @@ public class ResourceNetwork {
 
         int needed = amount;
         ItemStack extractedTotal = ItemStack.EMPTY;
+        ItemResource targetResource = ItemResource.of(target);
 
         for (IStorageNode node : storageNodes) {
             if (!node.canExtract(target)) continue;
-            IItemHandler handler = node.getItemHandler();
+            ResourceHandler<ItemResource> handler = node.getItemHandler();
             if (handler == null) continue;
 
-            for (int slot = 0; slot < handler.getSlots(); slot++) {
-                ItemStack inSlot = handler.getStackInSlot(slot);
-                if (ItemStack.isSameItemSameComponents(inSlot, target)) {
-                    ItemStack extracted = handler.extractItem(slot, needed, simulate);
-                    if (!extracted.isEmpty()) {
-                        if (extractedTotal.isEmpty()) {
-                            extractedTotal = extracted.copy();
-                        } else {
-                            extractedTotal.grow(extracted.getCount());
-                        }
-                        needed -= extracted.getCount();
-                        if (needed <= 0) {
-                            return extractedTotal;
+            for (int slot = 0; slot < handler.size(); slot++) {
+                ItemResource inSlot = handler.getResource(slot);
+                if (inSlot != null && inSlot.equals(targetResource)) {
+                    try (Transaction tx = Transaction.openRoot()) {
+                        int extracted = handler.extract(slot, targetResource, needed, tx);
+                        if (extracted > 0) {
+                            if (!simulate) {
+                                tx.commit();
+                            }
+                            if (extractedTotal.isEmpty()) {
+                                extractedTotal = targetResource.toStack(extracted);
+                            } else {
+                                extractedTotal.grow(extracted);
+                            }
+                            needed -= extracted;
+                            if (needed <= 0) {
+                                return extractedTotal;
+                            }
                         }
                     }
                 }
