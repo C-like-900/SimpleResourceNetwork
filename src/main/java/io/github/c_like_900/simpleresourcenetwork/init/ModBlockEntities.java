@@ -39,4 +39,16 @@ public class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GridBlockEntity>> GRID =
             BLOCK_ENTITIES.register("grid", () ->
                     new BlockEntityType<>(GridBlockEntity::new, Set.of(ModBlocks.GRID.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PatternTerminalBlockEntity>> PATTERN_TERMINAL =
+            BLOCK_ENTITIES.register("pattern_terminal", () ->
+                    new BlockEntityType<>(PatternTerminalBlockEntity::new, Set.of(ModBlocks.PATTERN_TERMINAL.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CrafterBlockEntity>> CRAFTER =
+            BLOCK_ENTITIES.register("crafter", () ->
+                    new BlockEntityType<>(CrafterBlockEntity::new, Set.of(ModBlocks.CRAFTER.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AutocraftTerminalBlockEntity>> AUTOCRAFT_TERMINAL =
+            BLOCK_ENTITIES.register("autocraft_terminal", () ->
+                    new BlockEntityType<>(AutocraftTerminalBlockEntity::new, Set.of(ModBlocks.AUTOCRAFT_TERMINAL.get())));
 }

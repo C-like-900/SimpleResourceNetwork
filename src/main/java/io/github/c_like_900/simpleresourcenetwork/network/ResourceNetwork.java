@@ -18,6 +18,7 @@ public class ResourceNetwork {
     private final BlockPos controllerPos;
     private final Set<BlockPos> connectedNodes = new HashSet<>();
     private final List<IStorageNode> storageNodes = new ArrayList<>();
+    private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity> crafters = new ArrayList<>();
     private boolean active = true;
 
     public ResourceNetwork(Level level, BlockPos controllerPos) {
@@ -82,6 +83,7 @@ public class ResourceNetwork {
         connectedNodes.clear();
         connectedNodes.add(controllerPos);
         storageNodes.clear();
+        crafters.clear();
     }
 
     public void addNode(INetworkNode node) {
@@ -89,6 +91,11 @@ public class ResourceNetwork {
         node.setNetwork(this);
         if (node instanceof IStorageNode storageNode) {
             addStorageNode(storageNode);
+        }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter) {
+            if (!crafters.contains(crafter)) {
+                crafters.add(crafter);
+            }
         }
     }
 
@@ -98,6 +105,53 @@ public class ResourceNetwork {
         if (node instanceof IStorageNode storageNode) {
             storageNodes.remove(storageNode);
         }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter) {
+            crafters.remove(crafter);
+        }
+    }
+
+    public List<io.github.c_like_900.simpleresourcenetwork.item.PatternData> getAllAvailablePatterns() {
+        if (!active) return Collections.emptyList();
+        List<io.github.c_like_900.simpleresourcenetwork.item.PatternData> list = new ArrayList<>();
+        for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter : crafters) {
+            if (crafter != null && !crafter.isRemoved()) {
+                for (io.github.c_like_900.simpleresourcenetwork.item.PatternData p : crafter.getAvailablePatterns()) {
+                    boolean duplicate = false;
+                    for (io.github.c_like_900.simpleresourcenetwork.item.PatternData existing : list) {
+                        if (ItemStack.isSameItemSameComponents(existing.output(), p.output())) {
+                            duplicate = true;
+                            break;
+                        }
+                    }
+                    if (!duplicate) {
+                        list.add(p);
+                    }
+                }
+            }
+        }
+        return list;
+    }
+
+    public boolean requestCraft(io.github.c_like_900.simpleresourcenetwork.item.PatternData pattern, int count) {
+        if (!active || pattern == null || !pattern.isValid() || count <= 0) return false;
+
+        for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter : crafters) {
+            if (crafter != null && !crafter.isRemoved() && !crafter.isBusy() && crafter.canCraft(pattern)) {
+                return crafter.startCraft(pattern, count);
+            }
+        }
+        return false;
+    }
+
+    public int getStoredCount(ItemStack target) {
+        if (!active || target == null || target.isEmpty()) return 0;
+        int total = 0;
+        for (ItemStack st : getAllStoredItems()) {
+            if (ItemStack.isSameItemSameComponents(st, target)) {
+                total += st.getCount();
+            }
+        }
+        return total;
     }
 
     public void addStorageNode(IStorageNode node) {

@@ -13,5 +13,8 @@ public class ClientModEvents {
         event.register(ModMenuTypes.STORAGE_BUS_MENU.get(), StorageBusScreen::new);
         event.register(ModMenuTypes.IMPORT_BUS_MENU.get(), ImportBusScreen::new);
         event.register(ModMenuTypes.EXPORT_BUS_MENU.get(), ExportBusScreen::new);
+        event.register(ModMenuTypes.PATTERN_TERMINAL_MENU.get(), PatternTerminalScreen::new);
+        event.register(ModMenuTypes.CRAFTER_MENU.get(), CrafterScreen::new);
+        event.register(ModMenuTypes.AUTOCRAFT_TERMINAL_MENU.get(), AutocraftTerminalScreen::new);
     }
 }

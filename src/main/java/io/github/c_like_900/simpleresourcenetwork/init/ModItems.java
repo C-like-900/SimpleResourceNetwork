@@ -20,6 +20,9 @@ public class ModItems {
     public static final DeferredItem<BlockItem> IMPORT_BUS = ITEMS.registerSimpleBlockItem(ModBlocks.IMPORT_BUS);
     public static final DeferredItem<BlockItem> EXPORT_BUS = ITEMS.registerSimpleBlockItem(ModBlocks.EXPORT_BUS);
     public static final DeferredItem<BlockItem> GRID = ITEMS.registerSimpleBlockItem(ModBlocks.GRID);
+    public static final DeferredItem<BlockItem> PATTERN_TERMINAL = ITEMS.registerSimpleBlockItem(ModBlocks.PATTERN_TERMINAL);
+    public static final DeferredItem<BlockItem> CRAFTER = ITEMS.registerSimpleBlockItem(ModBlocks.CRAFTER);
+    public static final DeferredItem<BlockItem> AUTOCRAFT_TERMINAL = ITEMS.registerSimpleBlockItem(ModBlocks.AUTOCRAFT_TERMINAL);
 
     // Global Upgrades (Tier 1-5)
     public static final DeferredItem<UpgradeItem> UPGRADE_IRON = ITEMS.registerItem(
@@ -45,5 +48,16 @@ public class ModItems {
     public static final DeferredItem<UpgradeItem> UPGRADE_END = ITEMS.registerItem(
             "upgrade_end",
             props -> new UpgradeItem(UpgradeItem.Tier.END, props)
+    );
+
+    // Autocrafting Patterns
+    public static final DeferredItem<io.github.c_like_900.simpleresourcenetwork.item.BlankPatternItem> BLANK_PATTERN = ITEMS.registerItem(
+            "blank_pattern",
+            io.github.c_like_900.simpleresourcenetwork.item.BlankPatternItem::new
+    );
+
+    public static final DeferredItem<io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem> CRAFTING_PATTERN = ITEMS.registerItem(
+            "crafting_pattern",
+            io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem::new
     );
 }

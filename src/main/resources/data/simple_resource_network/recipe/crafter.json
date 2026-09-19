@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "C": {
+      "item": "simple_resource_network:cable"
+    },
+    "X": {
+      "item": "minecraft:crafter"
+    }
+  },
+  "pattern": [
+    "ICI",
+    "CXC",
+    "ICI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "simple_resource_network:crafter"
+  }
+}

@@ -29,4 +29,13 @@ public class ModMenuTypes {
 
     public static final DeferredHolder<MenuType<?>, MenuType<ExportBusMenu>> EXPORT_BUS_MENU =
             MENUS.register("export_bus", () -> IMenuTypeExtension.create(ExportBusMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<PatternTerminalMenu>> PATTERN_TERMINAL_MENU =
+            MENUS.register("pattern_terminal", () -> IMenuTypeExtension.create(PatternTerminalMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<CrafterMenu>> CRAFTER_MENU =
+            MENUS.register("crafter", () -> IMenuTypeExtension.create(CrafterMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<AutocraftTerminalMenu>> AUTOCRAFT_TERMINAL_MENU =
+            MENUS.register("autocraft_terminal", () -> IMenuTypeExtension.create(AutocraftTerminalMenu::new));
 }

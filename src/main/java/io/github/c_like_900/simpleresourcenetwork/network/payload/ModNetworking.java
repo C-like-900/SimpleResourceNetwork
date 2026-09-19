@@ -1,10 +1,9 @@
 package io.github.c_like_900.simpleresourcenetwork.network.payload;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
@@ -28,12 +27,34 @@ public class ModNetworking {
                 GridActionPayload.STREAM_CODEC,
                 ModNetworking::handleGridAction
         );
+
+        registrar.playToClient(
+                SyncCraftablePayload.TYPE,
+                SyncCraftablePayload.STREAM_CODEC,
+                ModNetworking::handleSyncCraftable
+        );
+
+        registrar.playToServer(
+                RequestCraftPayload.TYPE,
+                RequestCraftPayload.STREAM_CODEC,
+                ModNetworking::handleRequestCraft
+        );
     }
 
     public static void handleSyncGridItems(SyncGridItemsPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player().containerMenu instanceof GridMenu menu) {
                 menu.setClientStoredItems(payload.items());
+            } else if (context.player().containerMenu instanceof AutocraftTerminalMenu autoMenu) {
+                autoMenu.setClientStoredItems(payload.items());
+            }
+        });
+    }
+
+    public static void handleSyncCraftable(SyncCraftablePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player().containerMenu instanceof AutocraftTerminalMenu autoMenu) {
+                autoMenu.setClientCraftablePatterns(payload.patterns());
             }
         });
     }
@@ -48,6 +69,23 @@ public class ModNetworking {
                         menu.insertFromHand(serverPlayer);
                     }
                     menu.syncToPlayer(serverPlayer);
+                } else if (serverPlayer.containerMenu instanceof AutocraftTerminalMenu autoMenu) {
+                    if (payload.isExtract()) {
+                        autoMenu.extractToHand(payload.stack(), payload.amount());
+                    } else {
+                        autoMenu.insertFromHand(serverPlayer);
+                    }
+                    autoMenu.syncToPlayer(serverPlayer);
+                }
+            }
+        });
+    }
+
+    public static void handleRequestCraft(RequestCraftPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer serverPlayer) {
+                if (serverPlayer.containerMenu instanceof AutocraftTerminalMenu autoMenu) {
+                    autoMenu.handleRequestCraft(payload.pattern(), payload.count(), serverPlayer);
                 }
             }
         });

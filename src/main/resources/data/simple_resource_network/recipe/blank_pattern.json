@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": {
+      "item": "minecraft:paper"
+    },
+    "C": {
+      "item": "minecraft:copper_ingot"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    }
+  },
+  "pattern": [
+    "#C#",
+    "CRC",
+    "#C#"
+  ],
+  "result": {
+    "count": 4,
+    "id": "simple_resource_network:blank_pattern"
+  }
+}

@@ -5,12 +5,21 @@
   "block.simple_resource_network.import_bus": "Шина импорта",
   "block.simple_resource_network.export_bus": "Шина экспорта",
   "block.simple_resource_network.grid": "Терминал сети",
+  "block.simple_resource_network.pattern_terminal": "Стол кодирования шаблонов",
+  "block.simple_resource_network.crafter": "Автокрафтер сети",
+  "block.simple_resource_network.autocraft_terminal": "Терминал автокрафта",
+
   "itemGroup.simple_resource_network": "Simple Resource Network",
+
   "gui.simple_resource_network.grid": "Терминал",
   "gui.simple_resource_network.controller": "Контроллер сети",
   "gui.simple_resource_network.storage_bus": "Шина хранения",
   "gui.simple_resource_network.import_bus": "Шина импорта",
   "gui.simple_resource_network.export_bus": "Шина экспорта",
+  "gui.simple_resource_network.pattern_terminal": "Стол кодирования",
+  "gui.simple_resource_network.crafter": "Автокрафтер сети",
+  "gui.simple_resource_network.autocraft_terminal": "Терминал автокрафта",
+
   "item.simple_resource_network.upgrade_iron": "Железное улучшение сети",
   "item.simple_resource_network.upgrade_gold": "Золотое улучшение сети",
   "item.simple_resource_network.upgrade_diamond": "Алмазное улучшение сети",
@@ -20,5 +29,12 @@
   "item.simple_resource_network.upgrade_gold.desc": "Универсальное улучшение II уровня",
   "item.simple_resource_network.upgrade_diamond.desc": "Универсальное улучшение III уровня",
   "item.simple_resource_network.upgrade_netherite.desc": "Универсальное улучшение IV уровня",
-  "item.simple_resource_network.upgrade_end.desc": "Универсальное улучшение V уровня (Максимум)"
+  "item.simple_resource_network.upgrade_end.desc": "Универсальное улучшение V уровня (Максимум)",
+
+  "item.simple_resource_network.blank_pattern": "Пустой шаблон",
+  "item.simple_resource_network.crafting_pattern": "Шаблон крафта",
+  "tooltip.simple_resource_network.pattern_output": "Результат: %s x%d",
+  "tooltip.simple_resource_network.pattern_inputs": "Ингредиенты:",
+  "tooltip.simple_resource_network.pattern_clear_hint": "Shift + ПКМ для очистки шаблона",
+  "tooltip.simple_resource_network.pattern_empty": "Пустой шаблон"
 }

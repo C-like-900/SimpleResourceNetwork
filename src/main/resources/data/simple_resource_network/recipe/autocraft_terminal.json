@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "minecraft:copper_ingot"
+    },
+    "G": {
+      "item": "simple_resource_network:grid"
+    },
+    "X": {
+      "item": "simple_resource_network:crafter"
+    },
+    "L": {
+      "item": "simple_resource_network:cable"
+    }
+  },
+  "pattern": [
+    "CGC",
+    "LXL",
+    "CLC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "simple_resource_network:autocraft_terminal"
+  }
+}

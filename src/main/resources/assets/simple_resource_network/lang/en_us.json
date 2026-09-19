@@ -5,12 +5,21 @@
   "block.simple_resource_network.import_bus": "Import Bus",
   "block.simple_resource_network.export_bus": "Export Bus",
   "block.simple_resource_network.grid": "Storage Terminal",
+  "block.simple_resource_network.pattern_terminal": "Pattern Terminal",
+  "block.simple_resource_network.crafter": "Network Crafter",
+  "block.simple_resource_network.autocraft_terminal": "Autocraft Terminal",
+
   "itemGroup.simple_resource_network": "Simple Resource Network",
+
   "gui.simple_resource_network.grid": "Terminal",
   "gui.simple_resource_network.controller": "Network Controller",
   "gui.simple_resource_network.storage_bus": "Storage Bus",
   "gui.simple_resource_network.import_bus": "Import Bus",
   "gui.simple_resource_network.export_bus": "Export Bus",
+  "gui.simple_resource_network.pattern_terminal": "Pattern Terminal",
+  "gui.simple_resource_network.crafter": "Network Crafter",
+  "gui.simple_resource_network.autocraft_terminal": "Autocraft Terminal",
+
   "item.simple_resource_network.upgrade_iron": "Iron Network Upgrade",
   "item.simple_resource_network.upgrade_gold": "Gold Network Upgrade",
   "item.simple_resource_network.upgrade_diamond": "Diamond Network Upgrade",
@@ -20,5 +29,12 @@
   "item.simple_resource_network.upgrade_gold.desc": "Universal Network Upgrade Tier II",
   "item.simple_resource_network.upgrade_diamond.desc": "Universal Network Upgrade Tier III",
   "item.simple_resource_network.upgrade_netherite.desc": "Universal Network Upgrade Tier IV",
-  "item.simple_resource_network.upgrade_end.desc": "Universal Network Upgrade Tier V (Max)"
+  "item.simple_resource_network.upgrade_end.desc": "Universal Network Upgrade Tier V (Max)",
+
+  "item.simple_resource_network.blank_pattern": "Blank Pattern",
+  "item.simple_resource_network.crafting_pattern": "Crafting Pattern",
+  "tooltip.simple_resource_network.pattern_output": "Output: %s x%d",
+  "tooltip.simple_resource_network.pattern_inputs": "Ingredients:",
+  "tooltip.simple_resource_network.pattern_clear_hint": "Shift + Right Click to clear pattern",
+  "tooltip.simple_resource_network.pattern_empty": "Empty Pattern"
 }

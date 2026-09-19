@@ -27,6 +27,9 @@ public class ModCreativeTabs {
                         output.accept(ModBlocks.IMPORT_BUS.get());
                         output.accept(ModBlocks.EXPORT_BUS.get());
                         output.accept(ModBlocks.GRID.get());
+                        output.accept(ModBlocks.PATTERN_TERMINAL.get());
+                        output.accept(ModBlocks.CRAFTER.get());
+                        output.accept(ModBlocks.AUTOCRAFT_TERMINAL.get());
 
                         // Global Network Upgrades
                         output.accept(ModItems.UPGRADE_IRON.get());
@@ -34,6 +37,10 @@ public class ModCreativeTabs {
                         output.accept(ModItems.UPGRADE_DIAMOND.get());
                         output.accept(ModItems.UPGRADE_NETHERITE.get());
                         output.accept(ModItems.UPGRADE_END.get());
+
+                        // Patterns
+                        output.accept(ModItems.BLANK_PATTERN.get());
+                        output.accept(ModItems.CRAFTING_PATTERN.get());
                     })
                     .build());
 }

@@ -47,4 +47,22 @@ public class ModBlocks {
             GridBlock::new,
             props -> props.strength(3.0f).sound(SoundType.METAL)
     );
+
+    public static final DeferredBlock<PatternTerminalBlock> PATTERN_TERMINAL = BLOCKS.registerBlock(
+            "pattern_terminal",
+            PatternTerminalBlock::new,
+            props -> props.strength(3.0f).sound(SoundType.METAL)
+    );
+
+    public static final DeferredBlock<CrafterBlock> CRAFTER = BLOCKS.registerBlock(
+            "crafter",
+            CrafterBlock::new,
+            props -> props.strength(3.0f).sound(SoundType.METAL)
+    );
+
+    public static final DeferredBlock<AutocraftTerminalBlock> AUTOCRAFT_TERMINAL = BLOCKS.registerBlock(
+            "autocraft_terminal",
+            AutocraftTerminalBlock::new,
+            props -> props.strength(3.0f).sound(SoundType.METAL)
+    );
 }
