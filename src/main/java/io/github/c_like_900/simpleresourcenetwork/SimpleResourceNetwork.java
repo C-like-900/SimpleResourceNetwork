@@ -1,4 +1,4 @@
-package com.example.simpleresourcenetwork;
+package io.github.c_like_900.simpleresourcenetwork;
 
 import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
