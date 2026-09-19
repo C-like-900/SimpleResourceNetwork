@@ -12,10 +12,11 @@ import net.minecraft.world.entity.player.Inventory;
  * Allows setting storage priority (-10, -1, +1, +10) and configuring filter items.
  */
 public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
+    private Button modeButton;
 
     public StorageBusScreen(StorageBusMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 176, 166);
-        this.inventoryLabelY = 72;
+        super(menu, playerInventory, title, 176, 178);
+        this.inventoryLabelY = 85;
     }
 
     @Override
@@ -26,13 +27,31 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
 
         // Priority Buttons
         this.addRenderableWidget(Button.builder(Component.literal("-10"), b -> sendButton(0))
-                .bounds(x + 12, y + 22, 26, 16).build());
+                .bounds(x + 8, y + 27, 24, 14).build());
         this.addRenderableWidget(Button.builder(Component.literal("-1"), b -> sendButton(1))
-                .bounds(x + 40, y + 22, 22, 16).build());
+                .bounds(x + 34, y + 27, 20, 14).build());
         this.addRenderableWidget(Button.builder(Component.literal("+1"), b -> sendButton(2))
-                .bounds(x + 114, y + 22, 22, 16).build());
+                .bounds(x + 90, y + 27, 20, 14).build());
         this.addRenderableWidget(Button.builder(Component.literal("+10"), b -> sendButton(3))
-                .bounds(x + 138, y + 22, 26, 16).build());
+                .bounds(x + 112, y + 27, 24, 14).build());
+
+        // Whitelist / Blacklist Mode Button
+        this.modeButton = this.addRenderableWidget(Button.builder(getModeText(), b -> sendButton(4))
+                .bounds(x + 76, y + 45, 92, 14).build());
+    }
+
+    @Override
+    public void containerTick() {
+        super.containerTick();
+        if (modeButton != null) {
+            modeButton.setMessage(getModeText());
+        }
+    }
+
+    private Component getModeText() {
+        return menu.isBlacklist()
+                ? Component.literal("Чёрный список")
+                : Component.literal("Белый список");
     }
 
     private void sendButton(int buttonId) {
@@ -52,23 +71,23 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
         extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF181818);
 
         // Header bar
-        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 16, 0xFF3D3525);
+        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF3D3525);
 
         // Priority display box
-        extractor.fill(x + 64, y + 22, x + 112, y + 38, 0xFF181818);
-        extractor.outline(x + 64, y + 22, 48, 16, 0xFF665533);
+        extractor.fill(x + 56, y + 27, x + 88, y + 41, 0xFF181818);
+        extractor.outline(x + 56, y + 27, 32, 14, 0xFF665533);
 
         // 9 Filter slots backdrop
         for (int i = 0; i < 9; i++) {
             int px = x + 7 + i * 18;
-            int py = y + 53;
+            int py = y + 62;
             extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E1E);
             extractor.outline(px, py, 18, 18, 0xFF886622);
         }
 
         // Player Inventory backdrop
         int startX = x + 7;
-        int startY = y + 83;
+        int startY = y + 95;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 int px = startX + col * 18;
@@ -91,12 +110,14 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
         extractor.text(this.font, this.title, 8, 5, 0xFFE0C060, false);
 
+        extractor.text(this.font, Component.literal("Приоритет:"), 8, 16, 0xFFAAAAAA, false);
+
         int prio = menu.getPriority();
         String prioText = String.valueOf(prio);
-        int textX = 64 + (48 - this.font.width(prioText)) / 2;
-        extractor.text(this.font, Component.literal(prioText), textX, 26, 0xFFFFAA00, false);
+        int textX = 56 + (32 - this.font.width(prioText)) / 2;
+        extractor.text(this.font, Component.literal(prioText), textX, 30, 0xFFFFAA00, false);
 
-        extractor.text(this.font, Component.literal("Фильтр (пусто = всё):"), 8, 43, 0xFFAAAAAA, false);
+        extractor.text(this.font, Component.literal("Фильтр:"), 8, 48, 0xFFAAAAAA, false);
 
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }

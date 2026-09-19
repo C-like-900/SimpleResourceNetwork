@@ -47,10 +47,4 @@ public class ModBlocks {
             GridBlock::new,
             props -> props.strength(3.0f).sound(SoundType.METAL)
     );
-
-    public static final DeferredBlock<CraftingGridBlock> CRAFTING_GRID = BLOCKS.registerBlock(
-            "crafting_grid",
-            CraftingGridBlock::new,
-            props -> props.strength(3.0f).sound(SoundType.METAL)
-    );
 }

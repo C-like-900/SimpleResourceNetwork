@@ -56,6 +56,18 @@ public class ResourceNetwork {
         return connectedNodes;
     }
 
+    public int getFunctionalNodeCount() {
+        if (level == null) return 1;
+        int count = 0;
+        for (BlockPos pos : connectedNodes) {
+            net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof INetworkNode && !(be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.CableBlockEntity)) {
+                count++;
+            }
+        }
+        return Math.max(1, count);
+    }
+
     public void clear() {
         for (BlockPos pos : connectedNodes) {
             if (level != null && !pos.equals(controllerPos)) {

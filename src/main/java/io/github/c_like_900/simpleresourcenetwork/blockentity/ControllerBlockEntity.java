@@ -50,7 +50,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             return switch (index) {
                 case 0 -> energy.getEnergyStored() & 0xFFFF;
                 case 1 -> (energy.getEnergyStored() >> 16) & 0xFFFF;
-                case 2 -> network != null ? network.getConnectedNodes().size() : 1;
+                case 2 -> network != null ? network.getFunctionalNodeCount() : 1;
                 case 3 -> (network != null && network.isActive()) ? 1 : 0;
                 default -> 0;
             };
@@ -79,26 +79,58 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return upgradeInventory;
     }
 
-    public int getTransferInterval() {
-        int minDelay = 20;
-        for (int i = 0; i < upgradeInventory.getSlots(); i++) {
-            ItemStack stack = upgradeInventory.getStackInSlot(i);
-            if (stack.getItem() instanceof UpgradeItem upgrade) {
-                minDelay = Math.min(minDelay, upgrade.getTier().getTickDelay());
-            }
+    public int getImportInterval() {
+        ItemStack stack = upgradeInventory.getStackInSlot(0);
+        if (stack.getItem() instanceof UpgradeItem upgrade) {
+            return upgrade.getTier().getTickDelay();
         }
-        return minDelay;
+        return 20;
     }
 
-    public int getTransferStackSize() {
-        int maxStack = 4;
-        for (int i = 0; i < upgradeInventory.getSlots(); i++) {
-            ItemStack stack = upgradeInventory.getStackInSlot(i);
-            if (stack.getItem() instanceof UpgradeItem upgrade) {
-                maxStack = Math.max(maxStack, upgrade.getTier().getStackSize());
-            }
+    public int getImportStackSize() {
+        ItemStack stack = upgradeInventory.getStackInSlot(0);
+        if (stack.getItem() instanceof UpgradeItem upgrade) {
+            return upgrade.getTier().getStackSize();
         }
-        return maxStack;
+        return 4;
+    }
+
+    public int getExportInterval() {
+        ItemStack stack = upgradeInventory.getStackInSlot(1);
+        if (stack.getItem() instanceof UpgradeItem upgrade) {
+            return upgrade.getTier().getTickDelay();
+        }
+        return 20;
+    }
+
+    public int getExportStackSize() {
+        ItemStack stack = upgradeInventory.getStackInSlot(1);
+        if (stack.getItem() instanceof UpgradeItem upgrade) {
+            return upgrade.getTier().getStackSize();
+        }
+        return 4;
+    }
+
+    public int getStorageInterval() {
+        ItemStack stack = upgradeInventory.getStackInSlot(2);
+        if (stack.getItem() instanceof UpgradeItem upgrade) {
+            return upgrade.getTier().getTickDelay();
+        }
+        return 20;
+    }
+
+    public double getEnergyDiscount() {
+        ItemStack stack = upgradeInventory.getStackInSlot(3);
+        if (stack.getItem() instanceof UpgradeItem upgrade) {
+            return switch (upgrade.getTier()) {
+                case IRON -> 0.15;
+                case GOLD -> 0.30;
+                case DIAMOND -> 0.45;
+                case NETHERITE -> 0.60;
+                case END -> 0.75;
+            };
+        }
+        return 0.0;
     }
 
     @Override
@@ -149,12 +181,13 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             NetworkGraph.rebuildNetwork(level, worldPosition, network);
         }
 
-        // Provide baseline passive trickle energy so network functions standalone without external generator mods
-        energy.receiveEnergy(20, false);
+        int functionalNodes = network != null ? network.getFunctionalNodeCount() : 1;
+        int baseDrain = functionalNodes * 2;
+        int finalDrain = Math.max(1, (int) Math.round(baseDrain * (1.0 - getEnergyDiscount())));
 
-        boolean hasPower = energy.getEnergyStored() >= 10;
+        boolean hasPower = energy.getEnergyStored() >= finalDrain;
         if (hasPower) {
-            energy.extractEnergy(10, false);
+            energy.extractEnergy(finalDrain, false);
         }
 
         boolean isActive = hasPower || energy.getMaxEnergyStored() == 0;

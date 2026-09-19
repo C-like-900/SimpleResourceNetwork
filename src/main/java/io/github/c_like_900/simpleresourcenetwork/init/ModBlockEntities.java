@@ -39,8 +39,4 @@ public class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GridBlockEntity>> GRID =
             BLOCK_ENTITIES.register("grid", () ->
                     new BlockEntityType<>(GridBlockEntity::new, Set.of(ModBlocks.GRID.get())));
-
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CraftingGridBlockEntity>> CRAFTING_GRID =
-            BLOCK_ENTITIES.register("crafting_grid", () ->
-                    new BlockEntityType<>(CraftingGridBlockEntity::new, Set.of(ModBlocks.CRAFTING_GRID.get())));
 }

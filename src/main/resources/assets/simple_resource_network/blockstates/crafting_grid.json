@@ -1,8 +1,0 @@
-{
-  "variants": {
-    "facing=north": { "model": "simple_resource_network:block/crafting_grid" },
-    "facing=south": { "model": "simple_resource_network:block/crafting_grid", "y": 180 },
-    "facing=west":  { "model": "simple_resource_network:block/crafting_grid", "y": 270 },
-    "facing=east":  { "model": "simple_resource_network:block/crafting_grid", "y": 90 }
-  }
-}

@@ -40,6 +40,7 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
 
     private ResourceNetwork network;
     private int priority = 0;
+    private boolean isBlacklist = false;
 
     protected final ContainerData priorityData = new ContainerData() {
         @Override
@@ -47,6 +48,7 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
             return switch (index) {
                 case 0 -> priority & 0xFFFF;
                 case 1 -> (priority >> 16) & 0xFFFF;
+                case 2 -> isBlacklist ? 1 : 0;
                 default -> 0;
             };
         }
@@ -58,7 +60,7 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
 
         @Override
         public int getCount() {
-            return 2;
+            return 3;
         }
     };
 
@@ -94,18 +96,30 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         return matchesFilter(stack);
     }
 
+    public boolean isBlacklist() {
+        return isBlacklist;
+    }
+
+    public void setBlacklist(boolean blacklist) {
+        this.isBlacklist = blacklist;
+        setChanged();
+    }
+
     private boolean matchesFilter(ItemStack stack) {
         boolean hasAnyFilter = false;
+        boolean matched = false;
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack filter = filterInventory.getStackInSlot(i);
             if (!filter.isEmpty()) {
                 hasAnyFilter = true;
                 if (ItemStack.isSameItemSameComponents(filter, stack)) {
-                    return true;
+                    matched = true;
+                    break;
                 }
             }
         }
-        return !hasAnyFilter;
+        if (!hasAnyFilter) return true;
+        return isBlacklist ? !matched : matched;
     }
 
     @Nullable
@@ -169,6 +183,7 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putInt("Priority", priority);
+        output.putBoolean("IsBlacklist", isBlacklist);
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack stack = filterInventory.getStackInSlot(i);
             if (!stack.isEmpty()) {
@@ -181,6 +196,7 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
         this.priority = input.getIntOr("Priority", 0);
+        this.isBlacklist = input.getBooleanOr("IsBlacklist", false);
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack stack = input.read("Filter_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
             filterInventory.setStackInSlot(i, stack);

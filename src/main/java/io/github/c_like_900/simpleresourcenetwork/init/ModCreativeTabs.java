@@ -27,7 +27,6 @@ public class ModCreativeTabs {
                         output.accept(ModBlocks.IMPORT_BUS.get());
                         output.accept(ModBlocks.EXPORT_BUS.get());
                         output.accept(ModBlocks.GRID.get());
-                        output.accept(ModBlocks.CRAFTING_GRID.get());
 
                         // Global Network Upgrades
                         output.accept(ModItems.UPGRADE_IRON.get());

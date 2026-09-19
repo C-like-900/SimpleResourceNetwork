@@ -47,6 +47,33 @@ public class ControllerBlock extends Block implements EntityBlock {
     }
 
     @Override
+    protected net.minecraft.world.InteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState state, Level level, BlockPos pos, net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hitResult) {
+        if (!level.isClientSide()) {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof ControllerBlockEntity controller) {
+                int toAdd = 0;
+                if (stack.is(net.minecraft.world.item.Items.REDSTONE)) {
+                    toAdd = 2500;
+                } else if (stack.is(net.minecraft.world.item.Items.REDSTONE_BLOCK)) {
+                    toAdd = 25000;
+                } else if (stack.is(net.minecraft.world.item.Items.COAL) || stack.is(net.minecraft.world.item.Items.CHARCOAL)) {
+                    toAdd = 1000;
+                }
+
+                if (toAdd > 0 && controller.getEnergyStorage().getEnergyStored() < controller.getEnergyStorage().getMaxEnergyStored()) {
+                    controller.getEnergyStorage().receiveEnergy(toAdd, false);
+                    if (!player.isCreative()) {
+                        stack.shrink(1);
+                    }
+                    level.playSound(null, pos, net.minecraft.sounds.SoundEvents.EXPERIENCE_ORB_PICKUP, net.minecraft.sounds.SoundSource.BLOCKS, 0.5f, 1.2f);
+                    return net.minecraft.world.InteractionResult.SUCCESS;
+                }
+            }
+        }
+        return useWithoutItem(state, level, pos, player, hitResult);
+    }
+
+    @Override
     protected net.minecraft.world.InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, net.minecraft.world.entity.player.Player player, net.minecraft.world.phys.BlockHitResult hitResult) {
         if (!level.isClientSide() && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
             BlockEntity be = level.getBlockEntity(pos);

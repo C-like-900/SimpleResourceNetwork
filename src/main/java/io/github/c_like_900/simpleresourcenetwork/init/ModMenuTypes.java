@@ -18,9 +18,6 @@ public class ModMenuTypes {
     public static final DeferredHolder<MenuType<?>, MenuType<GridMenu>> GRID_MENU =
             MENUS.register("grid", () -> IMenuTypeExtension.create(GridMenu::new));
 
-    public static final DeferredHolder<MenuType<?>, MenuType<CraftingGridMenu>> CRAFTING_GRID_MENU =
-            MENUS.register("crafting_grid", () -> IMenuTypeExtension.create(CraftingGridMenu::new));
-
     public static final DeferredHolder<MenuType<?>, MenuType<ControllerMenu>> CONTROLLER_MENU =
             MENUS.register("controller", () -> IMenuTypeExtension.create(ControllerMenu::new));
 

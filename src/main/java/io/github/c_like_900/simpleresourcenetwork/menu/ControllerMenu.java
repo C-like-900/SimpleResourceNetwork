@@ -36,10 +36,11 @@ public class ControllerMenu extends AbstractContainerMenu {
                 : ContainerLevelAccess.NULL;
         this.data = data;
 
-        // 4 Upgrade Slots (arranged horizontally in center)
+        // 4 Dedicated Upgrade Slots: 0=Import, 1=Export, 2=Storage, 3=Energy
         if (blockEntity != null) {
+            int[] slotX = {20, 60, 100, 140};
             for (int i = 0; i < 4; i++) {
-                this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), i, 53 + i * 20, 62) {
+                this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), i, slotX[i], 62) {
                     @Override
                     public boolean mayPlace(ItemStack stack) {
                         return stack.getItem() instanceof UpgradeItem;

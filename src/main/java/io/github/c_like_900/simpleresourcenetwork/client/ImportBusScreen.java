@@ -2,6 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.menu.ImportBusMenu;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -10,10 +11,42 @@ import net.minecraft.world.entity.player.Inventory;
  * Screen for the Import Bus.
  */
 public class ImportBusScreen extends AbstractContainerScreen<ImportBusMenu> {
+    private Button modeButton;
 
     public ImportBusScreen(ImportBusMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 176, 138);
-        this.inventoryLabelY = 46;
+        super(menu, playerInventory, title, 176, 154);
+        this.inventoryLabelY = 58;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        int x = this.leftPos;
+        int y = this.topPos;
+
+        // Whitelist / Blacklist Mode Button
+        this.modeButton = this.addRenderableWidget(Button.builder(getModeText(), b -> sendButton(0))
+                .bounds(x + 76, y + 17, 92, 14).build());
+    }
+
+    @Override
+    public void containerTick() {
+        super.containerTick();
+        if (modeButton != null) {
+            modeButton.setMessage(getModeText());
+        }
+    }
+
+    private Component getModeText() {
+        return menu.isBlacklist()
+                ? Component.literal("Чёрный список")
+                : Component.literal("Белый список");
+    }
+
+    private void sendButton(int buttonId) {
+        if (this.minecraft != null && this.minecraft.gameMode != null) {
+            this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, buttonId);
+        }
     }
 
     @Override
@@ -27,19 +60,19 @@ public class ImportBusScreen extends AbstractContainerScreen<ImportBusMenu> {
         extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF181818);
 
         // Header bar with blue accent
-        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 16, 0xFF203548);
+        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF203548);
 
         // 9 Filter slots backdrop
         for (int i = 0; i < 9; i++) {
             int px = x + 7 + i * 18;
-            int py = y + 25;
+            int py = y + 33;
             extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E1E);
             extractor.outline(px, py, 18, 18, 0xFF337799);
         }
 
         // Player Inventory backdrop
         int startX = x + 7;
-        int startY = y + 55;
+        int startY = y + 69;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 int px = startX + col * 18;
@@ -61,7 +94,7 @@ public class ImportBusScreen extends AbstractContainerScreen<ImportBusMenu> {
     @Override
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
         extractor.text(this.font, this.title, 8, 5, 0xFF70C0E0, false);
-        extractor.text(this.font, Component.literal("Фильтр (пусто = всё):"), 8, 16, 0xFFAAAAAA, false);
+        extractor.text(this.font, Component.literal("Фильтр:"), 8, 20, 0xFFAAAAAA, false);
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }
 }

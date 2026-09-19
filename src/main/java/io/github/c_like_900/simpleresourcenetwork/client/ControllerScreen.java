@@ -46,9 +46,10 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             extractor.fillGradient(energyX + 1, energyY + 1, energyX + 1 + fillWidth, energyY + barHeight - 1, 0xFFDD3311, 0xFFFFAA00);
         }
 
-        // Upgrade slots backdrop (4 slots)
+        // Dedicated Upgrade slots backdrop (4 slots: 0=Import, 1=Export, 2=Storage, 3=Energy)
+        int[] slotXPositions = {19, 59, 99, 139};
         for (int i = 0; i < 4; i++) {
-            int slotX = x + 52 + i * 20;
+            int slotX = x + slotXPositions[i];
             int slotY = y + 61;
             extractor.fill(slotX, slotY, slotX + 18, slotY + 18, 0xFF1E1E1E);
             extractor.outline(slotX, slotY, 18, 18, 0xFF886622);
@@ -93,7 +94,11 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         String nodesStr = "Узлов: " + menu.getNodeCount();
         extractor.text(this.font, Component.literal(nodesStr), 110, 38, 0xFFAAAAAA, false);
 
-        extractor.text(this.font, Component.literal("Глобальные улучшения:"), 35, 51, 0xFFDDAA44, false);
+        // Dedicated slot labels
+        extractor.text(this.font, Component.literal("Импорт"), 16, 51, 0xFF70C0E0, false);
+        extractor.text(this.font, Component.literal("Экспорт"), 54, 51, 0xFFFFAA44, false);
+        extractor.text(this.font, Component.literal("Хран."), 96, 51, 0xFFFFDD66, false);
+        extractor.text(this.font, Component.literal("Энерг."), 134, 51, 0xFF88FF88, false);
 
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }

@@ -20,7 +20,6 @@ public class ModItems {
     public static final DeferredItem<BlockItem> IMPORT_BUS = ITEMS.registerSimpleBlockItem(ModBlocks.IMPORT_BUS);
     public static final DeferredItem<BlockItem> EXPORT_BUS = ITEMS.registerSimpleBlockItem(ModBlocks.EXPORT_BUS);
     public static final DeferredItem<BlockItem> GRID = ITEMS.registerSimpleBlockItem(ModBlocks.GRID);
-    public static final DeferredItem<BlockItem> CRAFTING_GRID = ITEMS.registerSimpleBlockItem(ModBlocks.CRAFTING_GRID);
 
     // Global Upgrades (Tier 1-5)
     public static final DeferredItem<UpgradeItem> UPGRADE_IRON = ITEMS.registerItem(

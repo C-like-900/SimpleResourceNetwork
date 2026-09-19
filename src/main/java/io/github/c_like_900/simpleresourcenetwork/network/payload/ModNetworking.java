@@ -1,7 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.network.payload;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
-import io.github.c_like_900.simpleresourcenetwork.menu.CraftingGridMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -35,8 +34,6 @@ public class ModNetworking {
         context.enqueueWork(() -> {
             if (context.player().containerMenu instanceof GridMenu menu) {
                 menu.setClientStoredItems(payload.items());
-            } else if (context.player().containerMenu instanceof CraftingGridMenu menu) {
-                menu.setClientStoredItems(payload.items());
             }
         });
     }
@@ -45,13 +42,6 @@ public class ModNetworking {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer serverPlayer) {
                 if (serverPlayer.containerMenu instanceof GridMenu menu) {
-                    if (payload.isExtract()) {
-                        menu.extractToHand(payload.stack(), payload.amount());
-                    } else {
-                        menu.insertFromHand(serverPlayer);
-                    }
-                    menu.syncToPlayer(serverPlayer);
-                } else if (serverPlayer.containerMenu instanceof CraftingGridMenu menu) {
                     if (payload.isExtract()) {
                         menu.extractToHand(payload.stack(), payload.amount());
                     } else {

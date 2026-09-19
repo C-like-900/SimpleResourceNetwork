@@ -40,6 +40,24 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
 
     private ResourceNetwork network;
     private int tickCount = 0;
+    private boolean isBlacklist = false;
+
+    protected final net.minecraft.world.inventory.ContainerData dataAccess = new net.minecraft.world.inventory.ContainerData() {
+        @Override
+        public int get(int index) {
+            return isBlacklist ? 1 : 0;
+        }
+
+        @Override
+        public void set(int index, int value) {
+            isBlacklist = (value != 0);
+        }
+
+        @Override
+        public int getCount() {
+            return 1;
+        }
+    };
 
     public ImportBusBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.IMPORT_BUS.get(), pos, state);
@@ -49,13 +67,22 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
         return filterInventory;
     }
 
+    public boolean isBlacklist() {
+        return isBlacklist;
+    }
+
+    public void setBlacklist(boolean blacklist) {
+        this.isBlacklist = blacklist;
+        setChanged();
+    }
+
     public void serverTick() {
         if (level == null || level.isClientSide()) return;
         if (getNetwork() == null || !getNetwork().isActive()) return;
 
         ControllerBlockEntity controller = network.getController();
-        int interval = controller != null ? controller.getTransferInterval() : 20;
-        int stackLimit = controller != null ? controller.getTransferStackSize() : 4;
+        int interval = controller != null ? controller.getImportInterval() : 20;
+        int stackLimit = controller != null ? controller.getImportStackSize() : 4;
 
         tickCount++;
         if (tickCount % interval != 0) return;
@@ -108,16 +135,19 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
 
     private boolean matchesFilter(ItemStack stack) {
         boolean hasAnyFilter = false;
+        boolean matched = false;
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack filter = filterInventory.getStackInSlot(i);
             if (!filter.isEmpty()) {
                 hasAnyFilter = true;
                 if (ItemStack.isSameItemSameComponents(filter, stack)) {
-                    return true;
+                    matched = true;
+                    break;
                 }
             }
         }
-        return !hasAnyFilter;
+        if (!hasAnyFilter) return true;
+        return isBlacklist ? !matched : matched;
     }
 
     @Override
@@ -128,7 +158,7 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
     @Nullable
     @Override
     public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
-        return new ImportBusMenu(containerId, playerInventory, this);
+        return new ImportBusMenu(containerId, playerInventory, this, dataAccess);
     }
 
     @Override
@@ -158,6 +188,7 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
+        output.putBoolean("IsBlacklist", isBlacklist);
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack stack = filterInventory.getStackInSlot(i);
             if (!stack.isEmpty()) {
@@ -169,6 +200,7 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
+        this.isBlacklist = input.getBooleanOr("IsBlacklist", false);
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack stack = input.read("Filter_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
             filterInventory.setStackInSlot(i, stack);

@@ -23,6 +23,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.ItemUtil;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -39,6 +40,24 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
 
     private ResourceNetwork network;
     private int tickCount = 0;
+    private boolean isBlacklist = false;
+
+    protected final net.minecraft.world.inventory.ContainerData dataAccess = new net.minecraft.world.inventory.ContainerData() {
+        @Override
+        public int get(int index) {
+            return isBlacklist ? 1 : 0;
+        }
+
+        @Override
+        public void set(int index, int value) {
+            isBlacklist = (value != 0);
+        }
+
+        @Override
+        public int getCount() {
+            return 1;
+        }
+    };
 
     public ExportBusBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.EXPORT_BUS.get(), pos, state);
@@ -48,13 +67,22 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
         return filterInventory;
     }
 
+    public boolean isBlacklist() {
+        return isBlacklist;
+    }
+
+    public void setBlacklist(boolean blacklist) {
+        this.isBlacklist = blacklist;
+        setChanged();
+    }
+
     public void serverTick() {
         if (level == null || level.isClientSide()) return;
         if (getNetwork() == null || !getNetwork().isActive()) return;
 
         ControllerBlockEntity controller = network.getController();
-        int interval = controller != null ? controller.getTransferInterval() : 20;
-        int stackLimit = controller != null ? controller.getTransferStackSize() : 4;
+        int interval = controller != null ? controller.getExportInterval() : 20;
+        int stackLimit = controller != null ? controller.getExportStackSize() : 4;
 
         tickCount++;
         if (tickCount % interval != 0) return;
@@ -75,23 +103,52 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
         }
         if (handler == null) return;
 
-        for (int i = 0; i < filterInventory.getSlots(); i++) {
-            ItemStack filter = filterInventory.getStackInSlot(i);
-            if (filter.isEmpty()) continue;
+        if (!isBlacklist) {
+            for (int i = 0; i < filterInventory.getSlots(); i++) {
+                ItemStack filter = filterInventory.getStackInSlot(i);
+                if (filter.isEmpty()) continue;
 
-            ItemStack simulatedExtract = network.extractItem(filter, stackLimit, true);
-            if (simulatedExtract.isEmpty()) continue;
-
-            ItemStack remainder = ItemUtil.insertItemReturnRemaining(handler, simulatedExtract, true, null);
-            int accepted = simulatedExtract.getCount() - remainder.getCount();
-            if (accepted > 0) {
-                ItemStack actualExtract = network.extractItem(filter, accepted, false);
-                if (!actualExtract.isEmpty()) {
-                    ItemUtil.insertItemReturnRemaining(handler, actualExtract, false, null);
+                if (exportStack(handler, filter, stackLimit)) {
                     break;
                 }
             }
+        } else {
+            List<ItemStack> storedItems = network.getAllStoredItems();
+            for (ItemStack stored : storedItems) {
+                if (stored.isEmpty()) continue;
+                if (!isInFilter(stored)) {
+                    if (exportStack(handler, stored, stackLimit)) {
+                        break;
+                    }
+                }
+            }
         }
+    }
+
+    private boolean isInFilter(ItemStack stack) {
+        for (int i = 0; i < filterInventory.getSlots(); i++) {
+            ItemStack filter = filterInventory.getStackInSlot(i);
+            if (!filter.isEmpty() && ItemStack.isSameItemSameComponents(filter, stack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean exportStack(ResourceHandler<ItemResource> handler, ItemStack target, int stackLimit) {
+        ItemStack simulatedExtract = network.extractItem(target, stackLimit, true);
+        if (simulatedExtract.isEmpty()) return false;
+
+        ItemStack remainder = ItemUtil.insertItemReturnRemaining(handler, simulatedExtract, true, null);
+        int accepted = simulatedExtract.getCount() - remainder.getCount();
+        if (accepted > 0) {
+            ItemStack actualExtract = network.extractItem(target, accepted, false);
+            if (!actualExtract.isEmpty()) {
+                ItemUtil.insertItemReturnRemaining(handler, actualExtract, false, null);
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -102,7 +159,7 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
     @Nullable
     @Override
     public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
-        return new ExportBusMenu(containerId, playerInventory, this);
+        return new ExportBusMenu(containerId, playerInventory, this, dataAccess);
     }
 
     @Override
@@ -132,6 +189,7 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
+        output.putBoolean("IsBlacklist", isBlacklist);
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack stack = filterInventory.getStackInSlot(i);
             if (!stack.isEmpty()) {
@@ -143,6 +201,7 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
+        this.isBlacklist = input.getBooleanOr("IsBlacklist", false);
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack stack = input.read("Filter_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
             filterInventory.setStackInSlot(i, stack);
