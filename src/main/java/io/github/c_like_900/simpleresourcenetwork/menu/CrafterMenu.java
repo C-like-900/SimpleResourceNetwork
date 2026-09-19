@@ -5,6 +5,8 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.item.UpgradeItem;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -22,6 +24,8 @@ public class CrafterMenu extends AbstractContainerMenu {
     private final CrafterBlockEntity blockEntity;
     private final ContainerData data;
 
+    private final Container activeCraftContainer = new SimpleContainer(1);
+
     // Client constructor
     public CrafterMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory,
@@ -36,11 +40,11 @@ public class CrafterMenu extends AbstractContainerMenu {
         this.data = data;
         this.addDataSlots(data);
 
-        // 9 Pattern Slots (3x3 at x=62, y=18)
+        // 9 Pattern Slots (3x3 at x=88, y=18)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 3; col++) {
                 int slotIndex = col + row * 3;
-                this.addSlot(new SlotItemHandler(blockEntity.getPatternInventory(), slotIndex, 62 + col * 18, 18 + row * 18) {
+                this.addSlot(new SlotItemHandler(blockEntity.getPatternInventory(), slotIndex, 88 + col * 18, 18 + row * 18) {
                     @Override
                     public boolean mayPlace(ItemStack stack) {
                         return stack.is(ModItems.CRAFTING_PATTERN.get());
@@ -54,16 +58,16 @@ public class CrafterMenu extends AbstractContainerMenu {
             }
         }
 
-        // 1 Upgrade Slot (at x=134, y=36)
-        this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 0, 134, 36) {
+        // Slot 9: Active Craft Display Slot (read-only, at x=28, y=20)
+        this.addSlot(new Slot(activeCraftContainer, 0, 28, 20) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return stack.getItem() instanceof UpgradeItem;
+                return false;
             }
 
             @Override
-            public int getMaxStackSize() {
-                return 1;
+            public boolean mayPickup(Player player) {
+                return false;
             }
         });
 
@@ -100,6 +104,23 @@ public class CrafterMenu extends AbstractContainerMenu {
         return data.get(3) == 1;
     }
 
+    public ItemStack getActiveCraftItem() {
+        return activeCraftContainer.getItem(0);
+    }
+
+    @Override
+    public void broadcastChanges() {
+        super.broadcastChanges();
+        if (blockEntity != null) {
+            ItemStack current = (blockEntity.getCurrentJob() != null && blockEntity.isBusy())
+                    ? blockEntity.getCurrentJob().output()
+                    : ItemStack.EMPTY;
+            if (!ItemStack.matches(activeCraftContainer.getItem(0), current)) {
+                activeCraftContainer.setItem(0, current);
+            }
+        }
+    }
+
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
         ItemStack itemstack = ItemStack.EMPTY;
@@ -109,21 +130,21 @@ public class CrafterMenu extends AbstractContainerMenu {
             ItemStack stackInSlot = slot.getItem();
             itemstack = stackInSlot.copy();
 
-            // From Crafter slots (0..9) to player inventory
-            if (index < 10) {
+            // From Pattern slots (0..8) to player inventory
+            if (index < 9) {
                 if (!this.moveItemStackTo(stackInSlot, 10, 46, true)) {
                     return ItemStack.EMPTY;
                 }
                 slot.onQuickCraft(stackInSlot, itemstack);
             }
-            // From Player Inventory to Crafter slots
+            // Slot 9 is active craft display: cannot quick move
+            else if (index == 9) {
+                return ItemStack.EMPTY;
+            }
+            // From Player Inventory to Pattern slots
             else {
                 if (stackInSlot.is(ModItems.CRAFTING_PATTERN.get())) {
                     if (!this.moveItemStackTo(stackInSlot, 0, 9, false)) {
-                        return ItemStack.EMPTY;
-                    }
-                } else if (stackInSlot.getItem() instanceof UpgradeItem) {
-                    if (!this.moveItemStackTo(stackInSlot, 9, 10, false)) {
                         return ItemStack.EMPTY;
                     }
                 } else if (index < 37) {

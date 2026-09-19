@@ -127,6 +127,11 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         return outputPreview;
     }
 
+    public void setOutputPreview(ItemStack preview) {
+        this.outputPreview = preview != null ? preview : ItemStack.EMPTY;
+        setChanged();
+    }
+
     public void updateOutputPreview() {
         if (level == null) return;
 

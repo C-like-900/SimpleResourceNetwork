@@ -12,6 +12,15 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.Level;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * Menu for the Pattern Terminal (Стол кодирования шаблонов).
@@ -20,6 +29,7 @@ import net.minecraft.world.item.ItemStack;
 public class PatternTerminalMenu extends AbstractContainerMenu {
     private final PatternTerminalBlockEntity blockEntity;
     private final Container patternContainer = new SimpleContainer(2);
+    private final Container ghostCraftContainer = new SimpleContainer(10);
 
     // Client constructor
     public PatternTerminalMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
@@ -34,25 +44,18 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
         if (blockEntity != null) {
             patternContainer.setItem(0, blockEntity.getInputPattern());
             patternContainer.setItem(1, blockEntity.getOutputPattern());
+            for (int i = 0; i < 9; i++) {
+                ghostCraftContainer.setItem(i, blockEntity.getGhostSlot(i));
+            }
+            ghostCraftContainer.setItem(9, blockEntity.getOutputPreview());
+            updateRecipeResult(playerInventory.player);
         }
 
         // Slots 0..8: 3x3 Ghost Crafting Grid (at x=26, y=20)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 3; col++) {
                 int slotIndex = col + row * 3;
-                this.addSlot(new Slot(new SimpleContainer(9), slotIndex, 26 + col * 18, 20 + row * 18) {
-                    @Override
-                    public ItemStack getItem() {
-                        return blockEntity != null ? blockEntity.getGhostSlot(slotIndex) : ItemStack.EMPTY;
-                    }
-
-                    @Override
-                    public void set(ItemStack stack) {
-                        if (blockEntity != null) {
-                            blockEntity.setGhostSlot(slotIndex, stack);
-                        }
-                    }
-
+                this.addSlot(new Slot(ghostCraftContainer, slotIndex, 26 + col * 18, 20 + row * 18) {
                     @Override
                     public boolean mayPlace(ItemStack stack) {
                         return false;
@@ -67,12 +70,7 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
         }
 
         // Slot 9: Output Preview Slot (at x=100, y=38)
-        this.addSlot(new Slot(new SimpleContainer(1), 0, 100, 38) {
-            @Override
-            public ItemStack getItem() {
-                return blockEntity != null ? blockEntity.getOutputPreview() : ItemStack.EMPTY;
-            }
-
+        this.addSlot(new Slot(ghostCraftContainer, 9, 100, 38) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;
@@ -95,7 +93,14 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             public void setChanged() {
                 super.setChanged();
                 if (blockEntity != null) {
-                    blockEntity.setInputPattern(patternContainer.getItem(0));
+                    ItemStack st = patternContainer.getItem(0);
+                    blockEntity.setInputPattern(st);
+                    if (st.is(ModItems.CRAFTING_PATTERN.get())) {
+                        for (int i = 0; i < 9; i++) {
+                            ghostCraftContainer.setItem(i, blockEntity.getGhostSlot(i));
+                        }
+                        updateRecipeResult(playerInventory.player);
+                    }
                 }
             }
         });
@@ -137,18 +142,17 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
     public void clicked(int slotId, int button, ContainerInput clickType, Player player) {
         // Handle Ghost 3x3 Grid (Slots 0..8)
         if (slotId >= 0 && slotId < 9) {
-            if (blockEntity != null) {
-                ItemStack carried = getCarried();
-                if (button == 1) { // Right click: clear ghost slot
-                    blockEntity.setGhostSlot(slotId, ItemStack.EMPTY);
-                } else { // Left click: set ghost slot or clear if empty
-                    if (carried.isEmpty()) {
-                        blockEntity.setGhostSlot(slotId, ItemStack.EMPTY);
-                    } else {
-                        blockEntity.setGhostSlot(slotId, carried.copyWithCount(1));
-                    }
-                }
+            ItemStack carried = getCarried();
+            if (button == 1) { // Right click: clear ghost slot
+                ghostCraftContainer.setItem(slotId, ItemStack.EMPTY);
+            } else { // Left click: set ghost slot or clear if empty
+                ghostCraftContainer.setItem(slotId, carried.isEmpty() ? ItemStack.EMPTY : carried.copyWithCount(1));
             }
+            if (blockEntity != null) {
+                blockEntity.setGhostSlot(slotId, ghostCraftContainer.getItem(slotId));
+            }
+            updateRecipeResult(player);
+            broadcastChanges();
             return;
         }
 
@@ -166,6 +170,34 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
         }
     }
 
+    public void updateRecipeResult(Player player) {
+        Level level = player.level();
+        List<ItemStack> list = new ArrayList<>(9);
+        boolean any = false;
+        for (int i = 0; i < 9; i++) {
+            ItemStack st = ghostCraftContainer.getItem(i);
+            list.add(st);
+            if (!st.isEmpty()) any = true;
+        }
+        if (!any) {
+            ghostCraftContainer.setItem(9, ItemStack.EMPTY);
+            if (blockEntity != null) blockEntity.setOutputPreview(ItemStack.EMPTY);
+            return;
+        }
+        if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            CraftingInput input = CraftingInput.of(3, 3, list);
+            Optional<RecipeHolder<CraftingRecipe>> match = serverLevel.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, serverLevel);
+            if (match.isPresent()) {
+                ItemStack res = match.get().value().assemble(input);
+                ghostCraftContainer.setItem(9, res);
+                if (blockEntity != null) blockEntity.setOutputPreview(res);
+            } else {
+                ghostCraftContainer.setItem(9, ItemStack.EMPTY);
+                if (blockEntity != null) blockEntity.setOutputPreview(ItemStack.EMPTY);
+            }
+        }
+    }
+
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (blockEntity != null) {
@@ -179,6 +211,9 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
                 return success;
             } else if (id == 1) { // Clear
                 blockEntity.clearGrid();
+                for (int i = 0; i < 10; i++) {
+                    ghostCraftContainer.setItem(i, ItemStack.EMPTY);
+                }
                 broadcastChanges();
                 return true;
             }

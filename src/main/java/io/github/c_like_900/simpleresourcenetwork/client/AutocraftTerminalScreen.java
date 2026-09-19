@@ -1,130 +1,45 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
-import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
-import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
-import io.github.c_like_900.simpleresourcenetwork.network.payload.GridActionPayload;
-import io.github.c_like_900.simpleresourcenetwork.network.payload.RequestCraftPayload;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.CancelCraftPayload;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.input.CharacterEvent;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.List;
 
 /**
- * Screen for the Autocrafting Terminal (Терминал автокрафта).
- * Shows both stored resources and craftable items, with craft ordering modal dialog.
+ * Screen for the Autocraft Terminal (Монитор автокрафта).
+ * Displays active and queued crafting jobs across the network with progress and cancellation.
  */
 public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTerminalMenu> {
-    public enum TabFilter {
-        ALL("Все"),
-        STORED("Склад"),
-        CRAFTABLE("Крафт");
-
-        private final String label;
-        TabFilter(String label) { this.label = label; }
-        public String getLabel() { return label; }
-        public TabFilter next() {
-            return values()[(ordinal() + 1) % values().length];
-        }
-    }
-
-    public record DisplayEntry(ItemStack stack, boolean isCraftable, PatternData pattern) {}
-
-    private EditBox searchBox;
+    private static final int VISIBLE_JOBS = 4;
+    private static final int CARD_HEIGHT = 26;
     private int scrollOffset = 0;
-    private static final int ITEMS_PER_ROW = 9;
-    private static final int VISIBLE_ROWS = 8;
-    private static final int ITEMS_PER_PAGE = ITEMS_PER_ROW * VISIBLE_ROWS;
-
-    private TabFilter currentTab = TabFilter.ALL;
-    private DarkButton tabBtn;
-    private boolean isScrolling = false;
-
-    // Craft Request Modal Dialog
-    private boolean dialogOpen = false;
-    private PatternData dialogPattern = null;
-    private int orderCount = 1;
 
     public AutocraftTerminalScreen(AutocraftTerminalMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 198, 266);
-        this.inventoryLabelX = 18;
-        this.inventoryLabelY = 170;
-    }
-
-    @Override
-    protected void init() {
-        super.init();
-
-        this.searchBox = new EditBox(this.font, this.leftPos + 68, this.topPos + 4, 76, 11, Component.literal("Search"));
-        this.searchBox.setMaxLength(30);
-        this.searchBox.setBordered(false);
-        this.searchBox.setVisible(true);
-        this.searchBox.setTextColor(0xFFFFFF);
-        this.addRenderableWidget(this.searchBox);
-
-        // Tab filter button at top right
-        this.tabBtn = this.addRenderableWidget(DarkButton.builder(Component.literal(currentTab.getLabel()), b -> {
-            currentTab = currentTab.next();
-            b.setMessage(Component.literal(currentTab.getLabel()));
-            scrollOffset = 0;
-        }).bounds(this.leftPos + 148, this.topPos + 3, 40, 13).build());
-    }
-
-    @Override
-    public boolean keyPressed(KeyEvent event) {
-        if (this.dialogOpen) {
-            if (event.key() == 256) { // ESC: close dialog
-                this.dialogOpen = false;
-                return true;
-            }
-        }
-        if (this.searchBox != null && this.searchBox.isFocused()) {
-            if (event.key() == 256) {
-                this.searchBox.setFocused(false);
-                return true;
-            }
-            if (this.searchBox.keyPressed(event)) {
-                this.scrollOffset = 0;
-                return true;
-            }
-        }
-        return super.keyPressed(event);
-    }
-
-    @Override
-    public boolean charTyped(CharacterEvent event) {
-        if (this.searchBox != null && this.searchBox.isFocused()) {
-            if (this.searchBox.charTyped(event)) {
-                this.scrollOffset = 0;
-                return true;
-            }
-        }
-        return super.charTyped(event);
+        super(menu, playerInventory, Component.literal("Монитор автокрафта"), 198, 222);
+        this.inventoryLabelX = 8;
+        this.inventoryLabelY = 129;
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (dialogOpen) return true;
-
-        List<DisplayEntry> items = getFilteredEntries();
-        int totalRows = (int) Math.ceil((double) items.size() / ITEMS_PER_ROW);
-        int maxOffset = Math.max(0, totalRows - VISIBLE_ROWS);
-
-        if (scrollY > 0 && scrollOffset > 0) {
-            scrollOffset--;
+        List<ActiveCraftRecord> jobs = this.menu.getActiveJobs();
+        int maxScroll = Math.max(0, jobs.size() - VISIBLE_JOBS);
+        if (scrollY > 0) {
+            scrollOffset = Math.max(0, scrollOffset - 1);
             return true;
-        } else if (scrollY < 0 && scrollOffset < maxOffset) {
-            scrollOffset++;
+        } else if (scrollY < 0) {
+            scrollOffset = Math.min(maxScroll, scrollOffset + 1);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -135,52 +50,25 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         double mouseX = event.x();
         double mouseY = event.y();
 
-        if (dialogOpen) {
-            handleDialogClick(mouseX, mouseY);
-            return true;
-        }
+        if (event.button() == 0) {
+            List<ActiveCraftRecord> jobs = this.menu.getActiveJobs();
+            int startIndex = Math.min(scrollOffset, Math.max(0, jobs.size() - VISIBLE_JOBS));
 
-        // Scrollbar interaction
-        int sbX = this.leftPos + 172;
-        int sbY = this.topPos + 19;
-        int sbW = 12;
-        int sbH = VISIBLE_ROWS * 18 + 2;
-        if (mouseX >= sbX && mouseX <= sbX + sbW && mouseY >= sbY && mouseY <= sbY + sbH) {
-            isScrolling = true;
-            updateScrollFromMouse(mouseY);
-            return true;
-        }
+            for (int i = 0; i < VISIBLE_JOBS; i++) {
+                int jobIdx = startIndex + i;
+                if (jobIdx >= jobs.size()) break;
 
-        // Grid slots click handling
-        int gridX = this.leftPos + 8;
-        int gridY = this.topPos + 20;
+                ActiveCraftRecord job = jobs.get(jobIdx);
+                int cardY = this.topPos + 20 + i * CARD_HEIGHT;
+                int cancelX = this.leftPos + 144;
+                int cancelY = cardY + 4;
+                int cancelW = 42;
+                int cancelH = 16;
 
-        if (mouseX >= gridX && mouseX < gridX + 9 * 18 && mouseY >= gridY && mouseY < gridY + VISIBLE_ROWS * 18) {
-            int col = (int) (mouseX - gridX) / 18;
-            int row = (int) (mouseY - gridY) / 18;
-            int slotIndex = col + row * ITEMS_PER_ROW;
-            int itemIndex = scrollOffset * ITEMS_PER_ROW + slotIndex;
-
-            List<DisplayEntry> entries = getFilteredEntries();
-            if (itemIndex >= 0 && itemIndex < entries.size()) {
-                DisplayEntry entry = entries.get(itemIndex);
-
-                if (entry.isCraftable) {
-                    // Open Craft Ordering Modal Dialog
-                    this.dialogPattern = entry.pattern;
-                    this.orderCount = 1;
-                    this.dialogOpen = true;
-                    return true;
-                } else {
-                    // Normal storage extract
-                    int amount = (event.button() == 1) ? 1 : 64;
-                    ClientPacketDistributor.sendToServer(new GridActionPayload(entry.stack, amount, true));
-                    return true;
-                }
-            } else {
-                // Click on empty network space: insert carried item
-                if (!this.menu.getCarried().isEmpty()) {
-                    ClientPacketDistributor.sendToServer(new GridActionPayload(ItemStack.EMPTY, 0, false));
+                // Click on "Отмена" button
+                if (mouseX >= cancelX && mouseX <= cancelX + cancelW && mouseY >= cancelY && mouseY <= cancelY + cancelH) {
+                    ClientPacketDistributor.sendToServer(new CancelCraftPayload(job.crafterPos()));
+                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
                     return true;
                 }
             }
@@ -189,311 +77,139 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         return super.mouseClicked(event, doubleClick);
     }
 
-    private void handleDialogClick(double mouseX, double mouseY) {
-        int dw = 150;
-        int dh = 110;
-        int dx = this.leftPos + (imageWidth - dw) / 2;
-        int dy = this.topPos + (imageHeight - dh) / 2;
-
-        // Button +1 (dx+10, dy+35, 24, 14)
-        if (mouseX >= dx + 10 && mouseX <= dx + 34 && mouseY >= dy + 35 && mouseY <= dy + 49) {
-            orderCount = Math.min(1000, orderCount + 1);
-            return;
-        }
-        // Button +10 (dx+38, dy+35, 26, 14)
-        if (mouseX >= dx + 38 && mouseX <= dx + 64 && mouseY >= dy + 35 && mouseY <= dy + 49) {
-            orderCount = Math.min(1000, orderCount + 10);
-            return;
-        }
-        // Button +64 (dx+68, dy+35, 26, 14)
-        if (mouseX >= dx + 68 && mouseX <= dx + 94 && mouseY >= dy + 35 && mouseY <= dy + 49) {
-            orderCount = Math.min(1000, orderCount + 64);
-            return;
-        }
-        // Button Reset (dx+98, dy+35, 42, 14)
-        if (mouseX >= dx + 98 && mouseX <= dx + 140 && mouseY >= dy + 35 && mouseY <= dy + 49) {
-            orderCount = 1;
-            return;
-        }
-        // Button Start / Create (dx+10, dy+85, 60, 16)
-        if (mouseX >= dx + 10 && mouseX <= dx + 70 && mouseY >= dy + 85 && mouseY <= dy + 101) {
-            if (dialogPattern != null && orderCount > 0) {
-                ClientPacketDistributor.sendToServer(new RequestCraftPayload(dialogPattern, orderCount));
-            }
-            dialogOpen = false;
-            return;
-        }
-        // Button Cancel (dx+80, dy+85, 60, 16)
-        if (mouseX >= dx + 80 && mouseX <= dx + 140 && mouseY >= dy + 85 && mouseY <= dy + 101) {
-            dialogOpen = false;
-            return;
-        }
-    }
-
-    @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
-        isScrolling = false;
-        return super.mouseReleased(event);
-    }
-
-    @Override
-    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
-        if (this.isScrolling) {
-            updateScrollFromMouse(event.y());
-            return true;
-        }
-        return super.mouseDragged(event, deltaX, deltaY);
-    }
-
-    private void updateScrollFromMouse(double mouseY) {
-        int sbY = this.topPos + 19;
-        int sbH = VISIBLE_ROWS * 18 + 2;
-        List<DisplayEntry> items = getFilteredEntries();
-        int totalRows = (int) Math.ceil((double) items.size() / ITEMS_PER_ROW);
-        int maxOffset = Math.max(0, totalRows - VISIBLE_ROWS);
-
-        if (maxOffset <= 0) {
-            scrollOffset = 0;
-            return;
-        }
-
-        double relativeY = Math.clamp((mouseY - sbY) / sbH, 0.0, 1.0);
-        scrollOffset = (int) Math.round(relativeY * maxOffset);
-        scrollOffset = Math.clamp(scrollOffset, 0, maxOffset);
-    }
-
     @Override
     public void extractBackground(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Dark industrial background
-        extractor.fill(x, y, x + imageWidth, y + imageHeight, 0xFF242220);
-        extractor.outline(x, y, imageWidth, imageHeight, 0xFF886622);
-        extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF161412);
+        // Main industrial container panel (198 x 222)
+        extractor.fill(x, y, x + this.imageWidth, y + this.imageHeight, 0xFF2A2A2E);
+        extractor.outline(x, y, this.imageWidth, this.imageHeight, 0xFF4A4A52);
+        extractor.outline(x + 1, y + 1, this.imageWidth - 2, this.imageHeight - 2, 0xFF18181A);
 
         // Header bar
-        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 16, 0xFF382A14);
+        extractor.fill(x + 5, y + 4, x + this.imageWidth - 5, y + 17, 0xFF202024);
+        extractor.outline(x + 5, y + 4, this.imageWidth - 10, 13, 0xFF3E3E44);
+        extractor.text(this.font, Component.literal("Монитор автокрафта").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), x + 8, y + 6, 0xFFFFAA00, false);
 
-        // Search bar border
-        extractor.fill(x + 66, y + 2, x + 146, y + 16, 0xFF1A1816);
-        extractor.outline(x + 66, y + 2, 80, 14, 0xFF664411);
+        List<ActiveCraftRecord> jobs = this.menu.getActiveJobs();
+        String countText = "Задач: " + jobs.size();
+        int countWidth = this.font.width(countText);
+        extractor.text(this.font, Component.literal(countText).withStyle(ChatFormatting.YELLOW), x + this.imageWidth - 12 - countWidth, y + 6, 0xFFFFCC33, false);
 
-        // 72 items grid background (8 rows x 9 cols)
-        for (int r = 0; r < VISIBLE_ROWS; r++) {
-            for (int c = 0; c < ITEMS_PER_ROW; c++) {
-                int sx = x + 7 + c * 18;
-                int sy = y + 19 + r * 18;
-                extractor.fill(sx, sy, sx + 18, sy + 18, 0xFF181614);
-                extractor.outline(sx, sy, 18, 18, 0xFF383020);
+        // Active Jobs Area (x = 6..192, y = 19..125, height = 106)
+        int listX = x + 6;
+        int listY = y + 19;
+        int listW = 186;
+        int listH = 106;
+        extractor.fill(listX, listY, listX + listW, listY + listH, 0xFF1A1A1E);
+        extractor.outline(listX, listY, listW, listH, 0xFF35353C);
+
+        if (jobs.isEmpty()) {
+            // Empty state message
+            String empty1 = "Нет активных процессов автокрафта";
+            String empty2 = "Закажите крафт в терминале сети (+)";
+            int w1 = this.font.width(empty1);
+            int w2 = this.font.width(empty2);
+            extractor.text(this.font, Component.literal(empty1).withStyle(ChatFormatting.GRAY), listX + (listW - w1) / 2, listY + 38, 0xFFAAAAAA, false);
+            extractor.text(this.font, Component.literal(empty2).withStyle(ChatFormatting.DARK_GRAY), listX + (listW - w2) / 2, listY + 52, 0xFF777777, false);
+        } else {
+            int maxScroll = Math.max(0, jobs.size() - VISIBLE_JOBS);
+            int startIndex = Math.min(scrollOffset, maxScroll);
+
+            for (int i = 0; i < VISIBLE_JOBS; i++) {
+                int jobIdx = startIndex + i;
+                if (jobIdx >= jobs.size()) break;
+
+                ActiveCraftRecord job = jobs.get(jobIdx);
+                int cardX = listX + 2;
+                int cardY = listY + 2 + i * CARD_HEIGHT;
+                int cardW = listW - (maxScroll > 0 ? 9 : 4);
+                int cardH = CARD_HEIGHT - 2;
+
+                boolean cardHover = mouseX >= cardX && mouseX <= cardX + cardW && mouseY >= cardY && mouseY <= cardY + cardH;
+                int cardBg = cardHover ? 0xFF282420 : 0xFF22201E;
+                int cardBorder = cardHover ? 0xFF6D4C1B : 0xFF3D3425;
+
+                extractor.fill(cardX, cardY, cardX + cardW, cardY + cardH, cardBg);
+                extractor.outline(cardX, cardY, cardW, cardH, cardBorder);
+
+                // Crafted item icon
+                extractor.item(job.output(), cardX + 3, cardY + 3);
+
+                // Item Name (truncated if long)
+                String name = job.output().getHoverName().getString();
+                if (name.length() > 13) name = name.substring(0, 12) + "…";
+                extractor.text(this.font, Component.literal(name).withStyle(ChatFormatting.WHITE), cardX + 23, cardY + 3, 0xFFFFFFFF, false);
+
+                // Progress Bar
+                int barX = cardX + 23;
+                int barY = cardY + 14;
+                int barW = 60;
+                int barH = 5;
+                extractor.fill(barX, barY, barX + barW, barY + barH, 0xFF101012);
+                extractor.outline(barX, barY, barW, barH, 0xFF404048);
+
+                float progressPct = job.speedDelay() > 0 ? Math.min(1.0f, (float) job.progress() / job.speedDelay()) : 0f;
+                int fillW = (int) (progressPct * (barW - 2));
+                if (fillW > 0) {
+                    extractor.fill(barX + 1, barY + 1, barX + 1 + fillW, barY + barH - 1, 0xFFFF9800);
+                }
+
+                // Remaining Count Text
+                int totalCraft = Math.max(job.totalCount(), job.remainingCount());
+                String remainText = job.remainingCount() + "/" + totalCraft;
+                extractor.text(this.font, Component.literal(remainText).withStyle(ChatFormatting.YELLOW), barX + barW + 4, cardY + 13, 0xFFFFCC33, false);
+
+                // Cancel Button
+                int cancelX = cardX + cardW - 44;
+                int cancelY = cardY + 4;
+                int cancelW = 40;
+                int cancelH = 15;
+                boolean cancelHover = mouseX >= cancelX && mouseX <= cancelX + cancelW && mouseY >= cancelY && mouseY <= cancelY + cancelH;
+                int cancelBg = cancelHover ? 0xFF8A1E1E : 0xFF5A1515;
+                int cancelBorder = cancelHover ? 0xFFFF4444 : 0xFF9E2A2B;
+
+                extractor.fill(cancelX, cancelY, cancelX + cancelW, cancelY + cancelH, cancelBg);
+                extractor.outline(cancelX, cancelY, cancelW, cancelH, cancelBorder);
+                int btnTextW = this.font.width("Отмена");
+                extractor.text(this.font, Component.literal("Отмена"), cancelX + (cancelW - btnTextW) / 2, cancelY + 4, 0xFFFFFFFF, false);
+            }
+
+            // Scrollbar track & thumb if jobs exceed VISIBLE_JOBS
+            if (maxScroll > 0) {
+                int sbX = listX + listW - 6;
+                int sbY = listY + 2;
+                int sbW = 4;
+                int sbH = listH - 4;
+                extractor.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xFF141416);
+                int thumbH = Math.max(12, sbH * VISIBLE_JOBS / jobs.size());
+                int thumbY = sbY + (int) ((float) startIndex / maxScroll * (sbH - thumbH));
+                extractor.fill(sbX, thumbY, sbX + sbW, thumbY + thumbH, 0xFF555562);
             }
         }
 
-        // Scrollbar
-        int sbX = x + 172;
-        int sbY = y + 19;
-        int sbW = 12;
-        int sbH = VISIBLE_ROWS * 18 + 2;
-        extractor.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xFF1A1816);
-        extractor.outline(sbX, sbY, sbW, sbH, 0xFF443311);
+        // Inventory label
+        extractor.text(this.font, Component.literal("Инвентарь"), x + 8, y + 129, 0xFFB0B0B8, false);
 
-        List<DisplayEntry> entries = getFilteredEntries();
-        int totalRows = (int) Math.ceil((double) entries.size() / ITEMS_PER_ROW);
-        int maxScrollOffset = Math.max(0, totalRows - VISIBLE_ROWS);
-        int thumbH = Math.max(16, (int) ((float) VISIBLE_ROWS / Math.max(VISIBLE_ROWS, totalRows) * sbH));
-        int thumbY = sbY + (maxScrollOffset > 0 ? (int) ((float) scrollOffset / maxScrollOffset * (sbH - thumbH)) : 0);
-
-        if (maxScrollOffset > 0) {
-            extractor.fill(sbX + 1, thumbY, sbX + sbW - 1, thumbY + thumbH, 0xFF775522);
-            extractor.outline(sbX + 1, thumbY, sbW - 2, thumbH, 0xFFAA8833);
-        }
-
-        // Player inventory background
-        int pStartX = x + 17;
-        int pStartY = y + 183;
+        // Player Inventory Grid backdrop (3 rows x 9 columns at y=139)
+        int pStartX = x + 7;
+        int pStartY = y + 139;
         for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 9; c++) {
                 int sx = pStartX + c * 18;
                 int sy = pStartY + r * 18;
                 extractor.fill(sx, sy, sx + 18, sy + 18, 0xFF1E1E22);
-                extractor.outline(sx, sy, 18, 18, 0xFF2C2C34);
+                extractor.outline(sx, sy, 18, 18, 0xFF35353C);
             }
         }
-        int pHotbarY = y + 241;
+
+        // Player Hotbar Grid backdrop (1 row x 9 columns at y=197)
+        int hotbarY = y + 197;
         for (int c = 0; c < 9; c++) {
             int sx = pStartX + c * 18;
-            extractor.fill(sx, pHotbarY, sx + 18, pHotbarY + 18, 0xFF1E1E22);
-            extractor.outline(sx, pHotbarY, 18, 18, 0xFF383842);
+            extractor.fill(sx, hotbarY, sx + 18, hotbarY + 18, 0xFF1E1E22);
+            extractor.outline(sx, hotbarY, 18, 18, 0xFF35353C);
         }
-
-        // Render Entries
-        int startIndex = scrollOffset * ITEMS_PER_ROW;
-        for (int i = 0; i < ITEMS_PER_PAGE; i++) {
-            int itemIndex = startIndex + i;
-            if (itemIndex >= entries.size()) break;
-
-            DisplayEntry entry = entries.get(itemIndex);
-            int col = i % ITEMS_PER_ROW;
-            int row = i / ITEMS_PER_ROW;
-            int itemX = this.leftPos + 8 + col * 18;
-            int itemY = this.topPos + 20 + row * 18;
-
-            if (entry.isCraftable) {
-                // Gold glowing outline for craftable items
-                extractor.outline(itemX - 1, itemY - 1, 18, 18, 0xFFFFCC00);
-            }
-
-            extractor.item(entry.stack, itemX, itemY);
-            if (entry.isCraftable) {
-                extractor.text(this.font, Component.literal("★"), itemX + 10, itemY + 9, 0xFFFFDD33, false);
-            } else {
-                extractor.itemDecorations(this.font, entry.stack, itemX, itemY, String.valueOf(entry.stack.getCount()));
-            }
-        }
-
-        // Render Modal Dialog if open
-        if (dialogOpen && dialogPattern != null) {
-            renderCraftDialog(extractor, x, y);
-        }
-    }
-
-    private void renderCraftDialog(GuiGraphicsExtractor extractor, int x, int y) {
-        int dw = 150;
-        int dh = 110;
-        int dx = x + (imageWidth - dw) / 2;
-        int dy = y + (imageHeight - dh) / 2;
-
-        // Dialog background & border
-        extractor.fill(dx, dy, dx + dw, dy + dh, 0xFF1A1816);
-        extractor.outline(dx, dy, dw, dh, 0xFFFFB300);
-        extractor.outline(dx + 1, dy + 1, dw - 2, dh - 2, 0xFF332200);
-
-        // Header
-        extractor.fill(dx + 2, dy + 2, dx + dw - 2, dy + 16, 0xFF382A14);
-        extractor.text(this.font, Component.literal("Заказ автокрафта"), dx + 6, dy + 5, 0xFFFFCC33, false);
-
-        // Target item display
-        extractor.item(dialogPattern.output(), dx + 10, dy + 18);
-        extractor.text(this.font, Component.literal("Кол-во: " + orderCount), dx + 32, dy + 22, 0xFFFFFFFF, false);
-
-        // Buttons: [+1], [+10], [+64], [Сброс]
-        extractor.fill(dx + 10, dy + 35, dx + 34, dy + 49, 0xFF282828);
-        extractor.outline(dx + 10, dy + 35, 24, 14, 0xFF555555);
-        extractor.text(this.font, Component.literal("+1"), dx + 14, dy + 38, 0xFFFFFFFF, false);
-
-        extractor.fill(dx + 38, dy + 35, dx + 64, dy + 49, 0xFF282828);
-        extractor.outline(dx + 38, dy + 35, 26, 14, 0xFF555555);
-        extractor.text(this.font, Component.literal("+10"), dx + 41, dy + 38, 0xFFFFFFFF, false);
-
-        extractor.fill(dx + 68, dy + 35, dx + 94, dy + 49, 0xFF282828);
-        extractor.outline(dx + 68, dy + 35, 26, 14, 0xFF555555);
-        extractor.text(this.font, Component.literal("+64"), dx + 71, dy + 38, 0xFFFFFFFF, false);
-
-        extractor.fill(dx + 98, dy + 35, dx + 140, dy + 49, 0xFF282828);
-        extractor.outline(dx + 98, dy + 35, 42, 14, 0xFF555555);
-        extractor.text(this.font, Component.literal("Сброс"), dx + 102, dy + 38, 0xFFAAAAAA, false);
-
-        // Status text: check missing resources
-        boolean allAvailable = true;
-        Map<String, Integer> required = new LinkedHashMap<>();
-        for (ItemStack in : dialogPattern.inputs()) {
-            if (in != null && !in.isEmpty()) {
-                String name = in.getHoverName().getString();
-                required.put(name, required.getOrDefault(name, 0) + in.getCount() * orderCount);
-            }
-        }
-
-        for (Map.Entry<String, Integer> entry : required.entrySet()) {
-            int available = 0;
-            for (ItemStack st : menu.getStoredItems()) {
-                if (st.getHoverName().getString().equals(entry.getKey())) {
-                    available += st.getCount();
-                }
-            }
-            if (available < entry.getValue()) {
-                allAvailable = false;
-                break;
-            }
-        }
-
-        if (allAvailable) {
-            extractor.text(this.font, Component.literal("✓ Все ресурсы есть"), dx + 10, dy + 62, 0xFF55FF55, false);
-        } else {
-            extractor.text(this.font, Component.literal("✗ Не хватает ресурсов"), dx + 10, dy + 62, 0xFFFF5555, false);
-        }
-
-        // Action Buttons: [Создать] and [Отмена]
-        extractor.fill(dx + 10, dy + 85, dx + 70, dy + 101, allAvailable ? 0xFF1B4D2B : 0xFF333333);
-        extractor.outline(dx + 10, dy + 85, 60, 16, allAvailable ? 0xFF22AA55 : 0xFF555555);
-        extractor.text(this.font, Component.literal("Создать"), dx + 18, dy + 89, allAvailable ? 0xFF55FF55 : 0xFF888888, false);
-
-        extractor.fill(dx + 80, dy + 85, dx + 140, dy + 101, 0xFF4D1B1B);
-        extractor.outline(dx + 80, dy + 85, 60, 16, 0xFFAA2222);
-        extractor.text(this.font, Component.literal("Отмена"), dx + 90, dy + 89, 0xFFFF7777, false);
-    }
-
-    @Override
-    protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        extractor.text(this.font, Component.literal("Терминал"), 8, 5, 0xFFFFCC33, false);
-        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFFA0A0A0, false);
-    }
-
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(extractor, mouseX, mouseY, partialTick);
-
-        if (!dialogOpen && this.menu.getCarried().isEmpty()) {
-            List<DisplayEntry> entries = getFilteredEntries();
-            int startIndex = scrollOffset * ITEMS_PER_ROW;
-
-            for (int i = 0; i < ITEMS_PER_PAGE; i++) {
-                int itemIndex = startIndex + i;
-                if (itemIndex >= entries.size()) break;
-
-                DisplayEntry entry = entries.get(itemIndex);
-                int col = i % ITEMS_PER_ROW;
-                int row = i / ITEMS_PER_ROW;
-                int itemX = this.leftPos + 8 + col * 18;
-                int itemY = this.topPos + 20 + row * 18;
-
-                if (mouseX >= itemX && mouseX <= itemX + 16 && mouseY >= itemY && mouseY <= itemY + 16) {
-                    if (entry.isCraftable) {
-                        List<Component> tooltip = new ArrayList<>();
-                        tooltip.add(entry.stack.getHoverName().copy().withStyle(net.minecraft.ChatFormatting.GOLD));
-                        tooltip.add(Component.literal("§6★ Доступен для автокрафта"));
-                        tooltip.add(Component.literal("§eНажмите для заказа партии"));
-                        extractor.setTooltipForNextFrame(this.font, tooltip, Optional.empty(), mouseX, mouseY);
-                    } else {
-                        extractor.setTooltipForNextFrame(this.font, entry.stack, mouseX, mouseY);
-                    }
-                    break;
-                }
-            }
-        }
-    }
-
-    private List<DisplayEntry> getFilteredEntries() {
-        List<DisplayEntry> list = new ArrayList<>();
-
-        if (currentTab == TabFilter.ALL || currentTab == TabFilter.STORED) {
-            for (ItemStack st : this.menu.getStoredItems()) {
-                list.add(new DisplayEntry(st, false, null));
-            }
-        }
-
-        if (currentTab == TabFilter.ALL || currentTab == TabFilter.CRAFTABLE) {
-            for (PatternData p : this.menu.getCraftablePatterns()) {
-                list.add(new DisplayEntry(p.output(), true, p));
-            }
-        }
-
-        if (searchBox != null && !searchBox.getValue().trim().isEmpty()) {
-            String filter = searchBox.getValue().trim().toLowerCase();
-            list = list.stream()
-                    .filter(e -> e.stack.getHoverName().getString().toLowerCase().contains(filter))
-                    .collect(Collectors.toList());
-        }
-
-        return list;
     }
 }

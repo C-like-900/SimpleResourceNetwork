@@ -52,25 +52,12 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         }
     };
 
-    private final ItemStackHandler upgradeInventory = new ItemStackHandler(1) {
-        @Override
-        public boolean isItemValid(int slot, ItemStack stack) {
-            return stack.getItem() instanceof UpgradeItem;
-        }
+    public record QueuedCraft(PatternData pattern, int count) {}
 
-        @Override
-        public int getSlotLimit(int slot) {
-            return 1;
-        }
-
-        @Override
-        protected void onContentsChanged(int slot) {
-            setChanged();
-        }
-    };
-
+    private final java.util.Deque<QueuedCraft> jobQueue = new java.util.ArrayDeque<>();
     private PatternData currentJob = null;
     private int remainingCount = 0;
+    private int totalCount = 0;
     private int progress = 0;
 
     protected final ContainerData dataAccess = new ContainerData() {
@@ -137,16 +124,23 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return patternInventory;
     }
 
-    public ItemStackHandler getUpgradeInventory() {
-        return upgradeInventory;
+    public int getSpeedDelay() {
+        if (network != null && network.getController() != null) {
+            return network.getController().getCraftingInterval();
+        }
+        return 10;
     }
 
-    public int getSpeedDelay() {
-        ItemStack stack = upgradeInventory.getStackInSlot(0);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return Math.max(1, upgrade.getTier().getTickDelay() / 4);
-        }
-        return 20;
+    public PatternData getCurrentJob() {
+        return currentJob;
+    }
+
+    public int getRemainingCount() {
+        return remainingCount;
+    }
+
+    public int getProgress() {
+        return progress;
     }
 
     public boolean isBusy() {
@@ -178,18 +172,34 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return false;
     }
 
+    public int getTotalCount() {
+        return Math.max(totalCount, remainingCount);
+    }
+
+    public java.util.Deque<QueuedCraft> getJobQueue() {
+        return jobQueue;
+    }
+
     public boolean startCraft(PatternData pattern, int count) {
-        if (isBusy() || count <= 0) return false;
+        if (count <= 0 || pattern == null || !pattern.isValid()) return false;
+        if (isBusy()) {
+            jobQueue.add(new QueuedCraft(pattern, count));
+            setChanged();
+            return true;
+        }
         this.currentJob = pattern;
         this.remainingCount = count;
+        this.totalCount = count;
         this.progress = 0;
         setChanged();
         return true;
     }
 
     public void cancelCraft() {
+        this.jobQueue.clear();
         this.currentJob = null;
         this.remainingCount = 0;
+        this.totalCount = 0;
         this.progress = 0;
         setChanged();
     }
@@ -251,7 +261,16 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 progress = 0;
 
                 if (remainingCount <= 0) {
-                    currentJob = null;
+                    if (!jobQueue.isEmpty()) {
+                        QueuedCraft next = jobQueue.poll();
+                        currentJob = next.pattern();
+                        remainingCount = next.count();
+                        totalCount = next.count();
+                        progress = 0;
+                    } else {
+                        currentJob = null;
+                        totalCount = 0;
+                    }
                 }
                 setChanged();
             }
@@ -271,11 +290,8 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 output.store("Pattern_" + i, ItemStack.CODEC, stack);
             }
         }
-        ItemStack upgrade = upgradeInventory.getStackInSlot(0);
-        if (!upgrade.isEmpty()) {
-            output.store("Upgrade", ItemStack.CODEC, upgrade);
-        }
         output.putInt("RemainingCount", remainingCount);
+        output.putInt("TotalCount", totalCount);
         output.putInt("Progress", progress);
         if (currentJob != null) {
             output.store("CurrentJob", PatternData.CODEC, currentJob);
@@ -288,8 +304,8 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         for (int i = 0; i < patternInventory.getSlots(); i++) {
             patternInventory.setStackInSlot(i, input.read("Pattern_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY));
         }
-        upgradeInventory.setStackInSlot(0, input.read("Upgrade", ItemStack.CODEC).orElse(ItemStack.EMPTY));
         this.remainingCount = input.getIntOr("RemainingCount", 0);
+        this.totalCount = input.getIntOr("TotalCount", this.remainingCount);
         this.progress = input.getIntOr("Progress", 0);
         this.currentJob = input.read("CurrentJob", PatternData.CODEC).orElse(null);
     }

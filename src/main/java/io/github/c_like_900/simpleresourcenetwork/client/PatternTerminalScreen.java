@@ -25,11 +25,11 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
 
         // Button: Encode Pattern (id 0)
         this.addRenderableWidget(DarkButton.builder(Component.literal("Записать"), b -> sendButton(0))
-                .bounds(x + 85, y + 60, 50, 14).build());
+                .bounds(x + 84, y + 58, 50, 14).build());
 
         // Button: Clear Grid (id 1)
         this.addRenderableWidget(DarkButton.builder(Component.literal("Очистить"), b -> sendButton(1))
-                .bounds(x + 25, y + 76, 54, 12).build());
+                .bounds(x + 84, y + 74, 50, 13).build());
     }
 
     private void sendButton(int buttonId) {

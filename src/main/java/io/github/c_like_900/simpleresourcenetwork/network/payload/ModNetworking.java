@@ -39,22 +39,32 @@ public class ModNetworking {
                 RequestCraftPayload.STREAM_CODEC,
                 ModNetworking::handleRequestCraft
         );
+
+        registrar.playToClient(
+                SyncActiveJobsPayload.TYPE,
+                SyncActiveJobsPayload.STREAM_CODEC,
+                ModNetworking::handleSyncActiveJobs
+        );
+
+        registrar.playToServer(
+                CancelCraftPayload.TYPE,
+                CancelCraftPayload.STREAM_CODEC,
+                ModNetworking::handleCancelCraft
+        );
     }
 
     public static void handleSyncGridItems(SyncGridItemsPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player().containerMenu instanceof GridMenu menu) {
                 menu.setClientStoredItems(payload.items());
-            } else if (context.player().containerMenu instanceof AutocraftTerminalMenu autoMenu) {
-                autoMenu.setClientStoredItems(payload.items());
             }
         });
     }
 
     public static void handleSyncCraftable(SyncCraftablePayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player().containerMenu instanceof AutocraftTerminalMenu autoMenu) {
-                autoMenu.setClientCraftablePatterns(payload.patterns());
+            if (context.player().containerMenu instanceof GridMenu gridMenu) {
+                gridMenu.setClientCraftablePatterns(payload.patterns());
             }
         });
     }
@@ -69,13 +79,6 @@ public class ModNetworking {
                         menu.insertFromHand(serverPlayer);
                     }
                     menu.syncToPlayer(serverPlayer);
-                } else if (serverPlayer.containerMenu instanceof AutocraftTerminalMenu autoMenu) {
-                    if (payload.isExtract()) {
-                        autoMenu.extractToHand(payload.stack(), payload.amount());
-                    } else {
-                        autoMenu.insertFromHand(serverPlayer);
-                    }
-                    autoMenu.syncToPlayer(serverPlayer);
                 }
             }
         });
@@ -84,8 +87,26 @@ public class ModNetworking {
     public static void handleRequestCraft(RequestCraftPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer serverPlayer) {
+                if (serverPlayer.containerMenu instanceof GridMenu gridMenu) {
+                    gridMenu.handleRequestCraft(payload.pattern(), payload.count(), serverPlayer);
+                }
+            }
+        });
+    }
+
+    public static void handleSyncActiveJobs(SyncActiveJobsPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player().containerMenu instanceof AutocraftTerminalMenu autoMenu) {
+                autoMenu.setClientActiveJobs(payload.jobs());
+            }
+        });
+    }
+
+    public static void handleCancelCraft(CancelCraftPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer serverPlayer) {
                 if (serverPlayer.containerMenu instanceof AutocraftTerminalMenu autoMenu) {
-                    autoMenu.handleRequestCraft(payload.pattern(), payload.count(), serverPlayer);
+                    autoMenu.handleCancelCraft(payload.crafterPos(), serverPlayer);
                 }
             }
         });

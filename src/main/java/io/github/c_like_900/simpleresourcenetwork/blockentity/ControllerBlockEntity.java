@@ -140,6 +140,20 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return 4;
     }
 
+    public int getCraftingInterval() {
+        int bestDelay = 10;
+        for (int i = 0; i < 2; i++) {
+            ItemStack stack = upgradeInventory.getStackInSlot(i);
+            if (stack.getItem() instanceof UpgradeItem upgrade) {
+                int delay = Math.max(1, upgrade.getTier().getTickDelay() / 4);
+                if (delay < bestDelay) {
+                    bestDelay = delay;
+                }
+            }
+        }
+        return bestDelay;
+    }
+
     public boolean hasConflict() {
         return hasConflict;
     }
