@@ -1,10 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.init;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
-import io.github.c_like_900.simpleresourcenetwork.blockentity.CableBlockEntity;
-import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
-import io.github.c_like_900.simpleresourcenetwork.blockentity.GridBlockEntity;
-import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.*;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -31,7 +28,19 @@ public class ModBlockEntities {
             BLOCK_ENTITIES.register("storage_bus", () ->
                     new BlockEntityType<>(StorageBusBlockEntity::new, Set.of(ModBlocks.STORAGE_BUS.get())));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ImportBusBlockEntity>> IMPORT_BUS =
+            BLOCK_ENTITIES.register("import_bus", () ->
+                    new BlockEntityType<>(ImportBusBlockEntity::new, Set.of(ModBlocks.IMPORT_BUS.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ExportBusBlockEntity>> EXPORT_BUS =
+            BLOCK_ENTITIES.register("export_bus", () ->
+                    new BlockEntityType<>(ExportBusBlockEntity::new, Set.of(ModBlocks.EXPORT_BUS.get())));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GridBlockEntity>> GRID =
             BLOCK_ENTITIES.register("grid", () ->
                     new BlockEntityType<>(GridBlockEntity::new, Set.of(ModBlocks.GRID.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CraftingGridBlockEntity>> CRAFTING_GRID =
+            BLOCK_ENTITIES.register("crafting_grid", () ->
+                    new BlockEntityType<>(CraftingGridBlockEntity::new, Set.of(ModBlocks.CRAFTING_GRID.get())));
 }

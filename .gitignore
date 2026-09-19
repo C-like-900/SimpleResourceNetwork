@@ -53,3 +53,6 @@ src/generated/
 
 # Runs
 runs/
+
+# Scratch files
+scratch/

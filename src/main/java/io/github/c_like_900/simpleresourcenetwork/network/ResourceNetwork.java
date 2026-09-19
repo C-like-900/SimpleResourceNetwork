@@ -34,6 +34,16 @@ public class ResourceNetwork {
         return controllerPos;
     }
 
+    public io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity getController() {
+        if (level != null && controllerPos != null) {
+            net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(controllerPos);
+            if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity controller) {
+                return controller;
+            }
+        }
+        return null;
+    }
+
     public boolean isActive() {
         return active;
     }

@@ -4,6 +4,9 @@
     "simple_resource_network:controller",
     "simple_resource_network:cable",
     "simple_resource_network:storage_bus",
-    "simple_resource_network:grid"
+    "simple_resource_network:import_bus",
+    "simple_resource_network:export_bus",
+    "simple_resource_network:grid",
+    "simple_resource_network:crafting_grid"
   ]
 }

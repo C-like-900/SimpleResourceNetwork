@@ -46,6 +46,17 @@ public class ControllerBlock extends Block implements EntityBlock {
                 .setValue(LIT, false);
     }
 
+    @Override
+    protected net.minecraft.world.InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, net.minecraft.world.entity.player.Player player, net.minecraft.world.phys.BlockHitResult hitResult) {
+        if (!level.isClientSide() && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof ControllerBlockEntity controllerBe) {
+                serverPlayer.openMenu(controllerBe, pos);
+            }
+        }
+        return net.minecraft.world.InteractionResult.SUCCESS;
+    }
+
     @Nullable
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {

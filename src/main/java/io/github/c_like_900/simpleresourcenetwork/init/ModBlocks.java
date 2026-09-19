@@ -1,17 +1,13 @@
 package io.github.c_like_900.simpleresourcenetwork.init;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
-import io.github.c_like_900.simpleresourcenetwork.block.CableBlock;
-import io.github.c_like_900.simpleresourcenetwork.block.ControllerBlock;
-import io.github.c_like_900.simpleresourcenetwork.block.GridBlock;
-import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
+import io.github.c_like_900.simpleresourcenetwork.block.*;
 import net.minecraft.world.level.block.SoundType;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
  * Registry for all Simple Resource Network blocks.
- * Uses registerBlock with UnaryOperator<Properties> so NeoForge automatically configures setId().
  */
 public class ModBlocks {
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(SimpleResourceNetwork.MODID);
@@ -34,9 +30,27 @@ public class ModBlocks {
             props -> props.strength(2.0f).sound(SoundType.METAL).noOcclusion()
     );
 
+    public static final DeferredBlock<ImportBusBlock> IMPORT_BUS = BLOCKS.registerBlock(
+            "import_bus",
+            ImportBusBlock::new,
+            props -> props.strength(2.0f).sound(SoundType.METAL).noOcclusion()
+    );
+
+    public static final DeferredBlock<ExportBusBlock> EXPORT_BUS = BLOCKS.registerBlock(
+            "export_bus",
+            ExportBusBlock::new,
+            props -> props.strength(2.0f).sound(SoundType.METAL).noOcclusion()
+    );
+
     public static final DeferredBlock<GridBlock> GRID = BLOCKS.registerBlock(
             "grid",
             GridBlock::new,
+            props -> props.strength(3.0f).sound(SoundType.METAL)
+    );
+
+    public static final DeferredBlock<CraftingGridBlock> CRAFTING_GRID = BLOCKS.registerBlock(
+            "crafting_grid",
+            CraftingGridBlock::new,
             props -> props.strength(3.0f).sound(SoundType.METAL)
     );
 }

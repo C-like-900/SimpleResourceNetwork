@@ -20,10 +20,21 @@ public class ModCreativeTabs {
                     .title(Component.translatable("itemGroup." + SimpleResourceNetwork.MODID))
                     .icon(() -> new ItemStack(ModBlocks.CONTROLLER.get()))
                     .displayItems((params, output) -> {
+                        // Network Infrastructure Blocks
                         output.accept(ModBlocks.CONTROLLER.get());
                         output.accept(ModBlocks.CABLE.get());
                         output.accept(ModBlocks.STORAGE_BUS.get());
+                        output.accept(ModBlocks.IMPORT_BUS.get());
+                        output.accept(ModBlocks.EXPORT_BUS.get());
                         output.accept(ModBlocks.GRID.get());
+                        output.accept(ModBlocks.CRAFTING_GRID.get());
+
+                        // Global Network Upgrades
+                        output.accept(ModItems.UPGRADE_IRON.get());
+                        output.accept(ModItems.UPGRADE_GOLD.get());
+                        output.accept(ModItems.UPGRADE_DIAMOND.get());
+                        output.accept(ModItems.UPGRADE_NETHERITE.get());
+                        output.accept(ModItems.UPGRADE_END.get());
                     })
                     .build());
 }

@@ -1,0 +1,100 @@
+package io.github.c_like_900.simpleresourcenetwork.client;
+
+import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+
+/**
+ * Screen for the Network Controller.
+ * Displays network status, energy buffer, and global upgrade slots.
+ */
+public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
+
+    public ControllerScreen(ControllerMenu menu, Inventory playerInventory, Component title) {
+        super(menu, playerInventory, title, 176, 176);
+        this.inventoryLabelY = 82;
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
+        int x = this.leftPos;
+        int y = this.topPos;
+
+        // Dark industrial background panel
+        extractor.fill(x, y, x + imageWidth, y + imageHeight, 0xFF2B2B2B);
+        extractor.outline(x, y, imageWidth, imageHeight, 0xFF554422);
+        extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF181818);
+
+        // Header bar
+        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 16, 0xFF3D3525);
+
+        // Energy Bar (horizontal bar at x+10, y+22, width 156, height 12)
+        int energyX = x + 10;
+        int energyY = y + 22;
+        int barWidth = 156;
+        int barHeight = 12;
+
+        extractor.fill(energyX, energyY, energyX + barWidth, energyY + barHeight, 0xFF111111);
+        extractor.outline(energyX, energyY, barWidth, barHeight, 0xFF666666);
+
+        int stored = menu.getEnergyStored();
+        int max = menu.getMaxEnergy();
+        int fillWidth = max > 0 ? (int) (((long) stored * (barWidth - 2)) / max) : 0;
+        if (fillWidth > 0) {
+            extractor.fillGradient(energyX + 1, energyY + 1, energyX + 1 + fillWidth, energyY + barHeight - 1, 0xFFDD3311, 0xFFFFAA00);
+        }
+
+        // Upgrade slots backdrop (4 slots)
+        for (int i = 0; i < 4; i++) {
+            int slotX = x + 52 + i * 20;
+            int slotY = y + 61;
+            extractor.fill(slotX, slotY, slotX + 18, slotY + 18, 0xFF1E1E1E);
+            extractor.outline(slotX, slotY, 18, 18, 0xFF886622);
+        }
+
+        // Player Inventory slots backdrop
+        int startX = x + 7;
+        int startY = y + 93;
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 9; col++) {
+                int px = startX + col * 18;
+                int py = startY + row * 18;
+                extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E1E);
+                extractor.outline(px, py, 18, 18, 0xFF444444);
+            }
+        }
+
+        // Hotbar slots backdrop
+        int hotbarY = startY + 58;
+        for (int col = 0; col < 9; col++) {
+            int px = startX + col * 18;
+            extractor.fill(px, hotbarY, px + 18, hotbarY + 18, 0xFF1E1E1E);
+            extractor.outline(px, hotbarY, 18, 18, 0xFF555555);
+        }
+    }
+
+    @Override
+    protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
+        extractor.text(this.font, this.title, 8, 5, 0xFFE0C060, false);
+
+        int stored = menu.getEnergyStored();
+        int max = menu.getMaxEnergy();
+        String energyText = String.format("%,d / %,d FE", stored, max);
+        int textX = (imageWidth - this.font.width(energyText)) / 2;
+        extractor.text(this.font, Component.literal(energyText), textX, 24, 0xFFFFFFFF, true);
+
+        boolean active = menu.isNetworkActive();
+        String statusStr = active ? "Сеть: Активна" : "Сеть: Нет энергии";
+        int statusColor = active ? 0xFF55FF55 : 0xFFFF5555;
+        extractor.text(this.font, Component.literal(statusStr), 10, 38, statusColor, false);
+
+        String nodesStr = "Узлов: " + menu.getNodeCount();
+        extractor.text(this.font, Component.literal(nodesStr), 110, 38, 0xFFAAAAAA, false);
+
+        extractor.text(this.font, Component.literal("Глобальные улучшения:"), 35, 51, 0xFFDDAA44, false);
+
+        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
+    }
+}

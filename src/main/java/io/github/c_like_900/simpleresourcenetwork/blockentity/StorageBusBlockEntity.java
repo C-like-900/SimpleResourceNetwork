@@ -2,30 +2,72 @@ package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
+import io.github.c_like_900.simpleresourcenetwork.menu.StorageBusMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.IStorageNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Tile entity for Storage Bus reading connected inventories via NeoForge Capabilities.
+ * Supports priority sorting, item filtering, and GUI.
  */
-public class StorageBusBlockEntity extends BlockEntity implements IStorageNode {
+public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, MenuProvider {
+
+    private final ItemStackHandler filterInventory = new ItemStackHandler(9) {
+        @Override
+        protected void onContentsChanged(int slot) {
+            setChanged();
+        }
+    };
 
     private ResourceNetwork network;
     private int priority = 0;
 
+    protected final ContainerData priorityData = new ContainerData() {
+        @Override
+        public int get(int index) {
+            return switch (index) {
+                case 0 -> priority & 0xFFFF;
+                case 1 -> (priority >> 16) & 0xFFFF;
+                default -> 0;
+            };
+        }
+
+        @Override
+        public void set(int index, int value) {
+            // Updated from server
+        }
+
+        @Override
+        public int getCount() {
+            return 2;
+        }
+    };
+
     public StorageBusBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.STORAGE_BUS.get(), pos, state);
+    }
+
+    public ItemStackHandler getFilterInventory() {
+        return filterInventory;
     }
 
     @Override
@@ -42,6 +84,30 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode {
         setChanged();
     }
 
+    @Override
+    public boolean canInsert(ItemStack stack) {
+        return matchesFilter(stack);
+    }
+
+    @Override
+    public boolean canExtract(ItemStack stack) {
+        return matchesFilter(stack);
+    }
+
+    private boolean matchesFilter(ItemStack stack) {
+        boolean hasAnyFilter = false;
+        for (int i = 0; i < filterInventory.getSlots(); i++) {
+            ItemStack filter = filterInventory.getStackInSlot(i);
+            if (!filter.isEmpty()) {
+                hasAnyFilter = true;
+                if (ItemStack.isSameItemSameComponents(filter, stack)) {
+                    return true;
+                }
+            }
+        }
+        return !hasAnyFilter;
+    }
+
     @Nullable
     @Override
     public ResourceHandler<ItemResource> getItemHandler() {
@@ -51,6 +117,17 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode {
         BlockPos targetPos = worldPosition.relative(facing);
 
         return level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
+    }
+
+    @Override
+    public Component getDisplayName() {
+        return Component.translatable("gui.simple_resource_network.storage_bus");
+    }
+
+    @Nullable
+    @Override
+    public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
+        return new StorageBusMenu(containerId, playerInventory, this, priorityData);
     }
 
     @Override
@@ -78,11 +155,21 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode {
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putInt("Priority", priority);
+        for (int i = 0; i < filterInventory.getSlots(); i++) {
+            ItemStack stack = filterInventory.getStackInSlot(i);
+            if (!stack.isEmpty()) {
+                output.store("Filter_" + i, ItemStack.CODEC, stack);
+            }
+        }
     }
 
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
         this.priority = input.getIntOr("Priority", 0);
+        for (int i = 0; i < filterInventory.getSlots(); i++) {
+            ItemStack stack = input.read("Filter_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
+            filterInventory.setStackInSlot(i, stack);
+        }
     }
 }

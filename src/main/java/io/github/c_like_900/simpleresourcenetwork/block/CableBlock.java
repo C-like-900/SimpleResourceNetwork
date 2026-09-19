@@ -7,6 +7,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
@@ -98,6 +99,26 @@ public class CableBlock extends Block implements EntityBlock {
         return state.setValue(PROPERTY_BY_DIRECTION.get(direction), connects);
     }
 
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
+        super.onPlace(state, level, pos, oldState, isMoving);
+        if (!state.is(oldState.getBlock())) {
+            BlockState connected = makeConnections(level, pos);
+            if (!connected.equals(state)) {
+                level.setBlock(pos, connected, 3);
+            }
+        }
+    }
+
+    @Override
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, @Nullable net.minecraft.world.level.redstone.Orientation orientation, boolean isMoving) {
+        super.neighborChanged(state, level, pos, neighborBlock, orientation, isMoving);
+        BlockState connected = makeConnections(level, pos);
+        if (!connected.equals(state)) {
+            level.setBlock(pos, connected, 3);
+        }
+    }
+
     public BlockState makeConnections(BlockGetter level, BlockPos pos) {
         BlockState state = defaultBlockState();
         for (Direction dir : Direction.values()) {
@@ -108,6 +129,10 @@ public class CableBlock extends Block implements EntityBlock {
     }
 
     private boolean canConnectTo(BlockGetter level, BlockPos neighborPos, Direction direction) {
+        BlockState neighborState = level.getBlockState(neighborPos);
+        if (neighborState.getBlock() instanceof CableBlock) {
+            return true;
+        }
         BlockEntity be = level.getBlockEntity(neighborPos);
         return be instanceof INetworkNode;
     }

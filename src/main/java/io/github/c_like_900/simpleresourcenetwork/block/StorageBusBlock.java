@@ -3,8 +3,13 @@ package io.github.c_like_900.simpleresourcenetwork.block;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.EntityBlock;
@@ -12,6 +17,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -29,12 +35,13 @@ public class StorageBusBlock extends Block implements EntityBlock {
     private static final Map<Direction, VoxelShape> SHAPES = new EnumMap<>(Direction.class);
 
     static {
-        SHAPES.put(Direction.DOWN, Shapes.or(Block.box(2, 0, 2, 14, 4, 14), Block.box(4, 4, 4, 12, 12, 12)));
-        SHAPES.put(Direction.UP, Shapes.or(Block.box(2, 12, 2, 14, 16, 14), Block.box(4, 4, 4, 12, 12, 12)));
-        SHAPES.put(Direction.NORTH, Shapes.or(Block.box(2, 2, 0, 14, 14, 4), Block.box(4, 4, 4, 12, 12, 12)));
-        SHAPES.put(Direction.SOUTH, Shapes.or(Block.box(2, 2, 12, 14, 14, 16), Block.box(4, 4, 4, 12, 12, 12)));
-        SHAPES.put(Direction.WEST, Shapes.or(Block.box(0, 2, 2, 4, 14, 14), Block.box(4, 4, 4, 12, 12, 12)));
-        SHAPES.put(Direction.EAST, Shapes.or(Block.box(12, 2, 2, 16, 14, 14), Block.box(4, 4, 4, 12, 12, 12)));
+        // Extended neck reaches to the block boundary (0 or 16) matching the updated 3D model
+        SHAPES.put(Direction.DOWN, Shapes.or(Block.box(2, 0, 2, 14, 4, 14), Block.box(4, 4, 4, 12, 16, 12)));
+        SHAPES.put(Direction.UP, Shapes.or(Block.box(2, 12, 2, 14, 16, 14), Block.box(4, 0, 4, 12, 12, 12)));
+        SHAPES.put(Direction.NORTH, Shapes.or(Block.box(2, 2, 0, 14, 14, 4), Block.box(4, 4, 4, 12, 12, 16)));
+        SHAPES.put(Direction.SOUTH, Shapes.or(Block.box(2, 2, 12, 14, 14, 16), Block.box(4, 4, 0, 12, 12, 12)));
+        SHAPES.put(Direction.WEST, Shapes.or(Block.box(0, 2, 2, 4, 14, 14), Block.box(4, 4, 4, 16, 12, 12)));
+        SHAPES.put(Direction.EAST, Shapes.or(Block.box(12, 2, 2, 16, 14, 14), Block.box(0, 4, 4, 12, 12, 12)));
     }
 
     public StorageBusBlock(Properties properties) {
@@ -50,12 +57,46 @@ public class StorageBusBlock extends Block implements EntityBlock {
     @Nullable
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return defaultBlockState().setValue(FACING, context.getClickedFace());
+        // Naturally face towards the clicked block face (e.g. chest)
+        return defaultBlockState().setValue(FACING, context.getClickedFace().getOpposite());
     }
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPES.getOrDefault(state.getValue(FACING), Shapes.block());
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
+        super.onPlace(state, level, pos, oldState, isMoving);
+        notifyNeighbors(level, pos);
+    }
+
+    @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+        notifyNeighbors(level, pos);
+    }
+
+    private void notifyNeighbors(Level level, BlockPos pos) {
+        for (Direction dir : Direction.values()) {
+            BlockPos neighbor = pos.relative(dir);
+            BlockState nState = level.getBlockState(neighbor);
+            if (nState.getBlock() instanceof CableBlock cable) {
+                level.setBlock(neighbor, cable.makeConnections(level, neighbor), 3);
+            }
+        }
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+        if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof StorageBusBlockEntity storageBe) {
+                serverPlayer.openMenu(storageBe, pos);
+            }
+        }
+        return InteractionResult.SUCCESS;
     }
 
     @Nullable
