@@ -1,27 +1,11 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "misc",
-  "key": {
-    "C": {
-      "item": "minecraft:copper_ingot"
-    },
-    "G": {
-      "item": "simple_resource_network:grid"
-    },
-    "X": {
-      "item": "simple_resource_network:crafter"
-    },
-    "L": {
-      "item": "simple_resource_network:cable"
-    }
-  },
-  "pattern": [
-    "CGC",
-    "LXL",
-    "CLC"
+  "ingredients": [
+    "simple_resource_network:grid",
+    "minecraft:clock"
   ],
   "result": {
-    "count": 1,
     "id": "simple_resource_network:autocraft_terminal"
   }
 }

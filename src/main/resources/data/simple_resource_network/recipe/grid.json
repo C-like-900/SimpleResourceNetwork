@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": "minecraft:glass_pane",
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:chest",
+    "B": "simple_resource_network:cable"
+  },
+  "pattern": [
+    "GGG",
+    "ICI",
+    "IBI"
+  ],
+  "result": {
+    "id": "simple_resource_network:grid"
+  }
+}

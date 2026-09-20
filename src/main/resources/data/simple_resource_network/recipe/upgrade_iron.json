@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone",
+    "C": "simple_resource_network:cable"
+  },
+  "pattern": [
+    "III",
+    "RCR",
+    "III"
+  ],
+  "result": {
+    "id": "simple_resource_network:upgrade_iron"
+  }
+}

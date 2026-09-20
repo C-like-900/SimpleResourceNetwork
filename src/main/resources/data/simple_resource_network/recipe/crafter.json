@@ -2,23 +2,17 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "C": {
-      "item": "simple_resource_network:cable"
-    },
-    "X": {
-      "item": "minecraft:crafter"
-    }
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:crafting_table",
+    "R": "minecraft:redstone",
+    "B": "simple_resource_network:cable"
   },
   "pattern": [
     "ICI",
-    "CXC",
-    "ICI"
+    "RBR",
+    "III"
   ],
   "result": {
-    "count": 1,
     "id": "simple_resource_network:crafter"
   }
 }

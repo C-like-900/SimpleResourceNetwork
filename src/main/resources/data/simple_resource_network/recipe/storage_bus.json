@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "P": "minecraft:piston",
+    "C": "minecraft:chest",
+    "B": "simple_resource_network:cable"
+  },
+  "pattern": [
+    " I ",
+    "PCP",
+    " B "
+  ],
+  "result": {
+    "id": "simple_resource_network:storage_bus"
+  }
+}
