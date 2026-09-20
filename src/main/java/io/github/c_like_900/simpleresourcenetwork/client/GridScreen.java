@@ -487,9 +487,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 }
             }
 
-            // Bold '+' plus sign badge in top-left corner
+            // '+' plus sign badge in top-left corner
             if (entry.isCraftable) {
-                extractor.text(this.font, Component.literal("+").withStyle(ChatFormatting.BOLD), itemX + 1, itemY + 0, 0xFFFFAA00, true);
+                extractor.text(this.font, Component.literal("+"), itemX + 2, itemY + 1, 0xFFFFAA00, true);
             }
         }
     }

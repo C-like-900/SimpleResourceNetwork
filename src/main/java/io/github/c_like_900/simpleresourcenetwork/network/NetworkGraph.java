@@ -40,20 +40,28 @@ public class NetworkGraph {
 
             while (!queue.isEmpty()) {
                 BlockPos currentPos = queue.poll();
+                BlockEntity currentBe = level.getBlockEntity(currentPos);
+                INetworkNode currentNode = currentBe instanceof INetworkNode n ? n : null;
 
                 for (Direction dir : Direction.values()) {
+                    if (currentNode != null && !currentNode.canConnectOnSide(dir)) continue;
+
                     BlockPos neighborPos = currentPos.relative(dir);
                     if (visited.contains(neighborPos)) continue;
 
                     BlockEntity be = level.getBlockEntity(neighborPos);
-                    if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity otherController) {
-                        visited.add(neighborPos);
-                        controllers.add(otherController);
-                        queue.add(neighborPos);
-                    } else if (be instanceof INetworkNode neighborNode) {
-                        visited.add(neighborPos);
-                        network.addNode(neighborNode);
-                        queue.add(neighborPos);
+                    if (be instanceof INetworkNode neighborNode) {
+                        if (!neighborNode.canConnectOnSide(dir.getOpposite())) continue;
+
+                        if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity otherController) {
+                            visited.add(neighborPos);
+                            controllers.add(otherController);
+                            queue.add(neighborPos);
+                        } else {
+                            visited.add(neighborPos);
+                            network.addNode(neighborNode);
+                            queue.add(neighborPos);
+                        }
                     }
                 }
             }
@@ -86,12 +94,18 @@ public class NetworkGraph {
             if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity controller) {
                 return controller;
             }
-            if (be instanceof INetworkNode) {
+            if (be instanceof INetworkNode currentNode) {
                 for (Direction dir : Direction.values()) {
+                    if (!currentNode.canConnectOnSide(dir)) continue;
+
                     BlockPos neighbor = current.relative(dir);
                     if (!visited.contains(neighbor)) {
-                        visited.add(neighbor);
-                        queue.add(neighbor);
+                        BlockEntity neighborBe = level.getBlockEntity(neighbor);
+                        if (neighborBe instanceof INetworkNode neighborNode) {
+                            if (!neighborNode.canConnectOnSide(dir.getOpposite())) continue;
+                            visited.add(neighbor);
+                            queue.add(neighbor);
+                        }
                     }
                 }
             }

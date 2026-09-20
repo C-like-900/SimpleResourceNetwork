@@ -76,6 +76,12 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
         setChanged();
     }
 
+    @Override
+    public boolean canConnectOnSide(Direction side) {
+        Direction facing = getBlockState().getValue(ExportBusBlock.FACING);
+        return side == facing.getOpposite();
+    }
+
     public void serverTick() {
         if (level == null || level.isClientSide()) return;
         if (getNetwork() == null || !getNetwork().isActive()) return;
@@ -93,13 +99,6 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
         ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
         if (handler == null) {
             handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, null);
-        }
-        if (handler == null) {
-            BlockPos oppPos = worldPosition.relative(facing.getOpposite());
-            handler = level.getCapability(Capabilities.Item.BLOCK, oppPos, facing);
-            if (handler == null) {
-                handler = level.getCapability(Capabilities.Item.BLOCK, oppPos, null);
-            }
         }
         if (handler == null) return;
 

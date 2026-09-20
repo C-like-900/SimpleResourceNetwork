@@ -122,6 +122,12 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         return isBlacklist ? !matched : matched;
     }
 
+    @Override
+    public boolean canConnectOnSide(Direction side) {
+        Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
+        return side == facing.getOpposite();
+    }
+
     @Nullable
     @Override
     public ResourceHandler<ItemResource> getItemHandler() {
@@ -134,13 +140,6 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         if (handler == null) {
             handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, null);
         }
-        if (handler == null) {
-            BlockPos oppPos = worldPosition.relative(facing.getOpposite());
-            handler = level.getCapability(Capabilities.Item.BLOCK, oppPos, facing);
-            if (handler == null) {
-                handler = level.getCapability(Capabilities.Item.BLOCK, oppPos, null);
-            }
-        }
         return handler;
     }
 
@@ -152,11 +151,6 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         if (level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite()) != null ||
             level.getCapability(Capabilities.Item.BLOCK, targetPos, null) != null) {
             return targetPos;
-        }
-        BlockPos oppPos = worldPosition.relative(facing.getOpposite());
-        if (level.getCapability(Capabilities.Item.BLOCK, oppPos, facing) != null ||
-            level.getCapability(Capabilities.Item.BLOCK, oppPos, null) != null) {
-            return oppPos;
         }
         return null;
     }

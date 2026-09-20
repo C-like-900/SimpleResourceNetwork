@@ -36,12 +36,12 @@ public class StorageBusBlock extends Block implements EntityBlock {
 
     static {
         // Extended neck reaches to the block boundary (0 or 16) matching the updated 3D model
-        SHAPES.put(Direction.DOWN, Shapes.or(Block.box(2, 0, 2, 14, 4, 14), Block.box(4, 4, 4, 12, 16, 12)));
-        SHAPES.put(Direction.UP, Shapes.or(Block.box(2, 12, 2, 14, 16, 14), Block.box(4, 0, 4, 12, 12, 12)));
-        SHAPES.put(Direction.NORTH, Shapes.or(Block.box(2, 2, 0, 14, 14, 4), Block.box(4, 4, 4, 12, 12, 16)));
-        SHAPES.put(Direction.SOUTH, Shapes.or(Block.box(2, 2, 12, 14, 14, 16), Block.box(4, 4, 0, 12, 12, 12)));
-        SHAPES.put(Direction.WEST, Shapes.or(Block.box(0, 2, 2, 4, 14, 14), Block.box(4, 4, 4, 16, 12, 12)));
-        SHAPES.put(Direction.EAST, Shapes.or(Block.box(12, 2, 2, 16, 14, 14), Block.box(0, 4, 4, 12, 12, 12)));
+        SHAPES.put(Direction.DOWN, Shapes.or(Block.box(2, 0, 2, 14, 3, 14), Block.box(3, 3, 3, 13, 6, 13), Block.box(4, 6, 4, 12, 16, 12)));
+        SHAPES.put(Direction.UP, Shapes.or(Block.box(2, 13, 2, 14, 16, 14), Block.box(3, 10, 3, 13, 13, 13), Block.box(4, 0, 4, 12, 10, 12)));
+        SHAPES.put(Direction.NORTH, Shapes.or(Block.box(2, 2, 0, 14, 14, 3), Block.box(3, 3, 3, 13, 13, 6), Block.box(4, 4, 6, 12, 12, 16)));
+        SHAPES.put(Direction.SOUTH, Shapes.or(Block.box(2, 2, 13, 14, 14, 16), Block.box(3, 3, 10, 13, 13, 13), Block.box(4, 4, 0, 12, 12, 10)));
+        SHAPES.put(Direction.WEST, Shapes.or(Block.box(0, 2, 2, 3, 14, 14), Block.box(3, 3, 3, 6, 13, 13), Block.box(6, 4, 4, 16, 12, 12)));
+        SHAPES.put(Direction.EAST, Shapes.or(Block.box(13, 2, 2, 16, 14, 14), Block.box(10, 3, 3, 13, 13, 13), Block.box(0, 4, 4, 10, 12, 12)));
     }
 
     public StorageBusBlock(Properties properties) {

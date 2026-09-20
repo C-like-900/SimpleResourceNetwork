@@ -30,6 +30,15 @@ public interface INetworkNode {
     void setNetwork(@Nullable ResourceNetwork network);
 
     /**
+     * Checks if this node can connect to the resource network on the specified side.
+     * @param side The direction from this node towards the neighbor node.
+     * @return true if network connection is allowed on this side.
+     */
+    default boolean canConnectOnSide(net.minecraft.core.Direction side) {
+        return true;
+    }
+
+    /**
      * Called when the node connects to a valid network.
      */
     default void onNetworkConnected(ResourceNetwork network) {

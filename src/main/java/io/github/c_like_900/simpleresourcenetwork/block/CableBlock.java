@@ -187,7 +187,26 @@ public class CableBlock extends Block implements EntityBlock {
             return true;
         }
         BlockEntity be = level.getBlockEntity(neighborPos);
-        return be instanceof INetworkNode;
+        if (be instanceof INetworkNode node) {
+            return node.canConnectOnSide(direction.getOpposite());
+        }
+        if (neighborState.getBlock() instanceof ImportBusBlock) {
+            return neighborState.getValue(ImportBusBlock.FACING).getOpposite() == direction.getOpposite();
+        }
+        if (neighborState.getBlock() instanceof ExportBusBlock) {
+            return neighborState.getValue(ExportBusBlock.FACING).getOpposite() == direction.getOpposite();
+        }
+        if (neighborState.getBlock() instanceof StorageBusBlock) {
+            return neighborState.getValue(StorageBusBlock.FACING).getOpposite() == direction.getOpposite();
+        }
+        if (neighborState.getBlock() instanceof ControllerBlock ||
+            neighborState.getBlock() instanceof GridBlock ||
+            neighborState.getBlock() instanceof CrafterBlock ||
+            neighborState.getBlock() instanceof PatternTerminalBlock ||
+            neighborState.getBlock() instanceof AutocraftTerminalBlock) {
+            return true;
+        }
+        return false;
     }
 
     @Nullable
