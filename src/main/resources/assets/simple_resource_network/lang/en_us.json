@@ -8,6 +8,9 @@
   "block.simple_resource_network.pattern_terminal": "Pattern Terminal",
   "block.simple_resource_network.crafter": "Pattern Provider",
   "block.simple_resource_network.autocraft_terminal": "Autocraft Terminal",
+  "block.simple_resource_network.interface": "Network Interface",
+  "block.simple_resource_network.wireless_transceiver": "Wireless Network Transceiver",
+  "block.simple_resource_network.dimensional_transceiver": "Dimensional Network Transceiver",
 
   "itemGroup.simple_resource_network": "Simple Resource Network",
 
@@ -19,6 +22,9 @@
   "gui.simple_resource_network.pattern_terminal": "Pattern Terminal",
   "gui.simple_resource_network.crafter": "Pattern Provider",
   "gui.simple_resource_network.autocraft_terminal": "Autocraft Terminal",
+  "gui.simple_resource_network.interface": "Interface",
+  "gui.simple_resource_network.wireless_transceiver": "Wireless Transceiver",
+  "gui.simple_resource_network.dimensional_transceiver": "Dimensional Transceiver",
 
   "item.simple_resource_network.upgrade_iron": "Iron Network Upgrade",
   "item.simple_resource_network.upgrade_gold": "Gold Network Upgrade",
@@ -33,6 +39,7 @@
 
   "item.simple_resource_network.blank_pattern": "Blank Pattern",
   "item.simple_resource_network.crafting_pattern": "Crafting Pattern",
+  "item.simple_resource_network.network_card": "Network Card",
   "tooltip.simple_resource_network.pattern_output": "Output: %s x%d",
   "tooltip.simple_resource_network.pattern_inputs": "Ingredients:",
   "tooltip.simple_resource_network.pattern_clear_hint": "Shift + Right Click to clear pattern",

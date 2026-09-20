@@ -23,6 +23,15 @@ public class ModItems {
     public static final DeferredItem<BlockItem> PATTERN_TERMINAL = ITEMS.registerSimpleBlockItem(ModBlocks.PATTERN_TERMINAL);
     public static final DeferredItem<BlockItem> CRAFTER = ITEMS.registerSimpleBlockItem(ModBlocks.CRAFTER);
     public static final DeferredItem<BlockItem> AUTOCRAFT_TERMINAL = ITEMS.registerSimpleBlockItem(ModBlocks.AUTOCRAFT_TERMINAL);
+    public static final DeferredItem<BlockItem> INTERFACE = ITEMS.registerSimpleBlockItem(ModBlocks.INTERFACE);
+    public static final DeferredItem<BlockItem> WIRELESS_TRANSCEIVER = ITEMS.registerSimpleBlockItem(ModBlocks.WIRELESS_TRANSCEIVER);
+    public static final DeferredItem<BlockItem> DIMENSIONAL_TRANSCEIVER = ITEMS.registerSimpleBlockItem(ModBlocks.DIMENSIONAL_TRANSCEIVER);
+
+    // Cards
+    public static final DeferredItem<io.github.c_like_900.simpleresourcenetwork.item.NetworkCardItem> NETWORK_CARD = ITEMS.registerItem(
+            "network_card",
+            io.github.c_like_900.simpleresourcenetwork.item.NetworkCardItem::new
+    );
 
     // Global Upgrades (Tier 1-5)
     public static final DeferredItem<UpgradeItem> UPGRADE_IRON = ITEMS.registerItem(

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "minecraft:popped_chorus_fruit",
+    "P": "minecraft:ender_pearl",
+    "I": "minecraft:iron_ingot",
+    "X": "simple_resource_network:cable",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    "CPC",
+    "IXI",
+    "IRI"
+  ],
+  "result": {
+    "id": "simple_resource_network:wireless_transceiver"
+  }
+}

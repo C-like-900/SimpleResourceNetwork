@@ -8,6 +8,9 @@
   "block.simple_resource_network.pattern_terminal": "Стол кодирования шаблонов",
   "block.simple_resource_network.crafter": "Поставщик шаблонов",
   "block.simple_resource_network.autocraft_terminal": "Терминал автокрафта",
+  "block.simple_resource_network.interface": "Интерфейс сети",
+  "block.simple_resource_network.wireless_transceiver": "Сетевой ретранслятор",
+  "block.simple_resource_network.dimensional_transceiver": "Межпространственный ретранслятор",
 
   "itemGroup.simple_resource_network": "Simple Resource Network",
 
@@ -19,6 +22,9 @@
   "gui.simple_resource_network.pattern_terminal": "Стол кодирования",
   "gui.simple_resource_network.crafter": "Поставщик шаблонов",
   "gui.simple_resource_network.autocraft_terminal": "Терминал автокрафта",
+  "gui.simple_resource_network.interface": "Интерфейс",
+  "gui.simple_resource_network.wireless_transceiver": "Сетевой ретранслятор",
+  "gui.simple_resource_network.dimensional_transceiver": "Межпространственный ретранслятор",
 
   "item.simple_resource_network.upgrade_iron": "Железное улучшение сети",
   "item.simple_resource_network.upgrade_gold": "Золотое улучшение сети",
@@ -33,6 +39,7 @@
 
   "item.simple_resource_network.blank_pattern": "Пустой шаблон",
   "item.simple_resource_network.crafting_pattern": "Шаблон крафта",
+  "item.simple_resource_network.network_card": "Сетевая карта",
   "tooltip.simple_resource_network.pattern_output": "Результат: %s x%d",
   "tooltip.simple_resource_network.pattern_inputs": "Ингредиенты:",
   "tooltip.simple_resource_network.pattern_clear_hint": "Shift + ПКМ для очистки шаблона",

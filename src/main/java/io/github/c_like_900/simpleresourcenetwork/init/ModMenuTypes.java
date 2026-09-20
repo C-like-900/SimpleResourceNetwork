@@ -38,4 +38,10 @@ public class ModMenuTypes {
 
     public static final DeferredHolder<MenuType<?>, MenuType<AutocraftTerminalMenu>> AUTOCRAFT_TERMINAL_MENU =
             MENUS.register("autocraft_terminal", () -> IMenuTypeExtension.create(AutocraftTerminalMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<InterfaceMenu>> INTERFACE_MENU =
+            MENUS.register("interface", () -> IMenuTypeExtension.create(InterfaceMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<WirelessTransceiverMenu>> WIRELESS_TRANSCEIVER_MENU =
+            MENUS.register("wireless_transceiver", () -> IMenuTypeExtension.create(WirelessTransceiverMenu::new));
 }

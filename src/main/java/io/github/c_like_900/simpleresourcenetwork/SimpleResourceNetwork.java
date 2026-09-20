@@ -39,6 +39,11 @@ public class SimpleResourceNetwork {
                 (crafterBe, side) -> net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(crafterBe)
         );
         event.registerBlockEntity(
+                net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
+                ModBlockEntities.INTERFACE.get(),
+                (interfaceBe, side) -> net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(interfaceBe.getBufferInventory())
+        );
+        event.registerBlockEntity(
                 net.neoforged.neoforge.capabilities.Capabilities.Energy.BLOCK,
                 ModBlockEntities.CONTROLLER.get(),
                 (controllerBe, side) -> controllerBe.getEnergyStorage()

@@ -65,4 +65,22 @@ public class ModBlocks {
             AutocraftTerminalBlock::new,
             props -> props.strength(3.0f).sound(SoundType.METAL)
     );
+
+    public static final DeferredBlock<InterfaceBlock> INTERFACE = BLOCKS.registerBlock(
+            "interface",
+            InterfaceBlock::new,
+            props -> props.strength(3.0f).sound(SoundType.METAL)
+    );
+
+    public static final DeferredBlock<WirelessTransceiverBlock> WIRELESS_TRANSCEIVER = BLOCKS.registerBlock(
+            "wireless_transceiver",
+            WirelessTransceiverBlock::new,
+            props -> props.strength(3.0f).sound(SoundType.METAL)
+    );
+
+    public static final DeferredBlock<DimensionalTransceiverBlock> DIMENSIONAL_TRANSCEIVER = BLOCKS.registerBlock(
+            "dimensional_transceiver",
+            DimensionalTransceiverBlock::new,
+            props -> props.strength(3.0f).sound(SoundType.METAL)
+    );
 }

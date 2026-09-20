@@ -16,5 +16,7 @@ public class ClientModEvents {
         event.register(ModMenuTypes.PATTERN_TERMINAL_MENU.get(), PatternTerminalScreen::new);
         event.register(ModMenuTypes.CRAFTER_MENU.get(), CrafterScreen::new);
         event.register(ModMenuTypes.AUTOCRAFT_TERMINAL_MENU.get(), AutocraftTerminalScreen::new);
+        event.register(ModMenuTypes.INTERFACE_MENU.get(), InterfaceScreen::new);
+        event.register(ModMenuTypes.WIRELESS_TRANSCEIVER_MENU.get(), WirelessTransceiverScreen::new);
     }
 }

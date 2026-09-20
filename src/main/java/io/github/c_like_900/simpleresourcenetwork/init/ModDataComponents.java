@@ -21,4 +21,12 @@ public class ModDataComponents {
                             .networkSynchronized(PatternData.STREAM_CODEC)
                             .build()
             );
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData>> NETWORK_LINK =
+            DATA_COMPONENTS.register("network_link", () ->
+                    DataComponentType.<io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData>builder()
+                            .persistent(io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData.CODEC)
+                            .networkSynchronized(io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData.STREAM_CODEC)
+                            .build()
+            );
 }

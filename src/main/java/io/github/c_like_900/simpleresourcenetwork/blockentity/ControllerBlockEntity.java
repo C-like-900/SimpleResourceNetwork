@@ -333,7 +333,8 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         }
 
         int functionalNodes = network != null ? network.getFunctionalNodeCount() : 1;
-        int baseDrain = functionalNodes * 2;
+        int wirelessDrain = network != null ? network.getWirelessDrain() : 0;
+        int baseDrain = functionalNodes * 2 + wirelessDrain;
         int finalDrain = Math.max(1, (int) Math.round(baseDrain * (1.0 - getEnergyDiscount())));
         lastDrain = finalDrain;
 

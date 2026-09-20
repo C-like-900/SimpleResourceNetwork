@@ -51,4 +51,16 @@ public class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AutocraftTerminalBlockEntity>> AUTOCRAFT_TERMINAL =
             BLOCK_ENTITIES.register("autocraft_terminal", () ->
                     new BlockEntityType<>(AutocraftTerminalBlockEntity::new, Set.of(ModBlocks.AUTOCRAFT_TERMINAL.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<InterfaceBlockEntity>> INTERFACE =
+            BLOCK_ENTITIES.register("interface", () ->
+                    new BlockEntityType<>(InterfaceBlockEntity::new, Set.of(ModBlocks.INTERFACE.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WirelessTransceiverBlockEntity>> WIRELESS_TRANSCEIVER =
+            BLOCK_ENTITIES.register("wireless_transceiver", () ->
+                    new BlockEntityType<>(WirelessTransceiverBlockEntity::new, Set.of(ModBlocks.WIRELESS_TRANSCEIVER.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DimensionalTransceiverBlockEntity>> DIMENSIONAL_TRANSCEIVER =
+            BLOCK_ENTITIES.register("dimensional_transceiver", () ->
+                    new BlockEntityType<>(DimensionalTransceiverBlockEntity::new, Set.of(ModBlocks.DIMENSIONAL_TRANSCEIVER.get())));
 }

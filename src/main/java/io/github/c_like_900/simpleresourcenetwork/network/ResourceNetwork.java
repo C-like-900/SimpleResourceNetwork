@@ -17,10 +17,12 @@ public class ResourceNetwork {
     private final Level level;
     private final BlockPos controllerPos;
     private final Set<BlockPos> connectedNodes = new HashSet<>();
+    private final Set<INetworkNode> allNodes = new HashSet<>();
     private final List<IStorageNode> storageNodes = new ArrayList<>();
     private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.ImportBusBlockEntity> importBuses = new ArrayList<>();
     private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.ExportBusBlockEntity> exportBuses = new ArrayList<>();
     private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity> crafters = new ArrayList<>();
+    private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity> transceivers = new ArrayList<>();
     private boolean active = true;
 
     public ResourceNetwork(Level level, BlockPos controllerPos) {
@@ -60,15 +62,31 @@ public class ResourceNetwork {
     }
 
     public int getFunctionalNodeCount() {
-        if (level == null) return 1;
         int count = 0;
-        for (BlockPos pos : connectedNodes) {
-            net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof INetworkNode && !(be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.CableBlockEntity)) {
+        for (INetworkNode node : allNodes) {
+            if (node != null && !(node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.CableBlockEntity)) {
                 count++;
             }
         }
         return Math.max(1, count);
+    }
+
+    public int getWirelessDrain() {
+        int total = 0;
+        Set<String> processedLinks = new HashSet<>();
+        for (io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity t : transceivers) {
+            if (t != null && !t.isRemoved() && t.isLinkedAndActive()) {
+                BlockPos p1 = t.getBlockPos();
+                BlockPos p2 = t.getTargetPos();
+                if (p2 != null) {
+                    String linkKey = (p1.compareTo(p2) <= 0) ? (p1 + "<->" + p2) : (p2 + "<->" + p1);
+                    if (processedLinks.add(linkKey)) {
+                        total += t.getEnergyDrain();
+                    }
+                }
+            }
+        }
+        return total;
     }
 
     public int getImportBusCount() {
@@ -84,25 +102,25 @@ public class ResourceNetwork {
     }
 
     public void clear() {
-        for (BlockPos pos : connectedNodes) {
-            if (level != null && !pos.equals(controllerPos)) {
-                net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(pos);
-                if (be instanceof INetworkNode node) {
-                    if (node.getNetwork() == this) {
-                        node.setNetwork(null);
-                    }
+        for (INetworkNode node : allNodes) {
+            if (node != null && node != getController()) {
+                if (node.getNetwork() == this) {
+                    node.setNetwork(null);
                 }
             }
         }
+        allNodes.clear();
         connectedNodes.clear();
         connectedNodes.add(controllerPos);
         storageNodes.clear();
         importBuses.clear();
         exportBuses.clear();
         crafters.clear();
+        transceivers.clear();
     }
 
     public void addNode(INetworkNode node) {
+        allNodes.add(node);
         connectedNodes.add(node.getBlockPos());
         node.setNetwork(this);
         if (node instanceof IStorageNode storageNode) {
@@ -123,9 +141,15 @@ public class ResourceNetwork {
                 crafters.add(crafter);
             }
         }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity transceiver) {
+            if (!transceivers.contains(transceiver)) {
+                transceivers.add(transceiver);
+            }
+        }
     }
 
     public void removeNode(INetworkNode node) {
+        allNodes.remove(node);
         connectedNodes.remove(node.getBlockPos());
         node.setNetwork(null);
         if (node instanceof IStorageNode storageNode) {
@@ -139,6 +163,9 @@ public class ResourceNetwork {
         }
         if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter) {
             crafters.remove(crafter);
+        }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity transceiver) {
+            transceivers.remove(transceiver);
         }
     }
 

@@ -1,18 +1,25 @@
 package io.github.c_like_900.simpleresourcenetwork.network;
 
+import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import java.util.*;
 
 /**
- * Utility to discover and rebuild network connectivity graphs.
+ * Utility to discover and rebuild network connectivity graphs across cables,
+ * machine nodes, and wireless/dimensional transceivers.
  */
 public class NetworkGraph {
 
     private static final ThreadLocal<Boolean> IS_REBUILDING = ThreadLocal.withInitial(() -> false);
+
+    public record NodeLocation(ResourceKey<Level> dimension, BlockPos pos) {}
 
     /**
      * Traverses connected nodes starting from the controller and connects them to the given network.
@@ -26,48 +33,77 @@ public class NetworkGraph {
         try {
             network.clear();
 
-            Set<BlockPos> visited = new HashSet<>();
-            Queue<BlockPos> queue = new ArrayDeque<>();
-            List<io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity> controllers = new ArrayList<>();
+            MinecraftServer server = level.getServer();
+            NodeLocation rootLoc = new NodeLocation(level.dimension(), controllerPos);
+
+            Set<NodeLocation> visited = new HashSet<>();
+            Queue<NodeLocation> queue = new ArrayDeque<>();
+            List<ControllerBlockEntity> controllers = new ArrayList<>();
 
             BlockEntity rootBe = level.getBlockEntity(controllerPos);
-            if (rootBe instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity rootController) {
+            if (rootBe instanceof ControllerBlockEntity rootController) {
                 controllers.add(rootController);
             }
 
-            visited.add(controllerPos);
-            queue.add(controllerPos);
+            visited.add(rootLoc);
+            queue.add(rootLoc);
 
             while (!queue.isEmpty()) {
-                BlockPos currentPos = queue.poll();
-                BlockEntity currentBe = level.getBlockEntity(currentPos);
+                NodeLocation currentLoc = queue.poll();
+                Level currentLevel = currentLoc.dimension().equals(level.dimension())
+                        ? level
+                        : (server != null ? server.getLevel(currentLoc.dimension()) : null);
+
+                if (currentLevel == null || !currentLevel.isLoaded(currentLoc.pos())) continue;
+
+                BlockEntity currentBe = currentLevel.getBlockEntity(currentLoc.pos());
                 INetworkNode currentNode = currentBe instanceof INetworkNode n ? n : null;
 
+                // 1. Traverse 6 physical neighbors
                 for (Direction dir : Direction.values()) {
                     if (currentNode != null && !currentNode.canConnectOnSide(dir)) continue;
 
-                    BlockPos neighborPos = currentPos.relative(dir);
-                    if (visited.contains(neighborPos)) continue;
+                    BlockPos neighborPos = currentLoc.pos().relative(dir);
+                    NodeLocation neighborLoc = new NodeLocation(currentLoc.dimension(), neighborPos);
+                    if (visited.contains(neighborLoc)) continue;
 
-                    BlockEntity be = level.getBlockEntity(neighborPos);
+                    BlockEntity be = currentLevel.getBlockEntity(neighborPos);
                     if (be instanceof INetworkNode neighborNode) {
                         if (!neighborNode.canConnectOnSide(dir.getOpposite())) continue;
 
-                        if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity otherController) {
-                            visited.add(neighborPos);
+                        visited.add(neighborLoc);
+                        if (be instanceof ControllerBlockEntity otherController) {
                             controllers.add(otherController);
-                            queue.add(neighborPos);
+                            queue.add(neighborLoc);
                         } else {
-                            visited.add(neighborPos);
                             network.addNode(neighborNode);
-                            queue.add(neighborPos);
+                            queue.add(neighborLoc);
+                        }
+                    }
+                }
+
+                // 2. Traverse wireless / dimensional links
+                if (currentBe instanceof WirelessTransceiverBlockEntity transceiver) {
+                    WirelessTransceiverBlockEntity.ResolvedTarget target = transceiver.resolveTarget(server);
+                    if (target != null && target.level().isLoaded(target.pos())) {
+                        BlockEntity targetBe = target.level().getBlockEntity(target.pos());
+                        if (targetBe instanceof WirelessTransceiverBlockEntity targetTransceiver) {
+                            // Register reverse link for bidirectional pathfinding
+                            targetTransceiver.setIncomingLink(currentLoc.dimension(), currentLoc.pos());
+
+                            NodeLocation targetLoc = new NodeLocation(target.level().dimension(), target.pos());
+                            if (!visited.contains(targetLoc)) {
+                                visited.add(targetLoc);
+                                network.addNode(targetTransceiver);
+                                queue.add(targetLoc);
+                            }
                         }
                     }
                 }
             }
 
             boolean hasConflict = controllers.size() > 1;
-            for (io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity c : controllers) {
+            for (ControllerBlockEntity c : controllers) {
                 c.setConflict(hasConflict);
             }
 
@@ -80,31 +116,76 @@ public class NetworkGraph {
         }
     }
 
-    public static io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity findController(Level level, BlockPos startPos) {
+    public static ControllerBlockEntity findController(Level level, BlockPos startPos) {
         if (level == null || level.isClientSide()) return null;
 
-        Set<BlockPos> visited = new HashSet<>();
-        Queue<BlockPos> queue = new ArrayDeque<>();
-        visited.add(startPos);
-        queue.add(startPos);
+        MinecraftServer server = level.getServer();
+        NodeLocation rootLoc = new NodeLocation(level.dimension(), startPos);
+
+        Set<NodeLocation> visited = new HashSet<>();
+        Queue<NodeLocation> queue = new ArrayDeque<>();
+        visited.add(rootLoc);
+        queue.add(rootLoc);
 
         while (!queue.isEmpty()) {
-            BlockPos current = queue.poll();
-            BlockEntity be = level.getBlockEntity(current);
-            if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity controller) {
+            NodeLocation currentLoc = queue.poll();
+            Level currentLevel = currentLoc.dimension().equals(level.dimension())
+                    ? level
+                    : (server != null ? server.getLevel(currentLoc.dimension()) : null);
+
+            if (currentLevel == null || !currentLevel.isLoaded(currentLoc.pos())) continue;
+
+            BlockEntity be = currentLevel.getBlockEntity(currentLoc.pos());
+            if (be instanceof ControllerBlockEntity controller) {
                 return controller;
             }
+
             if (be instanceof INetworkNode currentNode) {
+                // 1. Traverse 6 physical neighbors
                 for (Direction dir : Direction.values()) {
                     if (!currentNode.canConnectOnSide(dir)) continue;
 
-                    BlockPos neighbor = current.relative(dir);
-                    if (!visited.contains(neighbor)) {
-                        BlockEntity neighborBe = level.getBlockEntity(neighbor);
+                    BlockPos neighbor = currentLoc.pos().relative(dir);
+                    NodeLocation neighborLoc = new NodeLocation(currentLoc.dimension(), neighbor);
+                    if (!visited.contains(neighborLoc)) {
+                        BlockEntity neighborBe = currentLevel.getBlockEntity(neighbor);
                         if (neighborBe instanceof INetworkNode neighborNode) {
                             if (!neighborNode.canConnectOnSide(dir.getOpposite())) continue;
-                            visited.add(neighbor);
-                            queue.add(neighbor);
+                            visited.add(neighborLoc);
+                            queue.add(neighborLoc);
+                        }
+                    }
+                }
+
+                // 2. Traverse wireless links (both outgoing card link and incoming reverse link)
+                if (be instanceof WirelessTransceiverBlockEntity transceiver) {
+                    // Outgoing target from card
+                    WirelessTransceiverBlockEntity.ResolvedTarget target = transceiver.resolveTarget(server);
+                    if (target != null && target.level().isLoaded(target.pos())) {
+                        NodeLocation targetLoc = new NodeLocation(target.level().dimension(), target.pos());
+                        if (!visited.contains(targetLoc)) {
+                            BlockEntity targetBe = target.level().getBlockEntity(target.pos());
+                            if (targetBe instanceof WirelessTransceiverBlockEntity) {
+                                visited.add(targetLoc);
+                                queue.add(targetLoc);
+                            }
+                        }
+                    }
+
+                    // Incoming link from a remote transceiver pointing to this one
+                    if (transceiver.getIncomingDim() != null && transceiver.getIncomingPos() != null) {
+                        Level inLevel = transceiver.getIncomingDim().equals(level.dimension())
+                                ? level
+                                : (server != null ? server.getLevel(transceiver.getIncomingDim()) : null);
+                        if (inLevel != null && inLevel.isLoaded(transceiver.getIncomingPos())) {
+                            NodeLocation inLoc = new NodeLocation(inLevel.dimension(), transceiver.getIncomingPos());
+                            if (!visited.contains(inLoc)) {
+                                BlockEntity inBe = inLevel.getBlockEntity(transceiver.getIncomingPos());
+                                if (inBe instanceof WirelessTransceiverBlockEntity) {
+                                    visited.add(inLoc);
+                                    queue.add(inLoc);
+                                }
+                            }
                         }
                     }
                 }
@@ -117,11 +198,11 @@ public class NetworkGraph {
         if (level == null || level.isClientSide()) return;
         if (IS_REBUILDING.get()) return;
 
-        io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity controller = findController(level, startPos);
+        ControllerBlockEntity controller = findController(level, startPos);
         if (controller != null) {
             ResourceNetwork network = controller.getNetwork();
             if (network != null) {
-                rebuildNetwork(level, controller.getBlockPos(), network);
+                rebuildNetwork(controller.getLevel(), controller.getBlockPos(), network);
             }
         }
     }
