@@ -97,7 +97,7 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             int row = i / 3;
             int col = i % 3;
             int yPos = (row < 3) ? (22 + row * 18) : -2000;
-            this.addSlot(new Slot(ghostCraftContainer, 81 + i, 196 + col * 18, yPos) {
+            this.addSlot(new Slot(ghostCraftContainer, 81 + i, 199 + col * 18, yPos) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return false;
@@ -110,8 +110,8 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             });
         }
 
-        // Slot 108: Blank Pattern Input Slot (at x=268, y=22)
-        this.addSlot(new Slot(patternContainer, 0, 268, 22) {
+        // Slot 108: Blank Pattern Input Slot (at x=192, y=101)
+        this.addSlot(new Slot(patternContainer, 0, 192, 101) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return stack.is(ModItems.BLANK_PATTERN.get()) || stack.is(ModItems.CRAFTING_PATTERN.get());
@@ -138,8 +138,8 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             }
         });
 
-        // Slot 109: Encoded Pattern Output Slot (at x=268, y=58)
-        this.addSlot(new Slot(patternContainer, 1, 268, 58) {
+        // Slot 109: Encoded Pattern Output Slot (at x=228, y=101)
+        this.addSlot(new Slot(patternContainer, 1, 228, 101) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;
@@ -154,16 +154,16 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             }
         });
 
-        // Slots 110..136: Player Inventory (3 rows x 9 columns at x=8, y=101)
+        // Slots 110..136: Player Inventory (3 rows x 9 columns at x=8, y=99)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, 101 + row * 18));
+                this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, 99 + row * 18));
             }
         }
 
-        // Slots 137..145: Player Hotbar (1 row x 9 columns at x=8, y=163)
+        // Slots 137..145: Player Hotbar (1 row x 9 columns at x=8, y=161)
         for (int col = 0; col < 9; col++) {
-            this.addSlot(new Slot(playerInventory, col, 8 + col * 18, 163));
+            this.addSlot(new Slot(playerInventory, col, 8 + col * 18, 161));
         }
     }
 

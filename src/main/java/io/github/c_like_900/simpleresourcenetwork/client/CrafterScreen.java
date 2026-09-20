@@ -133,8 +133,8 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         extractor.text(this.font, statusLine, 29, 29, statusColor, false);
 
         // Section labels
-        extractor.text(this.font, Component.literal("Шаблоны (27):"), 7, 40, 0xFFAAAAAA, false);
-        extractor.text(this.font, Component.literal("Возврат / Ввод (9):"), 7, 108, 0xFFAAAAAA, false);
+        extractor.text(this.font, Component.literal("Шаблоны:"), 7, 40, 0xFFAAAAAA, false);
+        extractor.text(this.font, Component.literal("Возврат / Ввод:"), 7, 108, 0xFFAAAAAA, false);
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }
 }

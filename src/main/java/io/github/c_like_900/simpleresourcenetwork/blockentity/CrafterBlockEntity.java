@@ -92,6 +92,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     private boolean waitingForOutput = false;
     private boolean waitingForMachine = false;
     private boolean waitingForResources = false;
+    private boolean jobReserved = false;
 
     // Redstone pulse emission
     private boolean emittingRedstone = false;
@@ -304,7 +305,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.memoryBuffer.clear();
         this.partialOutputCount = 0;
 
-        tryReserveUpfront();
+        this.jobReserved = tryReserveUpfront();
         setChanged();
         return true;
     }
@@ -453,7 +454,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             waitingForResources = false;
             memoryBuffer.clear();
             lastSentInput = ItemStack.EMPTY;
-            tryReserveUpfront();
+            jobReserved = tryReserveUpfront();
         } else {
             currentJobId = 0;
             currentJob = null;
@@ -466,6 +467,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             waitingForResources = false;
             memoryBuffer.clear();
             lastSentInput = ItemStack.EMPTY;
+            jobReserved = false;
         }
         setChanged();
     }
@@ -485,6 +487,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.waitingForMachine = false;
         this.waitingForResources = false;
         this.lastSentInput = ItemStack.EMPTY;
+        this.jobReserved = false;
         setChanged();
     }
 
@@ -493,6 +496,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         if (currentJobId == jobId) {
             clearItemsFromVanillaCrafter();
             returnMemoryBufferToNetwork();
+            this.jobReserved = false;
             advanceQueue();
             setChanged();
         }
@@ -912,9 +916,11 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 return;
             }
 
-            if (memoryBuffer.isEmpty()) {
+            if (!jobReserved) {
                 boolean reserved = tryReserveUpfront();
-                if (!reserved) {
+                if (reserved) {
+                    this.jobReserved = true;
+                } else {
                     if (!jobQueue.isEmpty()) {
                         Iterator<QueuedCraft> it = jobQueue.iterator();
                         QueuedCraft readyCraft = null;
@@ -939,7 +945,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                             waitingForResources = false;
                             memoryBuffer.clear();
                             lastSentInput = ItemStack.EMPTY;
-                            tryReserveUpfront();
+                            jobReserved = tryReserveUpfront();
                             setChanged();
                         }
                     }
@@ -1189,6 +1195,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         output.putBoolean("WaitingForOutput", waitingForOutput);
         output.putBoolean("WaitingForMachine", waitingForMachine);
         output.putBoolean("WaitingForResources", waitingForResources);
+        output.putBoolean("JobReserved", jobReserved);
         output.putInt("CurrentJobId", currentJobId);
         if (currentJob != null) {
             output.store("CurrentJob", PatternData.CODEC, currentJob);
@@ -1227,6 +1234,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.waitingForOutput = input.getBooleanOr("WaitingForOutput", false);
         this.waitingForMachine = input.getBooleanOr("WaitingForMachine", false);
         this.waitingForResources = input.getBooleanOr("WaitingForResources", false);
+        this.jobReserved = input.getBooleanOr("JobReserved", false);
         this.currentJobId = input.getIntOr("CurrentJobId", 0);
         this.currentJob = input.read("CurrentJob", PatternData.CODEC).orElse(null);
 
