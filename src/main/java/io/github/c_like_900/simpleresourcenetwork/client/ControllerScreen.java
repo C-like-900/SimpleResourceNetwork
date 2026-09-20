@@ -50,7 +50,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
 
         int stored = menu.getEnergyStored();
         int max = menu.getMaxEnergy();
-        int fillWidth = max > 0 ? (int) (((long) stored * (barWidth - 2)) / max) : 0;
+        int fillWidth = max > 0 ? (int) Math.min(barWidth - 2, Math.max(0, (((long) stored * (barWidth - 2)) / max))) : 0;
         if (fillWidth > 0) {
             extractor.fillGradient(energyX + 1, energyY + 1, energyX + 1 + fillWidth, energyY + barHeight - 1, 0xFFDD3311, 0xFFFFAA00);
         }

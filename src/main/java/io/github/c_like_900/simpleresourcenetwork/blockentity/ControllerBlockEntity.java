@@ -42,6 +42,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             this.capacity = cap;
             this.maxInsert = Math.max(1_000_000, cap);
             this.maxExtract = Math.max(1_000_000, cap);
+            if (getAmountAsInt() > cap) {
+                set(cap);
+            }
         }
 
         @Override
@@ -61,7 +64,8 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         }
 
         public int getEnergyStored() {
-            return getAmountAsInt();
+            updateCapacity();
+            return Math.min(getAmountAsInt(), this.capacity);
         }
 
         public int receiveEnergy(int maxReceive, boolean simulate) {
