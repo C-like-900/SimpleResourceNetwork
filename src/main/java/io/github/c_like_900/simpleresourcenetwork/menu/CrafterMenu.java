@@ -15,18 +15,19 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
-import java.util.List;
-
 /**
- * Menu for the Pattern Provider (Поставщик шаблонов / Автокрафтер).
- * Displays up to 3 recipe inputs, 1 expected craft output, and 4 return/input buffer slots.
+ * Menu for the Pattern Provider (Поставщик шаблонов).
+ * Symmetrical 9-wide layout:
+ * - 1 Active craft preview slot (x=7, y=18)
+ * - 27 Pattern slots (9x3, x=7, y=50)
+ * - 9 Return / input buffer slots (9x1, x=7, y=118)
+ * - 27 Player inventory slots (9x3, x=7, y=150)
+ * - 9 Player hotbar slots (9x1, x=7, y=210)
  */
 public class CrafterMenu extends AbstractContainerMenu {
     private final CrafterBlockEntity blockEntity;
     private final ContainerData data;
-
-    private final Container inputsContainer = new SimpleContainer(3);
-    private final Container expectedContainer = new SimpleContainer(1);
+    private final Container activeCraftContainer = new SimpleContainer(1);
 
     // Client constructor
     public CrafterMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
@@ -43,18 +44,17 @@ public class CrafterMenu extends AbstractContainerMenu {
         this.addDataSlots(data);
 
         if (blockEntity != null) {
-            List<ItemStack> inputs = blockEntity.getInputsForDisplay();
-            for (int i = 0; i < 3; i++) {
-                inputsContainer.setItem(i, (i < inputs.size()) ? inputs.get(i) : ItemStack.EMPTY);
-            }
-            expectedContainer.setItem(0, blockEntity.getExpectedOutput());
+            ItemStack current = (blockEntity.getCurrentJob() != null && blockEntity.isBusy())
+                    ? blockEntity.getCurrentJob().output()
+                    : ItemStack.EMPTY;
+            activeCraftContainer.setItem(0, current);
         }
 
-        // Slots 0..8: 9 Pattern Slots (3x3 at x=145, y=21)
+        // Slots 0..26: 27 Pattern Slots (3 rows x 9 columns at x=7, y=50)
         for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 3; col++) {
-                int slotIndex = col + row * 3;
-                this.addSlot(new SlotItemHandler(blockEntity.getPatternInventory(), slotIndex, 145 + col * 18, 21 + row * 18) {
+            for (int col = 0; col < 9; col++) {
+                int slotIndex = col + row * 9;
+                this.addSlot(new SlotItemHandler(blockEntity.getPatternInventory(), slotIndex, 7 + col * 18, 50 + row * 18) {
                     @Override
                     public boolean mayPlace(ItemStack stack) {
                         return stack.is(ModItems.CRAFTING_PATTERN.get());
@@ -68,23 +68,8 @@ public class CrafterMenu extends AbstractContainerMenu {
             }
         }
 
-        // Slots 9..11: 3 Input Display Slots (read-only, at x=19, 37, 55, y=21)
-        for (int i = 0; i < 3; i++) {
-            this.addSlot(new Slot(inputsContainer, i, 19 + i * 18, 21) {
-                @Override
-                public boolean mayPlace(ItemStack stack) {
-                    return false;
-                }
-
-                @Override
-                public boolean mayPickup(Player player) {
-                    return false;
-                }
-            });
-        }
-
-        // Slot 12: 1 Expected Output Display Slot (read-only, at x=91, y=21)
-        this.addSlot(new Slot(expectedContainer, 0, 91, 21) {
+        // Slot 27: Active Craft Display Slot (read-only, at x=7, y=18)
+        this.addSlot(new Slot(activeCraftContainer, 0, 7, 18) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;
@@ -96,21 +81,21 @@ public class CrafterMenu extends AbstractContainerMenu {
             }
         });
 
-        // Slots 13..16: 4 Return / Input Slots (at x=19, 37, 55, 73, y=70)
-        for (int i = 0; i < 4; i++) {
-            this.addSlot(new SlotItemHandler(blockEntity.getReturnInventory(), i, 19 + i * 18, 70));
+        // Slots 28..36: 9 Return Buffer Slots (1 row x 9 columns at x=7, y=118)
+        for (int i = 0; i < 9; i++) {
+            this.addSlot(new SlotItemHandler(blockEntity.getReturnInventory(), i, 7 + i * 18, 118));
         }
 
-        // Slots 17..43: Player Inventory (3 rows x 9 columns at x=24, y=101)
+        // Slots 37..63: Player Inventory (3 rows x 9 columns at x=7, y=150)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 24 + col * 18, 101 + row * 18));
+                this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 7 + col * 18, 150 + row * 18));
             }
         }
 
-        // Slots 44..52: Player Hotbar (1 row x 9 columns at x=24, y=159)
+        // Slots 64..72: Player Hotbar (1 row x 9 columns at x=7, y=210)
         for (int col = 0; col < 9; col++) {
-            this.addSlot(new Slot(playerInventory, col, 24 + col * 18, 159));
+            this.addSlot(new Slot(playerInventory, col, 7 + col * 18, 210));
         }
     }
 
@@ -150,20 +135,19 @@ public class CrafterMenu extends AbstractContainerMenu {
         return data.get(4) == 4;
     }
 
+    public ItemStack getActiveCraftItem() {
+        return activeCraftContainer.getItem(0);
+    }
+
     @Override
     public void broadcastChanges() {
         super.broadcastChanges();
         if (blockEntity != null) {
-            List<ItemStack> inputs = blockEntity.getInputsForDisplay();
-            for (int i = 0; i < 3; i++) {
-                ItemStack in = (i < inputs.size()) ? inputs.get(i) : ItemStack.EMPTY;
-                if (!ItemStack.matches(inputsContainer.getItem(i), in)) {
-                    inputsContainer.setItem(i, in);
-                }
-            }
-            ItemStack expected = blockEntity.getExpectedOutput();
-            if (!ItemStack.matches(expectedContainer.getItem(0), expected)) {
-                expectedContainer.setItem(0, expected);
+            ItemStack current = (blockEntity.getCurrentJob() != null && blockEntity.isBusy())
+                    ? blockEntity.getCurrentJob().output()
+                    : ItemStack.EMPTY;
+            if (!ItemStack.matches(activeCraftContainer.getItem(0), current)) {
+                activeCraftContainer.setItem(0, current);
             }
         }
     }
@@ -177,37 +161,37 @@ public class CrafterMenu extends AbstractContainerMenu {
             ItemStack stackInSlot = slot.getItem();
             itemstack = stackInSlot.copy();
 
-            // From Pattern slots (0..8) to player inventory (17..53)
-            if (index < 9) {
-                if (!this.moveItemStackTo(stackInSlot, 17, 53, true)) {
+            // From Pattern slots (0..26) to player inventory (37..73)
+            if (index < 27) {
+                if (!this.moveItemStackTo(stackInSlot, 37, 73, true)) {
                     return ItemStack.EMPTY;
                 }
                 slot.onQuickCraft(stackInSlot, itemstack);
             }
-            // Slots 9..12 are display slots: cannot quick move
-            else if (index >= 9 && index < 13) {
+            // Slot 27 is active craft display: cannot quick move
+            else if (index == 27) {
                 return ItemStack.EMPTY;
             }
-            // From Return slots (13..16) to player inventory (17..53)
-            else if (index >= 13 && index < 17) {
-                if (!this.moveItemStackTo(stackInSlot, 17, 53, true)) {
+            // From Return slots (28..36) to player inventory (37..73)
+            else if (index >= 28 && index < 37) {
+                if (!this.moveItemStackTo(stackInSlot, 37, 73, true)) {
                     return ItemStack.EMPTY;
                 }
                 slot.onQuickCraft(stackInSlot, itemstack);
             }
-            // From Player Inventory (17..53)
+            // From Player Inventory (37..72)
             else {
                 if (stackInSlot.is(ModItems.CRAFTING_PATTERN.get())) {
-                    if (!this.moveItemStackTo(stackInSlot, 0, 9, false)) {
+                    if (!this.moveItemStackTo(stackInSlot, 0, 27, false)) {
                         return ItemStack.EMPTY;
                     }
-                } else if (!this.moveItemStackTo(stackInSlot, 13, 17, false)) {
+                } else if (!this.moveItemStackTo(stackInSlot, 28, 37, false)) {
                     // Try return slots first, then hotbar / main inventory toggle
-                    if (index < 44) {
-                        if (!this.moveItemStackTo(stackInSlot, 44, 53, false)) {
+                    if (index < 64) {
+                        if (!this.moveItemStackTo(stackInSlot, 64, 73, false)) {
                             return ItemStack.EMPTY;
                         }
-                    } else if (!this.moveItemStackTo(stackInSlot, 17, 44, false)) {
+                    } else if (!this.moveItemStackTo(stackInSlot, 37, 64, false)) {
                         return ItemStack.EMPTY;
                     }
                 }

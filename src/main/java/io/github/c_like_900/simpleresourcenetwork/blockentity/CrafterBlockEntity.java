@@ -48,7 +48,7 @@ import java.util.*;
 public class CrafterBlockEntity extends BlockEntity implements INetworkNode, MenuProvider, Container {
     private ResourceNetwork network;
 
-    private final ItemStackHandler patternInventory = new ItemStackHandler(9) {
+    private final ItemStackHandler patternInventory = new ItemStackHandler(27) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
             return stack.is(ModItems.CRAFTING_PATTERN.get());
@@ -60,7 +60,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         }
     };
 
-    private final ItemStackHandler returnInventory = new ItemStackHandler(4) {
+    private final ItemStackHandler returnInventory = new ItemStackHandler(9) {
         @Override
         protected void onContentsChanged(int slot) {
             setChanged();
