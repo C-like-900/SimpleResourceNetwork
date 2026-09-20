@@ -41,17 +41,17 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
         this.blockEntity = blockEntity;
         this.player = playerInventory.player;
 
-        // Player Inventory (3 rows x 9 columns) at y=140
-        int startX = 8;
-        int startY = 140;
+        // Player Inventory (3 rows x 9 columns) at startY = 176, centered in width 254 (startX = 46)
+        int startX = 46;
+        int startY = 176;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 this.addSlot(new Slot(playerInventory, col + row * 9 + 9, startX + col * 18, startY + row * 18));
             }
         }
 
-        // Player Hotbar (1 row x 9 columns) at y=198
-        int hotbarY = 198;
+        // Player Hotbar (1 row x 9 columns) at hotbarY = 234
+        int hotbarY = 234;
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, startX + col * 18, hotbarY));
         }

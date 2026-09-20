@@ -75,8 +75,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private EditBox searchBox;
     private int scrollOffset = 0;
     private int dialogScrollOffset = 0;
-    private static final int ITEMS_PER_ROW = 9;
-    private static final int VISIBLE_ROWS = 8;
+    private static final int ITEMS_PER_ROW = 12;
+    private static final int VISIBLE_ROWS = 7;
     private static final int ITEMS_PER_PAGE = ITEMS_PER_ROW * VISIBLE_ROWS;
 
     private SortMode sortMode = SortMode.COUNT;
@@ -94,17 +94,17 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private int orderCount = 1;
 
     public GridScreen(GridMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 198, 278);
-        this.inventoryLabelX = 18;
-        this.inventoryLabelY = 183;
+        super(menu, playerInventory, title, 254, 256);
+        this.inventoryLabelX = 46;
+        this.inventoryLabelY = 165;
     }
 
     @Override
     protected void init() {
         super.init();
 
-        // Search bar: x = leftPos + 64, y = topPos + 4, width = 126
-        this.searchBox = new EditBox(this.font, this.leftPos + 64, this.topPos + 4, 126, 11, Component.literal("Search"));
+        // Search bar: x = leftPos + 76, y = topPos + 4, width = 164
+        this.searchBox = new EditBox(this.font, this.leftPos + 76, this.topPos + 4, 164, 11, Component.literal("Search"));
         this.searchBox.setMaxLength(30);
         this.searchBox.setBordered(false);
         this.searchBox.setVisible(true);
@@ -117,19 +117,19 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             currentTab = currentTab.next();
             b.setMessage(Component.literal(currentTab.getLabel()));
             scrollOffset = 0;
-        }).bounds(this.leftPos + 7, this.topPos + 18, 56, 13).build());
+        }).bounds(this.leftPos + 13, this.topPos + 18, 68, 13).build());
 
         // 2. Sorting mode button [ По кол-ву ] / [ По имени ] / [ По моду ]
         this.modeBtn = this.addRenderableWidget(DarkButton.builder(Component.literal(sortMode.getLabel()), b -> {
             sortMode = sortMode.next();
             b.setMessage(Component.literal(sortMode.getLabel()));
-        }).bounds(this.leftPos + 67, this.topPos + 18, 76, 13).build());
+        }).bounds(this.leftPos + 85, this.topPos + 18, 86, 13).build());
 
         // 3. Sorting direction button [ ⏷ Убыв. ] / [ ⏶ Возр. ]
         this.dirBtn = this.addRenderableWidget(DarkButton.builder(Component.literal(sortDirection.getLabel()), b -> {
             sortDirection = sortDirection.toggle();
             b.setMessage(Component.literal(sortDirection.getLabel()));
-        }).bounds(this.leftPos + 147, this.topPos + 18, 44, 13).build());
+        }).bounds(this.leftPos + 175, this.topPos + 18, 67, 13).build());
     }
 
     @Override
@@ -370,25 +370,25 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         extractor.outline(x + 1, y + 1, this.imageWidth - 2, this.imageHeight - 2, 0xFF18181A);
 
         // Search bar background
-        extractor.fill(x + 62, y + 3, x + 192, y + 16, 0xFF18181C);
-        extractor.outline(x + 62, y + 3, 130, 13, 0xFF5A5A62);
+        extractor.fill(x + 74, y + 3, x + 242, y + 16, 0xFF18181C);
+        extractor.outline(x + 74, y + 3, 168, 13, 0xFF5A5A62);
 
-        // Storage grid area background (9 cols x 8 rows = 72 items) starting at y + 34
-        extractor.fill(x + 7, y + 34, x + 170, y + 179, 0xFF1E1E22);
-        extractor.outline(x + 7, y + 34, 163, 145, 0xFF3E3E44);
+        // Storage grid area background (12 cols x 7 rows = 84 items) starting at y + 33
+        extractor.fill(x + 13, y + 33, x + 231, y + 161, 0xFF1E1E22);
+        extractor.outline(x + 13, y + 33, 218, 128, 0xFF3E3E44);
         for (int r = 0; r < VISIBLE_ROWS; r++) {
             for (int c = 0; c < ITEMS_PER_ROW; c++) {
-                int sx = x + 7 + c * 18;
+                int sx = x + 14 + c * 18;
                 int sy = y + 34 + r * 18;
                 extractor.outline(sx, sy, 18, 18, 0xFF2C2C34);
             }
         }
 
-        // Vertical Scrollbar track (x = 174..188, y = 35..179, height = 144)
-        int sbX = x + 174;
-        int sbY = y + 35;
-        int sbW = 14;
-        int sbH = 144;
+        // Vertical Scrollbar track (x = 234..242, y = 33..161, height = 128)
+        int sbX = x + 234;
+        int sbY = y + 33;
+        int sbW = 8;
+        int sbH = 128;
         extractor.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xFF141416);
         extractor.outline(sbX, sbY, sbW, sbH, 0xFF35353C);
 
@@ -410,24 +410,24 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             extractor.outline(sbX + 1, sbY + 1, sbW - 2, thumbH, 0xFF2D2D33);
         }
 
-        // Player inventory background area (startX = 17, startY = 194)
-        int pStartX = x + 17;
-        int pStartY = y + 194;
+        // Player inventory background area (startX = 46, startY = 176)
+        int pStartX = x + 46;
+        int pStartY = y + 176;
         for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 9; c++) {
-                int sx = pStartX + c * 18;
-                int sy = pStartY + r * 18;
+                int sx = pStartX + c * 18 - 1;
+                int sy = pStartY + r * 18 - 1;
                 extractor.fill(sx, sy, sx + 18, sy + 18, 0xFF1E1E22);
-                extractor.outline(sx, sy, 18, 18, 0xFF2C2C34);
+                extractor.outline(sx, sy, 18, 18, 0xFF35353C);
             }
         }
 
-        // Hotbar backdrop (y = 252)
-        int hotbarY = pStartY + 58;
+        // Hotbar backdrop (y = 234)
+        int hotbarY = y + 234;
         for (int c = 0; c < 9; c++) {
-            int sx = pStartX + c * 18;
-            extractor.fill(sx, hotbarY, sx + 18, hotbarY + 18, 0xFF1E1E22);
-            extractor.outline(sx, hotbarY, 18, 18, 0xFF35353C);
+            int sx = pStartX + c * 18 - 1;
+            extractor.fill(sx, hotbarY - 1, sx + 18, hotbarY + 17, 0xFF1E1E22);
+            extractor.outline(sx, hotbarY - 1, 18, 18, 0xFF35353C);
         }
 
         // Render grid items
@@ -439,7 +439,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             DisplayEntry entry = entries.get(itemIndex);
             int col = i % ITEMS_PER_ROW;
             int row = i / ITEMS_PER_ROW;
-            int itemX = x + 8 + col * 18;
+            int itemX = x + 15 + col * 18;
             int itemY = y + 35 + row * 18;
 
             extractor.item(entry.stack, itemX, itemY);
@@ -473,8 +473,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     }
 
     private void renderCraftDialog(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        int dw = 190;
-        int dh = 172;
+        int dw = 236;
+        int dh = 186;
         int dx = this.leftPos + (imageWidth - dw) / 2;
         int dy = this.topPos + (imageHeight - dh) / 2;
 
@@ -495,28 +495,28 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         extractor.item(output, dx + 10, dy + 22);
 
         String outName = output.getHoverName().getString();
-        if (this.font.width(outName) > 145) {
-            outName = this.font.plainSubstrByWidth(outName, 138) + "…";
+        if (this.font.width(outName) > 185) {
+            outName = this.font.plainSubstrByWidth(outName, 178) + "…";
         }
         extractor.text(this.font, Component.literal(outName), dx + 32, dy + 21, 0xFFFFFFFF, true);
         extractor.text(this.font, Component.literal("Заказ: " + orderCount + " шт.").withStyle(ChatFormatting.YELLOW), dx + 32, dy + 31, 0xFFFFCC33, false);
 
         // Adjustment Buttons Row (-64, -10, -1, +1, +10, +64, Сброс)
         int btnY = dy + 44;
-        drawDialogButton(extractor, mouseX, mouseY, dx + 7, btnY, 22, 13, "-64");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 31, btnY, 22, 13, "-10");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 55, btnY, 18, 13, "-1");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 75, btnY, 18, 13, "+1");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 95, btnY, 22, 13, "+10");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 119, btnY, 22, 13, "+64");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 143, btnY, 39, 13, "Сброс");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 10, btnY, 26, 13, "-64");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 38, btnY, 26, 13, "-10");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 66, btnY, 22, 13, "-1");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 90, btnY, 22, 13, "+1");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 114, btnY, 26, 13, "+10");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 142, btnY, 26, 13, "+64");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 170, btnY, 56, 13, "Сброс");
 
         // Ingredients Checklist Box
-        extractor.text(this.font, Component.literal("Ингредиенты:").withStyle(ChatFormatting.GRAY), dx + 8, dy + 61, 0xFFAAAAAA, false);
-        int listY = dy + 72;
-        int listH = 74;
-        extractor.fill(dx + 7, listY, dx + dw - 7, listY + listH, 0xFF17171A);
-        extractor.outline(dx + 7, listY, dw - 14, listH, 0xFF35353C);
+        extractor.text(this.font, Component.literal("Ингредиенты:").withStyle(ChatFormatting.GRAY), dx + 10, dy + 61, 0xFFAAAAAA, false);
+        int listY = dy + 71;
+        int listH = 92;
+        extractor.fill(dx + 9, listY, dx + dw - 9, listY + listH, 0xFF17171A);
+        extractor.outline(dx + 9, listY, dw - 18, listH, 0xFF35353C);
 
         List<IngredientRequirement> requirements = calculateIngredients(dialogPattern, orderCount);
         boolean canCraftAll = true;
@@ -527,24 +527,24 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             }
         }
 
-        int maxReqScroll = Math.max(0, requirements.size() - 4);
+        int maxReqScroll = Math.max(0, requirements.size() - 5);
         int startIdx = Math.min(dialogScrollOffset, maxReqScroll);
 
-        for (int i = 0; i < Math.min(4, requirements.size()); i++) {
+        for (int i = 0; i < Math.min(5, requirements.size()); i++) {
             IngredientRequirement req = requirements.get(startIdx + i);
-            int rowY = listY + 2 + i * 18;
-            extractor.item(req.item(), dx + 9, rowY);
+            int rowY = listY + 1 + i * 18;
+            extractor.item(req.item(), dx + 11, rowY);
 
             // Truncate name cleanly by pixel width
             String inName = req.item().getHoverName().getString();
-            if (this.font.width(inName) > 74) {
-                inName = this.font.plainSubstrByWidth(inName, 68) + "…";
+            if (this.font.width(inName) > 115) {
+                inName = this.font.plainSubstrByWidth(inName, 108) + "…";
             }
-            extractor.text(this.font, Component.literal(inName), dx + 28, rowY + 4, 0xFFDDDDDD, false);
+            extractor.text(this.font, Component.literal(inName), dx + 32, rowY + 4, 0xFFDDDDDD, false);
 
             if (req.isSubCraft()) {
                 String craftStr = "Крафт: " + req.countToCraft();
-                int badgeX = dx + dw - 18;
+                int badgeX = dx + dw - 20;
                 int countX = badgeX - 4 - this.font.width(craftStr);
                 extractor.text(this.font, Component.literal(craftStr), countX, rowY + 4, 0xFF00E5FF, false);
                 extractor.text(this.font, Component.literal("⚙"), badgeX, rowY + 4, 0xFFFFAA00, false);
@@ -554,7 +554,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 String badge = hasEnough ? "✓" : "✖";
                 int badgeColor = hasEnough ? 0xFF55FF55 : 0xFFFF5555;
 
-                int badgeX = dx + dw - 18;
+                int badgeX = dx + dw - 20;
                 int countX = badgeX - 4 - this.font.width(countStr);
 
                 extractor.text(this.font, Component.literal(countStr), countX, rowY + 4, hasEnough ? 0xFF88AA88 : 0xFFFF7777, false);
@@ -563,20 +563,20 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         }
 
         // Action Buttons: Создать / Отмена
-        int actionY = dy + 150;
-        int createBg = canCraftAll ? (isHovering(dx + 10, actionY, 80, 16, mouseX, mouseY) ? 0xFF2E7D32 : 0xFF1B5E20) : 0xFF2E2E32;
+        int actionY = dy + 165;
+        int createBg = canCraftAll ? (isHovering(dx + 10, actionY, 104, 16, mouseX, mouseY) ? 0xFF2E7D32 : 0xFF1B5E20) : 0xFF2E2E32;
         int createBorder = canCraftAll ? 0xFF4CAF50 : 0xFF454550;
-        extractor.fill(dx + 10, actionY, dx + 90, actionY + 16, createBg);
-        extractor.outline(dx + 10, actionY, 80, 16, createBorder);
+        extractor.fill(dx + 10, actionY, dx + 114, actionY + 16, createBg);
+        extractor.outline(dx + 10, actionY, 104, 16, createBorder);
         int createTextW = this.font.width("Создать");
-        extractor.text(this.font, Component.literal("Создать"), dx + 10 + (80 - createTextW) / 2, actionY + 4, canCraftAll ? 0xFFFFFFFF : 0xFF888888, false);
+        extractor.text(this.font, Component.literal("Создать"), dx + 10 + (104 - createTextW) / 2, actionY + 4, canCraftAll ? 0xFFFFFFFF : 0xFF888888, false);
 
-        boolean cancelHover = isHovering(dx + 100, actionY, 80, 16, mouseX, mouseY);
+        boolean cancelHover = isHovering(dx + 122, actionY, 104, 16, mouseX, mouseY);
         int cancelBg = cancelHover ? 0xFF8A1E1E : 0xFF5E1B1B;
-        extractor.fill(dx + 100, actionY, dx + 180, actionY + 16, cancelBg);
-        extractor.outline(dx + 100, actionY, 80, 16, 0xFFAF4C4C);
+        extractor.fill(dx + 122, actionY, dx + 226, actionY + 16, cancelBg);
+        extractor.outline(dx + 122, actionY, 104, 16, 0xFFAF4C4C);
         int cancelTextW = this.font.width("Отмена");
-        extractor.text(this.font, Component.literal("Отмена"), dx + 100 + (80 - cancelTextW) / 2, actionY + 4, 0xFFFFFFFF, false);
+        extractor.text(this.font, Component.literal("Отмена"), dx + 122 + (104 - cancelTextW) / 2, actionY + 4, 0xFFFFFFFF, false);
     }
 
     private void drawDialogButton(GuiGraphicsExtractor extractor, int mouseX, int mouseY, int bx, int by, int bw, int bh, String text) {
@@ -615,7 +615,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 DisplayEntry entry = entries.get(itemIndex);
                 int col = i % ITEMS_PER_ROW;
                 int row = i / ITEMS_PER_ROW;
-                int itemX = this.leftPos + 8 + col * 18;
+                int itemX = this.leftPos + 15 + col * 18;
                 int itemY = this.topPos + 35 + row * 18;
 
                 if (mouseX >= itemX && mouseX <= itemX + 16 && mouseY >= itemY && mouseY <= itemY + 16) {
@@ -638,10 +638,10 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         }
 
         // Scrollbar click
-        int sbX = this.leftPos + 174;
-        int sbY = this.topPos + 35;
-        int sbW = 14;
-        int sbH = 144;
+        int sbX = this.leftPos + 234;
+        int sbY = this.topPos + 33;
+        int sbW = 8;
+        int sbH = 128;
         if (button == 0 && mouseX >= sbX && mouseX <= sbX + sbW && mouseY >= sbY && mouseY <= sbY + sbH) {
             this.isScrolling = true;
             updateScrollFromMouse(mouseY);
@@ -658,7 +658,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
             int col = i % ITEMS_PER_ROW;
             int row = i / ITEMS_PER_ROW;
-            int itemX = this.leftPos + 8 + col * 18;
+            int itemX = this.leftPos + 15 + col * 18;
             int itemY = this.topPos + 35 + row * 18;
 
             if (mouseX >= itemX && mouseX <= itemX + 16 && mouseY >= itemY && mouseY <= itemY + 16) {
@@ -682,7 +682,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         }
 
         // Click in storage area to insert carried item
-        if (mouseX >= this.leftPos + 8 && mouseX <= this.leftPos + 170 && mouseY >= this.topPos + 35 && mouseY <= this.topPos + 179) {
+        if (mouseX >= this.leftPos + 13 && mouseX <= this.leftPos + 231 && mouseY >= this.topPos + 33 && mouseY <= this.topPos + 161) {
             if (!this.menu.getCarried().isEmpty()) {
                 ClientPacketDistributor.sendToServer(new GridActionPayload(ItemStack.EMPTY, 0, false));
                 return true;
@@ -693,51 +693,51 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     }
 
     private void handleDialogClick(double mouseX, double mouseY) {
-        int dw = 190;
-        int dh = 172;
+        int dw = 236;
+        int dh = 186;
         int dx = this.leftPos + (imageWidth - dw) / 2;
         int dy = this.topPos + (imageHeight - dh) / 2;
         int btnY = dy + 44;
 
         // Button -64
-        if (mouseX >= dx + 7 && mouseX <= dx + 29 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 10 && mouseX <= dx + 36 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.max(1, orderCount - 64);
             return;
         }
         // Button -10
-        if (mouseX >= dx + 31 && mouseX <= dx + 53 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 38 && mouseX <= dx + 64 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.max(1, orderCount - 10);
             return;
         }
         // Button -1
-        if (mouseX >= dx + 55 && mouseX <= dx + 73 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 66 && mouseX <= dx + 88 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.max(1, orderCount - 1);
             return;
         }
         // Button +1
-        if (mouseX >= dx + 75 && mouseX <= dx + 93 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 90 && mouseX <= dx + 112 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.min(1000, orderCount + 1);
             return;
         }
         // Button +10
-        if (mouseX >= dx + 95 && mouseX <= dx + 117 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 114 && mouseX <= dx + 140 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.min(1000, orderCount + 10);
             return;
         }
         // Button +64
-        if (mouseX >= dx + 119 && mouseX <= dx + 141 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 142 && mouseX <= dx + 168 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.min(1000, orderCount + 64);
             return;
         }
         // Button Сброс
-        if (mouseX >= dx + 143 && mouseX <= dx + 182 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 170 && mouseX <= dx + 226 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = 1;
             return;
         }
 
         // Action: Создать
-        int actionY = dy + 150;
-        if (mouseX >= dx + 10 && mouseX <= dx + 90 && mouseY >= actionY && mouseY <= actionY + 16) {
+        int actionY = dy + 165;
+        if (mouseX >= dx + 10 && mouseX <= dx + 114 && mouseY >= actionY && mouseY <= actionY + 16) {
             if (dialogPattern != null && orderCount > 0) {
                 List<IngredientRequirement> requirements = calculateIngredients(dialogPattern, orderCount);
                 boolean canCraftAll = true;
@@ -757,7 +757,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         }
 
         // Action: Отмена
-        if (mouseX >= dx + 100 && mouseX <= dx + 180 && mouseY >= actionY && mouseY <= actionY + 16) {
+        if (mouseX >= dx + 122 && mouseX <= dx + 226 && mouseY >= actionY && mouseY <= actionY + 16) {
             dialogOpen = false;
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
             return;
@@ -789,8 +789,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             this.scrollOffset = 0;
             return;
         }
-        int sbY = this.topPos + 35;
-        int sbH = 144;
+        int sbY = this.topPos + 33;
+        int sbH = 128;
         int thumbH = Math.max(16, (int) ((float) VISIBLE_ROWS / Math.max(VISIBLE_ROWS, totalRows) * sbH));
         int availableH = sbH - thumbH;
         if (availableH <= 0) return;
@@ -804,7 +804,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (dialogOpen && dialogPattern != null) {
             List<IngredientRequirement> reqs = calculateIngredients(dialogPattern, orderCount);
-            int maxReqScroll = Math.max(0, reqs.size() - 4);
+            int maxReqScroll = Math.max(0, reqs.size() - 5);
             if (scrollY > 0) {
                 dialogScrollOffset = Math.max(0, dialogScrollOffset - 1);
             } else if (scrollY < 0) {
