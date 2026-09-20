@@ -75,9 +75,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private EditBox searchBox;
     private int scrollOffset = 0;
     private int dialogScrollOffset = 0;
-    private static final int ITEMS_PER_ROW = 12;
-    private static final int VISIBLE_ROWS = 7;
-    private static final int ITEMS_PER_PAGE = ITEMS_PER_ROW * VISIBLE_ROWS;
+    public static final int ITEMS_PER_ROW = 12;
+    private int visibleRows = 7;
 
     private SortMode sortMode = SortMode.COUNT;
     private SortDirection sortDirection = SortDirection.DESCENDING;
@@ -93,15 +92,36 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private PatternData dialogPattern = null;
     private int orderCount = 1;
 
+    public static int calculateDesiredHeight(int windowHeight) {
+        int availableH = windowHeight - 24;
+        int calcRows = (availableH - 130) / 18;
+        int rows = Math.max(4, Math.min(18, calcRows));
+        return 130 + rows * 18;
+    }
+
     public GridScreen(GridMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 254, 256);
-        this.inventoryLabelX = 46;
-        this.inventoryLabelY = 165;
+        super(menu, playerInventory, title, 254, calculateDesiredHeight(
+                Minecraft.getInstance() != null && Minecraft.getInstance().getWindow() != null
+                        ? Minecraft.getInstance().getWindow().getGuiScaledHeight() : 256
+        ));
+        this.visibleRows = Math.max(4, Math.min(18, (this.imageHeight - 130) / 18));
     }
 
     @Override
     protected void init() {
+        this.visibleRows = Math.max(4, Math.min(18, (this.height - 24 - 130) / 18));
+        int targetImageHeight = 130 + this.visibleRows * 18;
+        SlotPositioner.setImageHeight(this, targetImageHeight);
+
         super.init();
+
+        int pStartX = 46;
+        int pStartY = 48 + this.visibleRows * 18;
+        int hotbarY = pStartY + 58;
+        this.inventoryLabelX = pStartX;
+        this.inventoryLabelY = pStartY - 11;
+
+        SlotPositioner.positionInventorySlots(this.menu, pStartX, pStartY, hotbarY);
 
         // Search bar: x = leftPos + 76, y = topPos + 4, width = 164
         this.searchBox = new EditBox(this.font, this.leftPos + 76, this.topPos + 4, 164, 11, Component.literal("Search"));
@@ -373,10 +393,11 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         extractor.fill(x + 74, y + 3, x + 242, y + 16, 0xFF18181C);
         extractor.outline(x + 74, y + 3, 168, 13, 0xFF5A5A62);
 
-        // Storage grid area background (12 cols x 7 rows = 84 items) starting at y + 33
-        extractor.fill(x + 13, y + 33, x + 231, y + 161, 0xFF1E1E22);
-        extractor.outline(x + 13, y + 33, 218, 128, 0xFF3E3E44);
-        for (int r = 0; r < VISIBLE_ROWS; r++) {
+        // Storage grid area background (12 cols x visibleRows rows) starting at y + 33
+        int gridH = this.visibleRows * 18 + 2;
+        extractor.fill(x + 13, y + 33, x + 231, y + 33 + gridH, 0xFF1E1E22);
+        extractor.outline(x + 13, y + 33, 218, gridH, 0xFF3E3E44);
+        for (int r = 0; r < this.visibleRows; r++) {
             for (int c = 0; c < ITEMS_PER_ROW; c++) {
                 int sx = x + 14 + c * 18;
                 int sy = y + 34 + r * 18;
@@ -384,19 +405,19 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             }
         }
 
-        // Vertical Scrollbar track (x = 234..242, y = 33..161, height = 128)
+        // Vertical Scrollbar track (x = 234..242, y = 33, height = gridH)
         int sbX = x + 234;
         int sbY = y + 33;
         int sbW = 8;
-        int sbH = 128;
+        int sbH = gridH;
         extractor.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xFF141416);
         extractor.outline(sbX, sbY, sbW, sbH, 0xFF35353C);
 
         List<DisplayEntry> entries = getFilteredEntries();
         int totalRows = (int) Math.ceil((double) entries.size() / ITEMS_PER_ROW);
-        int maxScrollOffset = Math.max(0, totalRows - VISIBLE_ROWS);
+        int maxScrollOffset = Math.max(0, totalRows - this.visibleRows);
 
-        int thumbH = Math.max(16, (int) ((float) VISIBLE_ROWS / Math.max(VISIBLE_ROWS, totalRows) * sbH));
+        int thumbH = Math.max(16, (int) ((float) this.visibleRows / Math.max(this.visibleRows, totalRows) * sbH));
         int thumbY = sbY + (maxScrollOffset > 0 ? (int) ((float) scrollOffset / maxScrollOffset * (sbH - thumbH)) : 0);
 
         if (maxScrollOffset > 0) {
@@ -410,9 +431,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             extractor.outline(sbX + 1, sbY + 1, sbW - 2, thumbH, 0xFF2D2D33);
         }
 
-        // Player inventory background area (startX = 46, startY = 176)
+        // Player inventory background area (startX = 46, startY = 48 + visibleRows * 18)
         int pStartX = x + 46;
-        int pStartY = y + 176;
+        int pStartY = y + 48 + this.visibleRows * 18;
         for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 9; c++) {
                 int sx = pStartX + c * 18 - 1;
@@ -422,8 +443,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             }
         }
 
-        // Hotbar backdrop (y = 234)
-        int hotbarY = y + 234;
+        // Hotbar backdrop (y = pStartY + 58)
+        int hotbarY = pStartY + 58;
         for (int c = 0; c < 9; c++) {
             int sx = pStartX + c * 18 - 1;
             extractor.fill(sx, hotbarY - 1, sx + 18, hotbarY + 17, 0xFF1E1E22);
@@ -432,7 +453,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
         // Render grid items
         int startIndex = scrollOffset * ITEMS_PER_ROW;
-        for (int i = 0; i < ITEMS_PER_PAGE; i++) {
+        int itemsPerPage = ITEMS_PER_ROW * this.visibleRows;
+        for (int i = 0; i < itemsPerPage; i++) {
             int itemIndex = startIndex + i;
             if (itemIndex >= entries.size()) break;
 
@@ -607,8 +629,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         if (this.menu.getCarried().isEmpty()) {
             List<DisplayEntry> entries = getFilteredEntries();
             int startIndex = scrollOffset * ITEMS_PER_ROW;
+            int itemsPerPage = ITEMS_PER_ROW * this.visibleRows;
 
-            for (int i = 0; i < ITEMS_PER_PAGE; i++) {
+            for (int i = 0; i < itemsPerPage; i++) {
                 int itemIndex = startIndex + i;
                 if (itemIndex >= entries.size()) break;
 
@@ -637,11 +660,13 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             return true;
         }
 
+        int gridH = this.visibleRows * 18 + 2;
+
         // Scrollbar click
         int sbX = this.leftPos + 234;
         int sbY = this.topPos + 33;
         int sbW = 8;
-        int sbH = 128;
+        int sbH = gridH;
         if (button == 0 && mouseX >= sbX && mouseX <= sbX + sbW && mouseY >= sbY && mouseY <= sbY + sbH) {
             this.isScrolling = true;
             updateScrollFromMouse(mouseY);
@@ -651,8 +676,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         // Grid slots click
         List<DisplayEntry> entries = getFilteredEntries();
         int startIndex = scrollOffset * ITEMS_PER_ROW;
+        int itemsPerPage = ITEMS_PER_ROW * this.visibleRows;
 
-        for (int i = 0; i < ITEMS_PER_PAGE; i++) {
+        for (int i = 0; i < itemsPerPage; i++) {
             int itemIndex = startIndex + i;
             if (itemIndex >= entries.size()) break;
 
@@ -682,7 +708,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         }
 
         // Click in storage area to insert carried item
-        if (mouseX >= this.leftPos + 13 && mouseX <= this.leftPos + 231 && mouseY >= this.topPos + 33 && mouseY <= this.topPos + 161) {
+        if (mouseX >= this.leftPos + 13 && mouseX <= this.leftPos + 231 && mouseY >= this.topPos + 33 && mouseY <= this.topPos + 33 + gridH) {
             if (!this.menu.getCarried().isEmpty()) {
                 ClientPacketDistributor.sendToServer(new GridActionPayload(ItemStack.EMPTY, 0, false));
                 return true;
@@ -784,14 +810,14 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private void updateScrollFromMouse(double mouseY) {
         List<DisplayEntry> items = getFilteredEntries();
         int totalRows = (int) Math.ceil((double) items.size() / ITEMS_PER_ROW);
-        int maxScrollOffset = Math.max(0, totalRows - VISIBLE_ROWS);
+        int maxScrollOffset = Math.max(0, totalRows - this.visibleRows);
         if (maxScrollOffset <= 0) {
             this.scrollOffset = 0;
             return;
         }
         int sbY = this.topPos + 33;
-        int sbH = 128;
-        int thumbH = Math.max(16, (int) ((float) VISIBLE_ROWS / Math.max(VISIBLE_ROWS, totalRows) * sbH));
+        int sbH = this.visibleRows * 18 + 2;
+        int thumbH = Math.max(16, (int) ((float) this.visibleRows / Math.max(this.visibleRows, totalRows) * sbH));
         int availableH = sbH - thumbH;
         if (availableH <= 0) return;
 
@@ -814,7 +840,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         }
 
         List<DisplayEntry> items = getFilteredEntries();
-        int maxRows = Math.max(0, (int) Math.ceil((double) items.size() / ITEMS_PER_ROW) - VISIBLE_ROWS);
+        int maxRows = Math.max(0, (int) Math.ceil((double) items.size() / ITEMS_PER_ROW) - this.visibleRows);
 
         if (scrollY > 0) {
             scrollOffset = Math.max(0, scrollOffset - 1);
