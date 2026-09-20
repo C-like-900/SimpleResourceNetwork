@@ -19,11 +19,13 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -32,6 +34,10 @@ import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.ItemUtil;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -585,6 +591,129 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return true;
     }
 
+    private boolean isVanillaCrafterEmpty(net.minecraft.world.level.block.entity.CrafterBlockEntity crafter) {
+        for (int i = 0; i < crafter.getContainerSize(); i++) {
+            if (!crafter.getItem(i).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isCraftOutputOrByproduct(ItemStack stack) {
+        if (stack.isEmpty() || currentJob == null || !currentJob.isValid()) return false;
+
+        if (ItemStack.isSameItemSameComponents(stack, currentJob.output())) {
+            return true;
+        }
+        for (ItemStack out : currentJob.outputs()) {
+            if (ItemStack.isSameItemSameComponents(stack, out)) {
+                return true;
+            }
+        }
+
+        for (ItemStack in : currentJob.inputs()) {
+            if (in != null && !in.isEmpty()) {
+                var template = in.getItem().getCraftingRemainder();
+                if (template != null) {
+                    ItemStack remainder = template.create();
+                    if (!remainder.isEmpty() && ItemStack.isSameItemSameComponents(stack, remainder)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private void vacuumVanillaCrafterOutputs(net.minecraft.world.level.block.entity.CrafterBlockEntity vanillaCrafter) {
+        if (level == null || currentJob == null || !currentJob.isValid()) return;
+        BlockPos crafterPos = vanillaCrafter.getBlockPos();
+
+        List<ItemEntity> nearbyItems = level.getEntitiesOfClass(ItemEntity.class, new AABB(crafterPos).inflate(2.5));
+        for (ItemEntity itemEntity : nearbyItems) {
+            if (currentJob == null || !currentJob.isValid()) break;
+            if (!itemEntity.isAlive()) continue;
+            ItemStack stack = itemEntity.getItem();
+            if (stack.isEmpty()) continue;
+
+            if (isCraftOutputOrByproduct(stack)) {
+                ItemStack toInsert = stack.copy();
+                ItemStack rem = receiveCraftedOutput(toInsert);
+                if (rem.isEmpty()) {
+                    itemEntity.discard();
+                } else {
+                    itemEntity.setItem(rem);
+                }
+                level.playSound(null, crafterPos, SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.25F, (level.getRandom().nextFloat() - level.getRandom().nextFloat()) * 0.2F + 1.0F);
+            }
+        }
+    }
+
+    private void checkFrontContainerOutputs(net.minecraft.world.level.block.entity.CrafterBlockEntity vanillaCrafter) {
+        if (level == null || currentJob == null || !currentJob.isValid()) return;
+        BlockPos crafterPos = vanillaCrafter.getBlockPos();
+        Direction front = vanillaCrafter.getBlockState().getValue(BlockStateProperties.ORIENTATION).front();
+        BlockPos frontPos = crafterPos.relative(front);
+
+        if (frontPos.equals(worldPosition)) return;
+
+        BlockEntity be = level.getBlockEntity(frontPos);
+        if (be == null) return;
+
+        // 1. NeoForge Capabilities.Item.BLOCK
+        ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, frontPos, front.getOpposite());
+        if (handler != null) {
+            for (int slot = 0; slot < handler.size(); slot++) {
+                if (currentJob == null || !currentJob.isValid()) break;
+                ItemResource res = handler.getResource(slot);
+                if (res == null || res.isEmpty()) continue;
+                ItemStack sample = ItemUtil.getStack(handler, slot);
+                if (sample.isEmpty() || !isCraftOutputOrByproduct(sample)) continue;
+
+                int toExtract = sample.getCount();
+                int extractedAmount = 0;
+                try (Transaction tx = Transaction.openRoot()) {
+                    extractedAmount = handler.extract(slot, res, toExtract, tx);
+                    if (extractedAmount > 0) {
+                        tx.commit();
+                    }
+                }
+                if (extractedAmount > 0) {
+                    ItemStack extracted = res.toStack(extractedAmount);
+                    ItemStack rem = receiveCraftedOutput(extracted);
+                    if (!rem.isEmpty()) {
+                        try (Transaction tx = Transaction.openRoot()) {
+                            handler.insert(slot, ItemResource.of(rem), rem.getCount(), tx);
+                            tx.commit();
+                        }
+                    }
+                }
+            }
+            return;
+        }
+
+        // 2. Generic Container fallback (Chest, Barrel, Hopper, etc.)
+        if (be instanceof Container container && !(be instanceof net.minecraft.world.level.block.entity.CrafterBlockEntity)) {
+            for (int slot = 0; slot < container.getContainerSize(); slot++) {
+                if (currentJob == null || !currentJob.isValid()) break;
+                ItemStack inSlot = container.getItem(slot);
+                if (!inSlot.isEmpty() && isCraftOutputOrByproduct(inSlot)) {
+                    ItemStack extracted = container.removeItem(slot, inSlot.getCount());
+                    if (!extracted.isEmpty()) {
+                        container.setChanged();
+                        ItemStack rem = receiveCraftedOutput(extracted);
+                        if (!rem.isEmpty()) {
+                            container.setItem(slot, rem);
+                            container.setChanged();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private boolean pushRecipeToVanillaCrafter(net.minecraft.world.level.block.entity.CrafterBlockEntity crafter, List<ItemStack> inputs) {
         int limit = Math.min(9, inputs.size());
         for (int slot = 0; slot < limit; slot++) {
@@ -867,29 +996,15 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     public void serverTick() {
         if (level == null || level.isClientSide()) return;
 
-        // Continuously drain return slots into network and check for expected crafted items
-        for (int i = 0; i < returnInventory.getSlots(); i++) {
-            ItemStack inReturn = returnInventory.getStackInSlot(i);
-            if (!inReturn.isEmpty()) {
-                if (waitingForOutput && currentJob != null && currentJob.isProcessing()) {
-                    if (ItemStack.isSameItemSameComponents(inReturn, currentJob.output())) {
-                        int outputCount = Math.max(1, currentJob.output().getCount());
-                        int cycles = Math.max(1, inReturn.getCount() / outputCount);
-                        remainingCount = Math.max(0, remainingCount - cycles);
-                        waitingForOutput = false;
-                        waitingForMachine = false;
-                        if (remainingCount <= 0) {
-                            returnMemoryBufferToNetwork();
-                            advanceQueue();
-                        }
-                    }
-                }
-
-                if (network != null && network.isActive()) {
+        // Drain any overflow items in return slots into network storage
+        if (network != null && network.isActive()) {
+            for (int i = 0; i < returnInventory.getSlots(); i++) {
+                ItemStack inReturn = returnInventory.getStackInSlot(i);
+                if (!inReturn.isEmpty()) {
                     ItemStack remainder = network.insertItem(inReturn, false);
                     returnInventory.setStackInSlot(i, remainder);
+                    setChanged();
                 }
-                setChanged();
             }
         }
 
@@ -964,6 +1079,37 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 }
                 waitingForMachine = false;
 
+                // Phase 3: Waiting for vanilla crafter to fire and dispense the crafted output
+                if (waitingForOutput) {
+                    progress++;
+                    BlockPos crafterPos = vanillaCrafter.getBlockPos();
+
+                    vacuumVanillaCrafterOutputs(vanillaCrafter);
+                    checkFrontContainerOutputs(vanillaCrafter);
+
+                    if (!waitingForOutput) {
+                        progress = 0;
+                        setChanged();
+                        return;
+                    }
+
+                    // Safety timeout (5 seconds = 100 ticks):
+                    if (progress >= 100) {
+                        if (!isVanillaCrafterEmpty(vanillaCrafter)) {
+                            // Ingredients are still inside the crafter; retry pulsing
+                            triggerRedstonePulse(crafterPos);
+                            progress = 0;
+                        } else {
+                            // Crafter empty and no output arrived; clear wait state so it doesn't deadlock
+                            waitingForOutput = false;
+                            progress = 0;
+                        }
+                        setChanged();
+                    }
+                    return;
+                }
+
+                // Phase 1: Ready to load ingredients into vanilla crafter
                 if (!itemsLoadedInCrafter) {
                     // Wait for redstone pulse to finish so the crafter is cleanly unpowered
                     if (redstonePulseTicks > 0) {
@@ -979,6 +1125,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                         itemsLoadedInCrafter = true;
                         progress = 0;
                         waitingForResources = false;
+                        waitingForOutput = false;
                         setChanged();
                     } else {
                         waitingForResources = true;
@@ -992,13 +1139,8 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                     BlockPos crafterPos = vanillaCrafter.getBlockPos();
                     triggerRedstonePulse(crafterPos);
                     itemsLoadedInCrafter = false;
-                    remainingCount--;
+                    waitingForOutput = true;
                     progress = 0;
-
-                    if (remainingCount <= 0) {
-                        returnMemoryBufferToNetwork();
-                        advanceQueue();
-                    }
                     setChanged();
                 }
                 return;
@@ -1046,13 +1188,13 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     /**
      * Called when crafted output returns into this Pattern Provider.
-     * Routes items into network storage, and decrements remainingCount for processing jobs.
+     * Routes items into network storage, and decrements remainingCount for active jobs.
      */
-    public void receiveCraftedOutput(ItemStack stack) {
-        if (stack.isEmpty()) return;
+    public ItemStack receiveCraftedOutput(ItemStack stack) {
+        if (stack.isEmpty()) return ItemStack.EMPTY;
 
-        // If it is a processing job (Furnace/machine), ONLY the expected output completes the craft step!
-        if (currentJob != null && currentJob.isProcessing() && ItemStack.isSameItemSameComponents(stack, currentJob.output())) {
+        // If this matches the expected output of the active craft job, count the finished cycles:
+        if (currentJob != null && currentJob.isValid() && ItemStack.isSameItemSameComponents(stack, currentJob.output())) {
             int outputCount = Math.max(1, currentJob.output().getCount());
             partialOutputCount += stack.getCount();
             int cyclesFinished = partialOutputCount / outputCount;
@@ -1069,28 +1211,40 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 returnMemoryBufferToNetwork();
                 advanceQueue();
             } else {
-                if (memoryBuffer.isEmpty()) {
-                    waitingForOutput = true;
+                if (currentJob.isProcessing()) {
+                    if (memoryBuffer.isEmpty()) {
+                        waitingForOutput = true;
+                        waitingForMachine = false;
+                    } else {
+                        waitingForOutput = false;
+                        waitingForMachine = false;
+                    }
+                } else {
+                    waitingForOutput = false;
                     waitingForMachine = false;
                 }
             }
         }
 
         // Always store received items into network storage
+        ItemStack rem = stack.copy();
         if (network != null && network.isActive()) {
-            ItemStack rem = network.insertItem(stack.copy(), false);
-            if (!rem.isEmpty()) {
-                for (int i = 0; i < returnInventory.getSlots() && !rem.isEmpty(); i++) {
-                    rem = returnInventory.insertItem(i, rem, false);
-                }
-            }
-            if (!rem.isEmpty() && level != null) {
-                Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 1.0, worldPosition.getZ() + 0.5, rem);
-            }
-        } else if (level != null) {
-            Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 1.0, worldPosition.getZ() + 0.5, stack);
+            rem = network.insertItem(rem, false);
         }
+
+        if (!rem.isEmpty()) {
+            for (int i = 0; i < returnInventory.getSlots() && !rem.isEmpty(); i++) {
+                rem = returnInventory.insertItem(i, rem, false);
+            }
+        }
+
+        if (!rem.isEmpty() && level != null) {
+            Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 1.0, worldPosition.getZ() + 0.5, rem);
+            rem = ItemStack.EMPTY;
+        }
+
         setChanged();
+        return rem;
     }
 
     // ==========================================
@@ -1142,8 +1296,12 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     @Override
     public void setItem(int slot, ItemStack stack) {
         if (slot >= 0 && slot < returnInventory.getSlots()) {
-            returnInventory.setStackInSlot(slot, stack);
-            receiveCraftedOutput(stack);
+            if (!stack.isEmpty()) {
+                ItemStack rem = receiveCraftedOutput(stack);
+                returnInventory.setStackInSlot(slot, rem);
+            } else {
+                returnInventory.setStackInSlot(slot, ItemStack.EMPTY);
+            }
             setChanged();
         }
     }
