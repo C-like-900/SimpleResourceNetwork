@@ -112,6 +112,14 @@ public class CrafterMenu extends AbstractContainerMenu {
         return data.get(4) == 2;
     }
 
+    public boolean isWaitingForMachine() {
+        return data.get(4) == 3;
+    }
+
+    public boolean isWaitingForOutput() {
+        return data.get(4) == 4;
+    }
+
     public ItemStack getActiveCraftItem() {
         return activeCraftContainer.getItem(0);
     }

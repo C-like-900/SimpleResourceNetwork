@@ -75,7 +75,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private EditBox searchBox;
     private int scrollOffset = 0;
     private int dialogScrollOffset = 0;
-    public static final int ITEMS_PER_ROW = 12;
+    public static final int ITEMS_PER_ROW = 9;
     private int visibleRows = 7;
 
     private SortMode sortMode = SortMode.COUNT;
@@ -100,7 +100,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     }
 
     public GridScreen(GridMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 254, calculateDesiredHeight(
+        super(menu, playerInventory, title, 186, calculateDesiredHeight(
                 Minecraft.getInstance() != null && Minecraft.getInstance().getWindow() != null
                         ? Minecraft.getInstance().getWindow().getGuiScaledHeight() : 256
         ));
@@ -115,7 +115,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
         super.init();
 
-        int pStartX = 46;
+        int pStartX = 7;
         int pStartY = 48 + this.visibleRows * 18;
         int hotbarY = pStartY + 58;
         this.inventoryLabelX = pStartX;
@@ -123,8 +123,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
         SlotPositioner.positionInventorySlots(this.menu, pStartX, pStartY, hotbarY);
 
-        // Search bar: x = leftPos + 76, y = topPos + 4, width = 164
-        this.searchBox = new EditBox(this.font, this.leftPos + 76, this.topPos + 4, 164, 11, Component.literal("Search"));
+        // Search bar: x = leftPos + 60, y = topPos + 4, width = 118
+        this.searchBox = new EditBox(this.font, this.leftPos + 60, this.topPos + 4, 118, 11, Component.literal("Search"));
         this.searchBox.setMaxLength(30);
         this.searchBox.setBordered(false);
         this.searchBox.setVisible(true);
@@ -137,19 +137,19 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             currentTab = currentTab.next();
             b.setMessage(Component.literal(currentTab.getLabel()));
             scrollOffset = 0;
-        }).bounds(this.leftPos + 13, this.topPos + 18, 68, 13).build());
+        }).bounds(this.leftPos + 7, this.topPos + 18, 48, 13).build());
 
         // 2. Sorting mode button [ По кол-ву ] / [ По имени ] / [ По моду ]
         this.modeBtn = this.addRenderableWidget(DarkButton.builder(Component.literal(sortMode.getLabel()), b -> {
             sortMode = sortMode.next();
             b.setMessage(Component.literal(sortMode.getLabel()));
-        }).bounds(this.leftPos + 85, this.topPos + 18, 86, 13).build());
+        }).bounds(this.leftPos + 58, this.topPos + 18, 70, 13).build());
 
         // 3. Sorting direction button [ ⏷ Убыв. ] / [ ⏶ Возр. ]
         this.dirBtn = this.addRenderableWidget(DarkButton.builder(Component.literal(sortDirection.getLabel()), b -> {
             sortDirection = sortDirection.toggle();
             b.setMessage(Component.literal(sortDirection.getLabel()));
-        }).bounds(this.leftPos + 175, this.topPos + 18, 67, 13).build());
+        }).bounds(this.leftPos + 131, this.topPos + 18, 48, 13).build());
     }
 
     @Override
@@ -390,23 +390,23 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         extractor.outline(x + 1, y + 1, this.imageWidth - 2, this.imageHeight - 2, 0xFF18181A);
 
         // Search bar background
-        extractor.fill(x + 74, y + 3, x + 242, y + 16, 0xFF18181C);
-        extractor.outline(x + 74, y + 3, 168, 13, 0xFF5A5A62);
+        extractor.fill(x + 58, y + 3, x + 179, y + 16, 0xFF18181C);
+        extractor.outline(x + 58, y + 3, 121, 13, 0xFF5A5A62);
 
-        // Storage grid area background (12 cols x visibleRows rows) starting at y + 33
+        // Storage grid area background (9 cols x visibleRows rows) starting at y + 33
         int gridH = this.visibleRows * 18 + 2;
-        extractor.fill(x + 13, y + 33, x + 231, y + 33 + gridH, 0xFF1E1E22);
-        extractor.outline(x + 13, y + 33, 218, gridH, 0xFF3E3E44);
+        extractor.fill(x + 6, y + 33, x + 170, y + 33 + gridH, 0xFF1E1E22);
+        extractor.outline(x + 6, y + 33, 164, gridH, 0xFF3E3E44);
         for (int r = 0; r < this.visibleRows; r++) {
             for (int c = 0; c < ITEMS_PER_ROW; c++) {
-                int sx = x + 14 + c * 18;
+                int sx = x + 7 + c * 18;
                 int sy = y + 34 + r * 18;
                 extractor.outline(sx, sy, 18, 18, 0xFF2C2C34);
             }
         }
 
-        // Vertical Scrollbar track (x = 234..242, y = 33, height = gridH)
-        int sbX = x + 234;
+        // Vertical Scrollbar track (x = 172..180, y = 33, height = gridH)
+        int sbX = x + 172;
         int sbY = y + 33;
         int sbW = 8;
         int sbH = gridH;
@@ -431,8 +431,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             extractor.outline(sbX + 1, sbY + 1, sbW - 2, thumbH, 0xFF2D2D33);
         }
 
-        // Player inventory background area (startX = 46, startY = 48 + visibleRows * 18)
-        int pStartX = x + 46;
+        // Player inventory background area (startX = 7, startY = 48 + visibleRows * 18)
+        int pStartX = x + 7;
         int pStartY = y + 48 + this.visibleRows * 18;
         for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 9; c++) {
@@ -461,7 +461,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             DisplayEntry entry = entries.get(itemIndex);
             int col = i % ITEMS_PER_ROW;
             int row = i / ITEMS_PER_ROW;
-            int itemX = x + 15 + col * 18;
+            int itemX = x + 8 + col * 18;
             int itemY = y + 35 + row * 18;
 
             extractor.item(entry.stack, itemX, itemY);
@@ -497,8 +497,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private void renderCraftDialog(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
         int dw = 236;
         int dh = 186;
-        int dx = this.leftPos + (imageWidth - dw) / 2;
-        int dy = this.topPos + (imageHeight - dh) / 2;
+        int dx = (this.width - dw) / 2;
+        int dy = (this.height - dh) / 2;
 
         // Dark modal overlay backdrop dimming entire screen
         extractor.fill(0, 0, this.width, this.height, 0x85000000);
@@ -612,7 +612,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        extractor.text(this.font, this.title, 8, 6, 0xFFE0C060, false);
+        extractor.text(this.font, Component.literal("Склад"), 7, 6, 0xFFE0C060, false);
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFFA0A0A0, false);
     }
 
@@ -638,7 +638,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 DisplayEntry entry = entries.get(itemIndex);
                 int col = i % ITEMS_PER_ROW;
                 int row = i / ITEMS_PER_ROW;
-                int itemX = this.leftPos + 15 + col * 18;
+                int itemX = this.leftPos + 8 + col * 18;
                 int itemY = this.topPos + 35 + row * 18;
 
                 if (mouseX >= itemX && mouseX <= itemX + 16 && mouseY >= itemY && mouseY <= itemY + 16) {
@@ -662,8 +662,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
         int gridH = this.visibleRows * 18 + 2;
 
-        // Scrollbar click
-        int sbX = this.leftPos + 234;
+        // Scrollbar click (sbX = 172..180)
+        int sbX = this.leftPos + 172;
         int sbY = this.topPos + 33;
         int sbW = 8;
         int sbH = gridH;
@@ -673,7 +673,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             return true;
         }
 
-        // Grid slots click
+        // Grid slots click (col 0..8, itemX = leftPos + 8 + col * 18)
         List<DisplayEntry> entries = getFilteredEntries();
         int startIndex = scrollOffset * ITEMS_PER_ROW;
         int itemsPerPage = ITEMS_PER_ROW * this.visibleRows;
@@ -684,7 +684,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
             int col = i % ITEMS_PER_ROW;
             int row = i / ITEMS_PER_ROW;
-            int itemX = this.leftPos + 15 + col * 18;
+            int itemX = this.leftPos + 8 + col * 18;
             int itemY = this.topPos + 35 + row * 18;
 
             if (mouseX >= itemX && mouseX <= itemX + 16 && mouseY >= itemY && mouseY <= itemY + 16) {
@@ -707,8 +707,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             }
         }
 
-        // Click in storage area to insert carried item
-        if (mouseX >= this.leftPos + 13 && mouseX <= this.leftPos + 231 && mouseY >= this.topPos + 33 && mouseY <= this.topPos + 33 + gridH) {
+        // Click in storage area to insert carried item (x = 6..170)
+        if (mouseX >= this.leftPos + 6 && mouseX <= this.leftPos + 170 && mouseY >= this.topPos + 33 && mouseY <= this.topPos + 33 + gridH) {
             if (!this.menu.getCarried().isEmpty()) {
                 ClientPacketDistributor.sendToServer(new GridActionPayload(ItemStack.EMPTY, 0, false));
                 return true;
@@ -721,8 +721,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private void handleDialogClick(double mouseX, double mouseY) {
         int dw = 236;
         int dh = 186;
-        int dx = this.leftPos + (imageWidth - dw) / 2;
-        int dy = this.topPos + (imageHeight - dh) / 2;
+        int dx = (this.width - dw) / 2;
+        int dy = (this.height - dh) / 2;
         int btnY = dy + 44;
 
         // Button -64

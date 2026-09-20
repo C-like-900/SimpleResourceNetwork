@@ -213,7 +213,11 @@ public class ResourceNetwork {
                     int status;
                     if (c.isWaitingForResources()) {
                         status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_WAITING_RESOURCES;
-                    } else if (c.isWaitingForProcessing()) {
+                    } else if (c.isWaitingForMachine()) {
+                        status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_WAITING_MACHINE;
+                    } else if (c.isWaitingForOutput()) {
+                        status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_WAITING_RETURN;
+                    } else if (c.getCurrentJob() != null && c.getCurrentJob().isProcessing()) {
                         status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_PROCESSING_MACHINE;
                     } else {
                         status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_ACTIVE;
@@ -268,7 +272,11 @@ public class ResourceNetwork {
                 int status;
                 if (crafter.isWaitingForResources()) {
                     status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_WAITING_RESOURCES;
-                } else if (crafter.isWaitingForProcessing()) {
+                } else if (crafter.isWaitingForMachine()) {
+                    status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_WAITING_MACHINE;
+                } else if (crafter.isWaitingForOutput()) {
+                    status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_WAITING_RETURN;
+                } else if (crafter.getCurrentJob() != null && crafter.getCurrentJob().isProcessing()) {
                     status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_PROCESSING_MACHINE;
                 } else {
                     status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_ACTIVE;

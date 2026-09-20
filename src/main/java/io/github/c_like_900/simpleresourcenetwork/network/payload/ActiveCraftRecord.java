@@ -27,6 +27,8 @@ public record ActiveCraftRecord(
     public static final int STATUS_WAITING_RESOURCES = 1;
     public static final int STATUS_QUEUED = 2;
     public static final int STATUS_PROCESSING_MACHINE = 3;
+    public static final int STATUS_WAITING_MACHINE = 4;
+    public static final int STATUS_WAITING_RETURN = 5;
 
     public ActiveCraftRecord(int jobId, BlockPos crafterPos, ItemStack rootOutput, int rootRemaining, int rootTotal,
                              ItemStack currentStepOutput, int stepRemaining, int stepTotal, int progress, int speedDelay, boolean isSubCraft) {

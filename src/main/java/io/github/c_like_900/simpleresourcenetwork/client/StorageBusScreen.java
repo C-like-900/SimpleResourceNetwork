@@ -25,19 +25,19 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Priority Buttons
+        // Centered Priority Buttons (total width = 128, left margin = (176 - 128) / 2 = 24)
         this.addRenderableWidget(DarkButton.builder(Component.literal("-10"), b -> sendButton(0))
-                .bounds(x + 8, y + 27, 24, 14).build());
+                .bounds(x + 24, y + 27, 24, 14).build());
         this.addRenderableWidget(DarkButton.builder(Component.literal("-1"), b -> sendButton(1))
-                .bounds(x + 34, y + 27, 20, 14).build());
+                .bounds(x + 50, y + 27, 20, 14).build());
         this.addRenderableWidget(DarkButton.builder(Component.literal("+1"), b -> sendButton(2))
-                .bounds(x + 90, y + 27, 20, 14).build());
+                .bounds(x + 106, y + 27, 20, 14).build());
         this.addRenderableWidget(DarkButton.builder(Component.literal("+10"), b -> sendButton(3))
-                .bounds(x + 112, y + 27, 24, 14).build());
+                .bounds(x + 128, y + 27, 24, 14).build());
 
-        // Whitelist / Blacklist Mode Button
+        // Centered Mode Button (width = 128, perfectly aligned with priority row)
         this.modeButton = this.addRenderableWidget(DarkButton.builder(getModeText(), b -> sendButton(4))
-                .bounds(x + 76, y + 45, 92, 14).build());
+                .bounds(x + 24, y + 44, 128, 14).build());
     }
 
     @Override
@@ -50,8 +50,8 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
 
     private Component getModeText() {
         return menu.isBlacklist()
-                ? Component.literal("Чёрный список")
-                : Component.literal("Белый список");
+                ? Component.literal("Режим: Чёрный список")
+                : Component.literal("Режим: Белый список");
     }
 
     private void sendButton(int buttonId) {
@@ -74,9 +74,9 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
         // Header bar
         extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF1B3D2B);
 
-        // Priority display box
-        extractor.fill(x + 56, y + 27, x + 88, y + 41, 0xFF181818);
-        extractor.outline(x + 56, y + 27, 32, 14, 0xFF228850);
+        // Centered Priority display box
+        extractor.fill(x + 72, y + 27, x + 104, y + 41, 0xFF181818);
+        extractor.outline(x + 72, y + 27, 32, 14, 0xFF228850);
 
         // 9 Filter slots backdrop
         for (int i = 0; i < 9; i++) {
@@ -111,14 +111,15 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
         extractor.text(this.font, this.title, 8, 5, 0xFF66FFAA, false);
 
-        extractor.text(this.font, Component.literal("Приоритет:"), 8, 16, 0xFFAAAAAA, false);
-
         int prio = menu.getPriority();
         String prioText = String.valueOf(prio);
-        int textX = 56 + (32 - this.font.width(prioText)) / 2;
+        int textX = 72 + (32 - this.font.width(prioText)) / 2;
         extractor.text(this.font, Component.literal(prioText), textX, 30, 0xFF44FF99, false);
 
-        extractor.text(this.font, Component.literal("Фильтр:"), 8, 48, 0xFFAAAAAA, false);
+        // Centered "Приоритет:" label above the priority row
+        Component prioLabel = Component.literal("Приоритет:");
+        int prioLabelX = 24;
+        extractor.text(this.font, prioLabel, prioLabelX, 16, 0xFFAAAAAA, false);
 
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }

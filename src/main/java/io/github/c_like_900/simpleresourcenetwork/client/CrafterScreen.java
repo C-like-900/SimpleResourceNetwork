@@ -43,7 +43,7 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         int slotX = x + 46;
         int slotY = y + 20;
         extractor.fill(slotX, slotY, slotX + 18, slotY + 18, 0xFF141414);
-        int slotBorder = menu.isWaitingForResources() ? 0xFFFF5555 : (menu.isBusy() ? 0xFFFFB300 : 0xFF35353C);
+        int slotBorder = menu.isWaitingForResources() ? 0xFFFF5555 : (menu.isWaitingForMachine() ? 0xFFFF9800 : (menu.isWaitingForOutput() ? 0xFF00E5FF : (menu.isBusy() ? 0xFF44FF88 : 0xFF35353C)));
         extractor.outline(slotX, slotY, 18, 18, slotBorder);
 
         // Progress bar (x=22, y=58, width=66, height=6)
@@ -57,7 +57,7 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
             int maxProgress = Math.max(1, menu.getMaxProgress());
             int width = Math.min(64, (int) ((progress / (float) maxProgress) * 64));
             if (width > 0) {
-                int pbColor = menu.isWaitingForResources() ? 0xFFFF7744 : 0xFFFF9800;
+                int pbColor = menu.isWaitingForResources() ? 0xFFFF7744 : (menu.isWaitingForMachine() ? 0xFFFF9800 : 0xFF44FF88);
                 extractor.fill(pbX + 1, pbY + 1, pbX + 1 + width, pbY + 5, pbColor);
             }
         }
@@ -104,6 +104,12 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         if (menu.isWaitingForResources()) {
             statusText = Component.literal("Нет ресурсов");
             textColor = 0xFFFF5555;
+        } else if (menu.isWaitingForMachine()) {
+            statusText = Component.literal("Нет сборщика");
+            textColor = 0xFFFF9800;
+        } else if (menu.isWaitingForOutput()) {
+            statusText = Component.literal("Ожид. возврата");
+            textColor = 0xFF00E5FF;
         } else if (menu.isBusy()) {
             statusText = Component.literal("Осталось: " + menu.getRemainingCount());
             textColor = 0xFFFFAA00;

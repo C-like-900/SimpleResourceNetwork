@@ -27,8 +27,17 @@ public class SimpleResourceNetwork {
 
         modEventBus.addListener(ClientModEvents::registerScreens);
         modEventBus.addListener(io.github.c_like_900.simpleresourcenetwork.network.payload.ModNetworking::registerPayloads);
+        modEventBus.addListener(this::registerCapabilities);
         modEventBus.addListener(this::commonSetup);
         LOGGER.info("Simple Resource Network initialized with all registries!");
+    }
+
+    private void registerCapabilities(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(
+                net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
+                ModBlockEntities.CRAFTER.get(),
+                (crafterBe, side) -> net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(crafterBe)
+        );
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

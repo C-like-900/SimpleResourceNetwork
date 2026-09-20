@@ -428,6 +428,10 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                         }
                     } else if (status == ActiveCraftRecord.STATUS_WAITING_RESOURCES) {
                         extractor.text(this.font, Component.literal("⚠ Нет сырья").withStyle(ChatFormatting.RED), listX + 164, rowY + 5, 0xFFFF5555, false);
+                    } else if (status == ActiveCraftRecord.STATUS_WAITING_MACHINE) {
+                        extractor.text(this.font, Component.literal("⚙ Нет сборщика").withStyle(ChatFormatting.GOLD), listX + 164, rowY + 5, 0xFFFF9800, false);
+                    } else if (status == ActiveCraftRecord.STATUS_WAITING_RETURN) {
+                        extractor.text(this.font, Component.literal("↩ Ожид. возврата").withStyle(ChatFormatting.BLUE), listX + 164, rowY + 5, 0xFF00E5FF, false);
                     } else if (status == ActiveCraftRecord.STATUS_PROCESSING_MACHINE) {
                         extractor.text(this.font, Component.literal("♨ В печи").withStyle(ChatFormatting.AQUA), listX + 164, rowY + 5, 0xFF00E5FF, false);
                     } else {
