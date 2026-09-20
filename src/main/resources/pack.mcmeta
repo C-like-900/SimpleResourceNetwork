@@ -1,7 +1,10 @@
 {
   "pack": {
     "description": "Simple Resource Network resources",
-    "pack_format": 64,
-    "supported_formats": [48, 88]
+    "pack_format": 88,
+    "supported_formats": {
+      "min_format": 48,
+      "max_format": 88
+    }
   }
 }

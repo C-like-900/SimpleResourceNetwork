@@ -35,8 +35,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public class WirelessTransceiverBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
 
-    public record ResolvedTarget(Level level, BlockPos pos, boolean sameDim) {}
-
     protected final ItemStackHandler cardInventory = new ItemStackHandler(1) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
@@ -153,7 +151,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     }
 
     @Nullable
-    public ResolvedTarget resolveTarget(MinecraftServer server) {
+    public WirelessTarget resolveTarget(MinecraftServer server) {
         if (level == null) return null;
         NetworkLinkData data = getLinkData();
         if (data == null) return null;
@@ -170,7 +168,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
         Level targetLevel = sameDim ? level : (server != null ? server.getLevel(targetDimKey) : null);
         if (targetLevel == null) return null;
 
-        return new ResolvedTarget(targetLevel, data.pos(), sameDim);
+        return new WirelessTarget(targetLevel, data.pos(), sameDim);
     }
 
     public int getDistance() {
@@ -215,7 +213,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
 
         if (level == null) return 0;
         MinecraftServer server = level.getServer();
-        ResolvedTarget resolved = resolveTarget(server);
+        WirelessTarget resolved = resolveTarget(server);
         if (resolved == null) return isDimensional() ? 3 : 2;
 
         if (!resolved.level().isLoaded(resolved.pos())) {
@@ -231,7 +229,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
 
     public boolean isLinkedAndActive() {
         if (level == null || level.isClientSide()) return false;
-        ResolvedTarget target = resolveTarget(level.getServer());
+        WirelessTarget target = resolveTarget(level.getServer());
         if (target == null) return false;
         if (!target.level().isLoaded(target.pos())) return false;
         BlockEntity targetBe = target.level().getBlockEntity(target.pos());

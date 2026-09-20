@@ -2,6 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.network;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTarget;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
@@ -84,7 +85,7 @@ public class NetworkGraph {
 
                 // 2. Traverse wireless / dimensional links
                 if (currentBe instanceof WirelessTransceiverBlockEntity transceiver) {
-                    WirelessTransceiverBlockEntity.ResolvedTarget target = transceiver.resolveTarget(server);
+                    WirelessTarget target = transceiver.resolveTarget(server);
                     if (target != null && target.level().isLoaded(target.pos())) {
                         BlockEntity targetBe = target.level().getBlockEntity(target.pos());
                         if (targetBe instanceof WirelessTransceiverBlockEntity targetTransceiver) {
@@ -160,7 +161,7 @@ public class NetworkGraph {
                 // 2. Traverse wireless links (both outgoing card link and incoming reverse link)
                 if (be instanceof WirelessTransceiverBlockEntity transceiver) {
                     // Outgoing target from card
-                    WirelessTransceiverBlockEntity.ResolvedTarget target = transceiver.resolveTarget(server);
+                    WirelessTarget target = transceiver.resolveTarget(server);
                     if (target != null && target.level().isLoaded(target.pos())) {
                         NodeLocation targetLoc = new NodeLocation(target.level().dimension(), target.pos());
                         if (!visited.contains(targetLoc)) {
