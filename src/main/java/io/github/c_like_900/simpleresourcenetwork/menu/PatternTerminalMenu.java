@@ -70,11 +70,11 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             }
         }
 
-        // Slots 0..8: 3x3 Ghost Crafting Grid (at x=16, y=22)
+        // Slots 0..8: 3x3 Ghost Crafting Grid (at x=23, y=23)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 3; col++) {
                 int slotIndex = col + row * 3;
-                this.addSlot(new Slot(ghostCraftContainer, slotIndex, 16 + col * 18, 22 + row * 18) {
+                this.addSlot(new Slot(ghostCraftContainer, slotIndex, 23 + col * 18, 23 + row * 18) {
                     @Override
                     public boolean mayPlace(ItemStack stack) {
                         return false;
@@ -88,8 +88,8 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             }
         }
 
-        // Slot 9: Output Preview Slot (at x=94, y=40)
-        this.addSlot(new Slot(ghostCraftContainer, 9, 94, 40) {
+        // Slot 9: Output Preview Slot (at x=114, y=40)
+        this.addSlot(new Slot(ghostCraftContainer, 9, 114, 40) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;
@@ -101,8 +101,8 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             }
         });
 
-        // Slot 10: Blank Pattern Input Slot (at x=142, y=22)
-        this.addSlot(new Slot(patternContainer, 0, 142, 22) {
+        // Slot 10: Blank Pattern Input Slot (at x=159, y=23)
+        this.addSlot(new Slot(patternContainer, 0, 159, 23) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return stack.is(ModItems.BLANK_PATTERN.get()) || stack.is(ModItems.CRAFTING_PATTERN.get());
@@ -127,8 +127,8 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             }
         });
 
-        // Slot 11: Encoded Pattern Output Slot (at x=142, y=58)
-        this.addSlot(new Slot(patternContainer, 1, 142, 58) {
+        // Slot 11: Encoded Pattern Output Slot (at x=159, y=59)
+        this.addSlot(new Slot(patternContainer, 1, 159, 59) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;
@@ -143,16 +143,16 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             }
         });
 
-        // Player Inventory (3 rows x 9 columns at y=100)
+        // Player Inventory (3 rows x 9 columns at y=101)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, 100 + row * 18));
+                this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 18 + col * 18, 101 + row * 18));
             }
         }
 
-        // Player Hotbar (1 row x 9 columns at y=158)
+        // Player Hotbar (1 row x 9 columns at y=159)
         for (int col = 0; col < 9; col++) {
-            this.addSlot(new Slot(playerInventory, col, 8 + col * 18, 158));
+            this.addSlot(new Slot(playerInventory, col, 18 + col * 18, 159));
         }
     }
 

@@ -33,37 +33,39 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF202024);
         extractor.outline(x + 2, y + 2, imageWidth - 4, 13, 0xFF3E3E44);
 
-        // Left: Active Craft Status Panel (width 66, height 54)
-        int panelX = x + 10;
+        // Left: Active Craft Status Panel (width 80, height 56, x=15)
+        int panelX = x + 15;
         int panelY = y + 17;
-        extractor.fill(panelX, panelY, panelX + 66, panelY + 54, 0xFF1E1E22);
-        extractor.outline(panelX, panelY, 66, 54, 0xFF3E3E44);
+        extractor.fill(panelX, panelY, panelX + 80, panelY + 56, 0xFF1E1E22);
+        extractor.outline(panelX, panelY, 80, 56, 0xFF3E3E44);
 
-        // Active Craft Item Slot (x=27, y=19)
-        int slotX = x + 27;
-        int slotY = y + 19;
+        // Active Craft Item Slot (box at x=46, y=20)
+        int slotX = x + 46;
+        int slotY = y + 20;
         extractor.fill(slotX, slotY, slotX + 18, slotY + 18, 0xFF141414);
-        extractor.outline(slotX, slotY, 18, 18, menu.isBusy() ? 0xFFFFB300 : 0xFF35353C);
+        int slotBorder = menu.isWaitingForResources() ? 0xFFFF5555 : (menu.isBusy() ? 0xFFFFB300 : 0xFF35353C);
+        extractor.outline(slotX, slotY, 18, 18, slotBorder);
 
-        // Progress bar (x=16, y=56, width=54, height=7)
-        int pbX = x + 16;
-        int pbY = y + 56;
-        extractor.fill(pbX, pbY, pbX + 54, pbY + 7, 0xFF141414);
-        extractor.outline(pbX, pbY, 54, 7, 0xFF35353C);
+        // Progress bar (x=22, y=58, width=66, height=6)
+        int pbX = x + 22;
+        int pbY = y + 58;
+        extractor.fill(pbX, pbY, pbX + 66, pbY + 6, 0xFF141414);
+        extractor.outline(pbX, pbY, 66, 6, 0xFF35353C);
 
         if (menu.isBusy()) {
             int progress = menu.getProgress();
             int maxProgress = Math.max(1, menu.getMaxProgress());
-            int width = Math.min(52, (int) ((progress / (float) maxProgress) * 52));
+            int width = Math.min(64, (int) ((progress / (float) maxProgress) * 64));
             if (width > 0) {
-                extractor.fill(pbX + 1, pbY + 1, pbX + 1 + width, pbY + 6, 0xFFFF9800);
+                int pbColor = menu.isWaitingForResources() ? 0xFFFF7744 : 0xFFFF9800;
+                extractor.fill(pbX + 1, pbY + 1, pbX + 1 + width, pbY + 5, pbColor);
             }
         }
 
-        // Right: 3x3 Pattern Slots (x=87, y=17)
+        // Right: 3x3 Pattern Slots (x=107, y=17)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 3; col++) {
-                int px = x + 87 + col * 18;
+                int px = x + 107 + col * 18;
                 int py = y + 17 + row * 18;
                 extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E22);
                 extractor.outline(px, py, 18, 18, 0xFF3E3E44);
@@ -96,16 +98,24 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         // Title
         extractor.text(this.font, this.title, 8, 5, 0xFFFFAA00, false);
 
-        // Active craft status text
-        if (menu.isBusy()) {
-            String countText = "Осталось: " + menu.getRemainingCount();
-            extractor.text(this.font, Component.literal(countText), 14, 43, 0xFFFFAA00, false);
+        // Active craft status text - centered in left panel (panel center at x=55)
+        Component statusText;
+        int textColor;
+        if (menu.isWaitingForResources()) {
+            statusText = Component.literal("Нет ресурсов");
+            textColor = 0xFFFF5555;
+        } else if (menu.isBusy()) {
+            statusText = Component.literal("Осталось: " + menu.getRemainingCount());
+            textColor = 0xFFFFAA00;
         } else {
-            extractor.text(this.font, Component.literal("Ожидание"), 21, 43, 0xFF777777, false);
+            statusText = Component.literal("Ожидание");
+            textColor = 0xFF777777;
         }
+        extractor.text(this.font, statusText, 55 - this.font.width(statusText) / 2, 42, textColor, false);
 
-        // Patterns header (centered above pattern slots at x=97)
-        extractor.text(this.font, Component.literal("Шаблоны"), 97, 5, 0xFFAAAAAA, false);
+        // Patterns header (centered above pattern slots at x=134)
+        Component patternsTitle = Component.literal("Шаблоны");
+        extractor.text(this.font, patternsTitle, 134 - this.font.width(patternsTitle) / 2, 5, 0xFFAAAAAA, false);
 
         // Player Inventory title
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);

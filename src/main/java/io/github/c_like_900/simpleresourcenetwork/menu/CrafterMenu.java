@@ -30,7 +30,7 @@ public class CrafterMenu extends AbstractContainerMenu {
     public CrafterMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory,
                 (CrafterBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()),
-                new SimpleContainerData(4));
+                new SimpleContainerData(5));
     }
 
     // Server constructor
@@ -40,11 +40,11 @@ public class CrafterMenu extends AbstractContainerMenu {
         this.data = data;
         this.addDataSlots(data);
 
-        // 9 Pattern Slots (3x3 at x=88, y=18)
+        // 9 Pattern Slots (3x3 at x=108, y=18)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 3; col++) {
                 int slotIndex = col + row * 3;
-                this.addSlot(new SlotItemHandler(blockEntity.getPatternInventory(), slotIndex, 88 + col * 18, 18 + row * 18) {
+                this.addSlot(new SlotItemHandler(blockEntity.getPatternInventory(), slotIndex, 108 + col * 18, 18 + row * 18) {
                     @Override
                     public boolean mayPlace(ItemStack stack) {
                         return stack.is(ModItems.CRAFTING_PATTERN.get());
@@ -58,8 +58,8 @@ public class CrafterMenu extends AbstractContainerMenu {
             }
         }
 
-        // Slot 9: Active Craft Display Slot (read-only, at x=28, y=20)
-        this.addSlot(new Slot(activeCraftContainer, 0, 28, 20) {
+        // Slot 9: Active Craft Display Slot (read-only, at x=47, y=21)
+        this.addSlot(new Slot(activeCraftContainer, 0, 47, 21) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;
@@ -100,8 +100,16 @@ public class CrafterMenu extends AbstractContainerMenu {
         return data.get(2);
     }
 
+    public int getTotalCount() {
+        return data.get(3);
+    }
+
     public boolean isBusy() {
-        return data.get(3) == 1;
+        return data.get(4) >= 1;
+    }
+
+    public boolean isWaitingForResources() {
+        return data.get(4) == 2;
     }
 
     public ItemStack getActiveCraftItem() {

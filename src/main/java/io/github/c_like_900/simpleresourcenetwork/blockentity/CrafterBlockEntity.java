@@ -67,6 +67,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     private int totalCount = 0;
     private int progress = 0;
     private boolean waitingForProcessing = false;
+    private boolean waitingForResources = false;
 
     private final ContainerData dataAccess = new ContainerData() {
         @Override
@@ -76,7 +77,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 case 1 -> getSpeedDelay();
                 case 2 -> remainingCount;
                 case 3 -> totalCount;
-                case 4 -> (currentJob != null && currentJob.isValid()) ? 1 : 0;
+                case 4 -> (currentJob != null && currentJob.isValid()) ? (waitingForResources ? 2 : 1) : 0;
                 default -> 0;
             };
         }
@@ -163,6 +164,10 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return waitingForProcessing;
     }
 
+    public boolean isWaitingForResources() {
+        return waitingForResources;
+    }
+
     public List<PatternData> getAvailablePatterns() {
         List<PatternData> list = new ArrayList<>();
         for (int i = 0; i < patternInventory.getSlots(); i++) {
@@ -213,6 +218,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.totalCount = count;
         this.progress = 0;
         this.waitingForProcessing = false;
+        this.waitingForResources = false;
         setChanged();
         return true;
     }
@@ -230,12 +236,14 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             totalCount = next.count();
             progress = 0;
             waitingForProcessing = false;
+            waitingForResources = false;
         } else {
             currentJobId = 0;
             currentJob = null;
             totalCount = 0;
             progress = 0;
             waitingForProcessing = false;
+            waitingForResources = false;
         }
     }
 
@@ -247,6 +255,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.totalCount = 0;
         this.progress = 0;
         this.waitingForProcessing = false;
+        this.waitingForResources = false;
         setChanged();
     }
 
@@ -374,18 +383,33 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 BlockPos targetPos = worldPosition.relative(facing);
 
                 if (!waitingForProcessing) {
-                    boolean allAvailable = true;
+                    java.util.Map<String, ItemStack> neededInputs = new java.util.LinkedHashMap<>();
+                    java.util.Map<String, Integer> neededCounts = new java.util.LinkedHashMap<>();
                     for (ItemStack input : currentJob.inputs()) {
                         if (input != null && !input.isEmpty()) {
-                            ItemStack extracted = network.extractItem(input, input.getCount(), true);
-                            if (extracted.getCount() < input.getCount()) {
-                                allAvailable = false;
-                                break;
-                            }
+                            String key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(input.getItem()).toString();
+                            neededInputs.putIfAbsent(key, input.copyWithCount(1));
+                            neededCounts.put(key, neededCounts.getOrDefault(key, 0) + input.getCount());
                         }
                     }
 
-                    if (!allAvailable) return;
+                    boolean allAvailable = true;
+                    for (java.util.Map.Entry<String, Integer> entry : neededCounts.entrySet()) {
+                        ItemStack sample = neededInputs.get(entry.getKey());
+                        int reqCount = entry.getValue();
+                        ItemStack extracted = network.extractItem(sample, reqCount, true);
+                        if (extracted.getCount() < reqCount) {
+                            allAvailable = false;
+                            break;
+                        }
+                    }
+
+                    if (!allAvailable) {
+                        waitingForResources = true;
+                        return;
+                    }
+
+                    waitingForResources = false;
 
                     // Push inputs into machine
                     for (ItemStack input : currentJob.inputs()) {
@@ -419,25 +443,50 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
             // Standard Crafting Table recipe
             if (progress == 0) {
-                boolean allAvailable = true;
+                java.util.Map<String, ItemStack> neededInputs = new java.util.LinkedHashMap<>();
+                java.util.Map<String, Integer> neededCounts = new java.util.LinkedHashMap<>();
                 for (ItemStack input : currentJob.inputs()) {
                     if (input != null && !input.isEmpty()) {
-                        ItemStack extracted = network.extractItem(input, input.getCount(), true);
-                        if (extracted.getCount() < input.getCount()) {
-                            allAvailable = false;
-                            break;
-                        }
+                        String key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(input.getItem()).toString();
+                        neededInputs.putIfAbsent(key, input.copyWithCount(1));
+                        neededCounts.put(key, neededCounts.getOrDefault(key, 0) + input.getCount());
+                    }
+                }
+
+                boolean allAvailable = true;
+                for (java.util.Map.Entry<String, Integer> entry : neededCounts.entrySet()) {
+                    ItemStack sample = neededInputs.get(entry.getKey());
+                    int reqCount = entry.getValue();
+                    ItemStack extracted = network.extractItem(sample, reqCount, true);
+                    if (extracted.getCount() < reqCount) {
+                        allAvailable = false;
+                        break;
                     }
                 }
 
                 if (!allAvailable) {
+                    waitingForResources = true;
+                    // Proactively request missing subcraft if a pattern exists in the network
+                    if (network != null && currentJobId > 0) {
+                        for (java.util.Map.Entry<String, Integer> entry : neededCounts.entrySet()) {
+                            ItemStack sample = neededInputs.get(entry.getKey());
+                            int reqCount = entry.getValue();
+                            int stored = network.getStoredCount(sample);
+                            if (stored < reqCount) {
+                                network.requestSubCraftForJob(currentJobId, sample, reqCount - stored);
+                            }
+                        }
+                    }
                     return;
                 }
 
-                for (ItemStack input : currentJob.inputs()) {
-                    if (input != null && !input.isEmpty()) {
-                        network.extractItem(input, input.getCount(), false);
-                    }
+                waitingForResources = false;
+
+                // Extract ingredients for real
+                for (java.util.Map.Entry<String, Integer> entry : neededCounts.entrySet()) {
+                    ItemStack sample = neededInputs.get(entry.getKey());
+                    int reqCount = entry.getValue();
+                    network.extractItem(sample, reqCount, false);
                 }
             }
 

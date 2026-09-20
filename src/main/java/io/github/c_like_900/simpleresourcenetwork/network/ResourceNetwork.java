@@ -210,7 +210,14 @@ public class ResourceNetwork {
                 if (c != null && !c.isRemoved() && c.isBusy() && c.getCurrentJobId() == job.jobId && c.getCurrentJob() != null) {
                     ItemStack currentStepOutput = c.getCurrentJob().output();
                     boolean isSub = !ItemStack.isSameItemSameComponents(currentStepOutput, job.rootOutput);
-                    int status = c.isWaitingForProcessing() ? io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_PROCESSING_MACHINE : io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_ACTIVE;
+                    int status;
+                    if (c.isWaitingForResources()) {
+                        status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_WAITING_RESOURCES;
+                    } else if (c.isWaitingForProcessing()) {
+                        status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_PROCESSING_MACHINE;
+                    } else {
+                        status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_ACTIVE;
+                    }
                     records.add(new io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord(
                             job.jobId,
                             c.getBlockPos(),
@@ -258,7 +265,14 @@ public class ResourceNetwork {
         // 3. Standalone crafters not associated with a specific job
         for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter : crafters) {
             if (crafter != null && !crafter.isRemoved() && crafter.isBusy() && crafter.getCurrentJob() != null && crafter.getCurrentJobId() == 0) {
-                int status = crafter.isWaitingForProcessing() ? io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_PROCESSING_MACHINE : io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_ACTIVE;
+                int status;
+                if (crafter.isWaitingForResources()) {
+                    status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_WAITING_RESOURCES;
+                } else if (crafter.isWaitingForProcessing()) {
+                    status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_PROCESSING_MACHINE;
+                } else {
+                    status = io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_ACTIVE;
+                }
                 records.add(new io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord(
                         0,
                         crafter.getBlockPos(),
@@ -306,6 +320,16 @@ public class ResourceNetwork {
         return false;
     }
 
+    public boolean requestSubCraftForJob(int jobId, ItemStack targetItem, int count) {
+        if (!active || targetItem == null || targetItem.isEmpty() || count <= 0) return false;
+        for (io.github.c_like_900.simpleresourcenetwork.item.PatternData subPattern : getAllAvailablePatterns()) {
+            if (subPattern != null && subPattern.isValid() && ItemStack.isSameItemSameComponents(subPattern.output(), targetItem)) {
+                return scheduleCraft(jobId, subPattern, count);
+            }
+        }
+        return false;
+    }
+
     public boolean requestCraft(io.github.c_like_900.simpleresourcenetwork.item.PatternData pattern, int count) {
         if (!active || pattern == null || !pattern.isValid() || count <= 0) return false;
 
@@ -326,18 +350,29 @@ public class ResourceNetwork {
         int outputPerCraft = Math.max(1, pattern.output().getCount());
         int cyclesNeeded = (int) Math.ceil((double) count / outputPerCraft);
 
-        // Recursive sub-craft checking: if an ingredient is missing, auto-order sub-craft with SAME jobId
+        // Group required inputs across slots so recipes with multiple of same item (e.g. 4 Oak Planks)
+        // are correctly calculated against inventory and sub-crafted
+        Map<ItemKey, Integer> consolidatedInputs = new LinkedHashMap<>();
+        Map<ItemKey, ItemStack> sampleInputs = new LinkedHashMap<>();
         for (ItemStack input : pattern.inputs()) {
             if (input != null && !input.isEmpty()) {
-                int totalRequired = input.getCount() * cyclesNeeded;
-                int inNetwork = getStoredCount(input);
-                if (inNetwork < totalRequired) {
-                    int deficit = totalRequired - inNetwork;
-                    for (io.github.c_like_900.simpleresourcenetwork.item.PatternData subPattern : getAllAvailablePatterns()) {
-                        if (subPattern != null && subPattern.isValid() && ItemStack.isSameItemSameComponents(subPattern.output(), input)) {
-                            scheduleCraft(jobId, subPattern, deficit);
-                            break;
-                        }
+                ItemKey key = new ItemKey(input);
+                consolidatedInputs.put(key, consolidatedInputs.getOrDefault(key, 0) + input.getCount() * cyclesNeeded);
+                sampleInputs.putIfAbsent(key, input.copyWithCount(1));
+            }
+        }
+
+        // Recursive sub-craft checking: if an ingredient is missing, auto-order sub-craft with SAME jobId
+        for (Map.Entry<ItemKey, Integer> entry : consolidatedInputs.entrySet()) {
+            ItemStack sample = sampleInputs.get(entry.getKey());
+            int totalRequired = entry.getValue();
+            int inNetwork = getStoredCount(sample);
+            if (inNetwork < totalRequired) {
+                int deficit = totalRequired - inNetwork;
+                for (io.github.c_like_900.simpleresourcenetwork.item.PatternData subPattern : getAllAvailablePatterns()) {
+                    if (subPattern != null && subPattern.isValid() && ItemStack.isSameItemSameComponents(subPattern.output(), sample)) {
+                        scheduleCraft(jobId, subPattern, deficit);
+                        break;
                     }
                 }
             }
