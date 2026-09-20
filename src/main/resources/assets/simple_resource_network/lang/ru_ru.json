@@ -6,7 +6,7 @@
   "block.simple_resource_network.export_bus": "Шина экспорта",
   "block.simple_resource_network.grid": "Терминал сети",
   "block.simple_resource_network.pattern_terminal": "Стол кодирования шаблонов",
-  "block.simple_resource_network.crafter": "Автокрафтер сети",
+  "block.simple_resource_network.crafter": "Поставщик шаблонов",
   "block.simple_resource_network.autocraft_terminal": "Терминал автокрафта",
 
   "itemGroup.simple_resource_network": "Simple Resource Network",
@@ -17,7 +17,7 @@
   "gui.simple_resource_network.import_bus": "Шина импорта",
   "gui.simple_resource_network.export_bus": "Шина экспорта",
   "gui.simple_resource_network.pattern_terminal": "Стол кодирования",
-  "gui.simple_resource_network.crafter": "Автокрафтер",
+  "gui.simple_resource_network.crafter": "Поставщик шаблонов",
   "gui.simple_resource_network.autocraft_terminal": "Терминал автокрафта",
 
   "item.simple_resource_network.upgrade_iron": "Железное улучшение сети",

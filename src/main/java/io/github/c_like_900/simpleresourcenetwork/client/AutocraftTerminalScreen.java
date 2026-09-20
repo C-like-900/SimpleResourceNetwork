@@ -364,12 +364,10 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
                     extractor.item(r.group.rootOutput, listX + 4, rowY + 1);
 
-                    String rootTitle = r.group.rootOutput.getHoverName().getString() + " x" + r.group.rootTotal;
-                    if (r.group.rootRemaining > 0 && r.group.rootRemaining < r.group.rootTotal) {
-                        rootTitle += " (ост. " + r.group.rootRemaining + ")";
-                    }
-                    if (this.font.width(rootTitle) > 130) {
-                        rootTitle = this.font.plainSubstrByWidth(rootTitle, 122) + "…";
+                    int rootCompleted = Math.max(0, r.group.rootTotal - r.group.rootRemaining);
+                    String rootTitle = r.group.rootOutput.getHoverName().getString() + " (" + rootCompleted + "/" + r.group.rootTotal + ")";
+                    if (this.font.width(rootTitle) > 150) {
+                        rootTitle = this.font.plainSubstrByWidth(rootTitle, 142) + "…";
                     }
                     extractor.text(this.font, Component.literal(rootTitle).withStyle(ChatFormatting.WHITE), listX + 24, rowY + 5, 0xFFFFFFFF, false);
 
@@ -401,22 +399,24 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
                     // Name
                     String itemName = r.step.item.getHoverName().getString();
-                    if (this.font.width(itemName) > 78) {
-                        itemName = this.font.plainSubstrByWidth(itemName, 72) + "…";
+                    if (this.font.width(itemName) > 74) {
+                        itemName = this.font.plainSubstrByWidth(itemName, 68) + "…";
                     }
                     extractor.text(this.font, Component.literal(itemName), listX + 32, rowY + 5, 0xFFDDDDDD, false);
 
-                    // Count
-                    String countStr = r.step.remaining + "/" + r.step.total;
-                    extractor.text(this.font, Component.literal(countStr).withStyle(ChatFormatting.YELLOW), listX + 115, rowY + 5, 0xFFFFCC33, false);
+                    // Count: completed / total
+                    int completed = Math.max(0, r.step.total - r.step.remaining);
+                    String countStr = completed + "/" + r.step.total;
+                    extractor.text(this.font, Component.literal(countStr).withStyle(ChatFormatting.YELLOW), listX + 110, rowY + 5, 0xFFFFCC33, false);
 
-                    // Status / Progress
+                    // Status / Progress right-aligned
+                    int rightEdge = listX + 2 + rowW - 4;
                     int status = r.step.status;
                     if (status == ActiveCraftRecord.STATUS_ACTIVE) {
-                        int barX = listX + 164;
-                        int barY = rowY + 5;
-                        int barW = 64;
+                        int barW = 56;
                         int barH = 7;
+                        int barX = rightEdge - barW;
+                        int barY = rowY + 5;
                         extractor.fill(barX, barY, barX + barW, barY + barH, 0xFF0D0D10);
                         extractor.outline(barX, barY, barW, barH, 0xFF3E3E44);
 
@@ -426,16 +426,27 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                             int col = r.step.isSubCraft ? 0xFF00BCD4 : 0xFFFF9800;
                             extractor.fill(barX + 1, barY + 1, barX + 1 + fillW, barY + barH - 1, col);
                         }
-                    } else if (status == ActiveCraftRecord.STATUS_WAITING_RESOURCES) {
-                        extractor.text(this.font, Component.literal("⚠ Нет сырья").withStyle(ChatFormatting.RED), listX + 164, rowY + 5, 0xFFFF5555, false);
-                    } else if (status == ActiveCraftRecord.STATUS_WAITING_MACHINE) {
-                        extractor.text(this.font, Component.literal("⚙ Нет сборщика").withStyle(ChatFormatting.GOLD), listX + 164, rowY + 5, 0xFFFF9800, false);
-                    } else if (status == ActiveCraftRecord.STATUS_WAITING_RETURN) {
-                        extractor.text(this.font, Component.literal("↩ Ожид. возврата").withStyle(ChatFormatting.BLUE), listX + 164, rowY + 5, 0xFF00E5FF, false);
-                    } else if (status == ActiveCraftRecord.STATUS_PROCESSING_MACHINE) {
-                        extractor.text(this.font, Component.literal("♨ В печи").withStyle(ChatFormatting.AQUA), listX + 164, rowY + 5, 0xFF00E5FF, false);
                     } else {
-                        extractor.text(this.font, Component.literal("⏳ Очередь").withStyle(ChatFormatting.GRAY), listX + 164, rowY + 5, 0xFF888888, false);
+                        Component statusComp;
+                        int textColor;
+                        if (status == ActiveCraftRecord.STATUS_WAITING_RESOURCES) {
+                            statusComp = Component.literal("⚠ Нет сырья").withStyle(ChatFormatting.RED);
+                            textColor = 0xFFFF5555;
+                        } else if (status == ActiveCraftRecord.STATUS_WAITING_MACHINE) {
+                            statusComp = Component.literal("⚙ Нет сборщ.").withStyle(ChatFormatting.GOLD);
+                            textColor = 0xFFFF9800;
+                        } else if (status == ActiveCraftRecord.STATUS_WAITING_RETURN) {
+                            statusComp = Component.literal("↩ Возврат").withStyle(ChatFormatting.BLUE);
+                            textColor = 0xFF00E5FF;
+                        } else if (status == ActiveCraftRecord.STATUS_PROCESSING_MACHINE) {
+                            statusComp = Component.literal("♨ В печи").withStyle(ChatFormatting.AQUA);
+                            textColor = 0xFF00E5FF;
+                        } else {
+                            statusComp = Component.literal("⏳ Очередь").withStyle(ChatFormatting.GRAY);
+                            textColor = 0xFF888888;
+                        }
+                        int compW = this.font.width(statusComp);
+                        extractor.text(this.font, statusComp, rightEdge - compW, rowY + 5, textColor, false);
                     }
 
                     if (rowHover && mouseX >= listX + 11 && mouseX <= listX + 31) {

@@ -161,7 +161,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
 
         // 3. Crafter
         boolean crActive = menu.isCategoryActive(3);
-        extractor.text(this.font, Component.literal("⚙ Автокрафтер"), 14, 128, crActive ? 0xFFC088FF : 0xFF555555, false);
+        extractor.text(this.font, Component.literal("⚙ Поставщик"), 14, 128, crActive ? 0xFFC088FF : 0xFF555555, false);
         String crSub = crActive ? (menu.getCrafterCount() + " шт. в сети") : "Не подключено к сети";
         extractor.text(this.font, Component.literal(crSub), 14, 137, crActive ? 0xFF88AA88 : 0xFF774444, false);
         if (!crActive && !menu.getSlot(3).hasItem()) {

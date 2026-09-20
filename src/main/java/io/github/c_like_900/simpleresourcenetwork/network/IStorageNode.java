@@ -38,4 +38,12 @@ public interface IStorageNode extends INetworkNode {
     default boolean canExtract(ItemStack stack) {
         return true;
     }
+
+    /**
+     * Returns the canonical target BlockPos of the underlying inventory (e.g. min pos for double chests).
+     * Used by the network to deduplicate multiple storage buses attached to the same container.
+     */
+    default @Nullable net.minecraft.core.BlockPos getCanonicalTargetPos() {
+        return null;
+    }
 }

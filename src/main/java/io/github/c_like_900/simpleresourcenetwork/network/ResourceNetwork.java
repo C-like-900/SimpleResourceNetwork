@@ -461,13 +461,20 @@ public class ResourceNetwork {
     /**
      * Aggregates all unique items available in connected storage nodes.
      * Merges stacks of identical items into larger counts.
+     * Deduplicates multiple storage buses connected to the same container or double chest.
      */
     public List<ItemStack> getAllStoredItems() {
         if (!active) return Collections.emptyList();
 
         Map<ItemKey, ItemStack> merged = new LinkedHashMap<>();
+        Set<BlockPos> visitedInventories = new HashSet<>();
 
         for (IStorageNode node : storageNodes) {
+            BlockPos canonical = node.getCanonicalTargetPos();
+            if (canonical != null && !visitedInventories.add(canonical)) {
+                continue; // Skip duplicate storage bus attached to the same container / double chest
+            }
+
             ResourceHandler<ItemResource> handler = node.getItemHandler();
             if (handler == null) continue;
 
@@ -490,12 +497,20 @@ public class ResourceNetwork {
 
     /**
      * Inserts an item into connected storage nodes, starting from highest priority.
+     * Deduplicates multiple storage buses connected to the same container or double chest.
      */
     public ItemStack insertItem(ItemStack stack, boolean simulate) {
         if (!active || stack.isEmpty()) return stack;
 
         ItemStack remaining = stack.copy();
+        Set<BlockPos> visitedInventories = new HashSet<>();
+
         for (IStorageNode node : storageNodes) {
+            BlockPos canonical = node.getCanonicalTargetPos();
+            if (canonical != null && !visitedInventories.add(canonical)) {
+                continue;
+            }
+
             if (!node.canInsert(remaining)) continue;
             ResourceHandler<ItemResource> handler = node.getItemHandler();
             if (handler == null) continue;
@@ -509,6 +524,7 @@ public class ResourceNetwork {
 
     /**
      * Extracts an item matching the target from storage nodes.
+     * Deduplicates multiple storage buses connected to the same container or double chest.
      */
     public ItemStack extractItem(ItemStack target, int amount, boolean simulate) {
         if (!active || target.isEmpty() || amount <= 0) return ItemStack.EMPTY;
@@ -516,8 +532,14 @@ public class ResourceNetwork {
         int needed = amount;
         ItemStack extractedTotal = ItemStack.EMPTY;
         ItemResource targetResource = ItemResource.of(target);
+        Set<BlockPos> visitedInventories = new HashSet<>();
 
         for (IStorageNode node : storageNodes) {
+            BlockPos canonical = node.getCanonicalTargetPos();
+            if (canonical != null && !visitedInventories.add(canonical)) {
+                continue;
+            }
+
             if (!node.canExtract(target)) continue;
             ResourceHandler<ItemResource> handler = node.getItemHandler();
             if (handler == null) continue;

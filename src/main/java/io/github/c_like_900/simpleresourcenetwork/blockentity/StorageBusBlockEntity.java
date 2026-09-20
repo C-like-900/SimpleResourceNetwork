@@ -144,6 +144,43 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         return handler;
     }
 
+    @Nullable
+    public BlockPos getTargetInventoryPos() {
+        if (level == null) return null;
+        Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
+        BlockPos targetPos = worldPosition.relative(facing);
+        if (level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite()) != null ||
+            level.getCapability(Capabilities.Item.BLOCK, targetPos, null) != null) {
+            return targetPos;
+        }
+        BlockPos oppPos = worldPosition.relative(facing.getOpposite());
+        if (level.getCapability(Capabilities.Item.BLOCK, oppPos, facing) != null ||
+            level.getCapability(Capabilities.Item.BLOCK, oppPos, null) != null) {
+            return oppPos;
+        }
+        return null;
+    }
+
+    @Nullable
+    @Override
+    public BlockPos getCanonicalTargetPos() {
+        BlockPos pos = getTargetInventoryPos();
+        if (pos == null || level == null) return null;
+
+        BlockState state = level.getBlockState(pos);
+        if (state.getBlock() instanceof net.minecraft.world.level.block.ChestBlock) {
+            if (state.hasProperty(net.minecraft.world.level.block.ChestBlock.TYPE)) {
+                net.minecraft.world.level.block.state.properties.ChestType type = state.getValue(net.minecraft.world.level.block.ChestBlock.TYPE);
+                if (type != net.minecraft.world.level.block.state.properties.ChestType.SINGLE) {
+                    Direction connectedDir = net.minecraft.world.level.block.ChestBlock.getConnectedDirection(state);
+                    BlockPos otherPos = pos.relative(connectedDir);
+                    return pos.compareTo(otherPos) < 0 ? pos : otherPos;
+                }
+            }
+        }
+        return pos;
+    }
+
     @Override
     public Component getDisplayName() {
         return Component.translatable("gui.simple_resource_network.storage_bus");

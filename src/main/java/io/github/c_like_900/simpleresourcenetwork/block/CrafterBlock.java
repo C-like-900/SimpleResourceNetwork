@@ -66,7 +66,7 @@ public class CrafterBlock extends Block implements EntityBlock {
     @Override
     public int getSignal(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos, Direction direction) {
         if (level.getBlockEntity(pos) instanceof CrafterBlockEntity be) {
-            if (be.isEmittingRedstone() && direction == state.getValue(FACING).getOpposite()) {
+            if (be.isEmittingRedstone()) {
                 return 15;
             }
         }
