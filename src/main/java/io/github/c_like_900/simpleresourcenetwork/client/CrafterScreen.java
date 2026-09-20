@@ -5,17 +5,16 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
 
 /**
- * Screen for the Autocrafter (Автокрафтер сети).
- * Displays active craft status with item icon and progress on the left, and 3x3 pattern slots on the right.
+ * Screen for the Pattern Provider (Поставщик шаблонов / Автокрафтер).
+ * Displays sent input, expected outputs, progress, 4 return/input slots, and 3x3 pattern inventory.
  */
 public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
     public CrafterScreen(CrafterMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 176, 166);
-        this.inventoryLabelX = 8;
-        this.inventoryLabelY = 73;
+        super(menu, playerInventory, title, 210, 186);
+        this.inventoryLabelX = 24;
+        this.inventoryLabelY = 90;
     }
 
     @Override
@@ -33,48 +32,65 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF202024);
         extractor.outline(x + 2, y + 2, imageWidth - 4, 13, 0xFF3E3E44);
 
-        // Left: Active Craft Status Panel (width 80, height 56, x=15)
-        int panelX = x + 15;
+        // Left: Active Monitoring Panel (width 122, height 70, x=10)
+        int panelX = x + 10;
         int panelY = y + 17;
-        extractor.fill(panelX, panelY, panelX + 80, panelY + 56, 0xFF1E1E22);
-        extractor.outline(panelX, panelY, 80, 56, 0xFF3E3E44);
+        extractor.fill(panelX, panelY, panelX + 122, panelY + 70, 0xFF1E1E22);
+        extractor.outline(panelX, panelY, 122, 70, 0xFF3E3E44);
 
-        // Active Craft Item Slot (box at x=46, y=20)
-        int slotX = x + 46;
-        int slotY = y + 20;
-        extractor.fill(slotX, slotY, slotX + 18, slotY + 18, 0xFF141414);
-        int slotBorder = menu.isWaitingForResources() ? 0xFFFF5555 : (menu.isWaitingForMachine() ? 0xFFFF9800 : (menu.isWaitingForOutput() ? 0xFF00E5FF : (menu.isBusy() ? 0xFF44FF88 : 0xFF35353C)));
-        extractor.outline(slotX, slotY, 18, 18, slotBorder);
+        // Slot "Отдано" (Sent Input) at x=18, y=20
+        int sentX = x + 18;
+        int sentY = y + 20;
+        extractor.fill(sentX, sentY, sentX + 18, sentY + 18, 0xFF141414);
+        extractor.outline(sentX, sentY, 18, 18, 0xFFFFAA00);
 
-        // Progress bar (x=22, y=58, width=66, height=6)
-        int pbX = x + 22;
-        int pbY = y + 58;
-        extractor.fill(pbX, pbY, pbX + 66, pbY + 6, 0xFF141414);
-        extractor.outline(pbX, pbY, 66, 6, 0xFF35353C);
+        // Arrow ➔ at x=41, y=25
+        extractor.text(this.font, Component.literal("➔"), x + 41, y + 25, 0xFFFFAA00, false);
+
+        // Slots "Ожидает" (Expected Outputs 1..3) at x=54, 72, 90, y=20
+        for (int i = 0; i < 3; i++) {
+            int expX = x + 54 + i * 18;
+            extractor.fill(expX, sentY, expX + 18, sentY + 18, 0xFF141414);
+            extractor.outline(expX, sentY, 18, 18, 0xFF00E5FF);
+        }
+
+        // Progress bar (x=18, y=41, width=90, height=5)
+        int pbX = x + 18;
+        int pbY = y + 41;
+        extractor.fill(pbX, pbY, pbX + 90, pbY + 5, 0xFF141414);
+        extractor.outline(pbX, pbY, 90, 5, 0xFF35353C);
 
         if (menu.isBusy()) {
             int progress = menu.getProgress();
             int maxProgress = Math.max(1, menu.getMaxProgress());
-            int width = Math.min(64, (int) ((progress / (float) maxProgress) * 64));
+            int width = Math.min(88, (int) ((progress / (float) maxProgress) * 88));
             if (width > 0) {
-                int pbColor = menu.isWaitingForResources() ? 0xFFFF7744 : (menu.isWaitingForMachine() ? 0xFFFF9800 : 0xFF44FF88);
-                extractor.fill(pbX + 1, pbY + 1, pbX + 1 + width, pbY + 5, pbColor);
+                int pbColor = menu.isWaitingForResources() ? 0xFFFF5555 : (menu.isWaitingForMachine() ? 0xFFFF9800 : (menu.isWaitingForOutput() ? 0xFF00E5FF : 0xFF44FF88));
+                extractor.fill(pbX + 1, pbY + 1, pbX + 1 + width, pbY + 4, pbColor);
             }
         }
 
-        // Right: 3x3 Pattern Slots (x=107, y=17)
+        // Return / Input Buffer Slots (x=18, 36, 54, 72, y=69)
+        for (int i = 0; i < 4; i++) {
+            int rx = x + 18 + i * 18;
+            int ry = y + 69;
+            extractor.fill(rx, ry, rx + 18, ry + 18, 0xFF141414);
+            extractor.outline(rx, ry, 18, 18, 0xFF555560);
+        }
+
+        // Right: 3x3 Pattern Slots (x=144, y=20)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 3; col++) {
-                int px = x + 107 + col * 18;
-                int py = y + 17 + row * 18;
+                int px = x + 144 + col * 18;
+                int py = y + 20 + row * 18;
                 extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E22);
                 extractor.outline(px, py, 18, 18, 0xFF3E3E44);
             }
         }
 
-        // Player Inventory backdrop (startY = 83)
-        int startX = x + 7;
-        int startY = y + 83;
+        // Player Inventory backdrop (startY = 100)
+        int startX = x + 23;
+        int startY = y + 100;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 int px = startX + col * 18;
@@ -85,7 +101,7 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         }
 
         // Hotbar backdrop
-        int hotbarY = startY + 58;
+        int hotbarY = y + 158;
         for (int col = 0; col < 9; col++) {
             int px = startX + col * 18;
             extractor.fill(px, hotbarY, px + 18, hotbarY + 18, 0xFF1E1E22);
@@ -95,35 +111,39 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        // Title
+        // Title: Left header "Поставщик шаблонов"
         extractor.text(this.font, this.title, 8, 5, 0xFFFFAA00, false);
 
-        // Active craft status text - centered in left panel (panel center at x=55)
+        // Patterns title: Right header "Шаблоны" (at x=150, safely separated!)
+        Component patternsTitle = Component.literal("Шаблоны");
+        extractor.text(this.font, patternsTitle, 150, 5, 0xFFAAAAAA, false);
+
+        // Active status text (at x=18, y=49)
         Component statusText;
         int textColor;
         if (menu.isWaitingForResources()) {
-            statusText = Component.literal("Нет ресурсов");
+            statusText = Component.literal("Нет ресурсов в сети");
             textColor = 0xFFFF5555;
         } else if (menu.isWaitingForMachine()) {
-            statusText = Component.literal("Нет сборщика");
+            statusText = Component.literal("Ожидание машины");
             textColor = 0xFFFF9800;
         } else if (menu.isWaitingForOutput()) {
-            statusText = Component.literal("Ожид. возврата");
+            statusText = Component.literal("Ожидание возврата");
             textColor = 0xFF00E5FF;
         } else if (menu.isBusy()) {
-            statusText = Component.literal("Осталось: " + menu.getRemainingCount());
+            int done = Math.max(0, menu.getTotalCount() - menu.getRemainingCount());
+            statusText = Component.literal("Крафт: " + done + "/" + menu.getTotalCount());
             textColor = 0xFFFFAA00;
         } else {
-            statusText = Component.literal("Ожидание");
+            statusText = Component.literal("Простой");
             textColor = 0xFF777777;
         }
-        extractor.text(this.font, statusText, 55 - this.font.width(statusText) / 2, 42, textColor, false);
+        extractor.text(this.font, statusText, 18, 49, textColor, false);
 
-        // Patterns header (centered above pattern slots at x=134)
-        Component patternsTitle = Component.literal("Шаблоны");
-        extractor.text(this.font, patternsTitle, 134 - this.font.width(patternsTitle) / 2, 5, 0xFFAAAAAA, false);
+        // Section label "Возврат / Ввод:" (at x=18, y=59)
+        extractor.text(this.font, Component.literal("Возврат / Ввод:"), 18, 59, 0xFF888888, false);
 
-        // Player Inventory title
+        // Player Inventory title (at x=24, y=90)
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }
 }

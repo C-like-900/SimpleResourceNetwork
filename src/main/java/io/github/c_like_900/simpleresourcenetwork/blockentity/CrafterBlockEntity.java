@@ -60,6 +60,15 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         }
     };
 
+    private final ItemStackHandler returnInventory = new ItemStackHandler(4) {
+        @Override
+        protected void onContentsChanged(int slot) {
+            setChanged();
+        }
+    };
+
+    private ItemStack lastSentInput = ItemStack.EMPTY;
+
     public record QueuedCraft(int jobId, PatternData pattern, int count, int totalCount) {
         public QueuedCraft(int jobId, PatternData pattern, int count) {
             this(jobId, pattern, count, count);
@@ -154,6 +163,24 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return patternInventory;
     }
 
+    public ItemStackHandler getReturnInventory() {
+        return returnInventory;
+    }
+
+    public ItemStack getLastSentInput() {
+        if (currentJob == null) return ItemStack.EMPTY;
+        if (!lastSentInput.isEmpty()) return lastSentInput;
+        for (ItemStack in : currentJob.inputs()) {
+            if (in != null && !in.isEmpty()) return in;
+        }
+        return ItemStack.EMPTY;
+    }
+
+    public List<ItemStack> getExpectedOutputs() {
+        if (currentJob == null || !currentJob.isValid()) return List.of();
+        return currentJob.outputs();
+    }
+
     public int getSpeedDelay() {
         if (network != null && network.getController() != null) {
             return network.getController().getCraftingInterval();
@@ -219,8 +246,12 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         for (int i = 0; i < patternInventory.getSlots(); i++) {
             ItemStack stack = patternInventory.getStackInSlot(i);
             PatternData data = CraftingPatternItem.getPatternData(stack);
-            if (data.isValid() && ItemStack.isSameItemSameComponents(data.output(), pattern.output())) {
-                return true;
+            if (data.isValid()) {
+                for (ItemStack out : data.outputs()) {
+                    if (ItemStack.isSameItemSameComponents(out, pattern.output())) {
+                        return true;
+                    }
+                }
             }
         }
         return false;
@@ -403,6 +434,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             waitingForMachine = false;
             waitingForResources = false;
             memoryBuffer.clear();
+            lastSentInput = ItemStack.EMPTY;
             tryReserveUpfront();
         } else {
             currentJobId = 0;
@@ -415,6 +447,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             waitingForMachine = false;
             waitingForResources = false;
             memoryBuffer.clear();
+            lastSentInput = ItemStack.EMPTY;
         }
         setChanged();
     }
@@ -432,6 +465,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.waitingForOutput = false;
         this.waitingForMachine = false;
         this.waitingForResources = false;
+        this.lastSentInput = ItemStack.EMPTY;
         setChanged();
     }
 
@@ -454,6 +488,13 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             if (!stack.isEmpty()) {
                 Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, stack);
                 patternInventory.setStackInSlot(i, ItemStack.EMPTY);
+            }
+        }
+        for (int i = 0; i < returnInventory.getSlots(); i++) {
+            ItemStack stack = returnInventory.getStackInSlot(i);
+            if (!stack.isEmpty()) {
+                Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, stack);
+                returnInventory.setStackInSlot(i, ItemStack.EMPTY);
             }
         }
     }
@@ -537,6 +578,9 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             if (!req.isEmpty()) {
                 ItemStack taken = takeFromBufferedMemory(req, 1);
                 crafter.setItem(slot, taken);
+                if (lastSentInput.isEmpty()) {
+                    lastSentInput = taken.copy();
+                }
             } else {
                 crafter.setItem(slot, ItemStack.EMPTY);
             }
@@ -624,6 +668,9 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 boolean inserted = tryInsertIntoMachine(targetPos, facing, input);
                 if (inserted) {
                     takeFromBufferedMemory(input, input.getCount());
+                    if (lastSentInput.isEmpty()) {
+                        lastSentInput = input.copy();
+                    }
                 } else {
                     return false;
                 }
@@ -634,6 +681,39 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     public void serverTick() {
         if (level == null || level.isClientSide()) return;
+
+        // Continuously drain return slots into network and check for expected crafted items
+        for (int i = 0; i < returnInventory.getSlots(); i++) {
+            ItemStack inReturn = returnInventory.getStackInSlot(i);
+            if (!inReturn.isEmpty()) {
+                if (waitingForOutput && currentJob != null && currentJob.isProcessing()) {
+                    boolean matches = false;
+                    for (ItemStack exp : currentJob.outputs()) {
+                        if (ItemStack.isSameItemSameComponents(inReturn, exp)) {
+                            matches = true;
+                            break;
+                        }
+                    }
+                    if (matches) {
+                        int outputCount = Math.max(1, currentJob.output().getCount());
+                        int cycles = Math.max(1, inReturn.getCount() / outputCount);
+                        remainingCount = Math.max(0, remainingCount - cycles);
+                        waitingForOutput = false;
+                        waitingForMachine = false;
+                        if (remainingCount <= 0) {
+                            returnMemoryBufferToNetwork();
+                            advanceQueue();
+                        }
+                    }
+                }
+
+                if (network != null && network.isActive()) {
+                    ItemStack remainder = network.insertItem(inReturn, false);
+                    returnInventory.setStackInSlot(i, remainder);
+                }
+                setChanged();
+            }
+        }
 
         if (redstonePulseTicks > 0) {
             redstonePulseTicks--;
@@ -684,6 +764,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                             waitingForMachine = false;
                             waitingForResources = false;
                             memoryBuffer.clear();
+                            lastSentInput = ItemStack.EMPTY;
                             tryReserveUpfront();
                             setChanged();
                         }
@@ -775,17 +856,26 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     public void receiveCraftedOutput(ItemStack stack) {
         if (stack.isEmpty()) return;
 
-        // If it is a processing job (Furnace/pulverizer), receiving the output completes the step
-        if (currentJob != null && currentJob.isProcessing() && ItemStack.isSameItemSameComponents(stack, currentJob.output())) {
-            int outputCount = Math.max(1, currentJob.output().getCount());
-            int cyclesFinished = Math.max(1, stack.getCount() / outputCount);
-            remainingCount = Math.max(0, remainingCount - cyclesFinished);
-            waitingForOutput = false;
-            waitingForMachine = false;
+        // If it is a processing job (Furnace/machine), check against all expected outputs!
+        if (currentJob != null && currentJob.isProcessing()) {
+            boolean matches = false;
+            for (ItemStack exp : currentJob.outputs()) {
+                if (ItemStack.isSameItemSameComponents(stack, exp)) {
+                    matches = true;
+                    break;
+                }
+            }
+            if (matches) {
+                int outputCount = Math.max(1, currentJob.output().getCount());
+                int cyclesFinished = Math.max(1, stack.getCount() / outputCount);
+                remainingCount = Math.max(0, remainingCount - cyclesFinished);
+                waitingForOutput = false;
+                waitingForMachine = false;
 
-            if (remainingCount <= 0) {
-                returnMemoryBufferToNetwork();
-                advanceQueue();
+                if (remainingCount <= 0) {
+                    returnMemoryBufferToNetwork();
+                    advanceQueue();
+                }
             }
         }
 
@@ -807,37 +897,58 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     @Override
     public int getContainerSize() {
-        return 1;
+        return returnInventory.getSlots();
     }
 
     @Override
     public boolean isEmpty() {
+        for (int i = 0; i < returnInventory.getSlots(); i++) {
+            if (!returnInventory.getStackInSlot(i).isEmpty()) return false;
+        }
         return true;
     }
 
     @Override
     public ItemStack getItem(int slot) {
+        if (slot >= 0 && slot < returnInventory.getSlots()) {
+            return returnInventory.getStackInSlot(slot);
+        }
         return ItemStack.EMPTY;
     }
 
     @Override
     public ItemStack removeItem(int slot, int amount) {
+        if (slot >= 0 && slot < returnInventory.getSlots()) {
+            ItemStack extracted = returnInventory.extractItem(slot, amount, false);
+            setChanged();
+            return extracted;
+        }
         return ItemStack.EMPTY;
     }
 
     @Override
     public ItemStack removeItemNoUpdate(int slot) {
+        if (slot >= 0 && slot < returnInventory.getSlots()) {
+            ItemStack stack = returnInventory.getStackInSlot(slot);
+            returnInventory.setStackInSlot(slot, ItemStack.EMPTY);
+            setChanged();
+            return stack;
+        }
         return ItemStack.EMPTY;
     }
 
     @Override
     public void setItem(int slot, ItemStack stack) {
-        receiveCraftedOutput(stack);
+        if (slot >= 0 && slot < returnInventory.getSlots()) {
+            returnInventory.setStackInSlot(slot, stack);
+            receiveCraftedOutput(stack);
+            setChanged();
+        }
     }
 
     @Override
     public boolean canPlaceItem(int slot, ItemStack stack) {
-        return currentJob != null && ItemStack.isSameItemSameComponents(stack, currentJob.output());
+        return true; // Accept any item / byproduct into the return slots
     }
 
     @Override
@@ -847,6 +958,10 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     @Override
     public void clearContent() {
+        for (int i = 0; i < returnInventory.getSlots(); i++) {
+            returnInventory.setStackInSlot(i, ItemStack.EMPTY);
+        }
+        setChanged();
     }
 
     // ==========================================
@@ -861,6 +976,15 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             if (!stack.isEmpty()) {
                 output.store("Pattern_" + i, ItemStack.CODEC, stack);
             }
+        }
+        for (int i = 0; i < returnInventory.getSlots(); i++) {
+            ItemStack stack = returnInventory.getStackInSlot(i);
+            if (!stack.isEmpty()) {
+                output.store("Return_" + i, ItemStack.CODEC, stack);
+            }
+        }
+        if (!lastSentInput.isEmpty()) {
+            output.store("LastSentInput", ItemStack.CODEC, lastSentInput);
         }
         output.putInt("RemainingCount", remainingCount);
         output.putInt("TotalCount", totalCount);
@@ -896,6 +1020,10 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         for (int i = 0; i < patternInventory.getSlots(); i++) {
             patternInventory.setStackInSlot(i, input.read("Pattern_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY));
         }
+        for (int i = 0; i < returnInventory.getSlots(); i++) {
+            returnInventory.setStackInSlot(i, input.read("Return_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY));
+        }
+        this.lastSentInput = input.read("LastSentInput", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         this.remainingCount = input.getIntOr("RemainingCount", 0);
         this.totalCount = input.getIntOr("TotalCount", this.remainingCount);
         this.progress = input.getIntOr("Progress", 0);

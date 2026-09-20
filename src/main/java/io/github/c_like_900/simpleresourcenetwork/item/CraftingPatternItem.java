@@ -47,9 +47,19 @@ public class CraftingPatternItem extends Item {
             } else {
                 tooltipAdder.accept(Component.literal("[ ⚒ Рецепт верстака ]").withStyle(ChatFormatting.YELLOW));
             }
-            ItemStack output = data.output();
-            tooltipAdder.accept(Component.translatable("tooltip.simple_resource_network.pattern_output",
-                    output.getHoverName(), output.getCount()).withStyle(ChatFormatting.GOLD));
+            List<ItemStack> outputs = data.outputs();
+            if (outputs.size() > 1) {
+                tooltipAdder.accept(Component.literal("Выходы:").withStyle(ChatFormatting.GOLD));
+                for (ItemStack out : outputs) {
+                    if (out != null && !out.isEmpty()) {
+                        tooltipAdder.accept(Component.literal("  + " + out.getHoverName().getString() + " x" + out.getCount()).withStyle(ChatFormatting.YELLOW));
+                    }
+                }
+            } else {
+                ItemStack output = data.output();
+                tooltipAdder.accept(Component.translatable("tooltip.simple_resource_network.pattern_output",
+                        output.getHoverName(), output.getCount()).withStyle(ChatFormatting.GOLD));
+            }
 
             tooltipAdder.accept(Component.translatable("tooltip.simple_resource_network.pattern_inputs").withStyle(ChatFormatting.GRAY));
 

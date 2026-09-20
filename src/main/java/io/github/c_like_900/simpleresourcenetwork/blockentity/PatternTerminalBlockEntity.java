@@ -43,12 +43,13 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
     private final ItemStack[] ghostGrid = new ItemStack[9];
     private ItemStack inputPattern = ItemStack.EMPTY;
     private ItemStack outputPattern = ItemStack.EMPTY;
-    private ItemStack outputPreview = ItemStack.EMPTY;
+    private final ItemStack[] outputPreviews = new ItemStack[3];
     private boolean processingMode = false;
 
     public PatternTerminalBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.PATTERN_TERMINAL.get(), pos, state);
         Arrays.fill(ghostGrid, ItemStack.EMPTY);
+        Arrays.fill(outputPreviews, ItemStack.EMPTY);
     }
 
     @Override
@@ -90,6 +91,7 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
     public void setProcessingMode(boolean processingMode) {
         this.processingMode = processingMode;
         if (!processingMode) {
+            Arrays.fill(outputPreviews, ItemStack.EMPTY);
             updateOutputPreview();
         }
         setChanged();
@@ -104,7 +106,7 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
 
     public void setGhostSlot(int slot, ItemStack stack) {
         if (slot >= 0 && slot < 9) {
-            ghostGrid[slot] = stack.isEmpty() ? ItemStack.EMPTY : stack.copyWithCount(1);
+            ghostGrid[slot] = stack.isEmpty() ? ItemStack.EMPTY : (processingMode ? stack.copy() : stack.copyWithCount(1));
             if (!processingMode) {
                 updateOutputPreview();
             }
@@ -126,8 +128,12 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
                 for (int i = 0; i < 9; i++) {
                     ghostGrid[i] = data.inputs().get(i).copy();
                 }
+                Arrays.fill(outputPreviews, ItemStack.EMPTY);
+                List<ItemStack> outs = data.outputs();
                 if (processingMode) {
-                    this.outputPreview = data.output().copy();
+                    for (int i = 0; i < Math.min(3, outs.size()); i++) {
+                        outputPreviews[i] = outs.get(i).copy();
+                    }
                 } else {
                     updateOutputPreview();
                 }
@@ -145,17 +151,30 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         setChanged();
     }
 
+    public ItemStack getOutputPreview(int index) {
+        if (index >= 0 && index < 3) {
+            return outputPreviews[index];
+        }
+        return ItemStack.EMPTY;
+    }
+
+    public void setOutputPreview(int index, ItemStack preview) {
+        if (index >= 0 && index < 3) {
+            this.outputPreviews[index] = preview != null ? preview : ItemStack.EMPTY;
+            setChanged();
+        }
+    }
+
     public ItemStack getOutputPreview() {
-        return outputPreview;
+        return outputPreviews[0];
     }
 
     public void setOutputPreview(ItemStack preview) {
-        this.outputPreview = preview != null ? preview : ItemStack.EMPTY;
-        setChanged();
+        setOutputPreview(0, preview);
     }
 
     public void updateOutputPreview() {
-        if (processingMode) return; // In processing mode, output preview is set manually by player
+        if (processingMode) return; // In processing mode, output previews are set manually by player
         if (level == null) return;
 
         List<ItemStack> list = new ArrayList<>(9);
@@ -166,7 +185,7 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         }
 
         if (!anyPresent) {
-            outputPreview = ItemStack.EMPTY;
+            Arrays.fill(outputPreviews, ItemStack.EMPTY);
             return;
         }
 
@@ -174,10 +193,12 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
             CraftingInput input = CraftingInput.of(3, 3, list);
             Optional<RecipeHolder<CraftingRecipe>> match = serverLevel.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, serverLevel);
             if (match.isPresent()) {
-                outputPreview = match.get().value().assemble(input);
+                outputPreviews[0] = match.get().value().assemble(input);
             } else {
-                outputPreview = ItemStack.EMPTY;
+                outputPreviews[0] = ItemStack.EMPTY;
             }
+            outputPreviews[1] = ItemStack.EMPTY;
+            outputPreviews[2] = ItemStack.EMPTY;
         }
     }
 
@@ -185,7 +206,19 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         if (!processingMode) {
             updateOutputPreview();
         }
-        if (outputPreview.isEmpty()) return false;
+        List<ItemStack> nonNullOutputs = new ArrayList<>();
+        if (processingMode) {
+            for (ItemStack out : outputPreviews) {
+                if (out != null && !out.isEmpty()) {
+                    nonNullOutputs.add(out.copy());
+                }
+            }
+        } else {
+            if (!outputPreviews[0].isEmpty()) {
+                nonNullOutputs.add(outputPreviews[0].copy());
+            }
+        }
+        if (nonNullOutputs.isEmpty()) return false;
         if (inputPattern.isEmpty() || !inputPattern.is(ModItems.BLANK_PATTERN.get())) return false;
         if (!outputPattern.isEmpty()) return false;
 
@@ -206,7 +239,7 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
             copiedInputs.add(st.isEmpty() ? ItemStack.EMPTY : st.copy());
         }
 
-        CraftingPatternItem.setPatternData(encoded, new PatternData(copiedInputs, outputPreview.copy(), processingMode));
+        CraftingPatternItem.setPatternData(encoded, new PatternData(copiedInputs, nonNullOutputs, processingMode));
         outputPattern = encoded;
 
         if (level != null) {
@@ -218,7 +251,7 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
 
     public void clearGrid() {
         Arrays.fill(ghostGrid, ItemStack.EMPTY);
-        outputPreview = ItemStack.EMPTY;
+        Arrays.fill(outputPreviews, ItemStack.EMPTY);
         if (level != null) {
             level.playSound(null, worldPosition, SoundEvents.ARMOR_EQUIP_GENERIC.value(), SoundSource.BLOCKS, 0.5f, 1.2f);
         }
@@ -240,8 +273,12 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         if (!outputPattern.isEmpty()) {
             output.store("OutputPattern", ItemStack.CODEC, outputPattern);
         }
-        if (processingMode && !outputPreview.isEmpty()) {
-            output.store("OutputPreview", ItemStack.CODEC, outputPreview);
+        if (processingMode) {
+            for (int i = 0; i < 3; i++) {
+                if (!outputPreviews[i].isEmpty()) {
+                    output.store("OutputPreview_" + i, ItemStack.CODEC, outputPreviews[i]);
+                }
+            }
         }
     }
 
@@ -254,8 +291,14 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         }
         inputPattern = input.read("InputPattern", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         outputPattern = input.read("OutputPattern", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+        Arrays.fill(outputPreviews, ItemStack.EMPTY);
         if (processingMode) {
-            outputPreview = input.read("OutputPreview", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+            for (int i = 0; i < 3; i++) {
+                outputPreviews[i] = input.read("OutputPreview_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
+            }
+            if (outputPreviews[0].isEmpty()) {
+                outputPreviews[0] = input.read("OutputPreview", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+            }
         } else {
             updateOutputPreview();
         }
