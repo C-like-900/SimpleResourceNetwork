@@ -2,7 +2,7 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "E": "minecraft:eye_of_ender",
+    "E": "minecraft:ender_eye",
     "S": "minecraft:shulker_shell",
     "C": "minecraft:popped_chorus_fruit",
     "U": "simple_resource_network:upgrade_netherite"
