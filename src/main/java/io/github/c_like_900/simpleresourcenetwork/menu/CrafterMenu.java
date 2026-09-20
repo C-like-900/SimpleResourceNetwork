@@ -50,11 +50,11 @@ public class CrafterMenu extends AbstractContainerMenu {
             activeCraftContainer.setItem(0, current);
         }
 
-        // Slots 0..26: 27 Pattern Slots (3 rows x 9 columns at x=7, y=50)
+        // Slots 0..26: 27 Pattern Slots (3 rows x 9 columns at x=8, y=51)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 int slotIndex = col + row * 9;
-                this.addSlot(new SlotItemHandler(blockEntity.getPatternInventory(), slotIndex, 7 + col * 18, 50 + row * 18) {
+                this.addSlot(new SlotItemHandler(blockEntity.getPatternInventory(), slotIndex, 8 + col * 18, 51 + row * 18) {
                     @Override
                     public boolean mayPlace(ItemStack stack) {
                         return stack.is(ModItems.CRAFTING_PATTERN.get());
@@ -68,8 +68,8 @@ public class CrafterMenu extends AbstractContainerMenu {
             }
         }
 
-        // Slot 27: Active Craft Display Slot (read-only, at x=7, y=18)
-        this.addSlot(new Slot(activeCraftContainer, 0, 7, 18) {
+        // Slot 27: Active Craft Display Slot (read-only, at x=8, y=19)
+        this.addSlot(new Slot(activeCraftContainer, 0, 8, 19) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;
@@ -81,21 +81,21 @@ public class CrafterMenu extends AbstractContainerMenu {
             }
         });
 
-        // Slots 28..36: 9 Return Buffer Slots (1 row x 9 columns at x=7, y=118)
+        // Slots 28..36: 9 Return Buffer Slots (1 row x 9 columns at x=8, y=119)
         for (int i = 0; i < 9; i++) {
-            this.addSlot(new SlotItemHandler(blockEntity.getReturnInventory(), i, 7 + i * 18, 118));
+            this.addSlot(new SlotItemHandler(blockEntity.getReturnInventory(), i, 8 + i * 18, 119));
         }
 
-        // Slots 37..63: Player Inventory (3 rows x 9 columns at x=7, y=150)
+        // Slots 37..63: Player Inventory (3 rows x 9 columns at x=8, y=151)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 7 + col * 18, 150 + row * 18));
+                this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, 151 + row * 18));
             }
         }
 
-        // Slots 64..72: Player Hotbar (1 row x 9 columns at x=7, y=210)
+        // Slots 64..72: Player Hotbar (1 row x 9 columns at x=8, y=211)
         for (int col = 0; col < 9; col++) {
-            this.addSlot(new Slot(playerInventory, col, 7 + col * 18, 210));
+            this.addSlot(new Slot(playerInventory, col, 8 + col * 18, 211));
         }
     }
 

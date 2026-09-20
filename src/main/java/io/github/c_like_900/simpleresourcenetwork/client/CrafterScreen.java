@@ -49,24 +49,6 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         extractor.fill(x + 7, y + 18, x + 25, y + 36, 0xFF141414);
         extractor.outline(x + 7, y + 18, 18, 18, slotBorder);
 
-        // Progress bar (x=29, y=28, width=138, height=7)
-        int pbX = x + 29;
-        int pbY = y + 28;
-        extractor.fill(pbX, pbY, pbX + 138, pbY + 7, 0xFF141414);
-        extractor.outline(pbX, pbY, 138, 7, 0xFF35353C);
-
-        if (menu.isBusy()) {
-            int progress = menu.getProgress();
-            int maxProgress = Math.max(1, menu.getMaxProgress());
-            int width = Math.min(136, (int) ((progress / (float) maxProgress) * 136));
-            if (width > 0) {
-                int pbColor = menu.isWaitingForResources() ? 0xFFFF5555
-                        : (menu.isWaitingForMachine() ? 0xFFFF9800
-                        : (menu.isWaitingForOutput() ? 0xFF00E5FF : 0xFF44FF88));
-                extractor.fill(pbX + 1, pbY + 1, pbX + 1 + width, pbY + 6, pbColor);
-            }
-        }
-
         // 27 Pattern Slots backdrop (3 rows x 9 columns at y=50)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
@@ -109,29 +91,46 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         // Title: "Поставщик шаблонов"
         extractor.text(this.font, this.title, 7, 4, 0xFFFFAA00, false);
 
-        // Status text in Active Craft Panel (at x=29, y=18)
-        Component statusText;
-        int textColor;
-        if (menu.isWaitingForResources()) {
-            statusText = Component.literal("Нет ресурсов в сети");
-            textColor = 0xFFFF5555;
-        } else if (menu.isWaitingForMachine()) {
-            statusText = Component.literal("Ожидание сборщика");
-            textColor = 0xFFFF9800;
-        } else if (menu.isWaitingForOutput()) {
-            statusText = Component.literal("Ожидание возврата");
-            textColor = 0xFF00E5FF;
-        } else if (menu.isBusy()) {
-            ItemStack active = menu.getActiveCraftItem();
-            String name = !active.isEmpty() ? active.getHoverName().getString() + ": " : "";
-            int done = Math.max(0, menu.getTotalCount() - menu.getRemainingCount());
-            statusText = Component.literal(name + done + " / " + menu.getTotalCount());
-            textColor = 0xFF44FF88;
+        // Active Craft Panel - 2 Clean Lines (x=29)
+        // Line 1: Item Name / "Простой" (y=19)
+        ItemStack active = menu.getActiveCraftItem();
+        Component titleLine;
+        int titleColor;
+        if (menu.isBusy()) {
+            if (!active.isEmpty()) {
+                titleLine = active.getHoverName();
+                titleColor = 0xFFFFFFFF;
+            } else {
+                titleLine = Component.literal("Активный крафт");
+                titleColor = 0xFFDDDDDD;
+            }
         } else {
-            statusText = Component.literal("Простой");
-            textColor = 0xFF777777;
+            titleLine = Component.literal("Простой");
+            titleColor = 0xFF888888;
         }
-        extractor.text(this.font, statusText, 29, 18, textColor, false);
+        extractor.text(this.font, titleLine, 29, 19, titleColor, false);
+
+        // Line 2: Status & Progress Count (y=29)
+        Component statusLine;
+        int statusColor;
+        int done = Math.max(0, menu.getTotalCount() - menu.getRemainingCount());
+        if (menu.isWaitingForResources()) {
+            statusLine = Component.literal("⚠ Нет ресурсов в сети");
+            statusColor = 0xFFFF5555;
+        } else if (menu.isWaitingForMachine()) {
+            statusLine = Component.literal("⚠ Ожидание сборщика / машины");
+            statusColor = 0xFFFF9800;
+        } else if (menu.isWaitingForOutput()) {
+            statusLine = Component.literal("⏳ Ожидание выхода: " + done + " / " + menu.getTotalCount());
+            statusColor = 0xFF00E5FF;
+        } else if (menu.isBusy()) {
+            statusLine = Component.literal("Крафт: " + done + " / " + menu.getTotalCount());
+            statusColor = 0xFF44FF88;
+        } else {
+            statusLine = Component.literal("Нет активных задач");
+            statusColor = 0xFF666666;
+        }
+        extractor.text(this.font, statusLine, 29, 29, statusColor, false);
 
         // Section labels
         extractor.text(this.font, Component.literal("Шаблоны (27):"), 7, 40, 0xFFAAAAAA, false);

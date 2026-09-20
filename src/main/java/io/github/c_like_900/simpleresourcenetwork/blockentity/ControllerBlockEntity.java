@@ -207,6 +207,14 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return 40; // Base speed: 40 ticks = 2.0s
     }
 
+    public int getCraftingStackSize() {
+        ItemStack stack = upgradeInventory.getStackInSlot(3);
+        if (stack.getItem() instanceof UpgradeItem upgrade) {
+            return upgrade.getTier().getStackSize(); // IRON: 16, GOLD: 32, DIAMOND: 64, NETHERITE: 192, END: 1728
+        }
+        return 4; // Base batch size: 4 items
+    }
+
     public boolean hasConflict() {
         return hasConflict;
     }

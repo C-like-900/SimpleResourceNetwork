@@ -31,6 +31,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -81,6 +82,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     private int remainingCount = 0;
     private int totalCount = 0;
     private int progress = 0;
+    private int partialOutputCount = 0;
 
     // Upfront memory buffer: holds reserved ingredients for the current job
     private final List<ItemStack> memoryBuffer = new ArrayList<>();
@@ -195,6 +197,13 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return 40;
     }
 
+    public int getTransferRate() {
+        if (network != null && network.getController() != null) {
+            return network.getController().getCraftingStackSize();
+        }
+        return 4;
+    }
+
     public PatternData getCurrentJob() {
         return currentJob;
     }
@@ -287,12 +296,13 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.currentJob = pattern;
         this.remainingCount = count;
         this.totalCount = count;
-        this.progress = 0;
+        this.progress = getSpeedDelay();
         this.itemsLoadedInCrafter = false;
         this.waitingForOutput = false;
         this.waitingForMachine = false;
         this.waitingForResources = false;
         this.memoryBuffer.clear();
+        this.partialOutputCount = 0;
 
         tryReserveUpfront();
         setChanged();
@@ -417,6 +427,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     private void advanceQueue() {
         clearItemsFromVanillaCrafter();
         returnMemoryBufferToNetwork();
+        this.partialOutputCount = 0;
         if (!jobQueue.isEmpty()) {
             QueuedCraft chosen = null;
             Iterator<QueuedCraft> it = jobQueue.iterator();
@@ -435,7 +446,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             currentJob = chosen.pattern();
             remainingCount = chosen.count();
             totalCount = chosen.totalCount();
-            progress = 0;
+            progress = getSpeedDelay();
             itemsLoadedInCrafter = false;
             waitingForOutput = false;
             waitingForMachine = false;
@@ -462,6 +473,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     public void cancelCraft() {
         clearItemsFromVanillaCrafter();
         returnMemoryBufferToNetwork();
+        this.partialOutputCount = 0;
         this.jobQueue.clear();
         this.currentJobId = 0;
         this.currentJob = null;
@@ -608,82 +620,244 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         }
     }
 
-    private boolean tryInsertIntoMachine(BlockPos targetPos, Direction facing, ItemStack input) {
-        if (level == null) return false;
+    private int tryInsertIntoMachine(BlockPos targetPos, Direction facing, ItemStack input, boolean simulate) {
+        if (level == null || input.isEmpty()) return 0;
         BlockEntity be = level.getBlockEntity(targetPos);
 
-        // Vanilla Furnace direct check
+        // 1. Vanilla Furnace direct check (Slot 0 is input)
         if (be instanceof AbstractFurnaceBlockEntity furnace) {
             ItemStack slot0 = furnace.getItem(0);
             if (slot0.isEmpty()) {
-                furnace.setItem(0, input.copy());
-                furnace.setChanged();
-                return true;
-            } else if (ItemStack.isSameItemSameComponents(slot0, input) && slot0.getCount() + input.getCount() <= slot0.getMaxStackSize()) {
-                slot0.grow(input.getCount());
-                furnace.setChanged();
-                return true;
+                int toInsert = Math.min(input.getCount(), input.getMaxStackSize());
+                if (!simulate) {
+                    furnace.setItem(0, input.copyWithCount(toInsert));
+                    furnace.setChanged();
+                }
+                return toInsert;
+            } else if (ItemStack.isSameItemSameComponents(slot0, input)) {
+                int space = slot0.getMaxStackSize() - slot0.getCount();
+                int toInsert = Math.min(input.getCount(), space);
+                if (toInsert > 0) {
+                    if (!simulate) {
+                        slot0.grow(toInsert);
+                        furnace.setChanged();
+                    }
+                    return toInsert;
+                }
+            }
+            return 0;
+        }
+
+        // 2. NeoForge Capabilities.Item.BLOCK
+        Direction[] facesToTry = new Direction[] { facing.getOpposite(), Direction.UP, null };
+        for (Direction side : facesToTry) {
+            ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, side);
+            if (handler != null) {
+                ItemStack remainder = ItemUtil.insertItemReturnRemaining(handler, input.copy(), true, null);
+                int inserted = input.getCount() - remainder.getCount();
+                if (inserted > 0) {
+                    if (!simulate) {
+                        ItemUtil.insertItemReturnRemaining(handler, input.copyWithCount(inserted), false, null);
+                    }
+                    return inserted;
+                }
+            }
+        }
+
+        // 3. Generic Container fallback (excluding CrafterBlockEntity)
+        if (be instanceof Container container && !(be instanceof net.minecraft.world.level.block.entity.CrafterBlockEntity)) {
+            int insertedTotal = 0;
+            int remaining = input.getCount();
+            for (int i = 0; i < container.getContainerSize() && remaining > 0; i++) {
+                ItemStack inSlot = container.getItem(i);
+                if (inSlot.isEmpty()) {
+                    int toPut = Math.min(remaining, input.getMaxStackSize());
+                    if (!simulate) {
+                        container.setItem(i, input.copyWithCount(toPut));
+                        container.setChanged();
+                    }
+                    insertedTotal += toPut;
+                    remaining -= toPut;
+                } else if (ItemStack.isSameItemSameComponents(inSlot, input)) {
+                    int space = inSlot.getMaxStackSize() - inSlot.getCount();
+                    int toPut = Math.min(remaining, space);
+                    if (toPut > 0) {
+                        if (!simulate) {
+                            inSlot.grow(toPut);
+                            container.setChanged();
+                        }
+                        insertedTotal += toPut;
+                        remaining -= toPut;
+                    }
+                }
+            }
+            return insertedTotal;
+        }
+
+        return 0;
+    }
+
+    private boolean trySupplyToProcessingMachine(BlockPos targetPos, Direction facing) {
+        if (level == null || currentJob == null || !currentJob.isValid() || memoryBuffer.isEmpty()) {
+            return false;
+        }
+
+        // Calculate how many craft batches we can push based on getTransferRate()
+        int totalInputsPerCraft = 0;
+        for (ItemStack in : currentJob.inputs()) {
+            if (in != null && !in.isEmpty()) {
+                totalInputsPerCraft += in.getCount();
+            }
+        }
+        if (totalInputsPerCraft <= 0) totalInputsPerCraft = 1;
+
+        int maxBatches = Math.max(1, getTransferRate() / totalInputsPerCraft);
+
+        int batchesPushed = 0;
+        while (batchesPushed < maxBatches) {
+            // 1. Check if memoryBuffer has at least 1 craft's inputs
+            boolean hasInputs = true;
+            for (ItemStack in : currentJob.inputs()) {
+                if (in != null && !in.isEmpty()) {
+                    if (!hasInBufferedMemory(in, in.getCount())) {
+                        hasInputs = false;
+                        break;
+                    }
+                }
+            }
+            if (!hasInputs) break;
+
+            // 2. Simulate insertion of all inputs for this craft set
+            boolean canAcceptAll = true;
+            for (ItemStack in : currentJob.inputs()) {
+                if (in != null && !in.isEmpty()) {
+                    if (tryInsertIntoMachine(targetPos, facing, in, true) < in.getCount()) {
+                        canAcceptAll = false;
+                        break;
+                    }
+                }
+            }
+            if (!canAcceptAll) break;
+
+            // 3. Actually insert all inputs for this craft set
+            for (ItemStack in : currentJob.inputs()) {
+                if (in != null && !in.isEmpty()) {
+                    tryInsertIntoMachine(targetPos, facing, in, false);
+                    takeFromBufferedMemory(in, in.getCount());
+                    if (lastSentInput.isEmpty()) {
+                        lastSentInput = in.copy();
+                    }
+                }
+            }
+            batchesPushed++;
+        }
+
+        return batchesPushed > 0;
+    }
+
+    /**
+     * Actively extracts output items from the machine at targetPos into this pattern provider.
+     * Extraction batch size is governed by getTransferRate().
+     */
+    private boolean tryExtractFromMachine(BlockPos targetPos, Direction facing) {
+        if (level == null) return false;
+        BlockEntity be = level.getBlockEntity(targetPos);
+        if (be == null) return false;
+
+        int maxExtract = getTransferRate();
+        int totalExtracted = 0;
+
+        // 1. Vanilla Furnace direct check (Furnace, Blast Furnace, Smoker)
+        if (be instanceof AbstractFurnaceBlockEntity furnace) {
+            ItemStack outputSlot = furnace.getItem(2);
+            if (!outputSlot.isEmpty() && isValidOutputToExtract(outputSlot)) {
+                int toTake = Math.min(maxExtract, outputSlot.getCount());
+                ItemStack extracted = furnace.removeItem(2, toTake);
+                if (!extracted.isEmpty()) {
+                    furnace.setChanged();
+                    receiveCraftedOutput(extracted);
+                    return true;
+                }
             }
             return false;
         }
 
-        // NeoForge Transfer API
-        ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
-        if (handler == null) {
-            handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, null);
-        }
+        // 2. NeoForge Capabilities.Item.BLOCK
+        Direction[] facesToTry = new Direction[] { facing.getOpposite(), Direction.DOWN, null };
+        Set<ResourceHandler<ItemResource>> triedHandlers = new HashSet<>();
 
-        if (handler != null) {
-            ItemStack remainder = ItemUtil.insertItemReturnRemaining(handler, input.copy(), true, null);
-            if (remainder.getCount() == input.getCount()) {
-                return false;
-            }
-            ItemUtil.insertItemReturnRemaining(handler, input.copy(), false, null);
-            return true;
-        }
+        for (Direction side : facesToTry) {
+            ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, side);
+            if (handler == null || !triedHandlers.add(handler)) continue;
 
-        // Vanilla Container fallback
-        if (be instanceof Container container) {
-            for (int i = 0; i < container.getContainerSize(); i++) {
-                ItemStack inSlot = container.getItem(i);
-                if (inSlot.isEmpty()) {
-                    container.setItem(i, input.copy());
-                    container.setChanged();
-                    return true;
-                } else if (ItemStack.isSameItemSameComponents(inSlot, input) && inSlot.getCount() + input.getCount() <= inSlot.getMaxStackSize()) {
-                    inSlot.grow(input.getCount());
-                    container.setChanged();
-                    return true;
+            for (int slot = 0; slot < handler.size() && totalExtracted < maxExtract; slot++) {
+                ItemResource res = handler.getResource(slot);
+                if (res == null || res.isEmpty()) continue;
+
+                ItemStack sample = ItemUtil.getStack(handler, slot);
+                if (sample.isEmpty() || !isValidOutputToExtract(sample)) continue;
+
+                int toExtract = Math.min(maxExtract - totalExtracted, sample.getCount());
+                int extractedAmount = 0;
+                try (Transaction tx = Transaction.openRoot()) {
+                    extractedAmount = handler.extract(slot, res, toExtract, tx);
+                    if (extractedAmount > 0) {
+                        tx.commit();
+                    }
+                }
+                if (extractedAmount > 0) {
+                    ItemStack extracted = res.toStack(extractedAmount);
+                    receiveCraftedOutput(extracted);
+                    totalExtracted += extractedAmount;
                 }
             }
+            if (totalExtracted > 0) {
+                return true;
+            }
         }
+
+        // 3. Generic Container fallback
+        if (be instanceof Container container && !(be instanceof net.minecraft.world.level.block.entity.CrafterBlockEntity)) {
+            for (int slot = 0; slot < container.getContainerSize() && totalExtracted < maxExtract; slot++) {
+                ItemStack inSlot = container.getItem(slot);
+                if (!inSlot.isEmpty() && isValidOutputToExtract(inSlot)) {
+                    int toTake = Math.min(maxExtract - totalExtracted, inSlot.getCount());
+                    ItemStack extracted = container.removeItem(slot, toTake);
+                    if (!extracted.isEmpty()) {
+                        container.setChanged();
+                        receiveCraftedOutput(extracted);
+                        totalExtracted += extracted.getCount();
+                    }
+                }
+            }
+            if (totalExtracted > 0) {
+                return true;
+            }
+        }
+
         return false;
     }
 
-    private boolean pushInputsToProcessingMachine(BlockPos targetPos, Direction facing, List<ItemStack> inputs) {
-        if (level == null) return false;
-        for (ItemStack input : inputs) {
-            if (input != null && !input.isEmpty()) {
-                if (!hasInBufferedMemory(input, input.getCount())) {
-                    return false;
-                }
+    private boolean isValidOutputToExtract(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+
+        if (currentJob != null && currentJob.isValid()) {
+            for (ItemStack out : currentJob.outputs()) {
+                if (ItemStack.isSameItemSameComponents(out, stack)) return true;
+            }
+            for (ItemStack in : currentJob.inputs()) {
+                if (ItemStack.isSameItemSameComponents(in, stack)) return false;
+            }
+            return true;
+        }
+
+        for (PatternData p : getAvailablePatterns()) {
+            for (ItemStack out : p.outputs()) {
+                if (ItemStack.isSameItemSameComponents(out, stack)) return true;
             }
         }
 
-        for (ItemStack input : inputs) {
-            if (input != null && !input.isEmpty()) {
-                boolean inserted = tryInsertIntoMachine(targetPos, facing, input);
-                if (inserted) {
-                    takeFromBufferedMemory(input, input.getCount());
-                    if (lastSentInput.isEmpty()) {
-                        lastSentInput = input.copy();
-                    }
-                } else {
-                    return false;
-                }
-            }
-        }
-        return true;
+        return false;
     }
 
     public void serverTick() {
@@ -824,27 +998,42 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 return;
             }
 
-            if (waitingForOutput) {
-                return;
-            }
-
             progress++;
-            if (progress < getSpeedDelay()) {
-                return;
-            }
-
-            boolean pushed = pushInputsToProcessingMachine(targetPos, facing, currentJob.inputs());
-            if (pushed) {
-                waitingForOutput = true;
-                waitingForMachine = false;
+            if (progress >= getSpeedDelay()) {
                 progress = 0;
+
+                // 1. Actively extract any finished products from the machine
+                tryExtractFromMachine(targetPos, facing);
+
+                // 2. If the craft is still active, supply next batch of inputs from memoryBuffer to machine
+                if (isBusy() && currentJob != null && currentJob.isProcessing()) {
+                    if (!memoryBuffer.isEmpty()) {
+                        boolean pushed = trySupplyToProcessingMachine(targetPos, facing);
+                        if (pushed) {
+                            waitingForMachine = false;
+                            waitingForOutput = true;
+                        } else {
+                            waitingForMachine = true;
+                        }
+                    } else {
+                        // All ingredients have already been supplied to the machine; waiting for results
+                        waitingForMachine = false;
+                        waitingForOutput = true;
+                    }
+                }
                 setChanged();
-            } else {
-                waitingForMachine = true;
             }
         } else {
             if (stateCrafting) {
                 level.setBlock(worldPosition, getBlockState().setValue(CrafterBlock.CRAFTING, false), 3);
+            }
+            // Idle extraction check: if machine in front still has leftover products matching installed patterns, pull them!
+            progress++;
+            if (progress >= 20) {
+                progress = 0;
+                Direction facing = getBlockState().getValue(CrafterBlock.FACING);
+                BlockPos targetPos = worldPosition.relative(facing);
+                tryExtractFromMachine(targetPos, facing);
             }
         }
     }
@@ -859,20 +1048,36 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         // If it is a processing job (Furnace/machine), ONLY the expected output completes the craft step!
         if (currentJob != null && currentJob.isProcessing() && ItemStack.isSameItemSameComponents(stack, currentJob.output())) {
             int outputCount = Math.max(1, currentJob.output().getCount());
-            int cyclesFinished = Math.max(1, stack.getCount() / outputCount);
-            remainingCount = Math.max(0, remainingCount - cyclesFinished);
-            waitingForOutput = false;
-            waitingForMachine = false;
+            partialOutputCount += stack.getCount();
+            int cyclesFinished = partialOutputCount / outputCount;
+            partialOutputCount %= outputCount;
+
+            if (cyclesFinished > 0) {
+                remainingCount = Math.max(0, remainingCount - cyclesFinished);
+            }
 
             if (remainingCount <= 0) {
+                waitingForOutput = false;
+                waitingForMachine = false;
+                partialOutputCount = 0;
                 returnMemoryBufferToNetwork();
                 advanceQueue();
+            } else {
+                if (memoryBuffer.isEmpty()) {
+                    waitingForOutput = true;
+                    waitingForMachine = false;
+                }
             }
         }
 
         // Always store received items into network storage
         if (network != null && network.isActive()) {
             ItemStack rem = network.insertItem(stack.copy(), false);
+            if (!rem.isEmpty()) {
+                for (int i = 0; i < returnInventory.getSlots() && !rem.isEmpty(); i++) {
+                    rem = returnInventory.insertItem(i, rem, false);
+                }
+            }
             if (!rem.isEmpty() && level != null) {
                 Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 1.0, worldPosition.getZ() + 0.5, rem);
             }
