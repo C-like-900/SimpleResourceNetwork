@@ -28,10 +28,17 @@ import org.jetbrains.annotations.Nullable;
  * Master Controller tile entity managing network state, FE power, and global upgrades.
  */
 public class ControllerBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
-    private final EnergyStorage energy = new EnergyStorage(50_000, 10_000, 10_000, 0) {
+    public static class ControllerEnergyStorage extends EnergyStorage {
+        private final ControllerBlockEntity controller;
+
+        public ControllerEnergyStorage(ControllerBlockEntity controller, int capacity, int maxReceive, int maxExtract) {
+            super(capacity, maxReceive, maxExtract, 0);
+            this.controller = controller;
+        }
+
         @Override
         public int getMaxEnergyStored() {
-            return 50_000 + getMaxEnergyBonus();
+            return 50_000 + controller.getMaxEnergyBonus();
         }
 
         @Override
@@ -41,11 +48,20 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
 
             int maxCapacity = getMaxEnergyStored();
             int energyReceived = Math.min(maxCapacity - this.energy, Math.min(this.maxReceive, maxReceive));
-            if (!simulate)
+            if (!simulate && energyReceived > 0) {
                 this.energy += energyReceived;
+                controller.setChanged();
+            }
             return energyReceived;
         }
-    };
+
+        public void setEnergyDirectly(int val) {
+            this.energy = Math.max(0, Math.min(val, getMaxEnergyStored()));
+            controller.setChanged();
+        }
+    }
+
+    private final ControllerEnergyStorage energy = new ControllerEnergyStorage(this, 50_000, 10_000, 10_000);
     private final ItemStackHandler upgradeInventory = new ItemStackHandler(4) {
         @Override
         protected void onContentsChanged(int slot) {
@@ -149,9 +165,15 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     public int getCraftingInterval() {
         ItemStack stack = upgradeInventory.getStackInSlot(3);
         if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return Math.max(1, upgrade.getTier().getTickDelay() / 4);
+            return switch (upgrade.getTier()) {
+                case IRON -> 20;      // 1.0s (x2)
+                case GOLD -> 10;      // 0.5s (x4)
+                case DIAMOND -> 5;    // 0.25s (x8)
+                case NETHERITE -> 2;  // 0.1s (x20)
+                case END -> 1;        // 0.05s (x40)
+            };
         }
-        return 10;
+        return 40; // Base speed: 40 ticks = 2.0s
     }
 
     public boolean hasConflict() {
@@ -254,6 +276,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         boolean hasPower = energy.getEnergyStored() >= finalDrain;
         if (hasPower) {
             energy.extractEnergy(finalDrain, false);
+            if (tickCount % 100 == 0) {
+                setChanged();
+            }
         }
 
         boolean isActive = hasPower;
@@ -264,6 +289,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         boolean currentLit = getBlockState().getValue(ControllerBlock.LIT);
         if (currentLit != isActive) {
             level.setBlock(worldPosition, getBlockState().setValue(ControllerBlock.LIT, isActive), 3);
+            setChanged();
         }
     }
 
@@ -271,6 +297,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putInt("Energy", energy.getEnergyStored());
+        output.putInt("energy", energy.getEnergyStored());
         for (int i = 0; i < upgradeInventory.getSlots(); i++) {
             ItemStack stack = upgradeInventory.getStackInSlot(i);
             if (!stack.isEmpty()) {
@@ -289,8 +316,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             }
             upgradeInventory.setStackInSlot(i, stack);
         }
-        int savedEnergy = input.getIntOr("Energy", 0);
-        energy.extractEnergy(energy.getEnergyStored(), false);
-        energy.receiveEnergy(Math.min(savedEnergy, energy.getMaxEnergyStored()), false);
+        int savedEnergy = input.getIntOr("Energy", input.getIntOr("energy", 0));
+        energy.setEnergyDirectly(savedEnergy);
     }
 }

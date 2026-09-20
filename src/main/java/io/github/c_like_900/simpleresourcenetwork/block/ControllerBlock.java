@@ -62,6 +62,7 @@ public class ControllerBlock extends Block implements EntityBlock {
 
                 if (toAdd > 0 && controller.getEnergyStorage().getEnergyStored() < controller.getEnergyStorage().getMaxEnergyStored()) {
                     controller.getEnergyStorage().receiveEnergy(toAdd, false);
+                    controller.setChanged();
                     if (!player.isCreative()) {
                         stack.shrink(1);
                     }

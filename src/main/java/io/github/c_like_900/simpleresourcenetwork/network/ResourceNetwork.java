@@ -250,7 +250,7 @@ public class ResourceNetwork {
                                     job.rootTotal,
                                     stepOutput,
                                     q.count(),
-                                    q.count(),
+                                    q.totalCount(),
                                     0,
                                     c.getSpeedDelay(),
                                     isSub,
@@ -377,8 +377,10 @@ public class ResourceNetwork {
             ItemStack sample = sampleInputs.get(entry.getKey());
             int totalRequired = entry.getValue();
             int inNetwork = getStoredCount(sample);
-            if (inNetwork < totalRequired) {
-                int deficit = totalRequired - inNetwork;
+            int inFlight = getInFlightCraftCount(sample);
+            int available = inNetwork + inFlight;
+            if (available < totalRequired) {
+                int deficit = totalRequired - available;
                 for (io.github.c_like_900.simpleresourcenetwork.item.PatternData subPattern : getAllAvailablePatterns()) {
                     if (subPattern != null && subPattern.isValid() && ItemStack.isSameItemSameComponents(subPattern.output(), sample)) {
                         scheduleCraft(jobId, subPattern, deficit);
@@ -414,6 +416,26 @@ public class ResourceNetwork {
             }
         }
         return total;
+    }
+
+    public int getInFlightCraftCount(ItemStack target) {
+        if (!active || target == null || target.isEmpty()) return 0;
+        int count = 0;
+        for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter : crafters) {
+            if (crafter != null && !crafter.isRemoved()) {
+                if (crafter.isBusy() && crafter.getCurrentJob() != null) {
+                    if (ItemStack.isSameItemSameComponents(crafter.getCurrentJob().output(), target)) {
+                        count += crafter.getRemainingCount() * crafter.getCurrentJob().output().getCount();
+                    }
+                }
+                for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity.QueuedCraft q : crafter.getJobQueue()) {
+                    if (q.pattern() != null && ItemStack.isSameItemSameComponents(q.pattern().output(), target)) {
+                        count += q.count() * q.pattern().output().getCount();
+                    }
+                }
+            }
+        }
+        return count;
     }
 
     public void addStorageNode(IStorageNode node) {
