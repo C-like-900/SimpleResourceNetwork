@@ -3,13 +3,13 @@
   "category": "misc",
   "key": {
     "E": "minecraft:ender_eye",
-    "C": "minecraft:popped_chorus_fruit",
+    "P": "minecraft:ender_pearl",
     "W": "simple_resource_network:wireless_transceiver",
     "D": "minecraft:diamond"
   },
   "pattern": [
-    "ECE",
-    "CWC",
+    "EPE",
+    "PWP",
     "EDE"
   ],
   "result": {
