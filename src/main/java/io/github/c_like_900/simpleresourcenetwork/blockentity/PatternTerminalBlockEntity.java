@@ -40,10 +40,10 @@ import java.util.Optional;
  */
 public class PatternTerminalBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
     private ResourceNetwork network;
-    private final ItemStack[] ghostGrid = new ItemStack[9];
+    private final ItemStack[] ghostGrid = new ItemStack[81];
     private ItemStack inputPattern = ItemStack.EMPTY;
     private ItemStack outputPattern = ItemStack.EMPTY;
-    private final ItemStack[] outputPreviews = new ItemStack[3];
+    private final ItemStack[] outputPreviews = new ItemStack[27];
     private boolean processingMode = false;
 
     public PatternTerminalBlockEntity(BlockPos pos, BlockState state) {
@@ -98,14 +98,14 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
     }
 
     public ItemStack getGhostSlot(int slot) {
-        if (slot >= 0 && slot < 9) {
+        if (slot >= 0 && slot < 81) {
             return ghostGrid[slot];
         }
         return ItemStack.EMPTY;
     }
 
     public void setGhostSlot(int slot, ItemStack stack) {
-        if (slot >= 0 && slot < 9) {
+        if (slot >= 0 && slot < 81) {
             ghostGrid[slot] = stack.isEmpty() ? ItemStack.EMPTY : (processingMode ? stack.copy() : stack.copyWithCount(1));
             if (!processingMode) {
                 updateOutputPreview();
@@ -123,15 +123,17 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         // If an encoded pattern is inserted into the input slot, load its recipe into the ghost grid!
         if (stack.is(ModItems.CRAFTING_PATTERN.get())) {
             PatternData data = CraftingPatternItem.getPatternData(stack);
-            if (data.isValid() && data.inputs().size() == 9) {
+            if (data.isValid()) {
                 this.processingMode = data.isProcessing();
-                for (int i = 0; i < 9; i++) {
-                    ghostGrid[i] = data.inputs().get(i).copy();
-                }
+                Arrays.fill(ghostGrid, ItemStack.EMPTY);
                 Arrays.fill(outputPreviews, ItemStack.EMPTY);
+                List<ItemStack> ins = data.inputs();
+                for (int i = 0; i < Math.min(81, ins.size()); i++) {
+                    ghostGrid[i] = ins.get(i).copy();
+                }
                 List<ItemStack> outs = data.outputs();
                 if (processingMode) {
-                    for (int i = 0; i < Math.min(3, outs.size()); i++) {
+                    for (int i = 0; i < Math.min(27, outs.size()); i++) {
                         outputPreviews[i] = outs.get(i).copy();
                     }
                 } else {
@@ -152,14 +154,14 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
     }
 
     public ItemStack getOutputPreview(int index) {
-        if (index >= 0 && index < 3) {
+        if (index >= 0 && index < 27) {
             return outputPreviews[index];
         }
         return ItemStack.EMPTY;
     }
 
     public void setOutputPreview(int index, ItemStack preview) {
-        if (index >= 0 && index < 3) {
+        if (index >= 0 && index < 27) {
             this.outputPreviews[index] = preview != null ? preview : ItemStack.EMPTY;
             setChanged();
         }
@@ -179,7 +181,8 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
 
         List<ItemStack> list = new ArrayList<>(9);
         boolean anyPresent = false;
-        for (ItemStack st : ghostGrid) {
+        for (int i = 0; i < 9; i++) {
+            ItemStack st = ghostGrid[i];
             if (!st.isEmpty()) anyPresent = true;
             list.add(st);
         }
@@ -197,8 +200,9 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
             } else {
                 outputPreviews[0] = ItemStack.EMPTY;
             }
-            outputPreviews[1] = ItemStack.EMPTY;
-            outputPreviews[2] = ItemStack.EMPTY;
+            for (int i = 1; i < 27; i++) {
+                outputPreviews[i] = ItemStack.EMPTY;
+            }
         }
     }
 
@@ -223,8 +227,9 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         if (!outputPattern.isEmpty()) return false;
 
         boolean hasAnyInput = false;
-        for (ItemStack st : ghostGrid) {
-            if (!st.isEmpty()) {
+        int checkLimit = processingMode ? 81 : 9;
+        for (int i = 0; i < checkLimit; i++) {
+            if (!ghostGrid[i].isEmpty()) {
                 hasAnyInput = true;
                 break;
             }
@@ -234,9 +239,19 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         inputPattern.shrink(1);
 
         ItemStack encoded = new ItemStack(ModItems.CRAFTING_PATTERN.get());
-        List<ItemStack> copiedInputs = new ArrayList<>(9);
-        for (ItemStack st : ghostGrid) {
-            copiedInputs.add(st.isEmpty() ? ItemStack.EMPTY : st.copy());
+        List<ItemStack> copiedInputs = new ArrayList<>();
+        if (processingMode) {
+            for (int i = 0; i < 81; i++) {
+                ItemStack st = ghostGrid[i];
+                if (!st.isEmpty()) {
+                    copiedInputs.add(st.copy());
+                }
+            }
+        } else {
+            for (int i = 0; i < 9; i++) {
+                ItemStack st = ghostGrid[i];
+                copiedInputs.add(st.isEmpty() ? ItemStack.EMPTY : st.copy());
+            }
         }
 
         CraftingPatternItem.setPatternData(encoded, new PatternData(copiedInputs, nonNullOutputs, processingMode));
@@ -262,7 +277,7 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.store("ProcessingMode", Codec.BOOL, processingMode);
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 81; i++) {
             if (!ghostGrid[i].isEmpty()) {
                 output.store("Ghost_" + i, ItemStack.CODEC, ghostGrid[i]);
             }
@@ -274,7 +289,7 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
             output.store("OutputPattern", ItemStack.CODEC, outputPattern);
         }
         if (processingMode) {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 27; i++) {
                 if (!outputPreviews[i].isEmpty()) {
                     output.store("OutputPreview_" + i, ItemStack.CODEC, outputPreviews[i]);
                 }
@@ -286,14 +301,14 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
         processingMode = input.read("ProcessingMode", Codec.BOOL).orElse(false);
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 81; i++) {
             ghostGrid[i] = input.read("Ghost_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
         }
         inputPattern = input.read("InputPattern", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         outputPattern = input.read("OutputPattern", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         Arrays.fill(outputPreviews, ItemStack.EMPTY);
         if (processingMode) {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 27; i++) {
                 outputPreviews[i] = input.read("OutputPreview_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
             }
             if (outputPreviews[0].isEmpty()) {
