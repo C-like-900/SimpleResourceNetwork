@@ -39,7 +39,7 @@ public class ControllerMenu extends AbstractContainerMenu {
         // 4 Dedicated Upgrade Slots: 0=Energy, 1=Import, 2=Export, 3=Crafter
         if (blockEntity != null) {
             // Slot 0: Energy
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 0, 148, 49) {
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 0, 185, 59) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return stack.getItem() instanceof UpgradeItem;
@@ -57,7 +57,7 @@ public class ControllerMenu extends AbstractContainerMenu {
             });
 
             // Slot 1: Import Bus
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 1, 148, 70) {
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 1, 185, 82) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return getImportCount() > 0 && stack.getItem() instanceof UpgradeItem;
@@ -80,7 +80,7 @@ public class ControllerMenu extends AbstractContainerMenu {
             });
 
             // Slot 2: Export Bus
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 2, 148, 91) {
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 2, 185, 105) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return getExportCount() > 0 && stack.getItem() instanceof UpgradeItem;
@@ -103,7 +103,7 @@ public class ControllerMenu extends AbstractContainerMenu {
             });
 
             // Slot 3: Crafter
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 3, 148, 112) {
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 3, 185, 128) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return getCrafterCount() > 0 && stack.getItem() instanceof UpgradeItem;
@@ -126,17 +126,17 @@ public class ControllerMenu extends AbstractContainerMenu {
             });
         }
 
-        // Player Inventory (3 rows x 9 cols) at y=140
-        int startX = 8;
-        int startY = 140;
+        // Player Inventory (3 rows x 9 cols) centered at x=26, y=168
+        int startX = 26;
+        int startY = 168;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 this.addSlot(new Slot(playerInventory, col + row * 9 + 9, startX + col * 18, startY + row * 18));
             }
         }
 
-        // Player Hotbar (1 row x 9 cols) at y=198
-        int hotbarY = 198;
+        // Player Hotbar (1 row x 9 cols) at y=227
+        int hotbarY = 227;
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, startX + col * 18, hotbarY));
         }
