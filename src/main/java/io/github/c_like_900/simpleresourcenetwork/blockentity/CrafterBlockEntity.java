@@ -52,9 +52,10 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         }
     };
 
-    public record QueuedCraft(PatternData pattern, int count) {}
+    public record QueuedCraft(int jobId, PatternData pattern, int count) {}
 
     private final java.util.Deque<QueuedCraft> jobQueue = new java.util.ArrayDeque<>();
+    private int currentJobId = 0;
     private PatternData currentJob = null;
     private int remainingCount = 0;
     private int totalCount = 0;
@@ -180,13 +181,18 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return jobQueue;
     }
 
-    public boolean startCraft(PatternData pattern, int count) {
+    public int getCurrentJobId() {
+        return currentJobId;
+    }
+
+    public boolean startCraft(int jobId, PatternData pattern, int count) {
         if (count <= 0 || pattern == null || !pattern.isValid()) return false;
         if (isBusy()) {
-            jobQueue.add(new QueuedCraft(pattern, count));
+            jobQueue.add(new QueuedCraft(jobId, pattern, count));
             setChanged();
             return true;
         }
+        this.currentJobId = jobId;
         this.currentJob = pattern;
         this.remainingCount = count;
         this.totalCount = count;
@@ -195,13 +201,39 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return true;
     }
 
+    public boolean startCraft(PatternData pattern, int count) {
+        return startCraft(0, pattern, count);
+    }
+
     public void cancelCraft() {
         this.jobQueue.clear();
+        this.currentJobId = 0;
         this.currentJob = null;
         this.remainingCount = 0;
         this.totalCount = 0;
         this.progress = 0;
         setChanged();
+    }
+
+    public void cancelJob(int jobId) {
+        jobQueue.removeIf(q -> q.jobId() == jobId);
+        if (currentJobId == jobId) {
+            if (!jobQueue.isEmpty()) {
+                QueuedCraft next = jobQueue.poll();
+                currentJobId = next.jobId();
+                currentJob = next.pattern();
+                remainingCount = next.count();
+                totalCount = next.count();
+                progress = 0;
+            } else {
+                currentJobId = 0;
+                currentJob = null;
+                remainingCount = 0;
+                totalCount = 0;
+                progress = 0;
+            }
+            setChanged();
+        }
     }
 
     public void serverTick() {
@@ -263,11 +295,13 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 if (remainingCount <= 0) {
                     if (!jobQueue.isEmpty()) {
                         QueuedCraft next = jobQueue.poll();
+                        currentJobId = next.jobId();
                         currentJob = next.pattern();
                         remainingCount = next.count();
                         totalCount = next.count();
                         progress = 0;
                     } else {
+                        currentJobId = 0;
                         currentJob = null;
                         totalCount = 0;
                     }

@@ -6,32 +6,48 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Represents an active or queued crafting job on the network.
+ * Represents an active crafting job group on the network.
+ * Associates the root requested item with its current active sub-craft step.
  */
 public record ActiveCraftRecord(
+        int jobId,
         BlockPos crafterPos,
-        ItemStack output,
-        int remainingCount,
-        int totalCount,
+        ItemStack rootOutput,
+        int rootRemaining,
+        int rootTotal,
+        ItemStack currentStepOutput,
+        int stepRemaining,
+        int stepTotal,
         int progress,
-        int speedDelay
+        int speedDelay,
+        boolean isSubCraft
 ) {
     public static final StreamCodec<RegistryFriendlyByteBuf, ActiveCraftRecord> STREAM_CODEC = StreamCodec.of(
             (buf, rec) -> {
+                buf.writeVarInt(rec.jobId());
                 buf.writeBlockPos(rec.crafterPos());
-                ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, rec.output());
-                buf.writeVarInt(rec.remainingCount());
-                buf.writeVarInt(rec.totalCount());
+                ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, rec.rootOutput());
+                buf.writeVarInt(rec.rootRemaining());
+                buf.writeVarInt(rec.rootTotal());
+                ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, rec.currentStepOutput());
+                buf.writeVarInt(rec.stepRemaining());
+                buf.writeVarInt(rec.stepTotal());
                 buf.writeVarInt(rec.progress());
                 buf.writeVarInt(rec.speedDelay());
+                buf.writeBoolean(rec.isSubCraft());
             },
             buf -> new ActiveCraftRecord(
+                    buf.readVarInt(),
                     buf.readBlockPos(),
                     ItemStack.OPTIONAL_STREAM_CODEC.decode(buf),
                     buf.readVarInt(),
                     buf.readVarInt(),
+                    ItemStack.OPTIONAL_STREAM_CODEC.decode(buf),
                     buf.readVarInt(),
-                    buf.readVarInt()
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readBoolean()
             )
     );
 }

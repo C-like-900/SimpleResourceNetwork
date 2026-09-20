@@ -6,15 +6,17 @@ import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.GridActionPayload;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.RequestCraftPayload;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
@@ -24,13 +26,14 @@ import java.util.stream.Collectors;
 
 /**
  * Screen for the Storage Grid Terminal with search, item extraction/insertion,
- * sorting, tabs (All / Stored / Craft), craftable '+' badge, and craft order dialog with recipe tree.
+ * top-level sorting toolbar, tabs (All / Stored / Craft), craftable '+' badge,
+ * scaled item counts to prevent overlap, and an opaque craft order modal dialog.
  */
 public class GridScreen extends AbstractContainerScreen<GridMenu> {
     public enum SortMode {
-        COUNT("Кол-во"),
-        NAME("Имя"),
-        MOD("Мод");
+        COUNT("По кол-ву"),
+        NAME("По имени"),
+        MOD("По моду");
 
         private final String label;
         SortMode(String label) { this.label = label; }
@@ -41,8 +44,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     }
 
     public enum SortDirection {
-        DESCENDING("▼"),
-        ASCENDING("▲");
+        DESCENDING("⏷ Убыв."),
+        ASCENDING("⏶ Возр.");
 
         private final String label;
         SortDirection(String label) { this.label = label; }
@@ -90,40 +93,42 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private int orderCount = 1;
 
     public GridScreen(GridMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 198, 266);
+        super(menu, playerInventory, title, 198, 278);
         this.inventoryLabelX = 18;
-        this.inventoryLabelY = 170;
+        this.inventoryLabelY = 183;
     }
 
     @Override
     protected void init() {
         super.init();
 
-        // Search bar: x = leftPos + 68, y = topPos + 4, width = 76
-        this.searchBox = new EditBox(this.font, this.leftPos + 68, this.topPos + 4, 76, 11, Component.literal("Search"));
+        // Search bar: x = leftPos + 64, y = topPos + 4, width = 126
+        this.searchBox = new EditBox(this.font, this.leftPos + 64, this.topPos + 4, 126, 11, Component.literal("Search"));
         this.searchBox.setMaxLength(30);
         this.searchBox.setBordered(false);
         this.searchBox.setVisible(true);
         this.searchBox.setTextColor(0xFFFFFF);
         this.addRenderableWidget(this.searchBox);
 
-        // Tab filter button at top right (x = leftPos + 148)
+        // Top Toolbar right above the item grid (y = topPos + 18)
+        // 1. Tab filter button [ Все ] / [ Склад ] / [ Крафт ]
         this.tabBtn = this.addRenderableWidget(DarkButton.builder(Component.literal(currentTab.getLabel()), b -> {
             currentTab = currentTab.next();
             b.setMessage(Component.literal(currentTab.getLabel()));
             scrollOffset = 0;
-        }).bounds(this.leftPos + 148, this.topPos + 3, 40, 13).build());
+        }).bounds(this.leftPos + 7, this.topPos + 18, 56, 13).build());
 
-        // Sorting controls bar at y = 166
+        // 2. Sorting mode button [ По кол-ву ] / [ По имени ] / [ По моду ]
         this.modeBtn = this.addRenderableWidget(DarkButton.builder(Component.literal(sortMode.getLabel()), b -> {
             sortMode = sortMode.next();
             b.setMessage(Component.literal(sortMode.getLabel()));
-        }).bounds(this.leftPos + 94, this.topPos + 166, 56, 14).build());
+        }).bounds(this.leftPos + 67, this.topPos + 18, 76, 13).build());
 
+        // 3. Sorting direction button [ ⏷ Убыв. ] / [ ⏶ Возр. ]
         this.dirBtn = this.addRenderableWidget(DarkButton.builder(Component.literal(sortDirection.getLabel()), b -> {
             sortDirection = sortDirection.toggle();
             b.setMessage(Component.literal(sortDirection.getLabel()));
-        }).bounds(this.leftPos + 154, this.topPos + 166, 26, 14).build());
+        }).bounds(this.leftPos + 147, this.topPos + 18, 44, 13).build());
     }
 
     @Override
@@ -160,8 +165,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     }
 
     public List<DisplayEntry> getFilteredEntries() {
-        List<ItemStack> stored = this.menu.getStoredItems();
-        List<PatternData> patterns = this.menu.getCraftablePatterns();
+        List<ItemStack> stored = menu.getStoredItems();
+        List<PatternData> patterns = menu.getCraftablePatterns();
 
         Map<String, PatternData> patternMap = new HashMap<>();
         for (PatternData p : patterns) {
@@ -295,29 +300,29 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Main industrial frame (198 x 266)
+        // Main industrial frame (198 x 278)
         extractor.fill(x, y, x + this.imageWidth, y + this.imageHeight, 0xFF2A2A2E);
         extractor.outline(x, y, this.imageWidth, this.imageHeight, 0xFF4A4A52);
         extractor.outline(x + 1, y + 1, this.imageWidth - 2, this.imageHeight - 2, 0xFF18181A);
 
         // Search bar background
-        extractor.fill(x + 66, y + 3, x + 146, y + 16, 0xFF18181C);
-        extractor.outline(x + 66, y + 3, 80, 13, 0xFF5A5A62);
+        extractor.fill(x + 62, y + 3, x + 192, y + 16, 0xFF18181C);
+        extractor.outline(x + 62, y + 3, 130, 13, 0xFF5A5A62);
 
-        // Storage grid area background (9 cols x 8 rows = 72 items)
-        extractor.fill(x + 7, y + 19, x + 170, y + 164, 0xFF1E1E22);
-        extractor.outline(x + 7, y + 19, 163, 145, 0xFF3E3E44);
+        // Storage grid area background (9 cols x 8 rows = 72 items) starting at y + 34
+        extractor.fill(x + 7, y + 34, x + 170, y + 179, 0xFF1E1E22);
+        extractor.outline(x + 7, y + 34, 163, 145, 0xFF3E3E44);
         for (int r = 0; r < VISIBLE_ROWS; r++) {
             for (int c = 0; c < ITEMS_PER_ROW; c++) {
                 int sx = x + 7 + c * 18;
-                int sy = y + 19 + r * 18;
+                int sy = y + 34 + r * 18;
                 extractor.outline(sx, sy, 18, 18, 0xFF2C2C34);
             }
         }
 
-        // Vertical Scrollbar track (x = 174..188, y = 20..164, height = 144)
+        // Vertical Scrollbar track (x = 174..188, y = 35..179, height = 144)
         int sbX = x + 174;
-        int sbY = y + 20;
+        int sbY = y + 35;
         int sbW = 14;
         int sbH = 144;
         extractor.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xFF141416);
@@ -341,9 +346,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             extractor.outline(sbX + 1, sbY + 1, sbW - 2, thumbH, 0xFF2D2D33);
         }
 
-        // Player inventory background area (startX = 18, startY = 184)
+        // Player inventory background area (startX = 17, startY = 194)
         int pStartX = x + 17;
-        int pStartY = y + 183;
+        int pStartY = y + 194;
         for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 9; c++) {
                 int sx = pStartX + c * 18;
@@ -353,7 +358,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             }
         }
 
-        // Hotbar backdrop
+        // Hotbar backdrop (y = 252)
         int hotbarY = pStartY + 58;
         for (int c = 0; c < 9; c++) {
             int sx = pStartX + c * 18;
@@ -371,73 +376,91 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             int col = i % ITEMS_PER_ROW;
             int row = i / ITEMS_PER_ROW;
             int itemX = x + 8 + col * 18;
-            int itemY = y + 20 + row * 18;
+            int itemY = y + 35 + row * 18;
 
             extractor.item(entry.stack, itemX, itemY);
+            extractor.itemDecorations(this.font, entry.stack, itemX, itemY, "");
 
+            // Scaled Item Count text to strictly prevent adjacent slot overlap
             if (entry.storedCount > 0) {
-                extractor.itemDecorations(this.font, entry.stack, itemX, itemY, formatCount(entry.storedCount));
+                String countStr = formatCount(entry.storedCount);
+                if (countStr.length() <= 2) {
+                    int textWidth = this.font.width(countStr);
+                    extractor.text(this.font, Component.literal(countStr), itemX + 17 - textWidth, itemY + 9, 0xFFFFFFFF, true);
+                } else {
+                    var pose = extractor.pose();
+                    pose.pushMatrix();
+                    float scale = 0.65f;
+                    float sw = this.font.width(countStr) * scale;
+                    float targetX = itemX + 16 - sw;
+                    float targetY = itemY + 16 - 9 * scale;
+                    pose.translate(targetX, targetY);
+                    pose.scale(scale, scale);
+                    extractor.text(this.font, Component.literal(countStr), 0, 0, 0xFFFFFFFF, true);
+                    pose.popMatrix();
+                }
             }
 
-            // Bold '+' plus sign badge in top-left corner so it never collides with item counts
+            // Bold '+' plus sign badge in top-left corner
             if (entry.isCraftable) {
                 extractor.text(this.font, Component.literal("+").withStyle(ChatFormatting.BOLD), itemX + 1, itemY + 0, 0xFFFFAA00, true);
             }
         }
-
-        // Craft Request Modal Dialog
-        if (dialogOpen && dialogPattern != null) {
-            renderCraftDialog(extractor, mouseX, mouseY);
-        }
     }
 
     private void renderCraftDialog(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        int dw = 176;
-        int dh = 160;
+        int dw = 190;
+        int dh = 172;
         int dx = this.leftPos + (imageWidth - dw) / 2;
         int dy = this.topPos + (imageHeight - dh) / 2;
 
-        // Dark modal overlay backdrop
-        extractor.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, 0xAA000000);
+        // Dark modal overlay backdrop dimming entire screen
+        extractor.fill(0, 0, this.width, this.height, 0x85000000);
 
-        // Dialog frame
-        extractor.fill(dx, dy, dx + dw, dy + dh, 0xFF1E1C1A);
-        extractor.outline(dx, dy, dw, dh, 0xFFFFB300);
-        extractor.outline(dx + 1, dy + 1, dw - 2, dh - 2, 0xFF3D2E14);
+        // Solid opaque dialog frame
+        extractor.fill(dx, dy, dx + dw, dy + dh, 0xFF232226);
+        extractor.outline(dx, dy, dw, dh, 0xFF4A4A54);
+        extractor.outline(dx + 1, dy + 1, dw - 2, dh - 2, 0xFF141416);
 
         // Header
-        extractor.fill(dx + 2, dy + 2, dx + dw - 2, dy + 15, 0xFF3D2410);
-        extractor.text(this.font, Component.literal("Заказ автокрафта").withStyle(ChatFormatting.GOLD), dx + 8, dy + 4, 0xFFFFAA00, false);
+        extractor.fill(dx + 2, dy + 2, dx + dw - 2, dy + 16, 0xFF2B2A30);
+        extractor.text(this.font, Component.literal("Заказ автокрафта").withStyle(ChatFormatting.GOLD), dx + 8, dy + 5, 0xFFFFAA00, false);
 
         // Target item icon & name
         ItemStack output = dialogPattern.output();
-        extractor.item(output, dx + 12, dy + 20);
-        extractor.text(this.font, output.getHoverName(), dx + 34, dy + 20, 0xFFFFFFFF, false);
-        extractor.text(this.font, Component.literal("Заказ: " + orderCount + " шт.").withStyle(ChatFormatting.YELLOW), dx + 34, dy + 30, 0xFFFFCC33, false);
+        extractor.item(output, dx + 10, dy + 22);
+
+        String outName = output.getHoverName().getString();
+        if (this.font.width(outName) > 145) {
+            outName = this.font.plainSubstrByWidth(outName, 138) + "…";
+        }
+        extractor.text(this.font, Component.literal(outName), dx + 32, dy + 21, 0xFFFFFFFF, true);
+        extractor.text(this.font, Component.literal("Заказ: " + orderCount + " шт.").withStyle(ChatFormatting.YELLOW), dx + 32, dy + 31, 0xFFFFCC33, false);
 
         // Adjustment Buttons Row (-64, -10, -1, +1, +10, +64, Сброс)
-        int btnY = dy + 43;
-        drawDialogButton(extractor, mouseX, mouseY, dx + 8, btnY, 20, 13, "-64");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 30, btnY, 20, 13, "-10");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 52, btnY, 18, 13, "-1");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 72, btnY, 18, 13, "+1");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 92, btnY, 20, 13, "+10");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 114, btnY, 20, 13, "+64");
-        drawDialogButton(extractor, mouseX, mouseY, dx + 136, btnY, 32, 13, "Сброс");
+        int btnY = dy + 44;
+        drawDialogButton(extractor, mouseX, mouseY, dx + 7, btnY, 22, 13, "-64");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 31, btnY, 22, 13, "-10");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 55, btnY, 18, 13, "-1");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 75, btnY, 18, 13, "+1");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 95, btnY, 22, 13, "+10");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 119, btnY, 22, 13, "+64");
+        drawDialogButton(extractor, mouseX, mouseY, dx + 143, btnY, 39, 13, "Сброс");
 
-        // Ingredients / Crafting Tree Box
-        extractor.text(this.font, Component.literal("Ингредиенты:").withStyle(ChatFormatting.GRAY), dx + 8, dy + 59, 0xFFAAAAAA, false);
-        int listY = dy + 69;
-        extractor.fill(dx + 8, listY, dx + dw - 8, listY + 66, 0xFF141312);
-        extractor.outline(dx + 8, listY, dw - 16, 66, 0xFF353028);
+        // Ingredients Checklist Box
+        extractor.text(this.font, Component.literal("Ингредиенты:").withStyle(ChatFormatting.GRAY), dx + 8, dy + 61, 0xFFAAAAAA, false);
+        int listY = dy + 72;
+        int listH = 74;
+        extractor.fill(dx + 7, listY, dx + dw - 7, listY + listH, 0xFF17171A);
+        extractor.outline(dx + 7, listY, dw - 14, listH, 0xFF35353C);
 
         List<IngredientRequirement> requirements = calculateIngredients(dialogPattern, orderCount);
         boolean canCraftAll = true;
 
         for (int i = 0; i < Math.min(4, requirements.size()); i++) {
             IngredientRequirement req = requirements.get(i);
-            int rowY = listY + 2 + i * 16;
-            extractor.item(req.item, dx + 10, rowY - 1);
+            int rowY = listY + 2 + i * 18;
+            extractor.item(req.item, dx + 9, rowY);
 
             boolean hasEnough = req.countInStorage >= req.countNeeded;
             boolean canSub = req.hasPattern;
@@ -445,28 +468,40 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 canCraftAll = false;
             }
 
-            int color = hasEnough ? 0xFF55FF55 : (canSub ? 0xFF55FFFF : 0xFFFF5555);
-            String status = hasEnough ? "✓ Есть" : (canSub ? "⚙ Автокрафт" : "✖ Нехватка");
+            // Truncate name cleanly by pixel width
+            String inName = req.item.getHoverName().getString();
+            if (this.font.width(inName) > 78) {
+                inName = this.font.plainSubstrByWidth(inName, 72) + "…";
+            }
+            extractor.text(this.font, Component.literal(inName), dx + 28, rowY + 4, 0xFFDDDDDD, false);
 
-            String line = req.item.getHoverName().getString();
-            if (line.length() > 10) line = line.substring(0, 9) + "…";
-            String countInfo = req.countInStorage + "/" + req.countNeeded + " " + status;
+            // Right-aligned count and status badge
+            String countStr = req.countInStorage + "/" + req.countNeeded;
+            String badge = hasEnough ? "✓" : (canSub ? "⚙" : "✖");
+            int badgeColor = hasEnough ? 0xFF55FF55 : (canSub ? 0xFF55FFFF : 0xFFFF5555);
 
-            extractor.text(this.font, Component.literal(line), dx + 28, rowY + 3, 0xFFDDDDDD, false);
-            extractor.text(this.font, Component.literal(countInfo), dx + 90, rowY + 3, color, false);
+            int badgeX = dx + dw - 18;
+            int countX = badgeX - 4 - this.font.width(countStr);
+
+            extractor.text(this.font, Component.literal(countStr), countX, rowY + 4, hasEnough ? 0xFF88AA88 : 0xFFCCCCCC, false);
+            extractor.text(this.font, Component.literal(badge), badgeX, rowY + 4, badgeColor, false);
         }
 
         // Action Buttons: Создать / Отмена
-        int actionY = dy + 139;
-        int createBg = canCraftAll ? 0xFF1B5E20 : 0xFF3A3A3A;
+        int actionY = dy + 150;
+        int createBg = canCraftAll ? (isHovering(dx + 10, actionY, 80, 16, mouseX, mouseY) ? 0xFF2E7D32 : 0xFF1B5E20) : 0xFF3A3A3A;
         int createBorder = canCraftAll ? 0xFF4CAF50 : 0xFF555555;
-        extractor.fill(dx + 12, actionY, dx + 82, actionY + 16, createBg);
-        extractor.outline(dx + 12, actionY, 70, 16, createBorder);
-        extractor.text(this.font, Component.literal("Создать"), dx + 26, actionY + 4, canCraftAll ? 0xFFFFFFFF : 0xFF888888, false);
+        extractor.fill(dx + 10, actionY, dx + 90, actionY + 16, createBg);
+        extractor.outline(dx + 10, actionY, 80, 16, createBorder);
+        int createTextW = this.font.width("Создать");
+        extractor.text(this.font, Component.literal("Создать"), dx + 10 + (80 - createTextW) / 2, actionY + 4, canCraftAll ? 0xFFFFFFFF : 0xFF888888, false);
 
-        extractor.fill(dx + 94, actionY, dx + 164, actionY + 16, 0xFF5E1B1B);
-        extractor.outline(dx + 94, actionY, 70, 16, 0xFFAF4C4C);
-        extractor.text(this.font, Component.literal("Отмена"), dx + 112, actionY + 4, 0xFFFFFFFF, false);
+        boolean cancelHover = isHovering(dx + 100, actionY, 80, 16, mouseX, mouseY);
+        int cancelBg = cancelHover ? 0xFF8A1E1E : 0xFF5E1B1B;
+        extractor.fill(dx + 100, actionY, dx + 180, actionY + 16, cancelBg);
+        extractor.outline(dx + 100, actionY, 80, 16, 0xFFAF4C4C);
+        int cancelTextW = this.font.width("Отмена");
+        extractor.text(this.font, Component.literal("Отмена"), dx + 100 + (80 - cancelTextW) / 2, actionY + 4, 0xFFFFFFFF, false);
     }
 
     private void drawDialogButton(GuiGraphicsExtractor extractor, int mouseX, int mouseY, int bx, int by, int bw, int bh, String text) {
@@ -488,7 +523,11 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     public void extractRenderState(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(extractor, mouseX, mouseY, partialTick);
 
-        if (dialogOpen) return;
+        // Render modal craft dialog on top of all slots and inventory
+        if (dialogOpen && dialogPattern != null) {
+            renderCraftDialog(extractor, mouseX, mouseY);
+            return;
+        }
 
         if (this.menu.getCarried().isEmpty()) {
             List<DisplayEntry> entries = getFilteredEntries();
@@ -502,7 +541,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 int col = i % ITEMS_PER_ROW;
                 int row = i / ITEMS_PER_ROW;
                 int itemX = this.leftPos + 8 + col * 18;
-                int itemY = this.topPos + 20 + row * 18;
+                int itemY = this.topPos + 35 + row * 18;
 
                 if (mouseX >= itemX && mouseX <= itemX + 16 && mouseY >= itemY && mouseY <= itemY + 16) {
                     extractor.setTooltipForNextFrame(this.font, entry.stack, mouseX, mouseY);
@@ -525,7 +564,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
         // Scrollbar click
         int sbX = this.leftPos + 174;
-        int sbY = this.topPos + 20;
+        int sbY = this.topPos + 35;
         int sbW = 14;
         int sbH = 144;
         if (button == 0 && mouseX >= sbX && mouseX <= sbX + sbW && mouseY >= sbY && mouseY <= sbY + sbH) {
@@ -545,17 +584,11 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             int col = i % ITEMS_PER_ROW;
             int row = i / ITEMS_PER_ROW;
             int itemX = this.leftPos + 8 + col * 18;
-            int itemY = this.topPos + 20 + row * 18;
+            int itemY = this.topPos + 35 + row * 18;
 
             if (mouseX >= itemX && mouseX <= itemX + 16 && mouseY >= itemY && mouseY <= itemY + 16) {
                 DisplayEntry clicked = entries.get(itemIndex);
 
-                // Open Craft Dialog if:
-                // 1. Current tab is CRAFTABLE
-                // 2. OR item is craftable and has 0 stored
-                // 3. OR Shift is held and item is craftable
-                // 4. OR Middle-click (button 2) on craftable item
-                // 5. OR Clicked on or near the '+' badge (top-left of slot)
                 boolean clickedBadge = (mouseX >= itemX && mouseX <= itemX + 8 && mouseY >= itemY && mouseY <= itemY + 8);
                 boolean wantCraft = clicked.isCraftable && (currentTab == TabFilter.CRAFTABLE || clicked.storedCount == 0 || event.hasShiftDown() || button == 2 || clickedBadge);
 
@@ -573,7 +606,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         }
 
         // Click in storage area to insert carried item
-        if (mouseX >= this.leftPos + 8 && mouseX <= this.leftPos + 170 && mouseY >= this.topPos + 20 && mouseY <= this.topPos + 164) {
+        if (mouseX >= this.leftPos + 8 && mouseX <= this.leftPos + 170 && mouseY >= this.topPos + 35 && mouseY <= this.topPos + 179) {
             if (!this.menu.getCarried().isEmpty()) {
                 ClientPacketDistributor.sendToServer(new GridActionPayload(ItemStack.EMPTY, 0, false));
                 return true;
@@ -584,60 +617,63 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     }
 
     private void handleDialogClick(double mouseX, double mouseY) {
-        int dw = 176;
-        int dh = 160;
+        int dw = 190;
+        int dh = 172;
         int dx = this.leftPos + (imageWidth - dw) / 2;
         int dy = this.topPos + (imageHeight - dh) / 2;
-        int btnY = dy + 43;
+        int btnY = dy + 44;
 
         // Button -64
-        if (mouseX >= dx + 8 && mouseX <= dx + 28 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 7 && mouseX <= dx + 29 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.max(1, orderCount - 64);
             return;
         }
         // Button -10
-        if (mouseX >= dx + 30 && mouseX <= dx + 50 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 31 && mouseX <= dx + 53 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.max(1, orderCount - 10);
             return;
         }
         // Button -1
-        if (mouseX >= dx + 52 && mouseX <= dx + 70 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 55 && mouseX <= dx + 73 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.max(1, orderCount - 1);
             return;
         }
         // Button +1
-        if (mouseX >= dx + 72 && mouseX <= dx + 90 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 75 && mouseX <= dx + 93 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.min(1000, orderCount + 1);
             return;
         }
         // Button +10
-        if (mouseX >= dx + 92 && mouseX <= dx + 112 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 95 && mouseX <= dx + 117 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.min(1000, orderCount + 10);
             return;
         }
         // Button +64
-        if (mouseX >= dx + 114 && mouseX <= dx + 134 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 119 && mouseX <= dx + 141 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = Math.min(1000, orderCount + 64);
             return;
         }
         // Button Сброс
-        if (mouseX >= dx + 136 && mouseX <= dx + 168 && mouseY >= btnY && mouseY <= btnY + 13) {
+        if (mouseX >= dx + 143 && mouseX <= dx + 182 && mouseY >= btnY && mouseY <= btnY + 13) {
             orderCount = 1;
             return;
         }
 
-        // Action: Создать (dx + 12, dy + 139, width 70, height 16)
-        if (mouseX >= dx + 12 && mouseX <= dx + 82 && mouseY >= dy + 139 && mouseY <= dy + 155) {
+        // Action: Создать
+        int actionY = dy + 150;
+        if (mouseX >= dx + 10 && mouseX <= dx + 90 && mouseY >= actionY && mouseY <= actionY + 16) {
             if (dialogPattern != null && orderCount > 0) {
                 ClientPacketDistributor.sendToServer(new RequestCraftPayload(dialogPattern, orderCount));
+                Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
             }
             dialogOpen = false;
             return;
         }
 
-        // Action: Отмена (dx + 94, dy + 139, width 70, height 16)
-        if (mouseX >= dx + 94 && mouseX <= dx + 164 && mouseY >= dy + 139 && mouseY <= dy + 155) {
+        // Action: Отмена
+        if (mouseX >= dx + 100 && mouseX <= dx + 180 && mouseY >= actionY && mouseY <= actionY + 16) {
             dialogOpen = false;
+            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
             return;
         }
     }
@@ -667,7 +703,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             this.scrollOffset = 0;
             return;
         }
-        int sbY = this.topPos + 20;
+        int sbY = this.topPos + 35;
         int sbH = 144;
         int thumbH = Math.max(16, (int) ((float) VISIBLE_ROWS / Math.max(VISIBLE_ROWS, totalRows) * sbH));
         int availableH = sbH - thumbH;

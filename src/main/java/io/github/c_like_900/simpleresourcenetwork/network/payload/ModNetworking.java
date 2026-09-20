@@ -106,7 +106,7 @@ public class ModNetworking {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer serverPlayer) {
                 if (serverPlayer.containerMenu instanceof AutocraftTerminalMenu autoMenu) {
-                    autoMenu.handleCancelCraft(payload.crafterPos(), serverPlayer);
+                    autoMenu.handleCancelCraft(payload.jobId(), payload.crafterPos(), serverPlayer);
                 }
             }
         });
