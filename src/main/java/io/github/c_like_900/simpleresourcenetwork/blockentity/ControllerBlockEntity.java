@@ -37,14 +37,23 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             this.controller = controller;
         }
 
+        public void updateCapacity() {
+            int cap = 50_000 + controller.getMaxEnergyBonus();
+            this.capacity = cap;
+            this.maxInsert = Math.max(1_000_000, cap);
+            this.maxExtract = Math.max(1_000_000, cap);
+        }
+
         @Override
         public long getCapacityAsLong() {
-            return 50_000L + controller.getMaxEnergyBonus();
+            updateCapacity();
+            return this.capacity;
         }
 
         @Override
         public int getCapacityAsInt() {
-            return 50_000 + controller.getMaxEnergyBonus();
+            updateCapacity();
+            return this.capacity;
         }
 
         public int getMaxEnergyStored() {
@@ -56,9 +65,10 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         }
 
         public int receiveEnergy(int maxReceive, boolean simulate) {
+            updateCapacity();
             if (simulate) {
-                int space = Math.max(0, getCapacityAsInt() - getAmountAsInt());
-                return Math.min(space, Math.min(this.maxInsert, maxReceive));
+                int space = Math.max(0, this.capacity - getAmountAsInt());
+                return Math.min(space, maxReceive);
             }
             try (Transaction tx = Transaction.openRoot()) {
                 int inserted = insert(maxReceive, tx);
@@ -70,6 +80,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         }
 
         public int extractEnergy(int maxExtract, boolean simulate) {
+            updateCapacity();
             if (simulate) {
                 return Math.min(getAmountAsInt(), Math.min(this.maxExtract, maxExtract));
             }
@@ -82,8 +93,21 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             }
         }
 
+        @Override
+        public int insert(int amount, net.neoforged.neoforge.transfer.transaction.TransactionContext transaction) {
+            updateCapacity();
+            return super.insert(amount, transaction);
+        }
+
+        @Override
+        public int extract(int amount, net.neoforged.neoforge.transfer.transaction.TransactionContext transaction) {
+            updateCapacity();
+            return super.extract(amount, transaction);
+        }
+
         public void setEnergyDirectly(int val) {
-            set(Math.max(0, Math.min(val, getCapacityAsInt())));
+            updateCapacity();
+            set(Math.max(0, Math.min(val, this.capacity)));
         }
 
         @Override
@@ -96,6 +120,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     private final ItemStackHandler upgradeInventory = new ItemStackHandler(4) {
         @Override
         protected void onContentsChanged(int slot) {
+            energy.updateCapacity();
             setChanged();
         }
 
@@ -368,6 +393,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             }
             upgradeInventory.setStackInSlot(i, stack);
         }
+        energy.updateCapacity();
         int savedEnergy = input.getIntOr("Energy", input.getIntOr("energy", 0));
         energy.setEnergyDirectly(savedEnergy);
 

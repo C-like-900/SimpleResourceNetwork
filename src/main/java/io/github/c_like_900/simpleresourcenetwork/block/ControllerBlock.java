@@ -61,13 +61,15 @@ public class ControllerBlock extends Block implements EntityBlock {
                 }
 
                 if (toAdd > 0 && controller.getEnergyStorage().getEnergyStored() < controller.getEnergyStorage().getMaxEnergyStored()) {
-                    controller.getEnergyStorage().receiveEnergy(toAdd, false);
-                    controller.setChanged();
-                    if (!player.isCreative()) {
-                        stack.shrink(1);
+                    int accepted = controller.getEnergyStorage().receiveEnergy(toAdd, false);
+                    if (accepted > 0) {
+                        controller.setChanged();
+                        if (!player.isCreative()) {
+                            stack.shrink(1);
+                        }
+                        level.playSound(null, pos, net.minecraft.sounds.SoundEvents.EXPERIENCE_ORB_PICKUP, net.minecraft.sounds.SoundSource.BLOCKS, 0.5f, 1.2f);
+                        return net.minecraft.world.InteractionResult.SUCCESS;
                     }
-                    level.playSound(null, pos, net.minecraft.sounds.SoundEvents.EXPERIENCE_ORB_PICKUP, net.minecraft.sounds.SoundSource.BLOCKS, 0.5f, 1.2f);
-                    return net.minecraft.world.InteractionResult.SUCCESS;
                 }
             }
         }
