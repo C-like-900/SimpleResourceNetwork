@@ -121,7 +121,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
     }
 
     public AutocraftTerminalScreen(AutocraftTerminalMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, Component.literal("Монитор автокрафта"), 254, calculateDesiredHeight(
+        super(menu, playerInventory, Component.literal("Монитор автокрафта"), 176, calculateDesiredHeight(
                 Minecraft.getInstance() != null && Minecraft.getInstance().getWindow() != null
                         ? Minecraft.getInstance().getWindow().getGuiScaledHeight() : 256
         ));
@@ -136,7 +136,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
         super.init();
 
-        int pStartX = 46;
+        int pStartX = 8;
         int pStartY = 67 + this.visibleRows * 18;
         int hotbarY = pStartY + 58;
         this.inventoryLabelX = pStartX;
@@ -244,15 +244,15 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         if (event.button() == 0) {
             List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
             if (!groups.isEmpty()) {
-                int listX = this.leftPos + 8;
+                int listX = this.leftPos + 7;
                 int listY = this.topPos + 19;
-                int listW = 238;
+                int listW = 162;
 
                 // 1. Top Bar: Cancel All Button
-                int cancelAllX = listX + listW - 84;
-                int cancelAllY = listY + 2;
-                int cancelAllW = 80;
+                int cancelAllW = 76;
                 int cancelAllH = 13;
+                int cancelAllX = listX + listW - cancelAllW - 3;
+                int cancelAllY = listY + 2;
                 if (mouseX >= cancelAllX && mouseX <= cancelAllX + cancelAllW && mouseY >= cancelAllY && mouseY <= cancelAllY + cancelAllH) {
                     ClientPacketDistributor.sendToServer(new CancelCraftPayload(-1, BlockPos.ZERO));
                     Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -271,10 +271,11 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                     DisplayRow r = rows.get(idx);
                     if (r.type == RowType.HEADER && r.group != null) {
                         int rowY = tableY + i * ROW_HEIGHT;
-                        int btnX = listX + listW - 54;
-                        int btnY = rowY + 2;
-                        int btnW = 50;
+                        int rowW = listW - (maxScroll > 0 ? 8 : 4);
+                        int btnW = 42;
                         int btnH = 14;
+                        int btnX = listX + 2 + rowW - btnW - 2;
+                        int btnY = rowY + 2;
                         if (mouseX >= btnX && mouseX <= btnX + btnW && mouseY >= btnY && mouseY <= btnY + btnH) {
                             ClientPacketDistributor.sendToServer(new CancelCraftPayload(r.group.jobId, r.group.primaryCrafterPos));
                             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -294,7 +295,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Main industrial container panel (254 x dynamic height)
+        // Main industrial container panel (176 x dynamic height)
         extractor.fill(x, y, x + this.imageWidth, y + this.imageHeight, 0xFF2A2A2E);
         extractor.outline(x, y, this.imageWidth, this.imageHeight, 0xFF4A4A52);
         extractor.outline(x + 1, y + 1, this.imageWidth - 2, this.imageHeight - 2, 0xFF18181A);
@@ -306,34 +307,34 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
         String countText = "Заказов: " + groups.size();
         int countWidth = this.font.width(countText);
-        extractor.text(this.font, Component.literal(countText).withStyle(ChatFormatting.YELLOW), x + this.imageWidth - 14 - countWidth, y + 6, 0xFFFFCC33, false);
+        extractor.text(this.font, Component.literal(countText).withStyle(ChatFormatting.YELLOW), x + this.imageWidth - 9 - countWidth, y + 6, 0xFFFFCC33, false);
 
-        // Active Monitor Area
-        int listX = x + 8;
+        // Active Monitor Area (from x+7 to x+169, width 162)
+        int listX = x + 7;
         int listY = y + 19;
-        int listW = 238;
+        int listW = 162;
         int listH = 34 + this.visibleRows * ROW_HEIGHT;
         extractor.fill(listX, listY, listX + listW, listY + listH, 0xFF141416);
         extractor.outline(listX, listY, listW, listH, 0xFF35353C);
 
         if (groups.isEmpty()) {
             String empty1 = "Нет активных заказов";
-            String empty2 = "Закажите крафт в терминале (+)";
+            String empty2 = "Закажите в терминале (+)";
             int w1 = this.font.width(empty1);
             int w2 = this.font.width(empty2);
             int centerY = listY + listH / 2;
-            extractor.text(this.font, Component.literal("⚙").withStyle(ChatFormatting.GOLD), listX + listW / 2 - 4, centerY - 20, 0xFFFFAA00, false);
-            extractor.text(this.font, Component.literal(empty1).withStyle(ChatFormatting.GRAY), listX + Math.max(4, (listW - w1) / 2), centerY - 2, 0xFFAAAAAA, false);
-            extractor.text(this.font, Component.literal(empty2).withStyle(ChatFormatting.DARK_GRAY), listX + Math.max(4, (listW - w2) / 2), centerY + 14, 0xFF777777, false);
+            extractor.text(this.font, Component.literal("⚙").withStyle(ChatFormatting.GOLD), listX + (listW - this.font.width("⚙")) / 2, centerY - 20, 0xFFFFAA00, false);
+            extractor.text(this.font, Component.literal(empty1).withStyle(ChatFormatting.GRAY), listX + Math.max(2, (listW - w1) / 2), centerY - 2, 0xFFAAAAAA, false);
+            extractor.text(this.font, Component.literal(empty2).withStyle(ChatFormatting.DARK_GRAY), listX + Math.max(2, (listW - w2) / 2), centerY + 14, 0xFF777777, false);
         } else {
             // Top control bar inside monitor: Order counter & Cancel All button
             extractor.fill(listX + 2, listY + 1, listX + listW - 2, listY + 17, 0xFF1D1D21);
-            extractor.text(this.font, Component.literal("Активные заказы").withStyle(ChatFormatting.GOLD), listX + 6, listY + 5, 0xFFFFAA00, false);
+            extractor.text(this.font, Component.literal("Заказы").withStyle(ChatFormatting.GOLD), listX + 5, listY + 5, 0xFFFFAA00, false);
 
-            int cancelAllX = listX + listW - 84;
-            int cancelAllY = listY + 2;
-            int cancelAllW = 80;
+            int cancelAllW = 76;
             int cancelAllH = 13;
+            int cancelAllX = listX + listW - cancelAllW - 3;
+            int cancelAllY = listY + 2;
             boolean cancelAllHover = mouseX >= cancelAllX && mouseX <= cancelAllX + cancelAllW && mouseY >= cancelAllY && mouseY <= cancelAllY + cancelAllH;
             extractor.fill(cancelAllX, cancelAllY, cancelAllX + cancelAllW, cancelAllY + cancelAllH, cancelAllHover ? 0xFF8A1E1E : 0xFF5A1515);
             extractor.outline(cancelAllX, cancelAllY, cancelAllW, cancelAllH, cancelAllHover ? 0xFFFF4444 : 0xFF9E2A2B);
@@ -364,23 +365,31 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
                     extractor.item(r.group.rootOutput, listX + 4, rowY + 1);
 
-                    int rootCompleted = Math.max(0, r.group.rootTotal - r.group.rootRemaining);
-                    String rootTitle = r.group.rootOutput.getHoverName().getString() + " (" + rootCompleted + "/" + r.group.rootTotal + ")";
-                    if (this.font.width(rootTitle) > 150) {
-                        rootTitle = this.font.plainSubstrByWidth(rootTitle, 142) + "…";
-                    }
-                    extractor.text(this.font, Component.literal(rootTitle).withStyle(ChatFormatting.WHITE), listX + 24, rowY + 5, 0xFFFFFFFF, false);
-
-                    // Dedicated Cancel Button for this Order
-                    int btnX = listX + listW - 54;
-                    int btnY = rowY + 2;
-                    int btnW = 50;
+                    int btnW = 42;
                     int btnH = 14;
+                    int btnX = listX + 2 + rowW - btnW - 2;
+                    int btnY = rowY + 2;
                     boolean btnHover = mouseX >= btnX && mouseX <= btnX + btnW && mouseY >= btnY && mouseY <= btnY + btnH;
                     extractor.fill(btnX, btnY, btnX + btnW, btnY + btnH, btnHover ? 0xFF8A1E1E : 0xFF5A1515);
                     extractor.outline(btnX, btnY, btnW, btnH, btnHover ? 0xFFFF4444 : 0xFF9E2A2B);
                     int tw = this.font.width("Отмена");
                     extractor.text(this.font, Component.literal("Отмена"), btnX + (btnW - tw) / 2, btnY + 3, 0xFFFFFFFF, false);
+
+                    int rootCompleted = Math.max(0, r.group.rootTotal - r.group.rootRemaining);
+                    String countSuffix = " (" + rootCompleted + "/" + r.group.rootTotal + ")";
+                    int maxTitleWidth = (btnX - 4) - (listX + 23);
+                    String itemHoverName = r.group.rootOutput.getHoverName().getString();
+                    String rootTitle = itemHoverName + countSuffix;
+                    if (this.font.width(rootTitle) > maxTitleWidth) {
+                        int suffixW = this.font.width(countSuffix);
+                        int availForName = maxTitleWidth - suffixW;
+                        if (availForName > 12) {
+                            rootTitle = this.font.plainSubstrByWidth(itemHoverName, availForName - 6) + "…" + countSuffix;
+                        } else {
+                            rootTitle = this.font.plainSubstrByWidth(rootTitle, maxTitleWidth - 6) + "…";
+                        }
+                    }
+                    extractor.text(this.font, Component.literal(rootTitle).withStyle(ChatFormatting.WHITE), listX + 23, rowY + 5, 0xFFFFFFFF, false);
 
                     if (mouseX >= listX + 4 && mouseX <= listX + 22 && mouseY >= rowY + 1 && mouseY <= rowY + 17) {
                         extractor.setTooltipForNextFrame(this.font, r.group.rootOutput, mouseX, mouseY);
@@ -392,31 +401,21 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                     extractor.fill(listX + 2, rowY, listX + 2 + rowW, rowY + ROW_HEIGHT, bg);
 
                     // Tree branch indicator
-                    extractor.fill(listX + 6, rowY + 8, listX + 11, rowY + 9, 0xFF4A4A56);
+                    extractor.fill(listX + 5, rowY + 8, listX + 9, rowY + 9, 0xFF4A4A56);
 
                     // Item Icon
-                    extractor.item(r.step.item, listX + 13, rowY + 1);
+                    extractor.item(r.step.item, listX + 11, rowY + 1);
 
-                    // Name
-                    String itemName = r.step.item.getHoverName().getString();
-                    if (this.font.width(itemName) > 74) {
-                        itemName = this.font.plainSubstrByWidth(itemName, 68) + "…";
-                    }
-                    extractor.text(this.font, Component.literal(itemName), listX + 32, rowY + 5, 0xFFDDDDDD, false);
-
-                    // Count: completed / total
-                    int completed = Math.max(0, r.step.total - r.step.remaining);
-                    String countStr = completed + "/" + r.step.total;
-                    extractor.text(this.font, Component.literal(countStr).withStyle(ChatFormatting.YELLOW), listX + 110, rowY + 5, 0xFFFFCC33, false);
-
-                    // Status / Progress right-aligned
-                    int rightEdge = listX + 2 + rowW - 4;
+                    // Right-aligned Status / Progress
+                    int rightEdge = listX + 2 + rowW - 3;
                     int status = r.step.status;
+                    int statusLeft;
                     if (status == ActiveCraftRecord.STATUS_ACTIVE) {
-                        int barW = 56;
-                        int barH = 7;
+                        int barW = 38;
+                        int barH = 6;
                         int barX = rightEdge - barW;
-                        int barY = rowY + 5;
+                        int barY = rowY + 6;
+                        statusLeft = barX;
                         extractor.fill(barX, barY, barX + barW, barY + barH, 0xFF0D0D10);
                         extractor.outline(barX, barY, barW, barH, 0xFF3E3E44);
 
@@ -430,10 +429,10 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                         Component statusComp;
                         int textColor;
                         if (status == ActiveCraftRecord.STATUS_WAITING_RESOURCES) {
-                            statusComp = Component.literal("⚠ Нет сырья").withStyle(ChatFormatting.RED);
+                            statusComp = Component.literal("⚠ Ресурсы").withStyle(ChatFormatting.RED);
                             textColor = 0xFFFF5555;
                         } else if (status == ActiveCraftRecord.STATUS_WAITING_MACHINE) {
-                            statusComp = Component.literal("⚙ Нет сборщ.").withStyle(ChatFormatting.GOLD);
+                            statusComp = Component.literal("⚙ Сборщик").withStyle(ChatFormatting.GOLD);
                             textColor = 0xFFFF9800;
                         } else if (status == ActiveCraftRecord.STATUS_WAITING_RETURN) {
                             statusComp = Component.literal("↩ Возврат").withStyle(ChatFormatting.BLUE);
@@ -446,16 +445,34 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                             textColor = 0xFF888888;
                         }
                         int compW = this.font.width(statusComp);
-                        extractor.text(this.font, statusComp, rightEdge - compW, rowY + 5, textColor, false);
+                        statusLeft = rightEdge - compW;
+                        extractor.text(this.font, statusComp, statusLeft, rowY + 5, textColor, false);
                     }
 
-                    if (rowHover && mouseX >= listX + 11 && mouseX <= listX + 31) {
+                    // Count: completed / total
+                    int completed = Math.max(0, r.step.total - r.step.remaining);
+                    String countStr = completed + "/" + r.step.total;
+                    int countW = this.font.width(countStr);
+                    int countX = statusLeft - 4 - countW;
+                    extractor.text(this.font, Component.literal(countStr).withStyle(ChatFormatting.YELLOW), countX, rowY + 5, 0xFFFFCC33, false);
+
+                    // Name
+                    int maxNameW = (countX - 3) - (listX + 29);
+                    String itemName = r.step.item.getHoverName().getString();
+                    if (maxNameW > 10) {
+                        if (this.font.width(itemName) > maxNameW) {
+                            itemName = this.font.plainSubstrByWidth(itemName, maxNameW - 6) + "…";
+                        }
+                        extractor.text(this.font, Component.literal(itemName), listX + 29, rowY + 5, 0xFFDDDDDD, false);
+                    }
+
+                    if (rowHover && mouseX >= listX + 9 && mouseX <= listX + 28) {
                         extractor.setTooltipForNextFrame(this.font, r.step.item, mouseX, mouseY);
                     }
                 } else if (r.type == RowType.SPACER) {
                     // Spacer between distinct order blocks
                     extractor.fill(listX + 2, rowY, listX + 2 + rowW, rowY + ROW_HEIGHT, 0xFF141416);
-                    extractor.fill(listX + 10, rowY + 8, listX + listW - 10, rowY + 9, 0xFF2A2A34);
+                    extractor.fill(listX + 8, rowY + 8, listX + listW - 8, rowY + 9, 0xFF2A2A34);
                 }
             }
 
@@ -472,22 +489,22 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
             }
         }
 
-        // Player Inventory Grid backdrop (3 rows x 9 columns at y=67 + visibleRows * 18, centered in width 254)
-        int pStartX = x + 46;
+        // Player Inventory Grid backdrop (3 rows x 9 columns from x=7)
+        int startX = x + 7;
         int pStartY = y + 67 + this.visibleRows * 18;
         for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 9; c++) {
-                int sx = pStartX + c * 18 - 1;
+                int sx = startX + c * 18;
                 int sy = pStartY + r * 18 - 1;
                 extractor.fill(sx, sy, sx + 18, sy + 18, 0xFF1E1E22);
                 extractor.outline(sx, sy, 18, 18, 0xFF35353C);
             }
         }
 
-        // Player Hotbar Grid backdrop (1 row x 9 columns at y=pStartY + 58)
+        // Player Hotbar Grid backdrop (1 row x 9 columns)
         int hotbarY = pStartY + 58;
         for (int c = 0; c < 9; c++) {
-            int sx = pStartX + c * 18 - 1;
+            int sx = startX + c * 18;
             extractor.fill(sx, hotbarY - 1, sx + 18, hotbarY + 17, 0xFF1E1E22);
             extractor.outline(sx, hotbarY - 1, 18, 18, 0xFF35353C);
         }
