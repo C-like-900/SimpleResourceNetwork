@@ -9,21 +9,47 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
-import java.util.List;
+import java.util.*;
 
 /**
  * Screen for the Autocraft Terminal (Монитор автокрафта).
- * Displays active craft job groups with root item, current sub-step, progress, and one-click job cancellation.
+ * Modeled after Refined Storage / AE2:
+ * - Groups sub-tasks into their parent Craft Job (1 order = 1 job with all subcrafts).
+ * - Displays active order count truthfully.
+ * - Tabs for switching between multiple orders or viewing "All" (Все).
+ * - Clean item breakdown table showing each subcraft with progress and status.
+ * - Single Cancel button per job, plus Cancel All.
  */
 public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTerminalMenu> {
-    private static final int VISIBLE_JOBS = 3;
-    private static final int CARD_HEIGHT = 33;
+    private static final int VISIBLE_ROWS = 4;
+    private static final int ROW_HEIGHT = 19;
+
+    private int selectedJobIndex = 0;
     private int scrollOffset = 0;
+
+    public static class JobGroup {
+        public final int jobId;
+        public final ItemStack rootOutput;
+        public final int rootTotal;
+        public final int rootRemaining;
+        public final BlockPos primaryCrafterPos;
+        public final List<ActiveCraftRecord> steps = new ArrayList<>();
+
+        public JobGroup(int jobId, ItemStack rootOutput, int rootTotal, int rootRemaining, BlockPos primaryCrafterPos) {
+            this.jobId = jobId;
+            this.rootOutput = rootOutput;
+            this.rootTotal = rootTotal;
+            this.rootRemaining = rootRemaining;
+            this.primaryCrafterPos = primaryCrafterPos;
+        }
+    }
 
     public AutocraftTerminalScreen(AutocraftTerminalMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, Component.literal("Монитор автокрафта"), 198, 222);
@@ -31,10 +57,49 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         this.inventoryLabelY = 129;
     }
 
+    private List<JobGroup> groupJobs(List<ActiveCraftRecord> records) {
+        Map<Integer, JobGroup> map = new LinkedHashMap<>();
+        for (ActiveCraftRecord rec : records) {
+            JobGroup group = map.computeIfAbsent(rec.jobId(), id ->
+                    new JobGroup(id, rec.rootOutput(), rec.rootTotal(), rec.rootRemaining(), rec.crafterPos())
+            );
+            group.steps.add(rec);
+        }
+
+        // Sort steps: active first, then processing in furnace, then waiting for resources, then queued
+        for (JobGroup g : map.values()) {
+            g.steps.sort((a, b) -> {
+                int pA = a.status() == ActiveCraftRecord.STATUS_ACTIVE ? 0 :
+                         a.status() == ActiveCraftRecord.STATUS_PROCESSING_MACHINE ? 1 :
+                         a.status() == ActiveCraftRecord.STATUS_WAITING_RESOURCES ? 2 : 3;
+                int pB = b.status() == ActiveCraftRecord.STATUS_ACTIVE ? 0 :
+                         b.status() == ActiveCraftRecord.STATUS_PROCESSING_MACHINE ? 1 :
+                         b.status() == ActiveCraftRecord.STATUS_WAITING_RESOURCES ? 2 : 3;
+                return Integer.compare(pA, pB);
+            });
+        }
+        return new ArrayList<>(map.values());
+    }
+
+    private List<ActiveCraftRecord> getCurrentSteps(List<JobGroup> groups) {
+        if (groups.isEmpty()) return Collections.emptyList();
+        if (selectedJobIndex == -1) {
+            List<ActiveCraftRecord> all = new ArrayList<>();
+            for (JobGroup g : groups) {
+                all.addAll(g.steps);
+            }
+            return all;
+        }
+        int idx = Math.max(0, Math.min(selectedJobIndex, groups.size() - 1));
+        return groups.get(idx).steps;
+    }
+
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        List<ActiveCraftRecord> jobs = this.menu.getActiveJobs();
-        int maxScroll = Math.max(0, jobs.size() - VISIBLE_JOBS);
+        List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
+        List<ActiveCraftRecord> steps = getCurrentSteps(groups);
+        int maxScroll = Math.max(0, steps.size() - VISIBLE_ROWS);
+
         if (scrollY > 0) {
             scrollOffset = Math.max(0, scrollOffset - 1);
             return true;
@@ -51,27 +116,73 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         double mouseY = event.y();
 
         if (event.button() == 0) {
-            List<ActiveCraftRecord> jobs = this.menu.getActiveJobs();
-            int maxScroll = Math.max(0, jobs.size() - VISIBLE_JOBS);
-            int startIndex = Math.min(scrollOffset, maxScroll);
+            List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
+            if (!groups.isEmpty()) {
+                int listX = this.leftPos + 6;
+                int listY = this.topPos + 19;
+                int listW = 186;
 
-            for (int i = 0; i < VISIBLE_JOBS; i++) {
-                int jobIdx = startIndex + i;
-                if (jobIdx >= jobs.size()) break;
+                // 1. Single Job Cancel Button
+                if (groups.size() == 1) {
+                    int cancelX = listX + listW - 54;
+                    int cancelY = listY + 3;
+                    int cancelW = 50;
+                    int cancelH = 13;
+                    if (mouseX >= cancelX && mouseX <= cancelX + cancelW && mouseY >= cancelY && mouseY <= cancelY + cancelH) {
+                        JobGroup g = groups.get(0);
+                        ClientPacketDistributor.sendToServer(new CancelCraftPayload(g.jobId, g.primaryCrafterPos));
+                        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                        return true;
+                    }
+                } else {
+                    // Multiple jobs: Tabs and Cancel Buttons
+                    // Tab "Все"
+                    if (mouseX >= listX + 3 && mouseX <= listX + 29 && mouseY >= listY + 3 && mouseY <= listY + 16) {
+                        selectedJobIndex = -1;
+                        scrollOffset = 0;
+                        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                        return true;
+                    }
 
-                ActiveCraftRecord job = jobs.get(jobIdx);
-                int cardY = this.topPos + 21 + i * CARD_HEIGHT;
-                int cardW = 186 - (maxScroll > 0 ? 9 : 4);
-                int cancelX = this.leftPos + 8 + cardW - 43;
-                int cancelY = cardY + 3;
-                int cancelW = 40;
-                int cancelH = 14;
+                    // Individual order tabs
+                    for (int k = 0; k < groups.size(); k++) {
+                        int tabX = listX + 32 + k * 22;
+                        if (tabX + 20 < listX + listW - 74) {
+                            if (mouseX >= tabX && mouseX <= tabX + 20 && mouseY >= listY + 3 && mouseY <= listY + 16) {
+                                selectedJobIndex = k;
+                                scrollOffset = 0;
+                                Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                                return true;
+                            }
+                        }
+                    }
 
-                // Click on "Отмена" button
-                if (mouseX >= cancelX && mouseX <= cancelX + cancelW && mouseY >= cancelY && mouseY <= cancelY + cancelH) {
-                    ClientPacketDistributor.sendToServer(new CancelCraftPayload(job.jobId(), job.crafterPos()));
-                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-                    return true;
+                    // Cancel Selected Button
+                    int cancelX = listX + listW - 72;
+                    int cancelY = listY + 3;
+                    int cancelW = 38;
+                    int cancelH = 13;
+                    if (mouseX >= cancelX && mouseX <= cancelX + cancelW && mouseY >= cancelY && mouseY <= cancelY + cancelH) {
+                        if (selectedJobIndex >= 0 && selectedJobIndex < groups.size()) {
+                            JobGroup g = groups.get(selectedJobIndex);
+                            ClientPacketDistributor.sendToServer(new CancelCraftPayload(g.jobId, g.primaryCrafterPos));
+                        } else {
+                            ClientPacketDistributor.sendToServer(new CancelCraftPayload(-1, BlockPos.ZERO));
+                        }
+                        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                        return true;
+                    }
+
+                    // Cancel All Button
+                    int cancelAllX = listX + listW - 32;
+                    int cancelAllY = listY + 3;
+                    int cancelAllW = 28;
+                    int cancelAllH = 13;
+                    if (mouseX >= cancelAllX && mouseX <= cancelAllX + cancelAllW && mouseY >= cancelAllY && mouseY <= cancelAllY + cancelAllH) {
+                        ClientPacketDistributor.sendToServer(new CancelCraftPayload(-1, BlockPos.ZERO));
+                        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                        return true;
+                    }
                 }
             }
         }
@@ -94,126 +205,173 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         extractor.fill(x + 5, y + 4, x + this.imageWidth - 5, y + 17, 0xFF202024);
         extractor.outline(x + 5, y + 4, this.imageWidth - 10, 13, 0xFF3E3E44);
 
-        List<ActiveCraftRecord> jobs = this.menu.getActiveJobs();
-        String countText = "Заказов: " + jobs.size();
+        List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
+        String countText = "Заказов: " + groups.size();
         int countWidth = this.font.width(countText);
         extractor.text(this.font, Component.literal(countText).withStyle(ChatFormatting.YELLOW), x + this.imageWidth - 12 - countWidth, y + 6, 0xFFFFCC33, false);
 
-        // Active Jobs Area (x = 6..192, y = 19..125, height = 106)
+        // Active Monitor Area (x = 6..192, y = 19..134, height = 115)
         int listX = x + 6;
         int listY = y + 19;
         int listW = 186;
-        int listH = 106;
-        extractor.fill(listX, listY, listX + listW, listY + listH, 0xFF1A1A1E);
+        int listH = 115;
+        extractor.fill(listX, listY, listX + listW, listY + listH, 0xFF141416);
         extractor.outline(listX, listY, listW, listH, 0xFF35353C);
 
-        if (jobs.isEmpty()) {
-            // Hi-tech empty monitor screen (well centered within bounds)
+        if (groups.isEmpty()) {
             String empty1 = "Нет активных заказов";
             String empty2 = "Закажите крафт в терминале (+)";
             int w1 = this.font.width(empty1);
             int w2 = this.font.width(empty2);
-            extractor.text(this.font, Component.literal("⚙").withStyle(ChatFormatting.GOLD), listX + listW / 2 - 4, listY + 26, 0xFFFFAA00, false);
-            extractor.text(this.font, Component.literal(empty1).withStyle(ChatFormatting.GRAY), listX + Math.max(4, (listW - w1) / 2), listY + 42, 0xFFAAAAAA, false);
-            extractor.text(this.font, Component.literal(empty2).withStyle(ChatFormatting.DARK_GRAY), listX + Math.max(4, (listW - w2) / 2), listY + 56, 0xFF777777, false);
+            extractor.text(this.font, Component.literal("⚙").withStyle(ChatFormatting.GOLD), listX + listW / 2 - 4, listY + 30, 0xFFFFAA00, false);
+            extractor.text(this.font, Component.literal(empty1).withStyle(ChatFormatting.GRAY), listX + Math.max(4, (listW - w1) / 2), listY + 48, 0xFFAAAAAA, false);
+            extractor.text(this.font, Component.literal(empty2).withStyle(ChatFormatting.DARK_GRAY), listX + Math.max(4, (listW - w2) / 2), listY + 64, 0xFF777777, false);
         } else {
-            int maxScroll = Math.max(0, jobs.size() - VISIBLE_JOBS);
-            int startIndex = Math.min(scrollOffset, maxScroll);
+            // Top of monitor area: Order Title / Tabs / Cancel
+            if (groups.size() == 1) {
+                JobGroup g = groups.get(0);
+                extractor.item(g.rootOutput, listX + 4, listY + 1);
 
-            for (int i = 0; i < VISIBLE_JOBS; i++) {
-                int jobIdx = startIndex + i;
-                if (jobIdx >= jobs.size()) break;
-
-                ActiveCraftRecord job = jobs.get(jobIdx);
-                int cardX = listX + 2;
-                int cardY = listY + 2 + i * CARD_HEIGHT;
-                int cardW = listW - (maxScroll > 0 ? 9 : 4);
-                int cardH = CARD_HEIGHT - 2;
-
-                boolean cardHover = mouseX >= cardX && mouseX <= cardX + cardW && mouseY >= cardY && mouseY <= cardY + cardH;
-                int cardBg = cardHover ? 0xFF282420 : 0xFF22201E;
-                int cardBorder = cardHover ? 0xFF6D4C1B : 0xFF3D3425;
-
-                extractor.fill(cardX, cardY, cardX + cardW, cardY + cardH, cardBg);
-                extractor.outline(cardX, cardY, cardW, cardH, cardBorder);
-
-                // Main Target item icon & name
-                extractor.item(job.rootOutput(), cardX + 3, cardY + 2);
-
-                String rootName = job.rootOutput().getHoverName().getString();
-                String rootTitle = rootName + " x" + job.rootTotal();
-                if (this.font.width(rootTitle) > 105) {
-                    rootTitle = this.font.plainSubstrByWidth(rootTitle, 96) + "…";
+                String rootName = g.rootOutput.getHoverName().getString() + " x" + g.rootTotal;
+                if (this.font.width(rootName) > 95) {
+                    rootName = this.font.plainSubstrByWidth(rootName, 88) + "…";
                 }
-                extractor.text(this.font, Component.literal(rootTitle).withStyle(ChatFormatting.WHITE), cardX + 22, cardY + 3, 0xFFFFFFFF, false);
+                extractor.text(this.font, Component.literal(rootName).withStyle(ChatFormatting.WHITE), listX + 24, listY + 5, 0xFFFFFFFF, false);
 
-                // Cancel Button (Cancels the ENTIRE job)
-                int cancelX = cardX + cardW - 43;
-                int cancelY = cardY + 3;
-                int cancelW = 40;
-                int cancelH = 14;
+                // Cancel button (Cancels the whole order)
+                int cancelX = listX + listW - 54;
+                int cancelY = listY + 3;
+                int cancelW = 50;
+                int cancelH = 13;
                 boolean cancelHover = mouseX >= cancelX && mouseX <= cancelX + cancelW && mouseY >= cancelY && mouseY <= cancelY + cancelH;
-                int cancelBg = cancelHover ? 0xFF8A1E1E : 0xFF5A1515;
-                int cancelBorder = cancelHover ? 0xFFFF4444 : 0xFF9E2A2B;
-
-                extractor.fill(cancelX, cancelY, cancelX + cancelW, cancelY + cancelH, cancelBg);
-                extractor.outline(cancelX, cancelY, cancelW, cancelH, cancelBorder);
+                extractor.fill(cancelX, cancelY, cancelX + cancelW, cancelY + cancelH, cancelHover ? 0xFF8A1E1E : 0xFF5A1515);
+                extractor.outline(cancelX, cancelY, cancelW, cancelH, cancelHover ? 0xFFFF4444 : 0xFF9E2A2B);
                 int btnTextW = this.font.width("Отмена");
                 extractor.text(this.font, Component.literal("Отмена"), cancelX + (cancelW - btnTextW) / 2, cancelY + 3, 0xFFFFFFFF, false);
+            } else {
+                // Multiple orders: Tab selector
+                boolean allSel = selectedJobIndex == -1;
+                int allW = 26;
+                extractor.fill(listX + 3, listY + 3, listX + 3 + allW, listY + 16, allSel ? 0xFF353026 : 0xFF1C1C20);
+                extractor.outline(listX + 3, listY + 3, allW, 13, allSel ? 0xFFFFB300 : 0xFF44444A);
+                int allTextW = this.font.width("Все");
+                extractor.text(this.font, Component.literal("Все"), listX + 3 + (allW - allTextW) / 2, listY + 6, allSel ? 0xFFFFAA00 : 0xFF888888, false);
 
-                // Sub-step row (Bottom row inside card)
-                extractor.text(this.font, Component.literal("↳"), cardX + 22, cardY + 18, 0xFF888888, false);
+                for (int k = 0; k < groups.size(); k++) {
+                    int tabX = listX + 32 + k * 22;
+                    if (tabX + 20 < listX + listW - 74) {
+                        boolean sel = selectedJobIndex == k;
+                        extractor.fill(tabX, listY + 3, tabX + 20, listY + 16, sel ? 0xFF353026 : 0xFF1C1C20);
+                        extractor.outline(tabX, listY + 3, 20, 13, sel ? 0xFFFFB300 : 0xFF44444A);
+                        extractor.item(groups.get(k).rootOutput, tabX + 2, listY + 1);
+                    }
+                }
 
-                int stepIconX = cardX + 29;
-                int stepTextX = cardX + 47;
-                int barX = cardX + cardW - 68;
-                int barW = 64;
-                int barH = 5;
-                int barY = cardY + 19;
+                // Cancel Selected & Cancel All
+                int cancelX = listX + listW - 72;
+                int cancelW = 38;
+                boolean cancelHover = mouseX >= cancelX && mouseX <= cancelX + cancelW && mouseY >= listY + 3 && mouseY <= listY + 16;
+                extractor.fill(cancelX, listY + 3, cancelX + cancelW, listY + 16, cancelHover ? 0xFF8A1E1E : 0xFF5A1515);
+                extractor.outline(cancelX, listY + 3, cancelW, 13, cancelHover ? 0xFFFF4444 : 0xFF9E2A2B);
+                int cw = this.font.width("Отмена");
+                extractor.text(this.font, Component.literal("Отмена"), cancelX + (cancelW - cw) / 2, listY + 6, 0xFFFFFFFF, false);
 
-                extractor.item(job.currentStepOutput(), stepIconX, cardY + 13);
+                int cancelAllX = listX + listW - 32;
+                int cancelAllW = 28;
+                boolean cancelAllHover = mouseX >= cancelAllX && mouseX <= cancelAllX + cancelAllW && mouseY >= listY + 3 && mouseY <= listY + 16;
+                extractor.fill(cancelAllX, listY + 3, cancelAllX + cancelAllW, listY + 16, cancelAllHover ? 0xFF8A1E1E : 0xFF5A1515);
+                extractor.outline(cancelAllX, listY + 3, cancelAllW, 13, cancelAllHover ? 0xFFFF4444 : 0xFF9E2A2B);
+                int caw = this.font.width("Все");
+                extractor.text(this.font, Component.literal("Все"), cancelAllX + (cancelAllW - caw) / 2, listY + 6, 0xFFFFFFFF, false);
+            }
 
-                int status = job.status();
-                if (status == ActiveCraftRecord.STATUS_PROCESSING_MACHINE) {
-                    extractor.text(this.font, Component.literal(job.stepRemaining() + " шт.").withStyle(ChatFormatting.YELLOW), stepTextX, cardY + 18, 0xFFFFCC33, false);
-                    extractor.text(this.font, Component.literal("⏳ В печи").withStyle(ChatFormatting.AQUA), barX + 12, cardY + 18, 0xFF00E5FF, false);
-                } else if (status == ActiveCraftRecord.STATUS_QUEUED) {
-                    extractor.text(this.font, Component.literal(job.stepRemaining() + " шт.").withStyle(ChatFormatting.GRAY), stepTextX, cardY + 18, 0xFFAAAAAA, false);
-                    extractor.text(this.font, Component.literal("⏳ Очередь").withStyle(ChatFormatting.DARK_GRAY), barX + 8, cardY + 18, 0xFF777777, false);
+            // Divider before Table Header
+            extractor.fill(listX + 2, listY + 18, listX + listW - 2, listY + 19, 0xFF2A2A30);
+
+            // Table Column Headers
+            extractor.text(this.font, Component.literal("Предмет").withStyle(ChatFormatting.DARK_GRAY), listX + 6, listY + 21, 0xFF888888, false);
+            extractor.text(this.font, Component.literal("Кол-во").withStyle(ChatFormatting.DARK_GRAY), listX + 86, listY + 21, 0xFF888888, false);
+            extractor.text(this.font, Component.literal("Статус").withStyle(ChatFormatting.DARK_GRAY), listX + 134, listY + 21, 0xFF888888, false);
+
+            // Divider before Table Rows
+            extractor.fill(listX + 2, listY + 30, listX + listW - 2, listY + 31, 0xFF25252A);
+
+            // Table Items Breakdown
+            List<ActiveCraftRecord> steps = getCurrentSteps(groups);
+            int maxScroll = Math.max(0, steps.size() - VISIBLE_ROWS);
+            int startIndex = Math.min(scrollOffset, maxScroll);
+            int tableY = listY + 32;
+
+            for (int i = 0; i < VISIBLE_ROWS; i++) {
+                int idx = startIndex + i;
+                if (idx >= steps.size()) break;
+
+                ActiveCraftRecord step = steps.get(idx);
+                int rowY = tableY + i * ROW_HEIGHT;
+                int rowW = listW - (maxScroll > 0 ? 8 : 4);
+
+                boolean rowHover = mouseX >= listX + 2 && mouseX <= listX + 2 + rowW && mouseY >= rowY && mouseY < rowY + ROW_HEIGHT;
+                int bg = rowHover ? 0xFF242226 : ((i % 2 == 0) ? 0xFF19191D : 0xFF151518);
+                extractor.fill(listX + 2, rowY, listX + 2 + rowW, rowY + ROW_HEIGHT, bg);
+
+                // Column 1: Icon & Name
+                extractor.item(step.currentStepOutput(), listX + 4, rowY + 1);
+
+                String itemName = step.currentStepOutput().getHoverName().getString();
+                if (this.font.width(itemName) > 58) {
+                    itemName = this.font.plainSubstrByWidth(itemName, 52) + "…";
+                }
+                extractor.text(this.font, Component.literal(itemName), listX + 24, rowY + 5, 0xFFDDDDDD, false);
+
+                // Column 2: Count
+                String countStr;
+                if (step.isSubCraft()) {
+                    countStr = step.stepRemaining() + "/" + step.stepTotal();
                 } else {
-                    // Active craft
-                    String stepLabel;
-                    if (job.isSubCraft()) {
-                        int stepTotal = Math.max(job.stepTotal(), job.stepRemaining());
-                        stepLabel = job.stepRemaining() + "/" + stepTotal;
-                    } else {
-                        int rootTotal = Math.max(job.rootTotal(), job.rootRemaining());
-                        stepLabel = job.rootRemaining() + "/" + rootTotal;
-                    }
-                    extractor.text(this.font, Component.literal(stepLabel).withStyle(ChatFormatting.YELLOW), stepTextX, cardY + 18, 0xFFFFCC33, false);
+                    countStr = step.rootRemaining() + "/" + step.rootTotal();
+                }
+                extractor.text(this.font, Component.literal(countStr).withStyle(ChatFormatting.YELLOW), listX + 86, rowY + 5, 0xFFFFCC33, false);
 
-                    // Animated progress bar
-                    extractor.fill(barX, barY, barX + barW, barY + barH, 0xFF101012);
-                    extractor.outline(barX, barY, barW, barH, 0xFF404048);
+                // Column 3: Status / Progress
+                int status = step.status();
+                if (status == ActiveCraftRecord.STATUS_ACTIVE) {
+                    int barX = listX + 130;
+                    int barY = rowY + 6;
+                    int barW = 46;
+                    int barH = 7;
+                    extractor.fill(barX, barY, barX + barW, barY + barH, 0xFF0D0D10);
+                    extractor.outline(barX, barY, barW, barH, 0xFF3E3E44);
 
-                    float progressPct = job.speedDelay() > 0 ? Math.min(1.0f, (float) job.progress() / job.speedDelay()) : 0f;
-                    int fillW = (int) (progressPct * (barW - 2));
+                    float pct = step.speedDelay() > 0 ? Math.min(1.0f, (float) step.progress() / step.speedDelay()) : 0f;
+                    int fillW = (int) (pct * (barW - 2));
                     if (fillW > 0) {
-                        extractor.fill(barX + 1, barY + 1, barX + 1 + fillW, barY + barH - 1, job.isSubCraft() ? 0xFF00BCD4 : 0xFFFF9800);
+                        int col = step.isSubCraft() ? 0xFF00BCD4 : 0xFFFF9800;
+                        extractor.fill(barX + 1, barY + 1, barX + 1 + fillW, barY + barH - 1, col);
                     }
+                } else if (status == ActiveCraftRecord.STATUS_WAITING_RESOURCES) {
+                    extractor.text(this.font, Component.literal("⚠ Нет сырья").withStyle(ChatFormatting.RED), listX + 130, rowY + 5, 0xFFFF5555, false);
+                } else if (status == ActiveCraftRecord.STATUS_PROCESSING_MACHINE) {
+                    extractor.text(this.font, Component.literal("♨ В печи").withStyle(ChatFormatting.AQUA), listX + 130, rowY + 5, 0xFF00E5FF, false);
+                } else {
+                    extractor.text(this.font, Component.literal("⏳ Очередь").withStyle(ChatFormatting.GRAY), listX + 130, rowY + 5, 0xFF888888, false);
+                }
+
+                // Item Tooltip on Hover
+                if (rowHover && mouseX >= listX + 4 && mouseX <= listX + 22) {
+                    extractor.setTooltipForNextFrame(this.font, step.currentStepOutput(), mouseX, mouseY);
                 }
             }
 
-            // Scrollbar track & thumb if jobs exceed VISIBLE_JOBS
+            // Scrollbar Track & Thumb
             if (maxScroll > 0) {
-                int sbX = listX + listW - 6;
-                int sbY = listY + 2;
-                int sbW = 4;
-                int sbH = listH - 4;
-                extractor.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xFF141416);
-                int thumbH = Math.max(12, sbH * VISIBLE_JOBS / jobs.size());
+                int sbX = listX + listW - 5;
+                int sbY = tableY;
+                int sbW = 3;
+                int sbH = VISIBLE_ROWS * ROW_HEIGHT;
+                extractor.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xFF101012);
+                int thumbH = Math.max(12, sbH * VISIBLE_ROWS / steps.size());
                 int thumbY = sbY + (int) ((float) startIndex / maxScroll * (sbH - thumbH));
-                extractor.fill(sbX, thumbY, sbX + sbW, thumbY + thumbH, 0xFF555562);
+                extractor.fill(sbX, thumbY, sbX + sbW, thumbY + thumbH, 0xFF666675);
             }
         }
 
@@ -244,3 +402,4 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }
 }
+

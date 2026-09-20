@@ -306,6 +306,16 @@ public class ResourceNetwork {
         return cancelled;
     }
 
+    public void cancelAllJobs() {
+        if (!active) return;
+        activeJobs.clear();
+        for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter : crafters) {
+            if (crafter != null && !crafter.isRemoved()) {
+                crafter.cancelCraft();
+            }
+        }
+    }
+
     public boolean cancelCraft(BlockPos crafterPos) {
         for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter : crafters) {
             if (crafter != null && !crafter.isRemoved() && crafter.getBlockPos().equals(crafterPos)) {

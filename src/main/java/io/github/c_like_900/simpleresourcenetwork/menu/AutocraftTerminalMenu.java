@@ -100,7 +100,9 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
 
     public void handleCancelCraft(int jobId, BlockPos crafterPos, ServerPlayer serverPlayer) {
         if (blockEntity != null && blockEntity.getNetwork() != null) {
-            if (jobId > 0) {
+            if (jobId == -1) {
+                blockEntity.getNetwork().cancelAllJobs();
+            } else if (jobId > 0) {
                 blockEntity.getNetwork().cancelJob(jobId);
             } else {
                 blockEntity.getNetwork().cancelCraft(crafterPos);
