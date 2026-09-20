@@ -82,7 +82,11 @@ public class CrafterBlock extends Block implements EntityBlock {
     public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof CrafterBlockEntity crafterBe) {
-            crafterBe.dropContents();
+            if (!player.isCreative()) {
+                crafterBe.dropContents();
+            } else {
+                crafterBe.cancelCraft();
+            }
         }
         return super.playerWillDestroy(level, pos, state, player);
     }

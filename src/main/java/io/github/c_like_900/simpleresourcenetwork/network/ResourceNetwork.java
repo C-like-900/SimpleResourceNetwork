@@ -181,8 +181,37 @@ public class ResourceNetwork {
     private int nextJobId = 1;
     private final Map<Integer, CraftJob> activeJobs = new LinkedHashMap<>();
 
+    public Map<Integer, CraftJob> getActiveJobsMap() {
+        return activeJobs;
+    }
+
+    public int getNextJobId() {
+        return nextJobId;
+    }
+
+    public void setNextJobId(int nextJobId) {
+        this.nextJobId = Math.max(this.nextJobId, nextJobId);
+    }
+
     public List<io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord> getActiveCraftJobs() {
         if (!active) return Collections.emptyList();
+
+        // 0. Auto-recover any jobs from crafters that might be missing from activeJobs (e.g. after world reload)
+        for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter : crafters) {
+            if (crafter != null && !crafter.isRemoved()) {
+                if (crafter.isBusy() && crafter.getCurrentJobId() > 0 && crafter.getCurrentJob() != null) {
+                    int cJobId = crafter.getCurrentJobId();
+                    activeJobs.putIfAbsent(cJobId, new CraftJob(cJobId, crafter.getCurrentJob().output(), crafter.getTotalCount() * Math.max(1, crafter.getCurrentJob().output().getCount())));
+                    nextJobId = Math.max(nextJobId, cJobId + 1);
+                }
+                for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity.QueuedCraft q : crafter.getJobQueue()) {
+                    if (q.jobId() > 0 && q.pattern() != null && q.pattern().isValid()) {
+                        activeJobs.putIfAbsent(q.jobId(), new CraftJob(q.jobId(), q.pattern().output(), q.totalCount() * Math.max(1, q.pattern().output().getCount())));
+                        nextJobId = Math.max(nextJobId, q.jobId() + 1);
+                    }
+                }
+            }
+        }
 
         // Check which jobs still have active or queued tasks across crafters
         Set<Integer> activeJobIds = new HashSet<>();
@@ -201,6 +230,29 @@ public class ResourceNetwork {
 
         // Clean up completed jobs
         activeJobs.keySet().removeIf(id -> !activeJobIds.contains(id));
+
+        // Dynamically compute rootRemaining for each job based on active and queued crafts
+        for (CraftJob job : activeJobs.values()) {
+            int rootRem = 0;
+            int rootPerCraft = Math.max(1, job.rootOutput.getCount());
+            for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity c : crafters) {
+                if (c != null && !c.isRemoved()) {
+                    if (c.isBusy() && c.getCurrentJobId() == job.jobId && c.getCurrentJob() != null) {
+                        if (ItemStack.isSameItemSameComponents(c.getCurrentJob().output(), job.rootOutput)) {
+                            rootRem += c.getRemainingCount() * rootPerCraft;
+                        }
+                    }
+                    for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity.QueuedCraft q : c.getJobQueue()) {
+                        if (q.jobId() == job.jobId && q.pattern() != null) {
+                            if (ItemStack.isSameItemSameComponents(q.pattern().output(), job.rootOutput)) {
+                                rootRem += q.count() * rootPerCraft;
+                            }
+                        }
+                    }
+                }
+            }
+            job.rootRemaining = Math.min(job.rootTotal, rootRem);
+        }
 
         List<io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord> records = new ArrayList<>();
 

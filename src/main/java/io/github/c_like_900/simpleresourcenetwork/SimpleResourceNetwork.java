@@ -38,6 +38,11 @@ public class SimpleResourceNetwork {
                 ModBlockEntities.CRAFTER.get(),
                 (crafterBe, side) -> net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(crafterBe)
         );
+        event.registerBlockEntity(
+                net.neoforged.neoforge.capabilities.Capabilities.Energy.BLOCK,
+                ModBlockEntities.CONTROLLER.get(),
+                (controllerBe, side) -> controllerBe.getEnergyStorage()
+        );
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

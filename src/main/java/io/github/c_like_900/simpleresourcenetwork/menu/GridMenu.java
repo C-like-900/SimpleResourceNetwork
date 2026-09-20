@@ -163,9 +163,14 @@ public class GridMenu extends AbstractContainerMenu {
             // Quick move (Shift-Click) from player inventory into the resource network!
             if (blockEntity != null && blockEntity.getNetwork() != null) {
                 ItemStack remaining = blockEntity.getNetwork().insertItem(stackInSlot, false);
+                if (remaining.getCount() == copy.getCount()) {
+                    return ItemStack.EMPTY;
+                }
                 slot.set(remaining);
                 if (remaining.isEmpty()) {
                     slot.onTake(player, stackInSlot);
+                } else {
+                    slot.setChanged();
                 }
                 if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
                     syncToPlayer(serverPlayer);

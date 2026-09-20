@@ -67,6 +67,22 @@ public class PatternTerminalBlock extends Block implements EntityBlock {
         return InteractionResult.SUCCESS;
     }
 
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof PatternTerminalBlockEntity terminalBe && !player.isCreative()) {
+            if (!terminalBe.getInputPattern().isEmpty()) {
+                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, terminalBe.getInputPattern());
+                terminalBe.setInputPattern(net.minecraft.world.item.ItemStack.EMPTY);
+            }
+            if (!terminalBe.getOutputPattern().isEmpty()) {
+                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, terminalBe.getOutputPattern());
+                terminalBe.setOutputPattern(net.minecraft.world.item.ItemStack.EMPTY);
+            }
+        }
+        return super.playerWillDestroy(level, pos, state, player);
+    }
+
     @Nullable
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {

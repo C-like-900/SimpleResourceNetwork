@@ -20,7 +20,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import net.neoforged.neoforge.energy.EnergyStorage;
+import net.neoforged.neoforge.transfer.energy.SimpleEnergyHandler;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.Nullable;
 
@@ -28,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
  * Master Controller tile entity managing network state, FE power, and global upgrades.
  */
 public class ControllerBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
-    public static class ControllerEnergyStorage extends EnergyStorage {
+    public static class ControllerEnergyStorage extends SimpleEnergyHandler {
         private final ControllerBlockEntity controller;
 
         public ControllerEnergyStorage(ControllerBlockEntity controller, int capacity, int maxReceive, int maxExtract) {
@@ -37,26 +38,56 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         }
 
         @Override
-        public int getMaxEnergyStored() {
-            return 50_000 + controller.getMaxEnergyBonus();
+        public long getCapacityAsLong() {
+            return 50_000L + controller.getMaxEnergyBonus();
         }
 
         @Override
-        public int receiveEnergy(int maxReceive, boolean simulate) {
-            if (!canReceive())
-                return 0;
+        public int getCapacityAsInt() {
+            return 50_000 + controller.getMaxEnergyBonus();
+        }
 
-            int maxCapacity = getMaxEnergyStored();
-            int energyReceived = Math.min(maxCapacity - this.energy, Math.min(this.maxReceive, maxReceive));
-            if (!simulate && energyReceived > 0) {
-                this.energy += energyReceived;
-                controller.setChanged();
+        public int getMaxEnergyStored() {
+            return getCapacityAsInt();
+        }
+
+        public int getEnergyStored() {
+            return getAmountAsInt();
+        }
+
+        public int receiveEnergy(int maxReceive, boolean simulate) {
+            if (simulate) {
+                int space = Math.max(0, getCapacityAsInt() - getAmountAsInt());
+                return Math.min(space, Math.min(this.maxInsert, maxReceive));
             }
-            return energyReceived;
+            try (Transaction tx = Transaction.openRoot()) {
+                int inserted = insert(maxReceive, tx);
+                if (inserted > 0) {
+                    tx.commit();
+                }
+                return inserted;
+            }
+        }
+
+        public int extractEnergy(int maxExtract, boolean simulate) {
+            if (simulate) {
+                return Math.min(getAmountAsInt(), Math.min(this.maxExtract, maxExtract));
+            }
+            try (Transaction tx = Transaction.openRoot()) {
+                int extracted = extract(maxExtract, tx);
+                if (extracted > 0) {
+                    tx.commit();
+                }
+                return extracted;
+            }
         }
 
         public void setEnergyDirectly(int val) {
-            this.energy = Math.max(0, Math.min(val, getMaxEnergyStored()));
+            set(Math.max(0, Math.min(val, getCapacityAsInt())));
+        }
+
+        @Override
+        protected void onEnergyChanged(int oldEnergy) {
             controller.setChanged();
         }
     }
@@ -119,7 +150,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         super(ModBlockEntities.CONTROLLER.get(), pos, state);
     }
 
-    public EnergyStorage getEnergyStorage() {
+    public ControllerEnergyStorage getEnergyStorage() {
         return energy;
     }
 
@@ -304,6 +335,19 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
                 output.store("Upgrade_" + i, ItemStack.CODEC, stack);
             }
         }
+        if (network != null) {
+            output.putInt("NextJobId", network.getNextJobId());
+            java.util.Map<Integer, ResourceNetwork.CraftJob> jobs = network.getActiveJobsMap();
+            output.putInt("ActiveJobsCount", jobs.size());
+            int jIdx = 0;
+            for (ResourceNetwork.CraftJob j : jobs.values()) {
+                output.putInt("JobId_" + jIdx, j.jobId);
+                output.putInt("JobTotal_" + jIdx, j.rootTotal);
+                output.putInt("JobRem_" + jIdx, j.rootRemaining);
+                output.store("JobOutput_" + jIdx, ItemStack.CODEC, j.rootOutput);
+                jIdx++;
+            }
+        }
     }
 
     @Override
@@ -318,5 +362,23 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         }
         int savedEnergy = input.getIntOr("Energy", input.getIntOr("energy", 0));
         energy.setEnergyDirectly(savedEnergy);
+
+        int savedNextJobId = input.getIntOr("NextJobId", 1);
+        int jobsCount = input.getIntOr("ActiveJobsCount", 0);
+        ResourceNetwork net = getNetwork();
+        if (net != null) {
+            net.setNextJobId(savedNextJobId);
+            for (int i = 0; i < jobsCount; i++) {
+                int jId = input.getIntOr("JobId_" + i, 0);
+                int jTotal = input.getIntOr("JobTotal_" + i, 0);
+                int jRem = input.getIntOr("JobRem_" + i, jTotal);
+                java.util.Optional<ItemStack> outOpt = input.read("JobOutput_" + i, ItemStack.CODEC);
+                if (jId > 0 && outOpt.isPresent() && !outOpt.get().isEmpty()) {
+                    ResourceNetwork.CraftJob job = new ResourceNetwork.CraftJob(jId, outOpt.get(), jTotal);
+                    job.rootRemaining = jRem;
+                    net.getActiveJobsMap().put(jId, job);
+                }
+            }
+        }
     }
 }

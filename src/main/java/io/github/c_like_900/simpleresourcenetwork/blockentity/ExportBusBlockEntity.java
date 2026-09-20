@@ -144,8 +144,14 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
         if (accepted > 0) {
             ItemStack actualExtract = network.extractItem(target, accepted, false);
             if (!actualExtract.isEmpty()) {
-                ItemUtil.insertItemReturnRemaining(handler, actualExtract, false, null);
-                return actualExtract.getCount();
+                ItemStack uninserted = ItemUtil.insertItemReturnRemaining(handler, actualExtract, false, null);
+                if (!uninserted.isEmpty()) {
+                    ItemStack reinserted = network.insertItem(uninserted, false);
+                    if (!reinserted.isEmpty() && level != null) {
+                        net.minecraft.world.Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, reinserted);
+                    }
+                }
+                return actualExtract.getCount() - uninserted.getCount();
             }
         }
         return 0;

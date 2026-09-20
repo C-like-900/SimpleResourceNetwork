@@ -53,11 +53,11 @@ public class ControllerBlock extends Block implements EntityBlock {
             if (be instanceof ControllerBlockEntity controller) {
                 int toAdd = 0;
                 if (stack.is(net.minecraft.world.item.Items.REDSTONE)) {
-                    toAdd = 2500;
+                    toAdd = 20000;
                 } else if (stack.is(net.minecraft.world.item.Items.REDSTONE_BLOCK)) {
-                    toAdd = 25000;
+                    toAdd = 180000;
                 } else if (stack.is(net.minecraft.world.item.Items.COAL) || stack.is(net.minecraft.world.item.Items.CHARCOAL)) {
-                    toAdd = 1000;
+                    toAdd = 16000;
                 }
 
                 if (toAdd > 0 && controller.getEnergyStorage().getEnergyStored() < controller.getEnergyStorage().getMaxEnergyStored()) {
@@ -98,6 +98,21 @@ public class ControllerBlock extends Block implements EntityBlock {
         return blockEntityType == ModBlockEntities.CONTROLLER.get()
                 ? (lvl, pos, st, be) -> ((ControllerBlockEntity) be).serverTick()
                 : null;
+    }
+
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, net.minecraft.world.entity.player.Player player) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof ControllerBlockEntity controllerBe && !player.isCreative()) {
+            for (int i = 0; i < controllerBe.getUpgradeInventory().getSlots(); i++) {
+                net.minecraft.world.item.ItemStack stack = controllerBe.getUpgradeInventory().getStackInSlot(i);
+                if (!stack.isEmpty()) {
+                    net.minecraft.world.Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
+                    controllerBe.getUpgradeInventory().setStackInSlot(i, net.minecraft.world.item.ItemStack.EMPTY);
+                }
+            }
+        }
+        return super.playerWillDestroy(level, pos, state, player);
     }
 
     @Override

@@ -89,6 +89,8 @@ public class ModNetworking {
             if (context.player() instanceof ServerPlayer serverPlayer) {
                 if (serverPlayer.containerMenu instanceof GridMenu gridMenu) {
                     gridMenu.handleRequestCraft(payload.pattern(), payload.count(), serverPlayer);
+                } else if (serverPlayer.containerMenu instanceof AutocraftTerminalMenu autoMenu) {
+                    autoMenu.handleRequestCraft(payload.pattern(), payload.count(), serverPlayer);
                 }
             }
         });
