@@ -42,6 +42,11 @@ public class CraftingPatternItem extends Item {
 
         PatternData data = getPatternData(stack);
         if (data.isValid()) {
+            if (data.isProcessing()) {
+                tooltipAdder.accept(Component.literal("[ ⚙ Рецепт обработки ]").withStyle(ChatFormatting.AQUA));
+            } else {
+                tooltipAdder.accept(Component.literal("[ ⚒ Рецепт верстака ]").withStyle(ChatFormatting.YELLOW));
+            }
             ItemStack output = data.output();
             tooltipAdder.accept(Component.translatable("tooltip.simple_resource_network.pattern_output",
                     output.getHoverName(), output.getCount()).withStyle(ChatFormatting.GOLD));

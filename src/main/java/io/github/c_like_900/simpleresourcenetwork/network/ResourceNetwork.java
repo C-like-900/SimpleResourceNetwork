@@ -205,64 +205,60 @@ public class ResourceNetwork {
         List<io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord> records = new ArrayList<>();
 
         for (CraftJob job : activeJobs.values()) {
-            // Check if any crafter is currently actively busy on this job
-            io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity activeCrafter = null;
+            // 1. Add ALL crafters currently actively working on tasks for this job (parallel execution!)
             for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity c : crafters) {
-                if (c != null && !c.isRemoved() && c.isBusy() && c.getCurrentJobId() == job.jobId) {
-                    activeCrafter = c;
-                    break;
+                if (c != null && !c.isRemoved() && c.isBusy() && c.getCurrentJobId() == job.jobId && c.getCurrentJob() != null) {
+                    ItemStack currentStepOutput = c.getCurrentJob().output();
+                    boolean isSub = !ItemStack.isSameItemSameComponents(currentStepOutput, job.rootOutput);
+                    int status = c.isWaitingForProcessing() ? io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_PROCESSING_MACHINE : io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_ACTIVE;
+                    records.add(new io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord(
+                            job.jobId,
+                            c.getBlockPos(),
+                            job.rootOutput,
+                            job.rootRemaining,
+                            job.rootTotal,
+                            currentStepOutput,
+                            c.getRemainingCount(),
+                            c.getTotalCount(),
+                            c.getProgress(),
+                            c.getSpeedDelay(),
+                            isSub,
+                            status
+                    ));
                 }
             }
 
-            if (activeCrafter != null && activeCrafter.getCurrentJob() != null) {
-                ItemStack currentStepOutput = activeCrafter.getCurrentJob().output();
-                boolean isSub = !ItemStack.isSameItemSameComponents(currentStepOutput, job.rootOutput);
-                records.add(new io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord(
-                        job.jobId,
-                        activeCrafter.getBlockPos(),
-                        job.rootOutput,
-                        job.rootRemaining,
-                        job.rootTotal,
-                        currentStepOutput,
-                        activeCrafter.getRemainingCount(),
-                        activeCrafter.getTotalCount(),
-                        activeCrafter.getProgress(),
-                        activeCrafter.getSpeedDelay(),
-                        isSub
-                ));
-            } else {
-                // If not currently busy in any crafter, check queued tasks for this job
-                for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity c : crafters) {
-                    if (c != null && !c.isRemoved()) {
-                        for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity.QueuedCraft q : c.getJobQueue()) {
-                            if (q.jobId() == job.jobId) {
-                                ItemStack stepOutput = q.pattern().output();
-                                boolean isSub = !ItemStack.isSameItemSameComponents(stepOutput, job.rootOutput);
-                                records.add(new io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord(
-                                        job.jobId,
-                                        c.getBlockPos(),
-                                        job.rootOutput,
-                                        job.rootRemaining,
-                                        job.rootTotal,
-                                        stepOutput,
-                                        q.count(),
-                                        q.count(),
-                                        0,
-                                        c.getSpeedDelay(),
-                                        isSub
-                                ));
-                                break;
-                            }
+            // 2. Add ALL queued tasks waiting for this job across crafters
+            for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity c : crafters) {
+                if (c != null && !c.isRemoved()) {
+                    for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity.QueuedCraft q : c.getJobQueue()) {
+                        if (q.jobId() == job.jobId && q.pattern() != null && q.pattern().isValid()) {
+                            ItemStack stepOutput = q.pattern().output();
+                            boolean isSub = !ItemStack.isSameItemSameComponents(stepOutput, job.rootOutput);
+                            records.add(new io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord(
+                                    job.jobId,
+                                    c.getBlockPos(),
+                                    job.rootOutput,
+                                    job.rootRemaining,
+                                    job.rootTotal,
+                                    stepOutput,
+                                    q.count(),
+                                    q.count(),
+                                    0,
+                                    c.getSpeedDelay(),
+                                    isSub,
+                                    io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_QUEUED
+                            ));
                         }
                     }
-                    if (!records.isEmpty() && records.get(records.size() - 1).jobId() == job.jobId) break;
                 }
             }
         }
 
-        // Fallback for standalone/legacy crafter tasks not associated with a job
+        // 3. Standalone crafters not associated with a specific job
         for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter : crafters) {
             if (crafter != null && !crafter.isRemoved() && crafter.isBusy() && crafter.getCurrentJob() != null && crafter.getCurrentJobId() == 0) {
+                int status = crafter.isWaitingForProcessing() ? io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_PROCESSING_MACHINE : io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord.STATUS_ACTIVE;
                 records.add(new io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord(
                         0,
                         crafter.getBlockPos(),
@@ -274,7 +270,8 @@ public class ResourceNetwork {
                         crafter.getTotalCount(),
                         crafter.getProgress(),
                         crafter.getSpeedDelay(),
-                        false
+                        false,
+                        status
                 ));
             }
         }

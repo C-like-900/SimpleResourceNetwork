@@ -109,13 +109,13 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
         if (jobs.isEmpty()) {
             // Hi-tech empty monitor screen (well centered within bounds)
-            String empty1 = "Нет активных процессов автокрафта";
+            String empty1 = "Нет активных заказов";
             String empty2 = "Закажите крафт в терминале (+)";
             int w1 = this.font.width(empty1);
             int w2 = this.font.width(empty2);
             extractor.text(this.font, Component.literal("⚙").withStyle(ChatFormatting.GOLD), listX + listW / 2 - 4, listY + 26, 0xFFFFAA00, false);
-            extractor.text(this.font, Component.literal(empty1).withStyle(ChatFormatting.GRAY), listX + (listW - w1) / 2, listY + 42, 0xFFAAAAAA, false);
-            extractor.text(this.font, Component.literal(empty2).withStyle(ChatFormatting.DARK_GRAY), listX + (listW - w2) / 2, listY + 56, 0xFF777777, false);
+            extractor.text(this.font, Component.literal(empty1).withStyle(ChatFormatting.GRAY), listX + Math.max(4, (listW - w1) / 2), listY + 42, 0xFFAAAAAA, false);
+            extractor.text(this.font, Component.literal(empty2).withStyle(ChatFormatting.DARK_GRAY), listX + Math.max(4, (listW - w2) / 2), listY + 56, 0xFF777777, false);
         } else {
             int maxScroll = Math.max(0, jobs.size() - VISIBLE_JOBS);
             int startIndex = Math.min(scrollOffset, maxScroll);
@@ -173,24 +173,34 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
                 extractor.item(job.currentStepOutput(), stepIconX, cardY + 13);
 
-                String stepLabel;
-                if (job.isSubCraft()) {
-                    int stepTotal = Math.max(job.stepTotal(), job.stepRemaining());
-                    stepLabel = job.stepRemaining() + "/" + stepTotal;
+                int status = job.status();
+                if (status == ActiveCraftRecord.STATUS_PROCESSING_MACHINE) {
+                    extractor.text(this.font, Component.literal(job.stepRemaining() + " шт.").withStyle(ChatFormatting.YELLOW), stepTextX, cardY + 18, 0xFFFFCC33, false);
+                    extractor.text(this.font, Component.literal("⏳ В печи").withStyle(ChatFormatting.AQUA), barX + 12, cardY + 18, 0xFF00E5FF, false);
+                } else if (status == ActiveCraftRecord.STATUS_QUEUED) {
+                    extractor.text(this.font, Component.literal(job.stepRemaining() + " шт.").withStyle(ChatFormatting.GRAY), stepTextX, cardY + 18, 0xFFAAAAAA, false);
+                    extractor.text(this.font, Component.literal("⏳ Очередь").withStyle(ChatFormatting.DARK_GRAY), barX + 8, cardY + 18, 0xFF777777, false);
                 } else {
-                    int rootTotal = Math.max(job.rootTotal(), job.rootRemaining());
-                    stepLabel = job.rootRemaining() + "/" + rootTotal;
-                }
-                extractor.text(this.font, Component.literal(stepLabel).withStyle(ChatFormatting.YELLOW), stepTextX, cardY + 18, 0xFFFFCC33, false);
+                    // Active craft
+                    String stepLabel;
+                    if (job.isSubCraft()) {
+                        int stepTotal = Math.max(job.stepTotal(), job.stepRemaining());
+                        stepLabel = job.stepRemaining() + "/" + stepTotal;
+                    } else {
+                        int rootTotal = Math.max(job.rootTotal(), job.rootRemaining());
+                        stepLabel = job.rootRemaining() + "/" + rootTotal;
+                    }
+                    extractor.text(this.font, Component.literal(stepLabel).withStyle(ChatFormatting.YELLOW), stepTextX, cardY + 18, 0xFFFFCC33, false);
 
-                // Animated progress bar
-                extractor.fill(barX, barY, barX + barW, barY + barH, 0xFF101012);
-                extractor.outline(barX, barY, barW, barH, 0xFF404048);
+                    // Animated progress bar
+                    extractor.fill(barX, barY, barX + barW, barY + barH, 0xFF101012);
+                    extractor.outline(barX, barY, barW, barH, 0xFF404048);
 
-                float progressPct = job.speedDelay() > 0 ? Math.min(1.0f, (float) job.progress() / job.speedDelay()) : 0f;
-                int fillW = (int) (progressPct * (barW - 2));
-                if (fillW > 0) {
-                    extractor.fill(barX + 1, barY + 1, barX + 1 + fillW, barY + barH - 1, job.isSubCraft() ? 0xFF00BCD4 : 0xFFFF9800);
+                    float progressPct = job.speedDelay() > 0 ? Math.min(1.0f, (float) job.progress() / job.speedDelay()) : 0f;
+                    int fillW = (int) (progressPct * (barW - 2));
+                    if (fillW > 0) {
+                        extractor.fill(barX + 1, barY + 1, barX + 1 + fillW, barY + barH - 1, job.isSubCraft() ? 0xFF00BCD4 : 0xFFFF9800);
+                    }
                 }
             }
 

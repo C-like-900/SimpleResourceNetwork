@@ -6,8 +6,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Represents an active crafting job group on the network.
- * Associates the root requested item with its current active sub-craft step.
+ * Represents an active or queued crafting job task on the network.
+ * Associates the root requested item with its specific active/queued step.
  */
 public record ActiveCraftRecord(
         int jobId,
@@ -20,8 +20,19 @@ public record ActiveCraftRecord(
         int stepTotal,
         int progress,
         int speedDelay,
-        boolean isSubCraft
+        boolean isSubCraft,
+        int status
 ) {
+    public static final int STATUS_ACTIVE = 0;
+    public static final int STATUS_WAITING_RESOURCES = 1;
+    public static final int STATUS_QUEUED = 2;
+    public static final int STATUS_PROCESSING_MACHINE = 3;
+
+    public ActiveCraftRecord(int jobId, BlockPos crafterPos, ItemStack rootOutput, int rootRemaining, int rootTotal,
+                             ItemStack currentStepOutput, int stepRemaining, int stepTotal, int progress, int speedDelay, boolean isSubCraft) {
+        this(jobId, crafterPos, rootOutput, rootRemaining, rootTotal, currentStepOutput, stepRemaining, stepTotal, progress, speedDelay, isSubCraft, STATUS_ACTIVE);
+    }
+
     public static final StreamCodec<RegistryFriendlyByteBuf, ActiveCraftRecord> STREAM_CODEC = StreamCodec.of(
             (buf, rec) -> {
                 buf.writeVarInt(rec.jobId());
@@ -35,6 +46,7 @@ public record ActiveCraftRecord(
                 buf.writeVarInt(rec.progress());
                 buf.writeVarInt(rec.speedDelay());
                 buf.writeBoolean(rec.isSubCraft());
+                buf.writeVarInt(rec.status());
             },
             buf -> new ActiveCraftRecord(
                     buf.readVarInt(),
@@ -47,7 +59,8 @@ public record ActiveCraftRecord(
                     buf.readVarInt(),
                     buf.readVarInt(),
                     buf.readVarInt(),
-                    buf.readBoolean()
+                    buf.readBoolean(),
+                    buf.readVarInt()
             )
     );
 }

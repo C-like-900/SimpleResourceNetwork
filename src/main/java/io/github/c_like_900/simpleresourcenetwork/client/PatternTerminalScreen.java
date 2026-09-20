@@ -9,12 +9,16 @@ import net.minecraft.world.entity.player.Inventory;
 
 /**
  * Screen for the Pattern Terminal (Стол кодирования шаблонов).
- * Visualizes 3x3 ghost crafting matrix, preview result, blank/encoded pattern slots, and buttons.
+ * Beautifully symmetrical and aligned layout.
+ * Supports Crafting mode (3x3 grid + auto-recipe) and Processing mode (freeform inputs & outputs for machines/furnaces).
  */
 public class PatternTerminalScreen extends AbstractContainerScreen<PatternTerminalMenu> {
+    private DarkButton modeBtn;
+
     public PatternTerminalScreen(PatternTerminalMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 176, 176);
-        this.inventoryLabelY = 82;
+        super(menu, playerInventory, title, 176, 182);
+        this.inventoryLabelX = 8;
+        this.inventoryLabelY = 90;
     }
 
     @Override
@@ -23,13 +27,29 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Button: Encode Pattern (id 0)
-        this.addRenderableWidget(DarkButton.builder(Component.literal("Записать"), b -> sendButton(0))
-                .bounds(x + 84, y + 58, 50, 14).build());
+        // Mode button: toggle between Crafting and Processing
+        modeBtn = this.addRenderableWidget(DarkButton.builder(getModeText(), b -> sendButton(2))
+                .bounds(x + 94, y + 2, 74, 13).build());
 
-        // Button: Clear Grid (id 1)
+        // Button: Clear Grid (id 1) - aligned exactly under the 3x3 matrix (width 54)
         this.addRenderableWidget(DarkButton.builder(Component.literal("Очистить"), b -> sendButton(1))
-                .bounds(x + 84, y + 74, 50, 13).build());
+                .bounds(x + 16, y + 78, 54, 14).build());
+
+        // Button: Encode Pattern (id 0) - aligned under output & arrow (width 54)
+        this.addRenderableWidget(DarkButton.builder(Component.literal("Записать"), b -> sendButton(0))
+                .bounds(x + 76, y + 78, 54, 14).build());
+    }
+
+    private Component getModeText() {
+        return this.menu.isProcessingMode() ? Component.literal("⚙ Обработка") : Component.literal("⚒ Верстак");
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (modeBtn != null) {
+            modeBtn.setMessage(getModeText());
+        }
     }
 
     private void sendButton(int buttonId) {
@@ -50,36 +70,42 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
         extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF181614);
 
         // Header bar
-        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF3D2E14);
+        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 16, 0xFF3D2E14);
 
-        // 3x3 Ghost Crafting Grid backdrop (x=25, y=19)
+        // 3x3 Ghost Crafting Grid backdrop (x=16, y=22, width=54, height=54)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 3; col++) {
-                int px = x + 25 + col * 18;
-                int py = y + 19 + row * 18;
+                int px = x + 16 + col * 18;
+                int py = y + 22 + row * 18;
                 extractor.fill(px, py, px + 18, py + 18, 0xFF181818);
                 extractor.outline(px, py, 18, 18, 0xFF554422);
             }
         }
 
-        // Crafting arrow backdrop between grid and preview
-        extractor.text(this.font, Component.literal("➔"), x + 83, y + 42, 0xFFFFAA00, false);
+        // Crafting arrow centered vertically with row 1 (y=40)
+        extractor.text(this.font, Component.literal("➔"), x + 76, y + 44, 0xFFFFAA00, false);
 
-        // Output Preview Slot (x=99, y=37)
-        extractor.fill(x + 99, y + 37, x + 117, y + 55, 0xFF1C1A16);
-        extractor.outline(x + 99, y + 37, 18, 18, 0xFFFFB300);
+        // Output Preview Slot (x=94, y=40)
+        boolean isProcessing = this.menu.isProcessingMode();
+        int outBorder = isProcessing ? 0xFF00E5FF : 0xFFFFB300;
+        extractor.fill(x + 94, y + 40, x + 112, y + 58, 0xFF1C1A16);
+        extractor.outline(x + 94, y + 40, 18, 18, outBorder);
 
-        // Blank Pattern Input Slot (x=141, y=19)
-        extractor.fill(x + 141, y + 19, x + 159, y + 37, 0xFF181818);
-        extractor.outline(x + 141, y + 19, 18, 18, 0xFF777777);
+        // Right Pattern Column (x=142):
+        // Blank Pattern Input Slot (x=142, y=22) - aligned with row 0 of 3x3 grid
+        extractor.fill(x + 142, y + 22, x + 160, y + 40, 0xFF181818);
+        extractor.outline(x + 142, y + 22, 18, 18, 0xFF777777);
 
-        // Encoded Pattern Output Slot (x=141, y=55)
-        extractor.fill(x + 141, y + 55, x + 159, y + 73, 0xFF181818);
-        extractor.outline(x + 141, y + 55, 18, 18, 0xFFCC8800);
+        // Down arrow between blank and encoded pattern
+        extractor.text(this.font, Component.literal("↓"), x + 147, y + 44, 0xFF888888, false);
 
-        // Player Inventory backdrop
-        int startX = x + 7;
-        int startY = y + 93;
+        // Encoded Pattern Output Slot (x=142, y=58) - aligned with row 2 of 3x3 grid
+        extractor.fill(x + 142, y + 58, x + 160, y + 76, 0xFF181818);
+        extractor.outline(x + 142, y + 58, 18, 18, 0xFFCC8800);
+
+        // Player Inventory backdrop (3 rows at y=100)
+        int startX = x + 8;
+        int startY = y + 100;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 int px = startX + col * 18;
@@ -89,8 +115,8 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
             }
         }
 
-        // Hotbar backdrop
-        int hotbarY = startY + 58;
+        // Hotbar backdrop (y=158)
+        int hotbarY = y + 158;
         for (int col = 0; col < 9; col++) {
             int px = startX + col * 18;
             extractor.fill(px, hotbarY, px + 18, hotbarY + 18, 0xFF1E1E1E);

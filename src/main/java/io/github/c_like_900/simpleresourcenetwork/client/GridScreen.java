@@ -70,10 +70,11 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
     public record DisplayEntry(ItemStack stack, boolean isCraftable, PatternData pattern, int storedCount) {}
 
-    public record IngredientRequirement(ItemStack item, int countNeeded, int countInStorage, boolean hasPattern) {}
+    public record IngredientRequirement(ItemStack item, int countNeeded, int countInStorage, int countToCraft, boolean isSubCraft) {}
 
     private EditBox searchBox;
     private int scrollOffset = 0;
+    private int dialogScrollOffset = 0;
     private static final int ITEMS_PER_ROW = 9;
     private static final int VISIBLE_ROWS = 8;
     private static final int ITEMS_PER_PAGE = ITEMS_PER_ROW * VISIBLE_ROWS;
@@ -233,51 +234,114 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         return list;
     }
 
-    private List<IngredientRequirement> calculateIngredients(PatternData pattern, int count) {
-        if (pattern == null || !pattern.isValid()) return Collections.emptyList();
-
-        int perCraft = Math.max(1, pattern.output().getCount());
-        int craftsNeeded = (int) Math.ceil((double) count / perCraft);
-
-        Map<String, ItemStack> uniqueItems = new LinkedHashMap<>();
-        Map<String, Integer> neededCounts = new LinkedHashMap<>();
-
-        for (ItemStack in : pattern.inputs()) {
-            if (in != null && !in.isEmpty()) {
-                String key = BuiltInRegistries.ITEM.getKey(in.getItem()).toString();
-                uniqueItems.putIfAbsent(key, in.copyWithCount(1));
-                neededCounts.put(key, neededCounts.getOrDefault(key, 0) + in.getCount() * craftsNeeded);
-            }
-        }
+    private List<IngredientRequirement> calculateIngredients(PatternData rootPattern, int orderCount) {
+        if (rootPattern == null || !rootPattern.isValid() || orderCount <= 0) return Collections.emptyList();
 
         List<PatternData> allPatterns = menu.getCraftablePatterns();
         List<ItemStack> stored = menu.getStoredItems();
 
-        List<IngredientRequirement> requirements = new ArrayList<>();
-        for (Map.Entry<String, ItemStack> entry : uniqueItems.entrySet()) {
-            String key = entry.getKey();
-            ItemStack sample = entry.getValue();
-            int needed = neededCounts.get(key);
+        Map<String, Integer> virtualStorage = new HashMap<>();
+        Map<String, ItemStack> sampleItems = new LinkedHashMap<>();
 
-            int inStorage = 0;
-            for (ItemStack s : stored) {
-                if (ItemStack.isSameItemSameComponents(s, sample)) {
-                    inStorage += s.getCount();
-                }
+        for (ItemStack s : stored) {
+            if (s != null && !s.isEmpty()) {
+                String key = BuiltInRegistries.ITEM.getKey(s.getItem()).toString();
+                virtualStorage.put(key, virtualStorage.getOrDefault(key, 0) + s.getCount());
+                sampleItems.putIfAbsent(key, s.copyWithCount(1));
             }
-
-            boolean hasPattern = false;
-            for (PatternData p : allPatterns) {
-                if (p != null && p.isValid() && ItemStack.isSameItemSameComponents(p.output(), sample)) {
-                    hasPattern = true;
-                    break;
-                }
-            }
-
-            requirements.add(new IngredientRequirement(sample, needed, inStorage, hasPattern));
         }
 
-        return requirements;
+        Map<String, Integer> rawNeeded = new LinkedHashMap<>();
+        Map<String, Integer> toCraftCounts = new LinkedHashMap<>();
+
+        record CraftGoal(ItemStack stack, int count) {}
+        Deque<CraftGoal> queue = new ArrayDeque<>();
+
+        int rootPerCraft = Math.max(1, rootPattern.output().getCount());
+        int rootCycles = (int) Math.ceil((double) orderCount / rootPerCraft);
+        for (ItemStack in : rootPattern.inputs()) {
+            if (in != null && !in.isEmpty()) {
+                queue.add(new CraftGoal(in, in.getCount() * rootCycles));
+            }
+        }
+
+        Set<String> visited = new HashSet<>();
+        int iterations = 0;
+
+        while (!queue.isEmpty() && iterations++ < 50) {
+            CraftGoal goal = queue.poll();
+            ItemStack item = goal.stack();
+            String key = BuiltInRegistries.ITEM.getKey(item.getItem()).toString();
+            sampleItems.putIfAbsent(key, item.copyWithCount(1));
+
+            int needed = goal.count();
+            int inVirtual = virtualStorage.getOrDefault(key, 0);
+
+            if (inVirtual >= needed) {
+                virtualStorage.put(key, inVirtual - needed);
+                rawNeeded.put(key, rawNeeded.getOrDefault(key, 0) + needed);
+            } else {
+                int available = inVirtual;
+                virtualStorage.put(key, 0);
+                if (available > 0) {
+                    rawNeeded.put(key, rawNeeded.getOrDefault(key, 0) + available);
+                }
+                int deficit = needed - available;
+
+                PatternData subPattern = null;
+                for (PatternData p : allPatterns) {
+                    if (p != null && p.isValid() && ItemStack.isSameItemSameComponents(p.output(), item)) {
+                        subPattern = p;
+                        break;
+                    }
+                }
+
+                if (subPattern != null && !visited.contains(key)) {
+                    visited.add(key);
+                    int perSubCraft = Math.max(1, subPattern.output().getCount());
+                    int subCycles = (int) Math.ceil((double) deficit / perSubCraft);
+                    toCraftCounts.put(key, toCraftCounts.getOrDefault(key, 0) + subCycles * perSubCraft);
+
+                    for (ItemStack subIn : subPattern.inputs()) {
+                        if (subIn != null && !subIn.isEmpty()) {
+                            queue.add(new CraftGoal(subIn, subIn.getCount() * subCycles));
+                        }
+                    }
+                } else {
+                    rawNeeded.put(key, rawNeeded.getOrDefault(key, 0) + deficit);
+                }
+            }
+        }
+
+        List<IngredientRequirement> result = new ArrayList<>();
+
+        // 1. Add intermediary crafted items
+        for (Map.Entry<String, Integer> entry : toCraftCounts.entrySet()) {
+            String key = entry.getKey();
+            ItemStack sample = sampleItems.get(key);
+            int toCraft = entry.getValue();
+            int inStorage = 0;
+            for (ItemStack s : stored) {
+                if (ItemStack.isSameItemSameComponents(s, sample)) inStorage += s.getCount();
+            }
+            int totalNeeded = rawNeeded.getOrDefault(key, 0) + toCraft;
+            result.add(new IngredientRequirement(sample, totalNeeded, inStorage, toCraft, true));
+        }
+
+        // 2. Add raw materials needed from storage
+        for (Map.Entry<String, Integer> entry : rawNeeded.entrySet()) {
+            String key = entry.getKey();
+            if (toCraftCounts.containsKey(key)) continue;
+            ItemStack sample = sampleItems.get(key);
+            int needed = entry.getValue();
+            int inStorage = 0;
+            for (ItemStack s : stored) {
+                if (ItemStack.isSameItemSameComponents(s, sample)) inStorage += s.getCount();
+            }
+            result.add(new IngredientRequirement(sample, needed, inStorage, 0, false));
+        }
+
+        return result;
     }
 
     public static String formatCount(int count) {
@@ -456,41 +520,52 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
         List<IngredientRequirement> requirements = calculateIngredients(dialogPattern, orderCount);
         boolean canCraftAll = true;
+        for (IngredientRequirement req : requirements) {
+            if (!req.isSubCraft() && req.countInStorage() < req.countNeeded()) {
+                canCraftAll = false;
+                break;
+            }
+        }
+
+        int maxReqScroll = Math.max(0, requirements.size() - 4);
+        int startIdx = Math.min(dialogScrollOffset, maxReqScroll);
 
         for (int i = 0; i < Math.min(4, requirements.size()); i++) {
-            IngredientRequirement req = requirements.get(i);
+            IngredientRequirement req = requirements.get(startIdx + i);
             int rowY = listY + 2 + i * 18;
-            extractor.item(req.item, dx + 9, rowY);
-
-            boolean hasEnough = req.countInStorage >= req.countNeeded;
-            boolean canSub = req.hasPattern;
-            if (!hasEnough && !canSub) {
-                canCraftAll = false;
-            }
+            extractor.item(req.item(), dx + 9, rowY);
 
             // Truncate name cleanly by pixel width
-            String inName = req.item.getHoverName().getString();
-            if (this.font.width(inName) > 78) {
-                inName = this.font.plainSubstrByWidth(inName, 72) + "…";
+            String inName = req.item().getHoverName().getString();
+            if (this.font.width(inName) > 74) {
+                inName = this.font.plainSubstrByWidth(inName, 68) + "…";
             }
             extractor.text(this.font, Component.literal(inName), dx + 28, rowY + 4, 0xFFDDDDDD, false);
 
-            // Right-aligned count and status badge
-            String countStr = req.countInStorage + "/" + req.countNeeded;
-            String badge = hasEnough ? "✓" : (canSub ? "⚙" : "✖");
-            int badgeColor = hasEnough ? 0xFF55FF55 : (canSub ? 0xFF55FFFF : 0xFFFF5555);
+            if (req.isSubCraft()) {
+                String craftStr = "Крафт: " + req.countToCraft();
+                int badgeX = dx + dw - 18;
+                int countX = badgeX - 4 - this.font.width(craftStr);
+                extractor.text(this.font, Component.literal(craftStr), countX, rowY + 4, 0xFF00E5FF, false);
+                extractor.text(this.font, Component.literal("⚙"), badgeX, rowY + 4, 0xFFFFAA00, false);
+            } else {
+                boolean hasEnough = req.countInStorage() >= req.countNeeded();
+                String countStr = req.countInStorage() + "/" + req.countNeeded();
+                String badge = hasEnough ? "✓" : "✖";
+                int badgeColor = hasEnough ? 0xFF55FF55 : 0xFFFF5555;
 
-            int badgeX = dx + dw - 18;
-            int countX = badgeX - 4 - this.font.width(countStr);
+                int badgeX = dx + dw - 18;
+                int countX = badgeX - 4 - this.font.width(countStr);
 
-            extractor.text(this.font, Component.literal(countStr), countX, rowY + 4, hasEnough ? 0xFF88AA88 : 0xFFCCCCCC, false);
-            extractor.text(this.font, Component.literal(badge), badgeX, rowY + 4, badgeColor, false);
+                extractor.text(this.font, Component.literal(countStr), countX, rowY + 4, hasEnough ? 0xFF88AA88 : 0xFFFF7777, false);
+                extractor.text(this.font, Component.literal(badge), badgeX, rowY + 4, badgeColor, false);
+            }
         }
 
         // Action Buttons: Создать / Отмена
         int actionY = dy + 150;
-        int createBg = canCraftAll ? (isHovering(dx + 10, actionY, 80, 16, mouseX, mouseY) ? 0xFF2E7D32 : 0xFF1B5E20) : 0xFF3A3A3A;
-        int createBorder = canCraftAll ? 0xFF4CAF50 : 0xFF555555;
+        int createBg = canCraftAll ? (isHovering(dx + 10, actionY, 80, 16, mouseX, mouseY) ? 0xFF2E7D32 : 0xFF1B5E20) : 0xFF2E2E32;
+        int createBorder = canCraftAll ? 0xFF4CAF50 : 0xFF454550;
         extractor.fill(dx + 10, actionY, dx + 90, actionY + 16, createBg);
         extractor.outline(dx + 10, actionY, 80, 16, createBorder);
         int createTextW = this.font.width("Создать");
@@ -595,6 +670,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 if (wantCraft) {
                     this.dialogPattern = clicked.pattern;
                     this.orderCount = 1;
+                    this.dialogScrollOffset = 0;
                     this.dialogOpen = true;
                     return true;
                 } else if (clicked.storedCount > 0) {
@@ -663,10 +739,20 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         int actionY = dy + 150;
         if (mouseX >= dx + 10 && mouseX <= dx + 90 && mouseY >= actionY && mouseY <= actionY + 16) {
             if (dialogPattern != null && orderCount > 0) {
-                ClientPacketDistributor.sendToServer(new RequestCraftPayload(dialogPattern, orderCount));
-                Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                List<IngredientRequirement> requirements = calculateIngredients(dialogPattern, orderCount);
+                boolean canCraftAll = true;
+                for (IngredientRequirement req : requirements) {
+                    if (!req.isSubCraft() && req.countInStorage() < req.countNeeded()) {
+                        canCraftAll = false;
+                        break;
+                    }
+                }
+                if (canCraftAll) {
+                    ClientPacketDistributor.sendToServer(new RequestCraftPayload(dialogPattern, orderCount));
+                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                    dialogOpen = false;
+                }
             }
-            dialogOpen = false;
             return;
         }
 
@@ -716,6 +802,17 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (dialogOpen && dialogPattern != null) {
+            List<IngredientRequirement> reqs = calculateIngredients(dialogPattern, orderCount);
+            int maxReqScroll = Math.max(0, reqs.size() - 4);
+            if (scrollY > 0) {
+                dialogScrollOffset = Math.max(0, dialogScrollOffset - 1);
+            } else if (scrollY < 0) {
+                dialogScrollOffset = Math.min(maxReqScroll, dialogScrollOffset + 1);
+            }
+            return true;
+        }
+
         List<DisplayEntry> items = getFilteredEntries();
         int maxRows = Math.max(0, (int) Math.ceil((double) items.size() / ITEMS_PER_ROW) - VISIBLE_ROWS);
 

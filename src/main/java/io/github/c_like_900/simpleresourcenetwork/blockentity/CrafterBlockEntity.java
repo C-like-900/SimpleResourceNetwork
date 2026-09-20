@@ -10,7 +10,9 @@ import io.github.c_like_900.simpleresourcenetwork.menu.CrafterMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.Container;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -18,19 +20,28 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 
 /**
  * Block entity for the Autocrafter (Автокрафтер).
- * Holds up to 9 crafting patterns and 1 upgrade slot. Executes automated crafting jobs for the network.
+ * Holds up to 9 crafting patterns. Executes automated crafting jobs for the network.
+ * Supports both internal Crafting Table jobs and Processing jobs (pushing ingredients to external machines/furnaces).
  */
 public class CrafterBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
     private ResourceNetwork network;
@@ -42,46 +53,46 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         }
 
         @Override
-        public int getSlotLimit(int slot) {
-            return 1;
-        }
-
-        @Override
         protected void onContentsChanged(int slot) {
             setChanged();
         }
     };
 
     public record QueuedCraft(int jobId, PatternData pattern, int count) {}
+    private final Deque<QueuedCraft> jobQueue = new ArrayDeque<>();
 
-    private final java.util.Deque<QueuedCraft> jobQueue = new java.util.ArrayDeque<>();
     private int currentJobId = 0;
     private PatternData currentJob = null;
     private int remainingCount = 0;
     private int totalCount = 0;
     private int progress = 0;
+    private boolean waitingForProcessing = false;
 
-    protected final ContainerData dataAccess = new ContainerData() {
+    private final ContainerData dataAccess = new ContainerData() {
         @Override
         public int get(int index) {
             return switch (index) {
                 case 0 -> progress;
                 case 1 -> getSpeedDelay();
                 case 2 -> remainingCount;
-                case 3 -> isBusy() ? 1 : 0;
+                case 3 -> totalCount;
+                case 4 -> (currentJob != null && currentJob.isValid()) ? 1 : 0;
                 default -> 0;
             };
         }
 
         @Override
         public void set(int index, int value) {
-            if (index == 0) progress = value;
-            if (index == 2) remainingCount = value;
+            switch (index) {
+                case 0 -> progress = value;
+                case 2 -> remainingCount = value;
+                case 3 -> totalCount = value;
+            }
         }
 
         @Override
         public int getCount() {
-            return 4;
+            return 5;
         }
     };
 
@@ -148,6 +159,10 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return currentJob != null && remainingCount > 0;
     }
 
+    public boolean isWaitingForProcessing() {
+        return waitingForProcessing;
+    }
+
     public List<PatternData> getAvailablePatterns() {
         List<PatternData> list = new ArrayList<>();
         for (int i = 0; i < patternInventory.getSlots(); i++) {
@@ -177,7 +192,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return Math.max(totalCount, remainingCount);
     }
 
-    public java.util.Deque<QueuedCraft> getJobQueue() {
+    public Deque<QueuedCraft> getJobQueue() {
         return jobQueue;
     }
 
@@ -197,12 +212,31 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.remainingCount = count;
         this.totalCount = count;
         this.progress = 0;
+        this.waitingForProcessing = false;
         setChanged();
         return true;
     }
 
     public boolean startCraft(PatternData pattern, int count) {
         return startCraft(0, pattern, count);
+    }
+
+    private void advanceQueue() {
+        if (!jobQueue.isEmpty()) {
+            QueuedCraft next = jobQueue.poll();
+            currentJobId = next.jobId();
+            currentJob = next.pattern();
+            remainingCount = next.count();
+            totalCount = next.count();
+            progress = 0;
+            waitingForProcessing = false;
+        } else {
+            currentJobId = 0;
+            currentJob = null;
+            totalCount = 0;
+            progress = 0;
+            waitingForProcessing = false;
+        }
     }
 
     public void cancelCraft() {
@@ -212,28 +246,111 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.remainingCount = 0;
         this.totalCount = 0;
         this.progress = 0;
+        this.waitingForProcessing = false;
         setChanged();
     }
 
     public void cancelJob(int jobId) {
         jobQueue.removeIf(q -> q.jobId() == jobId);
         if (currentJobId == jobId) {
-            if (!jobQueue.isEmpty()) {
-                QueuedCraft next = jobQueue.poll();
-                currentJobId = next.jobId();
-                currentJob = next.pattern();
-                remainingCount = next.count();
-                totalCount = next.count();
-                progress = 0;
-            } else {
-                currentJobId = 0;
-                currentJob = null;
-                remainingCount = 0;
-                totalCount = 0;
-                progress = 0;
-            }
+            advanceQueue();
             setChanged();
         }
+    }
+
+    private boolean tryInsertIntoMachine(BlockPos targetPos, Direction facing, ItemStack input) {
+        if (level == null) return false;
+        BlockEntity be = level.getBlockEntity(targetPos);
+
+        // Vanilla Furnace direct check
+        if (be instanceof AbstractFurnaceBlockEntity furnace) {
+            ItemStack slot0 = furnace.getItem(0);
+            if (slot0.isEmpty()) {
+                furnace.setItem(0, input.copy());
+                furnace.setChanged();
+                return true;
+            } else if (ItemStack.isSameItemSameComponents(slot0, input) && slot0.getCount() + input.getCount() <= slot0.getMaxStackSize()) {
+                slot0.grow(input.getCount());
+                furnace.setChanged();
+                return true;
+            }
+            return false;
+        }
+
+        // NeoForge Transfer API (ResourceHandler<ItemResource>)
+        ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
+        if (handler == null) {
+            handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, null);
+        }
+
+        if (handler != null) {
+            ItemStack remainder = ItemUtil.insertItemReturnRemaining(handler, input.copy(), true, null);
+            if (remainder.getCount() == input.getCount()) {
+                return false; // Target machine full / not accepting
+            }
+            ItemUtil.insertItemReturnRemaining(handler, input.copy(), false, null);
+            return true;
+        }
+
+        // Vanilla Container fallback
+        if (be instanceof Container container) {
+            for (int i = 0; i < container.getContainerSize(); i++) {
+                ItemStack inSlot = container.getItem(i);
+                if (inSlot.isEmpty()) {
+                    container.setItem(i, input.copy());
+                    container.setChanged();
+                    return true;
+                } else if (ItemStack.isSameItemSameComponents(inSlot, input) && inSlot.getCount() + input.getCount() <= inSlot.getMaxStackSize()) {
+                    inSlot.grow(input.getCount());
+                    container.setChanged();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private ItemStack tryExtractOutputFromMachine(BlockPos targetPos, Direction facing, ItemStack expectedOutput) {
+        if (level == null) return ItemStack.EMPTY;
+        BlockEntity be = level.getBlockEntity(targetPos);
+
+        // If furnace, check slot 2 (smelting result)
+        if (be instanceof AbstractFurnaceBlockEntity furnace) {
+            ItemStack slot2 = furnace.getItem(2);
+            if (!slot2.isEmpty() && ItemStack.isSameItemSameComponents(slot2, expectedOutput)) {
+                int toTake = Math.min(slot2.getCount(), expectedOutput.getCount());
+                ItemStack taken = slot2.split(toTake);
+                furnace.setChanged();
+                return taken;
+            }
+        }
+
+        // NeoForge Transfer API
+        ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
+        if (handler == null) {
+            handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, null);
+        }
+
+        if (handler != null) {
+            for (int slot = 0; slot < handler.size(); slot++) {
+                ItemResource res = handler.getResource(slot);
+                if (res != null && !res.isEmpty()) {
+                    ItemStack st = ItemUtil.getStack(handler, slot);
+                    if (!st.isEmpty() && ItemStack.isSameItemSameComponents(st, expectedOutput)) {
+                        int toExtract = Math.min(st.getCount(), expectedOutput.getCount());
+                        try (Transaction tx = Transaction.openRoot()) {
+                            int extracted = handler.extract(slot, res, toExtract, tx);
+                            if (extracted > 0) {
+                                tx.commit();
+                                return res.toStack(extracted);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return ItemStack.EMPTY;
     }
 
     public void serverTick() {
@@ -248,11 +365,59 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             }
 
             if (network == null || !network.isActive()) {
-                // Network unavailable or unpowered
                 return;
             }
 
-            // Beginning of craft cycle: pull ingredients
+            // Handle Processing Pattern (feeding external machine / furnace)
+            if (currentJob.isProcessing()) {
+                Direction facing = getBlockState().getValue(CrafterBlock.FACING);
+                BlockPos targetPos = worldPosition.relative(facing);
+
+                if (!waitingForProcessing) {
+                    boolean allAvailable = true;
+                    for (ItemStack input : currentJob.inputs()) {
+                        if (input != null && !input.isEmpty()) {
+                            ItemStack extracted = network.extractItem(input, input.getCount(), true);
+                            if (extracted.getCount() < input.getCount()) {
+                                allAvailable = false;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!allAvailable) return;
+
+                    // Push inputs into machine
+                    for (ItemStack input : currentJob.inputs()) {
+                        if (input != null && !input.isEmpty()) {
+                            boolean accepted = tryInsertIntoMachine(targetPos, facing, input);
+                            if (accepted) {
+                                network.extractItem(input, input.getCount(), false);
+                                waitingForProcessing = true;
+                            } else {
+                                return; // Wait until machine is ready
+                            }
+                        }
+                    }
+                } else {
+                    // Check if machine finished and produced output
+                    ItemStack extracted = tryExtractOutputFromMachine(targetPos, facing, currentJob.output());
+                    if (!extracted.isEmpty()) {
+                        network.insertItem(extracted, false);
+                        remainingCount--;
+                        waitingForProcessing = false;
+                        progress = 0;
+
+                        if (remainingCount <= 0) {
+                            advanceQueue();
+                        }
+                        setChanged();
+                    }
+                }
+                return;
+            }
+
+            // Standard Crafting Table recipe
             if (progress == 0) {
                 boolean allAvailable = true;
                 for (ItemStack input : currentJob.inputs()) {
@@ -266,11 +431,9 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 }
 
                 if (!allAvailable) {
-                    // Cannot craft next item, wait until resources are available
                     return;
                 }
 
-                // Extract ingredients for real
                 for (ItemStack input : currentJob.inputs()) {
                     if (input != null && !input.isEmpty()) {
                         network.extractItem(input, input.getCount(), false);
@@ -280,11 +443,9 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
             progress++;
             if (progress >= getSpeedDelay()) {
-                // Completed one craft cycle
                 ItemStack result = currentJob.output().copy();
                 ItemStack remaining = network.insertItem(result, false);
 
-                // If network storage full, drop remaining
                 if (!remaining.isEmpty()) {
                     net.minecraft.world.Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 1.0, worldPosition.getZ() + 0.5, remaining);
                 }
@@ -293,18 +454,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 progress = 0;
 
                 if (remainingCount <= 0) {
-                    if (!jobQueue.isEmpty()) {
-                        QueuedCraft next = jobQueue.poll();
-                        currentJobId = next.jobId();
-                        currentJob = next.pattern();
-                        remainingCount = next.count();
-                        totalCount = next.count();
-                        progress = 0;
-                    } else {
-                        currentJobId = 0;
-                        currentJob = null;
-                        totalCount = 0;
-                    }
+                    advanceQueue();
                 }
                 setChanged();
             }
@@ -327,6 +477,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         output.putInt("RemainingCount", remainingCount);
         output.putInt("TotalCount", totalCount);
         output.putInt("Progress", progress);
+        output.putBoolean("WaitingForProcessing", waitingForProcessing);
         if (currentJob != null) {
             output.store("CurrentJob", PatternData.CODEC, currentJob);
         }
@@ -341,6 +492,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.remainingCount = input.getIntOr("RemainingCount", 0);
         this.totalCount = input.getIntOr("TotalCount", this.remainingCount);
         this.progress = input.getIntOr("Progress", 0);
+        this.waitingForProcessing = input.getBooleanOr("WaitingForProcessing", false);
         this.currentJob = input.read("CurrentJob", PatternData.CODEC).orElse(null);
     }
 }
