@@ -6,14 +6,23 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
+import java.util.List;
+import java.util.Optional;
+
 /**
  * Screen for the Network Interface block.
- * Shows 9 configuration filter slots (top) and 9 physical buffer slots (bottom).
+ * Sleek industrial dark-steel design matching the rest of the mod:
+ * - Row 1 (y=30): 9 Filter slots (network request configuration)
+ * - Row 2 (y=63): 9 Buffer storage slots (physical items supplied by network)
+ * - Player inventory & hotbar (y=96, y=154)
  */
 public class InterfaceScreen extends AbstractContainerScreen<InterfaceMenu> {
 
     public InterfaceScreen(InterfaceMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 176, 178);
+        super(menu, playerInventory, title, 176, 180);
+        this.titleLabelX = 8;
+        this.titleLabelY = 6;
+        this.inventoryLabelX = 8;
         this.inventoryLabelY = 85;
     }
 
@@ -23,59 +32,82 @@ public class InterfaceScreen extends AbstractContainerScreen<InterfaceMenu> {
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Dark industrial background panel
-        extractor.fill(x, y, x + imageWidth, y + imageHeight, 0xFF2B2B2B);
-        extractor.outline(x, y, imageWidth, imageHeight, 0xFF1B6B40);
-        extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF181818);
+        // Main industrial chassis - Dark steel
+        extractor.fill(x, y, x + imageWidth, y + imageHeight, 0xFF2A2A2E);
+        extractor.outline(x, y, imageWidth, imageHeight, 0xFF4A4A52);
+        extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF18181A);
 
         // Header bar
-        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF1B3D2B);
+        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF202024);
+        extractor.outline(x + 2, y + 2, imageWidth - 4, 13, 0xFF3E3E44);
 
-        // 9 Filter slots backdrop (Row 1 at y = 25)
+        // Row 1: 9 Filter slots backdrop (at y=29, slot at y=30)
         for (int i = 0; i < 9; i++) {
             int px = x + 7 + i * 18;
-            int py = y + 25;
-            extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E1E);
-            extractor.outline(px, py, 18, 18, 0xFF2277AA); // Blue/Cyan outline for ghost/filter
+            int py = y + 29;
+            extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E22);
+            extractor.outline(px, py, 18, 18, 0xFF5A5A66); // Clean metallic frame
         }
 
-        // 9 Buffer slots backdrop (Row 2 at y = 55)
+        // Row 2: 9 Buffer slots backdrop (at y=62, slot at y=63)
         for (int i = 0; i < 9; i++) {
             int px = x + 7 + i * 18;
-            int py = y + 55;
-            extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E1E);
-            extractor.outline(px, py, 18, 18, 0xFF1F804C); // Green outline for physical buffer
+            int py = y + 62;
+            extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E22);
+            extractor.outline(px, py, 18, 18, 0xFF3E3E44); // Standard storage slot frame
         }
 
-        // Player Inventory backdrop
+        // Player Inventory backdrop (3 rows x 9 cols at startX = x + 7, startY = y + 95)
         int startX = x + 7;
         int startY = y + 95;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 int px = startX + col * 18;
                 int py = startY + row * 18;
-                extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E1E);
-                extractor.outline(px, py, 18, 18, 0xFF444444);
+                extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E22);
+                extractor.outline(px, py, 18, 18, 0xFF35353C);
             }
         }
 
-        // Hotbar backdrop
-        int hotbarY = startY + 58;
+        // Player Hotbar backdrop (1 row x 9 cols at y = 153)
+        int hotbarY = y + 153;
         for (int col = 0; col < 9; col++) {
             int px = startX + col * 18;
-            extractor.fill(px, hotbarY, px + 18, hotbarY + 18, 0xFF1E1E1E);
-            extractor.outline(px, hotbarY, 18, 18, 0xFF555555);
+            extractor.fill(px, hotbarY, px + 18, hotbarY + 18, 0xFF1E1E22);
+            extractor.outline(px, hotbarY, 18, 18, 0xFF35353C);
         }
     }
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        extractor.text(this.font, this.title, 8, 5, 0xFF66FFAA, false);
+        // Window Title
+        extractor.text(this.font, this.title, this.titleLabelX, this.titleLabelY, 0xFFE0E0E0, false);
 
         // Section labels
-        extractor.text(this.font, Component.literal("Фильтр (заказ):"), 8, 16, 0xFF88CCEE, false);
-        extractor.text(this.font, Component.literal("Буфер (хранилище):"), 8, 46, 0xFF88EEAA, false);
+        extractor.text(this.font, Component.literal("Фильтр (заказ из сети):"), 8, 18, 0xFFA0A0A0, false);
+        extractor.text(this.font, Component.literal("Буфер (физический склад):"), 8, 51, 0xFFA0A0A0, false);
 
-        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
+        // Inventory title
+        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFFA0A0A0, false);
+    }
+
+    @Override
+    protected void extractTooltip(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
+        super.extractTooltip(extractor, mouseX, mouseY);
+        if (this.menu.getCarried().isEmpty() && this.hoveredSlot != null && !this.hoveredSlot.hasItem()) {
+            if (this.hoveredSlot.index < 9) {
+                extractor.setTooltipForNextFrame(this.font, List.of(
+                        Component.literal("§6Слот фильтра (Заказ из сети)"),
+                        Component.literal("§7Кликните предметом из руки для задания фильтра"),
+                        Component.literal("§8ЛКМ - очистить, ПКМ - уменьшить кол-во")
+                ), Optional.empty(), mouseX, mouseY);
+            } else if (this.hoveredSlot.index < 18) {
+                extractor.setTooltipForNextFrame(this.font, List.of(
+                        Component.literal("§bБуфер интерфейса (Физический склад)"),
+                        Component.literal("§7Сюда сеть поставляет заказанные предметы"),
+                        Component.literal("§8Внешние трубы и механизмы могут забирать отсюда")
+                ), Optional.empty(), mouseX, mouseY);
+            }
+        }
     }
 }

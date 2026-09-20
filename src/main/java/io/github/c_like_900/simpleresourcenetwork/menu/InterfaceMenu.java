@@ -12,10 +12,10 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Menu for the Network Interface block.
- * - Slots 0..8: Filter slots (ghost/phantom config)
- * - Slots 9..17: Buffer storage slots (physical storage)
- * - Slots 18..44: Player inventory
- * - Slots 45..53: Player hotbar
+ * - Slots 0..8: Filter slots (ghost/phantom config at y=30)
+ * - Slots 9..17: Buffer storage slots (physical storage at y=63)
+ * - Slots 18..44: Player inventory (at y=96)
+ * - Slots 45..53: Player hotbar (at y=154)
  */
 public class InterfaceMenu extends AbstractContainerMenu {
     private final InterfaceBlockEntity blockEntity;
@@ -32,9 +32,9 @@ public class InterfaceMenu extends AbstractContainerMenu {
         this.blockEntity = blockEntity;
 
         if (blockEntity != null) {
-            // Row 1: Filter slots (0..8) at y=26
+            // Row 1: Filter slots (0..8) at y=30
             for (int i = 0; i < 9; i++) {
-                this.addSlot(new Slot(blockEntity.getFilterInventory(), i, 8 + i * 18, 26) {
+                this.addSlot(new Slot(blockEntity.getFilterInventory(), i, 8 + i * 18, 30) {
                     @Override
                     public int getMaxStackSize() {
                         return 64;
@@ -47,9 +47,9 @@ public class InterfaceMenu extends AbstractContainerMenu {
                 });
             }
 
-            // Row 2: Buffer slots (9..17) at y=56
+            // Row 2: Buffer slots (9..17) at y=63
             for (int i = 0; i < 9; i++) {
-                this.addSlot(new Slot(blockEntity.getBufferInventory(), i, 8 + i * 18, 56));
+                this.addSlot(new Slot(blockEntity.getBufferInventory(), i, 8 + i * 18, 63));
             }
         }
 
@@ -82,12 +82,16 @@ public class InterfaceMenu extends AbstractContainerMenu {
 
             if (input == ContainerInput.QUICK_MOVE || input == ContainerInput.THROW) {
                 slot.set(ItemStack.EMPTY);
+                if (blockEntity != null) blockEntity.setChanged();
+                broadcastChanges();
                 return;
             }
 
             if (input == ContainerInput.SWAP) {
                 ItemStack hotbarStack = player.getInventory().getItem(button);
                 slot.set(hotbarStack.isEmpty() ? ItemStack.EMPTY : hotbarStack.copyWithCount(hotbarStack.getCount()));
+                if (blockEntity != null) blockEntity.setChanged();
+                broadcastChanges();
                 return;
             }
 
@@ -109,13 +113,21 @@ public class InterfaceMenu extends AbstractContainerMenu {
                     }
                 } else {
                     if (button == 1) {
-                        // Right-click with item: set 1
-                        slot.set(carried.copyWithCount(1));
+                        // Right-click with item:
+                        // If empty or different item: set 1. If same item: increment count by 1.
+                        if (!slot.hasItem() || !ItemStack.isSameItemSameComponents(slot.getItem(), carried)) {
+                            slot.set(carried.copyWithCount(1));
+                        } else {
+                            int newCount = Math.min(carried.getMaxStackSize(), slot.getItem().getCount() + 1);
+                            slot.set(carried.copyWithCount(newCount));
+                        }
                     } else {
                         // Left-click with item: set count of carried stack
                         slot.set(carried.copyWithCount(carried.getCount()));
                     }
                 }
+                if (blockEntity != null) blockEntity.setChanged();
+                broadcastChanges();
                 return;
             }
             return;
@@ -135,6 +147,8 @@ public class InterfaceMenu extends AbstractContainerMenu {
             if (index >= 0 && index < 9) {
                 // Filter slot clicked: clear it
                 slot.set(ItemStack.EMPTY);
+                if (blockEntity != null) blockEntity.setChanged();
+                broadcastChanges();
                 return ItemStack.EMPTY;
             } else if (index >= 9 && index < 18) {
                 // Buffer slot clicked: move to player inventory (18..54)
