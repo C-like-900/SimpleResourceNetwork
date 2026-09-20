@@ -8,7 +8,7 @@ import net.minecraft.world.entity.player.Inventory;
 
 /**
  * Screen for the Pattern Provider (Поставщик шаблонов / Автокрафтер).
- * Displays sent input, expected outputs, progress, 4 return/input slots, and 3x3 pattern inventory.
+ * Displays inputs on the left, arrow, 1 expected craft output on the right, return buffer, and 3x3 pattern inventory.
  */
 public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
     public CrafterScreen(CrafterMenu menu, Inventory playerInventory, Component title) {
@@ -38,21 +38,22 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         extractor.fill(panelX, panelY, panelX + 122, panelY + 70, 0xFF1E1E22);
         extractor.outline(panelX, panelY, 122, 70, 0xFF3E3E44);
 
-        // Slot "Отдано" (Sent Input) at x=18, y=20
-        int sentX = x + 18;
-        int sentY = y + 20;
-        extractor.fill(sentX, sentY, sentX + 18, sentY + 18, 0xFF141414);
-        extractor.outline(sentX, sentY, 18, 18, 0xFFFFAA00);
+        int slotY = y + 20;
 
-        // Arrow ➔ at x=41, y=25
-        extractor.text(this.font, Component.literal("➔"), x + 41, y + 25, 0xFFFFAA00, false);
-
-        // Slots "Ожидает" (Expected Outputs 1..3) at x=54, 72, 90, y=20
+        // 3 Slots "Вход" (Recipe Inputs 1..3) at x=18, 36, 54
         for (int i = 0; i < 3; i++) {
-            int expX = x + 54 + i * 18;
-            extractor.fill(expX, sentY, expX + 18, sentY + 18, 0xFF141414);
-            extractor.outline(expX, sentY, 18, 18, 0xFF00E5FF);
+            int inX = x + 18 + i * 18;
+            extractor.fill(inX, slotY, inX + 18, slotY + 18, 0xFF141414);
+            extractor.outline(inX, slotY, 18, 18, 0xFFFFAA00);
         }
+
+        // Arrow ➔ at x=74, y=25
+        extractor.text(this.font, Component.literal("➔"), x + 74, y + 25, 0xFFFFAA00, false);
+
+        // 1 Slot "Ожидается" (Expected Target Output) at x=90, y=20
+        int expX = x + 90;
+        extractor.fill(expX, slotY, expX + 18, slotY + 18, 0xFF141414);
+        extractor.outline(expX, slotY, 18, 18, 0xFF00E5FF);
 
         // Progress bar (x=18, y=41, width=90, height=5)
         int pbX = x + 18;

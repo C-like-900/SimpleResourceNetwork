@@ -19,14 +19,14 @@ import java.util.List;
 
 /**
  * Menu for the Pattern Provider (Поставщик шаблонов / Автокрафтер).
- * Provides 9 pattern slots, sent item preview, 3 expected output previews, and 4 return/input buffer slots.
+ * Displays up to 3 recipe inputs, 1 expected craft output, and 4 return/input buffer slots.
  */
 public class CrafterMenu extends AbstractContainerMenu {
     private final CrafterBlockEntity blockEntity;
     private final ContainerData data;
 
-    private final Container sentContainer = new SimpleContainer(1);
-    private final Container expectedContainer = new SimpleContainer(3);
+    private final Container inputsContainer = new SimpleContainer(3);
+    private final Container expectedContainer = new SimpleContainer(1);
 
     // Client constructor
     public CrafterMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
@@ -43,11 +43,11 @@ public class CrafterMenu extends AbstractContainerMenu {
         this.addDataSlots(data);
 
         if (blockEntity != null) {
-            sentContainer.setItem(0, blockEntity.getLastSentInput());
-            List<ItemStack> expected = blockEntity.getExpectedOutputs();
+            List<ItemStack> inputs = blockEntity.getInputsForDisplay();
             for (int i = 0; i < 3; i++) {
-                expectedContainer.setItem(i, (i < expected.size()) ? expected.get(i) : ItemStack.EMPTY);
+                inputsContainer.setItem(i, (i < inputs.size()) ? inputs.get(i) : ItemStack.EMPTY);
             }
+            expectedContainer.setItem(0, blockEntity.getExpectedOutput());
         }
 
         // Slots 0..8: 9 Pattern Slots (3x3 at x=145, y=21)
@@ -68,22 +68,9 @@ public class CrafterMenu extends AbstractContainerMenu {
             }
         }
 
-        // Slot 9: Sent Display Slot (read-only, at x=19, y=21)
-        this.addSlot(new Slot(sentContainer, 0, 19, 21) {
-            @Override
-            public boolean mayPlace(ItemStack stack) {
-                return false;
-            }
-
-            @Override
-            public boolean mayPickup(Player player) {
-                return false;
-            }
-        });
-
-        // Slots 10..12: 3 Expected Display Slots (read-only, at x=55, 73, 91, y=21)
+        // Slots 9..11: 3 Input Display Slots (read-only, at x=19, 37, 55, y=21)
         for (int i = 0; i < 3; i++) {
-            this.addSlot(new Slot(expectedContainer, i, 55 + i * 18, 21) {
+            this.addSlot(new Slot(inputsContainer, i, 19 + i * 18, 21) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return false;
@@ -95,6 +82,19 @@ public class CrafterMenu extends AbstractContainerMenu {
                 }
             });
         }
+
+        // Slot 12: 1 Expected Output Display Slot (read-only, at x=91, y=21)
+        this.addSlot(new Slot(expectedContainer, 0, 91, 21) {
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return false;
+            }
+
+            @Override
+            public boolean mayPickup(Player player) {
+                return false;
+            }
+        });
 
         // Slots 13..16: 4 Return / Input Slots (at x=19, 37, 55, 73, y=70)
         for (int i = 0; i < 4; i++) {
@@ -154,16 +154,16 @@ public class CrafterMenu extends AbstractContainerMenu {
     public void broadcastChanges() {
         super.broadcastChanges();
         if (blockEntity != null) {
-            ItemStack sent = blockEntity.getLastSentInput();
-            if (!ItemStack.matches(sentContainer.getItem(0), sent)) {
-                sentContainer.setItem(0, sent);
-            }
-            List<ItemStack> expected = blockEntity.getExpectedOutputs();
+            List<ItemStack> inputs = blockEntity.getInputsForDisplay();
             for (int i = 0; i < 3; i++) {
-                ItemStack exp = (i < expected.size()) ? expected.get(i) : ItemStack.EMPTY;
-                if (!ItemStack.matches(expectedContainer.getItem(i), exp)) {
-                    expectedContainer.setItem(i, exp);
+                ItemStack in = (i < inputs.size()) ? inputs.get(i) : ItemStack.EMPTY;
+                if (!ItemStack.matches(inputsContainer.getItem(i), in)) {
+                    inputsContainer.setItem(i, in);
                 }
+            }
+            ItemStack expected = blockEntity.getExpectedOutput();
+            if (!ItemStack.matches(expectedContainer.getItem(0), expected)) {
+                expectedContainer.setItem(0, expected);
             }
         }
     }

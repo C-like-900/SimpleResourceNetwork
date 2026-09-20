@@ -167,18 +167,25 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return returnInventory;
     }
 
-    public ItemStack getLastSentInput() {
-        if (currentJob == null) return ItemStack.EMPTY;
-        if (!lastSentInput.isEmpty()) return lastSentInput;
+    public List<ItemStack> getInputsForDisplay() {
+        if (currentJob == null || !currentJob.isValid()) return List.of();
+        Map<String, ItemStack> consolidated = new LinkedHashMap<>();
         for (ItemStack in : currentJob.inputs()) {
-            if (in != null && !in.isEmpty()) return in;
+            if (in != null && !in.isEmpty()) {
+                String key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(in.getItem()).toString();
+                if (consolidated.containsKey(key)) {
+                    consolidated.get(key).grow(in.getCount());
+                } else {
+                    consolidated.put(key, in.copy());
+                }
+            }
         }
-        return ItemStack.EMPTY;
+        return new ArrayList<>(consolidated.values());
     }
 
-    public List<ItemStack> getExpectedOutputs() {
-        if (currentJob == null || !currentJob.isValid()) return List.of();
-        return currentJob.outputs();
+    public ItemStack getExpectedOutput() {
+        if (currentJob == null || !currentJob.isValid()) return ItemStack.EMPTY;
+        return currentJob.output();
     }
 
     public int getSpeedDelay() {
@@ -687,14 +694,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             ItemStack inReturn = returnInventory.getStackInSlot(i);
             if (!inReturn.isEmpty()) {
                 if (waitingForOutput && currentJob != null && currentJob.isProcessing()) {
-                    boolean matches = false;
-                    for (ItemStack exp : currentJob.outputs()) {
-                        if (ItemStack.isSameItemSameComponents(inReturn, exp)) {
-                            matches = true;
-                            break;
-                        }
-                    }
-                    if (matches) {
+                    if (ItemStack.isSameItemSameComponents(inReturn, currentJob.output())) {
                         int outputCount = Math.max(1, currentJob.output().getCount());
                         int cycles = Math.max(1, inReturn.getCount() / outputCount);
                         remainingCount = Math.max(0, remainingCount - cycles);
@@ -856,26 +856,17 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     public void receiveCraftedOutput(ItemStack stack) {
         if (stack.isEmpty()) return;
 
-        // If it is a processing job (Furnace/machine), check against all expected outputs!
-        if (currentJob != null && currentJob.isProcessing()) {
-            boolean matches = false;
-            for (ItemStack exp : currentJob.outputs()) {
-                if (ItemStack.isSameItemSameComponents(stack, exp)) {
-                    matches = true;
-                    break;
-                }
-            }
-            if (matches) {
-                int outputCount = Math.max(1, currentJob.output().getCount());
-                int cyclesFinished = Math.max(1, stack.getCount() / outputCount);
-                remainingCount = Math.max(0, remainingCount - cyclesFinished);
-                waitingForOutput = false;
-                waitingForMachine = false;
+        // If it is a processing job (Furnace/machine), ONLY the expected output completes the craft step!
+        if (currentJob != null && currentJob.isProcessing() && ItemStack.isSameItemSameComponents(stack, currentJob.output())) {
+            int outputCount = Math.max(1, currentJob.output().getCount());
+            int cyclesFinished = Math.max(1, stack.getCount() / outputCount);
+            remainingCount = Math.max(0, remainingCount - cyclesFinished);
+            waitingForOutput = false;
+            waitingForMachine = false;
 
-                if (remainingCount <= 0) {
-                    returnMemoryBufferToNetwork();
-                    advanceQueue();
-                }
+            if (remainingCount <= 0) {
+                returnMemoryBufferToNetwork();
+                advanceQueue();
             }
         }
 
