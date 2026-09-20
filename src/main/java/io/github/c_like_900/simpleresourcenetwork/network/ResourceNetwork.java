@@ -18,6 +18,8 @@ public class ResourceNetwork {
     private final BlockPos controllerPos;
     private final Set<BlockPos> connectedNodes = new HashSet<>();
     private final List<IStorageNode> storageNodes = new ArrayList<>();
+    private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.ImportBusBlockEntity> importBuses = new ArrayList<>();
+    private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.ExportBusBlockEntity> exportBuses = new ArrayList<>();
     private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity> crafters = new ArrayList<>();
     private boolean active = true;
 
@@ -36,7 +38,7 @@ public class ResourceNetwork {
     }
 
     public io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity getController() {
-        if (level != null && controllerPos != null) {
+        if (level != null) {
             net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(controllerPos);
             if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity controller) {
                 return controller;
@@ -69,6 +71,18 @@ public class ResourceNetwork {
         return Math.max(1, count);
     }
 
+    public int getImportBusCount() {
+        return (int) importBuses.stream().filter(b -> b != null && !b.isRemoved()).count();
+    }
+
+    public int getExportBusCount() {
+        return (int) exportBuses.stream().filter(b -> b != null && !b.isRemoved()).count();
+    }
+
+    public int getCrafterCount() {
+        return (int) crafters.stream().filter(c -> c != null && !c.isRemoved()).count();
+    }
+
     public void clear() {
         for (BlockPos pos : connectedNodes) {
             if (level != null && !pos.equals(controllerPos)) {
@@ -83,6 +97,8 @@ public class ResourceNetwork {
         connectedNodes.clear();
         connectedNodes.add(controllerPos);
         storageNodes.clear();
+        importBuses.clear();
+        exportBuses.clear();
         crafters.clear();
     }
 
@@ -91,6 +107,16 @@ public class ResourceNetwork {
         node.setNetwork(this);
         if (node instanceof IStorageNode storageNode) {
             addStorageNode(storageNode);
+        }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ImportBusBlockEntity importBus) {
+            if (!importBuses.contains(importBus)) {
+                importBuses.add(importBus);
+            }
+        }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ExportBusBlockEntity exportBus) {
+            if (!exportBuses.contains(exportBus)) {
+                exportBuses.add(exportBus);
+            }
         }
         if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter) {
             if (!crafters.contains(crafter)) {
@@ -104,6 +130,12 @@ public class ResourceNetwork {
         node.setNetwork(null);
         if (node instanceof IStorageNode storageNode) {
             storageNodes.remove(storageNode);
+        }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ImportBusBlockEntity importBus) {
+            importBuses.remove(importBus);
+        }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ExportBusBlockEntity exportBus) {
+            exportBuses.remove(exportBus);
         }
         if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter) {
             crafters.remove(crafter);

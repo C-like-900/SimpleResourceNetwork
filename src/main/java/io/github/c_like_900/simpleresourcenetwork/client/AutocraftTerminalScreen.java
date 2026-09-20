@@ -79,6 +79,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
     @Override
     public void extractBackground(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
+        extractor.fillGradient(0, 0, this.width, this.height, 0xC0101010, 0xD0101010);
         int x = this.leftPos;
         int y = this.topPos;
 
@@ -90,7 +91,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         // Header bar
         extractor.fill(x + 5, y + 4, x + this.imageWidth - 5, y + 17, 0xFF202024);
         extractor.outline(x + 5, y + 4, this.imageWidth - 10, 13, 0xFF3E3E44);
-        extractor.text(this.font, Component.literal("Монитор автокрафта").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), x + 8, y + 6, 0xFFFFAA00, false);
 
         List<ActiveCraftRecord> jobs = this.menu.getActiveJobs();
         String countText = "Задач: " + jobs.size();
@@ -106,13 +106,14 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         extractor.outline(listX, listY, listW, listH, 0xFF35353C);
 
         if (jobs.isEmpty()) {
-            // Empty state message
+            // Hi-tech empty monitor screen
             String empty1 = "Нет активных процессов автокрафта";
             String empty2 = "Закажите крафт в терминале сети (+)";
             int w1 = this.font.width(empty1);
             int w2 = this.font.width(empty2);
-            extractor.text(this.font, Component.literal(empty1).withStyle(ChatFormatting.GRAY), listX + (listW - w1) / 2, listY + 38, 0xFFAAAAAA, false);
-            extractor.text(this.font, Component.literal(empty2).withStyle(ChatFormatting.DARK_GRAY), listX + (listW - w2) / 2, listY + 52, 0xFF777777, false);
+            extractor.text(this.font, Component.literal("⚙").withStyle(ChatFormatting.GOLD), listX + listW / 2 - 4, listY + 26, 0xFFFFAA00, false);
+            extractor.text(this.font, Component.literal(empty1).withStyle(ChatFormatting.GRAY), listX + (listW - w1) / 2, listY + 42, 0xFFAAAAAA, false);
+            extractor.text(this.font, Component.literal(empty2).withStyle(ChatFormatting.DARK_GRAY), listX + (listW - w2) / 2, listY + 56, 0xFF777777, false);
         } else {
             int maxScroll = Math.max(0, jobs.size() - VISIBLE_JOBS);
             int startIndex = Math.min(scrollOffset, maxScroll);
@@ -189,9 +190,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
             }
         }
 
-        // Inventory label
-        extractor.text(this.font, Component.literal("Инвентарь"), x + 8, y + 129, 0xFFB0B0B8, false);
-
         // Player Inventory Grid backdrop (3 rows x 9 columns at y=139)
         int pStartX = x + 7;
         int pStartY = y + 139;
@@ -211,5 +209,11 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
             extractor.fill(sx, hotbarY, sx + 18, hotbarY + 18, 0xFF1E1E22);
             extractor.outline(sx, hotbarY, 18, 18, 0xFF35353C);
         }
+    }
+
+    @Override
+    protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
+        extractor.text(this.font, this.title, 8, 6, 0xFFFFAA00, false);
+        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }
 }

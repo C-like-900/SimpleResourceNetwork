@@ -189,7 +189,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 String key = BuiltInRegistries.ITEM.getKey(p.output().getItem()).toString();
                 if (!addedItemKeys.contains(key)) {
                     addedItemKeys.add(key);
-                    list.add(new DisplayEntry(p.output().copyWithCount(0), true, p, 0));
+                    list.add(new DisplayEntry(p.output().copyWithCount(1), true, p, 0));
                 }
             }
         }
@@ -275,8 +275,23 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         return requirements;
     }
 
+    public static String formatCount(int count) {
+        if (count < 1000) {
+            return String.valueOf(count);
+        } else if (count < 10000) {
+            String s = String.format(java.util.Locale.ROOT, "%.1fk", count / 1000.0);
+            return s.endsWith(".0k") ? (count / 1000) + "k" : s;
+        } else if (count < 1000000) {
+            return (count / 1000) + "k";
+        } else {
+            String s = String.format(java.util.Locale.ROOT, "%.1fM", count / 1000000.0);
+            return s.endsWith(".0M") ? (count / 1000000) + "M" : s;
+        }
+    }
+
     @Override
     public void extractBackground(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
+        extractor.fillGradient(0, 0, this.width, this.height, 0xC0101010, 0xD0101010);
         int x = this.leftPos;
         int y = this.topPos;
 
@@ -361,12 +376,12 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             extractor.item(entry.stack, itemX, itemY);
 
             if (entry.storedCount > 0) {
-                extractor.itemDecorations(this.font, entry.stack, itemX, itemY, String.valueOf(entry.storedCount));
+                extractor.itemDecorations(this.font, entry.stack, itemX, itemY, formatCount(entry.storedCount));
             }
 
-            // Bold '+' plus sign badge for craftable items
+            // Bold '+' plus sign badge in top-left corner so it never collides with item counts
             if (entry.isCraftable) {
-                extractor.text(this.font, Component.literal("+").withStyle(ChatFormatting.BOLD), itemX + 11, itemY + 8, 0xFFFFAA00, true);
+                extractor.text(this.font, Component.literal("+").withStyle(ChatFormatting.BOLD), itemX + 1, itemY + 0, 0xFFFFAA00, true);
             }
         }
 
@@ -540,8 +555,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 // 2. OR item is craftable and has 0 stored
                 // 3. OR Shift is held and item is craftable
                 // 4. OR Middle-click (button 2) on craftable item
-                // 5. OR Clicked on or near the '+' badge (bottom-right of slot)
-                boolean clickedBadge = (mouseX >= itemX + 9 && mouseY >= itemY + 7);
+                // 5. OR Clicked on or near the '+' badge (top-left of slot)
+                boolean clickedBadge = (mouseX >= itemX && mouseX <= itemX + 8 && mouseY >= itemY && mouseY <= itemY + 8);
                 boolean wantCraft = clicked.isCraftable && (currentTab == TabFilter.CRAFTABLE || clicked.storedCount == 0 || event.hasShiftDown() || button == 2 || clickedBadge);
 
                 if (wantCraft) {

@@ -17,7 +17,7 @@
   "gui.simple_resource_network.import_bus": "Import Bus",
   "gui.simple_resource_network.export_bus": "Export Bus",
   "gui.simple_resource_network.pattern_terminal": "Pattern Terminal",
-  "gui.simple_resource_network.crafter": "Network Crafter",
+  "gui.simple_resource_network.crafter": "Crafter",
   "gui.simple_resource_network.autocraft_terminal": "Autocraft Terminal",
 
   "item.simple_resource_network.upgrade_iron": "Iron Network Upgrade",

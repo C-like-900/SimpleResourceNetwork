@@ -62,6 +62,7 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
+        extractor.fillGradient(0, 0, this.width, this.height, 0xC0101010, 0xD0101010);
         int x = this.leftPos;
         int y = this.topPos;
 
