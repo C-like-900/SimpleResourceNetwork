@@ -44,8 +44,8 @@ public class NetworkLinkerRenderer {
 
     private static int tickCounter = 0;
 
-    public static final int COLOR_ACTIVE_LIGHT_BLUE = 0xFF4DE2FF; // Светлый голубой для рабочей связи
-    public static final int COLOR_INACTIVE_BLUE = 0xFF207088;     // Приглушенный синий для неактивной связи
+    public static final int COLOR_ACTIVE_LIGHT_BLUE = 0xFF38A5FF; // Чистый яркий небесно-голубой (Sky Blue, #38A5FF)
+    public static final int COLOR_INACTIVE_BLUE = 0xFF38A5FF;     // Соединения всегда голубые (Sky Blue)
     public static final int COLOR_SETUP_ORANGE = 0xFFFF9500;      // Яркий оранжевый при связывании
     public static final int COLOR_SETUP_WARN_RED = 0xFFFF2222;    // Предупреждающий красный при превышении дальности
 
@@ -58,7 +58,7 @@ public class NetworkLinkerRenderer {
      */
     public static int getHighlightColor(int color) {
         if (color == COLOR_ACTIVE_LIGHT_BLUE) {
-            return 0xFF7AEBFF;
+            return 0xFF80CAFF;
         }
         int r = (color >> 16) & 0xFF;
         int g = (color >> 8) & 0xFF;
@@ -74,7 +74,7 @@ public class NetworkLinkerRenderer {
      */
     public static int getDimmerColor(int color) {
         if (color == COLOR_ACTIVE_LIGHT_BLUE) {
-            return COLOR_INACTIVE_BLUE;
+            return 0xFF2A84C8;
         }
         int r = (color >> 16) & 0xFF;
         int g = (color >> 8) & 0xFF;
@@ -338,7 +338,7 @@ public class NetworkLinkerRenderer {
         Vec3 v = dir.cross(u).normalize();
 
         // Solid cable radius: 0.038 blocks = 3.8 cm radius (7.6 cm thick cable)
-        double radius = active ? 0.038 : 0.028;
+        double radius = 0.038;
 
         int numSides = 8;
         Vec3[] ring1 = new Vec3[numSides];
