@@ -118,6 +118,10 @@ public class ResourceNetwork {
         return (int) interfaces.stream().filter(i -> i != null && !i.isRemoved()).count();
     }
 
+    public int getTransceiverCount() {
+        return (int) transceivers.stream().filter(t -> t != null && !t.isRemoved()).count();
+    }
+
     public void clear() {
         for (INetworkNode node : allNodes) {
             if (node != null && node != getController()) {

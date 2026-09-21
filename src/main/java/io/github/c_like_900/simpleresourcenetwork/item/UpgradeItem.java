@@ -15,11 +15,11 @@ import java.util.function.Consumer;
  */
 public class UpgradeItem extends Item {
     public enum Tier {
-        IRON(1, 12, 16, 0.15, 50_000, "item.simple_resource_network.upgrade_iron.desc"),
-        GOLD(2, 8, 32, 0.30, 100_000, "item.simple_resource_network.upgrade_gold.desc"),
-        DIAMOND(3, 4, 64, 0.50, 250_000, "item.simple_resource_network.upgrade_diamond.desc"),
-        NETHERITE(4, 2, 192, 0.70, 500_000, "item.simple_resource_network.upgrade_netherite.desc"),
-        END(5, 1, 1728, 0.85, 1_000_000, "item.simple_resource_network.upgrade_end.desc");
+        IRON(1, 12, 16, 0.0, 50_000, "item.simple_resource_network.upgrade_iron.desc"),
+        GOLD(2, 8, 32, 0.0, 100_000, "item.simple_resource_network.upgrade_gold.desc"),
+        DIAMOND(3, 4, 64, 0.0, 250_000, "item.simple_resource_network.upgrade_diamond.desc"),
+        NETHERITE(4, 2, 192, 0.0, 500_000, "item.simple_resource_network.upgrade_netherite.desc"),
+        END(5, 1, 1728, 0.0, 1_000_000, "item.simple_resource_network.upgrade_end.desc");
 
         private final int level;
         private final int tickDelay;
@@ -82,6 +82,6 @@ public class UpgradeItem extends Item {
                 : tier.getStackSize() + " шт.";
         tooltipAdder.accept(Component.literal("§7• Скорость: §fкаждые " + tier.getTickDelay() + " такта(ов)"));
         tooltipAdder.accept(Component.literal("§7• Передача: §e" + stackInfo));
-        tooltipAdder.accept(Component.literal("§7• Энергия: §a-" + (int)(tier.getEnergyDiscount() * 100) + "% §7расхода, §6+" + String.format("%,d", tier.getEnergyBufferBonus()) + " FE"));
+        tooltipAdder.accept(Component.literal("§7• Буфер энергии: §6+" + String.format("%,d", tier.getEnergyBufferBonus()) + " FE"));
     }
 }

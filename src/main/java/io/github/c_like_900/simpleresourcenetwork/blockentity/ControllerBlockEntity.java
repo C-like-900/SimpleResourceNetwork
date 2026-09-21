@@ -155,12 +155,15 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
                 case 4 -> hasConflict ? 1 : 0;
                 case 5 -> energy.getMaxEnergyStored() & 0xFFFF;
                 case 6 -> (energy.getMaxEnergyStored() >> 16) & 0xFFFF;
-                case 7 -> (int) Math.round(getEnergyDiscount() * 100);
+                case 7 -> getMaxEnergyBonus() & 0xFFFF;
                 case 8 -> lastDrain;
                 case 9 -> network != null ? network.getImportBusCount() : 0;
                 case 10 -> network != null ? network.getExportBusCount() : 0;
                 case 11 -> network != null ? network.getCrafterCount() : 0;
                 case 12 -> network != null ? network.getInterfaceCount() : 0;
+                case 13 -> network != null ? network.getTransceiverCount() : 0;
+                case 14 -> network != null ? network.getWirelessDrain() : 0;
+                case 15 -> (getMaxEnergyBonus() >> 16) & 0xFFFF;
                 default -> 0;
             };
         }
@@ -172,7 +175,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
 
         @Override
         public int getCount() {
-            return 13;
+            return 16;
         }
     };
 
@@ -263,10 +266,6 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     }
 
     public double getEnergyDiscount() {
-        ItemStack stack = upgradeInventory.getStackInSlot(0);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return upgrade.getTier().getEnergyDiscount();
-        }
         return 0.0;
     }
 
@@ -340,7 +339,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         int functionalNodes = network != null ? network.getFunctionalNodeCount() : 1;
         int wirelessDrain = network != null ? network.getWirelessDrain() : 0;
         int baseDrain = functionalNodes * 2 + wirelessDrain;
-        int finalDrain = Math.max(1, (int) Math.round(baseDrain * (1.0 - getEnergyDiscount())));
+        int finalDrain = Math.max(1, baseDrain);
         lastDrain = finalDrain;
 
         boolean hasPower = energy.getEnergyStored() >= finalDrain;
