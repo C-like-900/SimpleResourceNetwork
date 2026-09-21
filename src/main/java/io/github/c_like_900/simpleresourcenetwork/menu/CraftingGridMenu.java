@@ -37,14 +37,8 @@ public class CraftingGridMenu extends GridMenu {
     public static final int INV_START = 10;
     public static final int INV_END = 46;
 
-    private final SimpleContainer craftSlots = new SimpleContainer(9) {
-        @Override
-        public void setChanged() {
-            super.setChanged();
-            updateCraftingResult();
-        }
-    };
-    private final SimpleContainer resultSlots = new SimpleContainer(1);
+    private SimpleContainer craftSlots;
+    private SimpleContainer resultSlots;
 
     // Client constructor
     public CraftingGridMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
@@ -67,6 +61,19 @@ public class CraftingGridMenu extends GridMenu {
 
     @Override
     protected void addInventorySlots(Inventory playerInventory) {
+        if (this.craftSlots == null) {
+            this.craftSlots = new SimpleContainer(9) {
+                @Override
+                public void setChanged() {
+                    super.setChanged();
+                    updateCraftingResult();
+                }
+            };
+        }
+        if (this.resultSlots == null) {
+            this.resultSlots = new SimpleContainer(1);
+        }
+
         // 1. 3x3 Crafting Matrix slots (0..8) - initial dummy layout, repositioned by Screen
         int craftX = 30;
         int craftY = 110;
@@ -121,6 +128,7 @@ public class CraftingGridMenu extends GridMenu {
     }
 
     public void updateCraftingResult() {
+        if (craftSlots == null || resultSlots == null) return;
         List<ItemStack> list = new ArrayList<>(9);
         boolean hasAny = false;
         for (int i = 0; i < 9; i++) {
