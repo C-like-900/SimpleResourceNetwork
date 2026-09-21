@@ -45,8 +45,40 @@ public class NetworkLinkerRenderer {
     private static int tickCounter = 0;
 
     public static final int COLOR_SCULK_CYAN = 0xFF00F5D8;
-    public static final int COLOR_SETUP_AMBER = 0xFFFFA500;
+    public static final int COLOR_SCULK_ELECTRIC = 0xFF00FFE5;
+    public static final int COLOR_SCULK_TEAL = 0xFF00A896;
+    public static final int COLOR_SCULK_DARK_TEAL = 0xFF006B62;
     public static final int COLOR_SETUP_WARN_RED = 0xFFFF3333;
+
+    /**
+     * Resolves a bright, vibrant glowing highlight for any line/point color.
+     * Prevents washing out to pure white by preserving hue saturation.
+     */
+    public static int getHighlightColor(int color) {
+        if (color == COLOR_SCULK_CYAN || color == COLOR_SCULK_TEAL || color == COLOR_SCULK_DARK_TEAL) {
+            return COLOR_SCULK_ELECTRIC;
+        }
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        int rHi = Math.min(255, (int)(r * 1.3 + 40));
+        int gHi = Math.min(255, (int)(g * 1.3 + 40));
+        int bHi = Math.min(255, (int)(b * 1.3 + 40));
+        return 0xFF000000 | (rHi << 16) | (gHi << 8) | bHi;
+    }
+
+    /**
+     * Resolves a deeper, dimmer shade for inactive states while preserving color identity.
+     */
+    public static int getDimmerColor(int color) {
+        if (color == COLOR_SCULK_CYAN || color == COLOR_SCULK_ELECTRIC) {
+            return COLOR_SCULK_DARK_TEAL;
+        }
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        return 0xFF000000 | ((int)(r * 0.65) << 16) | ((int)(g * 0.65) << 8) | (int)(b * 0.65);
+    }
 
     /**
      * Resolves the canonical theme color for any Minecraft or modded dimension.
@@ -124,7 +156,7 @@ public class NetworkLinkerRenderer {
                 double dist = Math.sqrt(sourcePos.distToCenterSqr(targetPoint));
                 boolean isDimensional = level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity be && be.isDimensional();
                 boolean outOfRange = !isDimensional && dist > 16.0;
-                int setupColor = outOfRange ? COLOR_SETUP_WARN_RED : COLOR_SETUP_AMBER;
+                int setupColor = outOfRange ? COLOR_SETUP_WARN_RED : COLOR_SCULK_CYAN;
 
                 Vec3 startPoint = Vec3.atCenterOf(sourcePos);
                 renderSphere(lines, points, startPoint, 0.18, setupColor, true);
@@ -152,7 +184,7 @@ public class NetworkLinkerRenderer {
                             break;
                         }
                     }
-                    renderSphere(lines, points, aimCenter, 0.20, aimColor, false);
+                    renderSphere(lines, points, aimCenter, 0.20, aimColor, true);
                 }
             }
         }
@@ -187,7 +219,7 @@ public class NetworkLinkerRenderer {
                                     String key = bPos.compareTo(tPos) <= 0 ? (bPos + "<->" + tPos) : (tPos + "<->" + bPos);
                                     if (drawnLinks.add(key)) {
                                         Vec3 p2 = Vec3.atCenterOf(tPos);
-                                        int linkColor = active ? COLOR_SCULK_CYAN : 0xFF557788;
+                                        int linkColor = active ? COLOR_SCULK_CYAN : COLOR_SCULK_TEAL;
                                         renderSphere(lines, points, p1, 0.18, linkColor, active);
                                         renderSphere(lines, points, p2, 0.18, linkColor, active);
                                         renderThickLine(lines, points, p1, p2, linkColor, active);
@@ -197,7 +229,7 @@ public class NetworkLinkerRenderer {
                                     String key = "VEC:" + bPos + "->" + tPos;
                                     if (drawnLinks.add(key)) {
                                         Vec3 p2 = Vec3.atCenterOf(tPos);
-                                        int linkColor = active ? COLOR_SCULK_CYAN : 0xFF557788;
+                                        int linkColor = active ? COLOR_SCULK_CYAN : COLOR_SCULK_TEAL;
                                         renderDirectionVector(lines, points, p1, p2, linkColor, active);
                                     }
                                 }
@@ -240,20 +272,23 @@ public class NetworkLinkerRenderer {
             int color,
             boolean active
     ) {
+        int coreColor = active ? getHighlightColor(color) : color;
+        int ringColor = active ? color : getDimmerColor(color);
+
         // 1. Central glowing core point
-        points.add(new DrawableGizmoPrimitives.Point(center, color, active ? 16.0F : 10.0F));
-        points.add(new DrawableGizmoPrimitives.Point(center, 0xFFFFFFFF, active ? 8.0F : 5.0F));
+        points.add(new DrawableGizmoPrimitives.Point(center, ringColor, active ? 16.0F : 10.0F));
+        points.add(new DrawableGizmoPrimitives.Point(center, coreColor, active ? 8.0F : 5.0F));
 
         int segments = 12;
 
         // 2. Latitude rings (horizontal circles)
         // Equator
-        renderHorizontalCircle(lines, center, radius, segments, color, active ? 3.0F : 2.0F);
+        renderHorizontalCircle(lines, center, radius, segments, ringColor, active ? 3.0F : 2.0F);
         // Mid-latitudes (+/- 0.6 R)
         double rMid = radius * 0.80;
         double yMid = radius * 0.60;
-        renderHorizontalCircle(lines, center.add(0, yMid, 0), rMid, segments, color, active ? 2.5F : 1.5F);
-        renderHorizontalCircle(lines, center.add(0, -yMid, 0), rMid, segments, color, active ? 2.5F : 1.5F);
+        renderHorizontalCircle(lines, center.add(0, yMid, 0), rMid, segments, ringColor, active ? 2.5F : 1.5F);
+        renderHorizontalCircle(lines, center.add(0, -yMid, 0), rMid, segments, ringColor, active ? 2.5F : 1.5F);
 
         // 3. Meridians (vertical circles through poles)
         // 4 meridians rotated by 0, 45, 90, 135 degrees around Y axis
@@ -269,7 +304,7 @@ public class NetworkLinkerRenderer {
                 double localY = radius * Math.sin(theta);
                 Vec3 p = center.add(localR * cos, localY, localR * sin);
                 if (prev != null) {
-                    lines.add(new DrawableGizmoPrimitives.Line(prev, p, color, active ? 2.5F : 1.5F));
+                    lines.add(new DrawableGizmoPrimitives.Line(prev, p, ringColor, active ? 2.5F : 1.5F));
                 }
                 prev = p;
             }
@@ -314,22 +349,25 @@ public class NetworkLinkerRenderer {
 
         double cableRadius = 0.024; // ~2.4 cm radius (solid thick line)
 
-        // 1. Center glowing core wire
-        lines.add(new DrawableGizmoPrimitives.Line(p1, p2, active ? 0xFFFFFFFF : color, 3.5F));
+        int coreColor = active ? getHighlightColor(color) : color;
+        int strandColor = active ? color : getDimmerColor(color);
+
+        // 1. Center glowing core wire (electric sculk cyan when active, NEVER pure white)
+        lines.add(new DrawableGizmoPrimitives.Line(p1, p2, coreColor, 3.5F));
 
         // 2. Outer tightly-packed strands fusing into a single thick line
         int numStrands = 8;
         for (int i = 0; i < numStrands; i++) {
             double angle = (2.0 * Math.PI * i) / numStrands;
             Vec3 offset = u.scale(Math.cos(angle) * cableRadius).add(v.scale(Math.sin(angle) * cableRadius));
-            lines.add(new DrawableGizmoPrimitives.Line(p1.add(offset), p2.add(offset), color, 3.5F));
+            lines.add(new DrawableGizmoPrimitives.Line(p1.add(offset), p2.add(offset), strandColor, 3.5F));
         }
 
         // 3. Inner fill strands
         for (int i = 0; i < 4; i++) {
             double angle = (i * Math.PI / 2.0) + (Math.PI / 8.0);
             Vec3 offset = u.scale(Math.cos(angle) * cableRadius * 0.5).add(v.scale(Math.sin(angle) * cableRadius * 0.5));
-            lines.add(new DrawableGizmoPrimitives.Line(p1.add(offset), p2.add(offset), color, 3.0F));
+            lines.add(new DrawableGizmoPrimitives.Line(p1.add(offset), p2.add(offset), strandColor, 3.0F));
         }
     }
 
@@ -408,8 +446,9 @@ public class NetworkLinkerRenderer {
         Vec3 tip = base.add(0, mastHeight, 0);
 
         // Thick mast
+        int mastHighlight = active ? getHighlightColor(color) : color;
         lines.add(new DrawableGizmoPrimitives.Line(base, tip, color, 4.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(base, tip, 0xFFFFFFFF, 2.0F));
+        lines.add(new DrawableGizmoPrimitives.Line(base, tip, mastHighlight, 2.0F));
 
         // Mounting ring
         renderHorizontalCircle(lines, base.add(0, 0.08, 0), 0.10, 8, color, 2.5F);

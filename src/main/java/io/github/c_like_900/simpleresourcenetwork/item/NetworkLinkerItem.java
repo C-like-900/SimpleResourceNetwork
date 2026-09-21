@@ -224,7 +224,7 @@ public class NetworkLinkerItem extends Item {
             tooltipAdder.accept(Component.literal("Инструмент для беспроводной линковки").withStyle(ChatFormatting.AQUA));
             tooltipAdder.accept(Component.literal("• ПКМ по 1-му, затем по 2-му ретранслятору для связи").withStyle(ChatFormatting.GRAY));
             tooltipAdder.accept(Component.literal("• Повторный клик связки разрывает соединение").withStyle(ChatFormatting.DARK_GRAY));
-            tooltipAdder.accept(Component.literal("• Максимум 4 подключения на ретранслятор").withStyle(ChatFormatting.GOLD));
+            tooltipAdder.accept(Component.literal("• 1 связь на ретранслятор").withStyle(ChatFormatting.GOLD));
             tooltipAdder.accept(Component.literal("• Лимит обычного ретранслятора: 16 блоков").withStyle(ChatFormatting.DARK_AQUA));
             tooltipAdder.accept(Component.literal("• Shift + ПКМ по блоку разрывает все его связи").withStyle(ChatFormatting.DARK_GRAY));
         }
