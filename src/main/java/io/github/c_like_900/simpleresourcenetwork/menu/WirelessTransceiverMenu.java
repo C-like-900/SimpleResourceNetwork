@@ -2,7 +2,6 @@ package io.github.c_like_900.simpleresourcenetwork.menu;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
-import io.github.c_like_900.simpleresourcenetwork.item.NetworkCardItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
@@ -12,11 +11,10 @@ import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.SlotItemHandler;
 
 /**
  * Menu for Wireless & Dimensional Transceivers.
- * Holds 1 Network Card slot and synchronizes status, distance, drain, and target coordinates.
+ * Displays connection status, distance, drain, and target coordinates.
  */
 public class WirelessTransceiverMenu extends AbstractContainerMenu {
     private final WirelessTransceiverBlockEntity blockEntity;
@@ -35,21 +33,6 @@ public class WirelessTransceiverMenu extends AbstractContainerMenu {
         this.blockEntity = blockEntity;
         this.data = data;
         this.addDataSlots(data);
-
-        // Slot 0: Network Card slot at (x = 16, y = 35)
-        if (blockEntity != null) {
-            this.addSlot(new SlotItemHandler(blockEntity.getCardInventory(), 0, 16, 35) {
-                @Override
-                public boolean mayPlace(ItemStack stack) {
-                    return stack.getItem() instanceof NetworkCardItem;
-                }
-
-                @Override
-                public int getMaxStackSize() {
-                    return 1;
-                }
-            });
-        }
 
         // Player Inventory (3 rows x 9 columns) at startX = 8, startY = 84
         int startX = 8;
@@ -99,18 +82,14 @@ public class WirelessTransceiverMenu extends AbstractContainerMenu {
             ItemStack current = slot.getItem();
             itemstack = current.copy();
 
-            if (index == 0) {
-                // Moving from card slot to player inventory
-                if (!this.moveItemStackTo(current, 1, 37, true)) {
+            if (index < 27) {
+                // Move from main inventory to hotbar
+                if (!this.moveItemStackTo(current, 27, 36, false)) {
                     return ItemStack.EMPTY;
                 }
             } else {
-                // Moving from player inventory to card slot
-                if (current.getItem() instanceof NetworkCardItem) {
-                    if (!this.moveItemStackTo(current, 0, 1, false)) {
-                        return ItemStack.EMPTY;
-                    }
-                } else {
+                // Move from hotbar to main inventory
+                if (!this.moveItemStackTo(current, 0, 27, false)) {
                     return ItemStack.EMPTY;
                 }
             }

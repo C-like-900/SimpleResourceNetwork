@@ -4,14 +4,14 @@
   "key": {
     "I": "minecraft:iron_ingot",
     "R": "minecraft:redstone",
-    "P": "minecraft:paper"
+    "E": "minecraft:echo_shard"
   },
   "pattern": [
-    "IRI",
-    "RPR",
-    "IRI"
+    " I ",
+    "RER",
+    " I "
   ],
   "result": {
-    "id": "simple_resource_network:network_card"
+    "id": "simple_resource_network:network_linker"
   }
 }

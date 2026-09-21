@@ -24,7 +24,7 @@ public class ControllerMenu extends AbstractContainerMenu {
     public ControllerMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory,
                 (ControllerBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()),
-                new SimpleContainerData(12));
+                new SimpleContainerData(13));
     }
 
     // Server constructor
@@ -36,10 +36,10 @@ public class ControllerMenu extends AbstractContainerMenu {
                 : ContainerLevelAccess.NULL;
         this.data = data;
 
-        // 4 Dedicated Upgrade Slots: 0=Energy, 1=Import, 2=Export, 3=Crafter
+        // 5 Dedicated Upgrade Slots: 0=Energy, 1=Import, 2=Export, 3=Crafter, 4=Interface
         if (blockEntity != null) {
-            // Slot 0: Energy
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 0, 150, 59) {
+            // Slot 0: Energy (y = 56)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 0, 148, 56) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return stack.getItem() instanceof UpgradeItem;
@@ -56,8 +56,8 @@ public class ControllerMenu extends AbstractContainerMenu {
                 }
             });
 
-            // Slot 1: Import Bus
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 1, 150, 82) {
+            // Slot 1: Import Bus (y = 77)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 1, 148, 77) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return getImportCount() > 0 && stack.getItem() instanceof UpgradeItem;
@@ -79,8 +79,8 @@ public class ControllerMenu extends AbstractContainerMenu {
                 }
             });
 
-            // Slot 2: Export Bus
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 2, 150, 105) {
+            // Slot 2: Export Bus (y = 98)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 2, 148, 98) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return getExportCount() > 0 && stack.getItem() instanceof UpgradeItem;
@@ -102,8 +102,8 @@ public class ControllerMenu extends AbstractContainerMenu {
                 }
             });
 
-            // Slot 3: Crafter
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 3, 150, 128) {
+            // Slot 3: Pattern Provider / Crafter (y = 119)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 3, 148, 119) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return getCrafterCount() > 0 && stack.getItem() instanceof UpgradeItem;
@@ -124,19 +124,42 @@ public class ControllerMenu extends AbstractContainerMenu {
                     return 1;
                 }
             });
+
+            // Slot 4: Interface (y = 140)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 4, 148, 140) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return getInterfaceCount() > 0 && stack.getItem() instanceof UpgradeItem;
+                }
+
+                @Override
+                public boolean isActive() {
+                    return getInterfaceCount() > 0 || this.hasItem();
+                }
+
+                @Override
+                public int getMaxStackSize() {
+                    return 1;
+                }
+
+                @Override
+                public int getMaxStackSize(ItemStack stack) {
+                    return 1;
+                }
+            });
         }
 
-        // Player Inventory (3 rows x 9 cols) centered at x=8, y=168
+        // Player Inventory (3 rows x 9 cols) centered at x=8, y=170
         int startX = 8;
-        int startY = 168;
+        int startY = 170;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 this.addSlot(new Slot(playerInventory, col + row * 9 + 9, startX + col * 18, startY + row * 18));
             }
         }
 
-        // Player Hotbar (1 row x 9 cols) at y=227
-        int hotbarY = 227;
+        // Player Hotbar (1 row x 9 cols) at y=228
+        int hotbarY = 228;
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, startX + col * 18, hotbarY));
         }
@@ -150,6 +173,7 @@ public class ControllerMenu extends AbstractContainerMenu {
             case 1 -> getImportCount() > 0 || (slots.size() > 1 && slots.get(1).hasItem());
             case 2 -> getExportCount() > 0 || (slots.size() > 2 && slots.get(2).hasItem());
             case 3 -> getCrafterCount() > 0 || (slots.size() > 3 && slots.get(3).hasItem());
+            case 4 -> getInterfaceCount() > 0 || (slots.size() > 4 && slots.get(4).hasItem());
             default -> false;
         };
     }
@@ -203,6 +227,10 @@ public class ControllerMenu extends AbstractContainerMenu {
         return data.get(11);
     }
 
+    public int getInterfaceCount() {
+        return data.get(12);
+    }
+
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
         ItemStack itemstack = ItemStack.EMPTY;
@@ -211,22 +239,22 @@ public class ControllerMenu extends AbstractContainerMenu {
             ItemStack stackInSlot = slot.getItem();
             itemstack = stackInSlot.copy();
 
-            if (index < 4) {
+            if (index < 5) {
                 // From upgrade slots to player inventory
-                if (!this.moveItemStackTo(stackInSlot, 4, 40, true)) {
+                if (!this.moveItemStackTo(stackInSlot, 5, 41, true)) {
                     return ItemStack.EMPTY;
                 }
             } else {
                 // From player inventory to upgrade slots
                 if (stackInSlot.getItem() instanceof UpgradeItem) {
-                    if (!this.moveItemStackTo(stackInSlot, 0, 4, false)) {
+                    if (!this.moveItemStackTo(stackInSlot, 0, 5, false)) {
                         return ItemStack.EMPTY;
                     }
-                } else if (index < 31) {
-                    if (!this.moveItemStackTo(stackInSlot, 31, 40, false)) {
+                } else if (index < 32) {
+                    if (!this.moveItemStackTo(stackInSlot, 32, 41, false)) {
                         return ItemStack.EMPTY;
                     }
-                } else if (index < 40 && !this.moveItemStackTo(stackInSlot, 4, 31, false)) {
+                } else if (index < 41 && !this.moveItemStackTo(stackInSlot, 5, 32, false)) {
                     return ItemStack.EMPTY;
                 }
             }

@@ -41,10 +41,10 @@ public class ModCreativeTabs {
                         output.accept(ModItems.UPGRADE_NETHERITE.get());
                         output.accept(ModItems.UPGRADE_END.get());
 
-                        // Patterns & Cards
+                        // Patterns & Tools
                         output.accept(ModItems.BLANK_PATTERN.get());
                         output.accept(ModItems.CRAFTING_PATTERN.get());
-                        output.accept(ModItems.NETWORK_CARD.get());
+                        output.accept(ModItems.NETWORK_LINKER.get());
                     })
                     .build());
 }

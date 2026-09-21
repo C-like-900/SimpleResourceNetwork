@@ -27,10 +27,10 @@ public class ModItems {
     public static final DeferredItem<BlockItem> WIRELESS_TRANSCEIVER = ITEMS.registerSimpleBlockItem(ModBlocks.WIRELESS_TRANSCEIVER);
     public static final DeferredItem<BlockItem> DIMENSIONAL_TRANSCEIVER = ITEMS.registerSimpleBlockItem(ModBlocks.DIMENSIONAL_TRANSCEIVER);
 
-    // Cards
-    public static final DeferredItem<io.github.c_like_900.simpleresourcenetwork.item.NetworkCardItem> NETWORK_CARD = ITEMS.registerItem(
-            "network_card",
-            io.github.c_like_900.simpleresourcenetwork.item.NetworkCardItem::new
+    // Tools
+    public static final DeferredItem<io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkerItem> NETWORK_LINKER = ITEMS.registerItem(
+            "network_linker",
+            io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkerItem::new
     );
 
     // Global Upgrades (Tier 1-5)

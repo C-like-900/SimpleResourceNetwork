@@ -39,9 +39,7 @@ public class WirelessTransceiverBlock extends Block implements EntityBlock {
     public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof WirelessTransceiverBlockEntity transceiver) {
-            if (!player.isCreative()) {
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), transceiver.getCardInventory().getStackInSlot(0));
-            }
+            transceiver.unlink();
         }
         return super.playerWillDestroy(level, pos, state, player);
     }

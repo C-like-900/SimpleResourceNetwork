@@ -121,7 +121,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     }
 
     private final ControllerEnergyStorage energy = new ControllerEnergyStorage(this, 50_000, 10_000, 10_000);
-    private final ItemStackHandler upgradeInventory = new ItemStackHandler(4) {
+    private final ItemStackHandler upgradeInventory = new ItemStackHandler(5) {
         @Override
         protected void onContentsChanged(int slot) {
             energy.updateCapacity();
@@ -160,6 +160,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
                 case 9 -> network != null ? network.getImportBusCount() : 0;
                 case 10 -> network != null ? network.getExportBusCount() : 0;
                 case 11 -> network != null ? network.getCrafterCount() : 0;
+                case 12 -> network != null ? network.getInterfaceCount() : 0;
                 default -> 0;
             };
         }
@@ -171,7 +172,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
 
         @Override
         public int getCount() {
-            return 12;
+            return 13;
         }
     };
 

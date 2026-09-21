@@ -22,6 +22,7 @@ public class ResourceNetwork {
     private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.ImportBusBlockEntity> importBuses = new ArrayList<>();
     private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.ExportBusBlockEntity> exportBuses = new ArrayList<>();
     private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity> crafters = new ArrayList<>();
+    private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity> interfaces = new ArrayList<>();
     private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity> transceivers = new ArrayList<>();
     private boolean active = true;
 
@@ -101,6 +102,10 @@ public class ResourceNetwork {
         return (int) crafters.stream().filter(c -> c != null && !c.isRemoved()).count();
     }
 
+    public int getInterfaceCount() {
+        return (int) interfaces.stream().filter(i -> i != null && !i.isRemoved()).count();
+    }
+
     public void clear() {
         for (INetworkNode node : allNodes) {
             if (node != null && node != getController()) {
@@ -116,6 +121,7 @@ public class ResourceNetwork {
         importBuses.clear();
         exportBuses.clear();
         crafters.clear();
+        interfaces.clear();
         transceivers.clear();
     }
 
@@ -141,6 +147,11 @@ public class ResourceNetwork {
                 crafters.add(crafter);
             }
         }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity iface) {
+            if (!interfaces.contains(iface)) {
+                interfaces.add(iface);
+            }
+        }
         if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity transceiver) {
             if (!transceivers.contains(transceiver)) {
                 transceivers.add(transceiver);
@@ -163,6 +174,9 @@ public class ResourceNetwork {
         }
         if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter) {
             crafters.remove(crafter);
+        }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity iface) {
+            interfaces.remove(iface);
         }
         if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity transceiver) {
             transceivers.remove(transceiver);

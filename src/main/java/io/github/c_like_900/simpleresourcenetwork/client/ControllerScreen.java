@@ -19,7 +19,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         this.titleLabelX = 8;
         this.titleLabelY = 5;
         this.inventoryLabelX = 8;
-        this.inventoryLabelY = 156;
+        this.inventoryLabelY = 159;
     }
 
     @Override
@@ -39,11 +39,11 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF202024);
         extractor.outline(x + 2, y + 2, imageWidth - 4, 13, 0xFF3E3E44);
 
-        // Energy Bar (horizontal bar from x+7 to x+169, width 162, height 12)
+        // Energy Bar (horizontal bar from x+7 to x+169, width 162, height 11)
         int energyX = x + 7;
         int energyY = y + 17;
         int barWidth = 162;
-        int barHeight = 12;
+        int barHeight = 11;
 
         extractor.fill(energyX, energyY, energyX + barWidth, energyY + barHeight, 0xFF141416);
         extractor.outline(energyX, energyY, barWidth, barHeight, 0xFF3E3E44);
@@ -55,29 +55,34 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             extractor.fillGradient(energyX + 1, energyY + 1, energyX + 1 + fillWidth, energyY + barHeight - 1, 0xFFDD3311, 0xFFFFAA00);
         }
 
-        // Status & Drain Info Box (at x+7, y+31, width 162, height 23)
-        extractor.fill(x + 7, y + 31, x + 169, y + 54, 0xFF18181C);
-        extractor.outline(x + 7, y + 31, 162, 23, 0xFF35353C);
+        // Status & Drain Info Box (at x+7, y+30, width 162, height 21)
+        extractor.fill(x + 7, y + 30, x + 169, y + 51, 0xFF18181C);
+        extractor.outline(x + 7, y + 30, 162, 21, 0xFF35353C);
 
-        // 4 Category Rows (Energy, Import Bus, Export Bus, Crafter) starting at y+57
-        for (int i = 0; i < 4; i++) {
-            int rowY = y + 57 + i * 23;
+        // 5 Category Rows (Energy, Import Buses, Export Buses, Pattern Providers, Interfaces) starting at y+54
+        for (int i = 0; i < 5; i++) {
+            int rowY = y + 54 + i * 21;
             boolean active = menu.isCategoryActive(i);
 
             // Row backdrop (width 162, height 20 from x+7 to x+169)
             extractor.fill(x + 7, rowY, x + 169, rowY + 20, active ? 0xFF1E1E22 : 0xFF161618);
             extractor.outline(x + 7, rowY, 162, 20, active ? 0xFF3E3E44 : 0xFF28282C);
 
-            // Slot frame at x+149, rowY+1 (18x18, containing slot at 150)
-            int slotFrameX = x + 149;
+            // Slot frame at x+147 (18x18, containing slot at 148, 4px margin to row right edge)
+            int slotFrameX = x + 147;
             int slotFrameY = rowY + 1;
             extractor.fill(slotFrameX, slotFrameY, slotFrameX + 18, slotFrameY + 18, 0xFF141416);
             extractor.outline(slotFrameX, slotFrameY, 18, 18, active ? 0xFFFFAA00 : 0xFF35353C);
+
+            // If locked and empty, draw crisp centered lock icon
+            if (!active && !menu.getSlot(i).hasItem()) {
+                renderLock(extractor, slotFrameX, slotFrameY);
+            }
         }
 
-        // Player Inventory slots backdrop (3 rows x 9 cols from x=7, y=167)
+        // Player Inventory slots backdrop (3 rows x 9 cols from x=7, y=169)
         int startX = x + 7;
-        int startY = y + 167;
+        int startY = y + 169;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 int px = startX + col * 18;
@@ -87,13 +92,26 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             }
         }
 
-        // Hotbar slots backdrop (1 row x 9 cols at y=226)
-        int hotbarY = y + 226;
+        // Hotbar slots backdrop (1 row x 9 cols at y=227)
+        int hotbarY = y + 227;
         for (int col = 0; col < 9; col++) {
             int px = startX + col * 18;
             extractor.fill(px, hotbarY, px + 18, hotbarY + 18, 0xFF1E1E22);
             extractor.outline(px, hotbarY, 18, 18, 0xFF35353C);
         }
+    }
+
+    private void renderLock(GuiGraphicsExtractor extractor, int fx, int fy) {
+        int lockColor = 0xFF5E5E66;
+        int shackleColor = 0xFF7A7A85;
+        // Shackle arch
+        extractor.fill(fx + 7, fy + 4, fx + 11, fy + 5, shackleColor);
+        extractor.fill(fx + 6, fy + 5, fx + 7, fy + 8, shackleColor);
+        extractor.fill(fx + 11, fy + 5, fx + 12, fy + 8, shackleColor);
+        // Lock body (8x6, centered at fx+5..13, fy+8..14)
+        extractor.fill(fx + 5, fy + 8, fx + 13, fy + 14, lockColor);
+        // Keyhole
+        extractor.fill(fx + 8, fy + 10, fx + 10, fy + 12, 0xFF141416);
     }
 
     @Override
@@ -106,67 +124,66 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         int max = menu.getMaxEnergy();
         String energyText = String.format("%,d / %,d FE", stored, max);
         int textX = (imageWidth - this.font.width(energyText)) / 2;
-        extractor.text(this.font, Component.literal(energyText), textX, 19, 0xFFFFFFFF, true);
+        extractor.text(this.font, Component.literal(energyText), textX, 18, 0xFFFFFFFF, true);
 
-        // Network Status Panel (2 distinct rows, completely eliminating any text overlap)
+        // Network Status Panel (2 distinct rows)
         if (menu.hasConflict()) {
-            extractor.text(this.font, Component.literal("ОШИБКА: Конфликт!"), 11, 33, 0xFFFF3333, false);
-            extractor.text(this.font, Component.literal("В сети только 1 контроллер"), 11, 42, 0xFFAAAAAA, false);
+            extractor.text(this.font, Component.literal("ОШИБКА: Конфликт!"), 11, 32, 0xFFFF3333, false);
+            extractor.text(this.font, Component.literal("В сети больше одного контроллера"), 11, 41, 0xFFAAAAAA, false);
         } else {
             // Line 1: Status
             boolean active = menu.isNetworkActive();
             String statusTitle = "Сеть: ";
             String statusState = active ? "● Активна" : "● Нет энергии";
             int stateColor = active ? 0xFF55FF55 : 0xFFFF5555;
-            extractor.text(this.font, Component.literal(statusTitle), 11, 33, 0xFFAAAAAA, false);
-            extractor.text(this.font, Component.literal(statusState), 11 + this.font.width(statusTitle), 33, stateColor, false);
+            extractor.text(this.font, Component.literal(statusTitle), 11, 32, 0xFFAAAAAA, false);
+            extractor.text(this.font, Component.literal(statusState), 11 + this.font.width(statusTitle), 32, stateColor, false);
 
             // Line 2: Energy Drain & Discount
             int discount = menu.getEnergyDiscount();
             int drain = menu.getDrain();
             String drainPrefix = "Расход: ";
             String drainVal = drain + " FE/t";
-            extractor.text(this.font, Component.literal(drainPrefix), 11, 42, 0xFFAAAAAA, false);
+            extractor.text(this.font, Component.literal(drainPrefix), 11, 41, 0xFFAAAAAA, false);
             int curX = 11 + this.font.width(drainPrefix);
-            extractor.text(this.font, Component.literal(drainVal), curX, 42, 0xFFFFFFFF, false);
+            extractor.text(this.font, Component.literal(drainVal), curX, 41, 0xFFFFFFFF, false);
             if (discount > 0) {
                 curX += this.font.width(drainVal) + 4;
                 String discStr = "(-" + discount + "%)";
-                extractor.text(this.font, Component.literal(discStr), curX, 42, 0xFF55FF55, false);
+                extractor.text(this.font, Component.literal(discStr), curX, 41, 0xFF55FF55, false);
             }
         }
 
         // Category Rows Labels
         // 0. Energy
-        extractor.text(this.font, Component.literal("⚡ Энергия сети"), 11, 59, 0xFFFFCC33, false);
-        extractor.text(this.font, Component.literal("Буфер и скидка сети"), 11, 68, 0xFF888888, false);
+        int discount = menu.getEnergyDiscount();
+        extractor.text(this.font, Component.literal("⚡ Энергия сети"), 11, 56, 0xFFFFCC33, false);
+        String energySub = discount > 0 ? ("Скидка: -" + discount + "% | Буфер сети") : "Буфер и скидка сети";
+        extractor.text(this.font, Component.literal(energySub), 11, 65, 0xFF888888, false);
 
-        // 1. Import Bus
+        // 1. Import Buses
         boolean impActive = menu.isCategoryActive(1);
-        extractor.text(this.font, Component.literal("📥 Шина импорта"), 11, 82, impActive ? 0xFF70C0E0 : 0xFF555555, false);
-        String impSub = impActive ? (menu.getImportCount() + " шт. в сети") : "Не подключено к сети";
-        extractor.text(this.font, Component.literal(impSub), 11, 91, impActive ? 0xFF88AA88 : 0xFF774444, false);
-        if (!impActive && !menu.getSlot(1).hasItem()) {
-            extractor.text(this.font, Component.literal("🔒"), 154, 86, 0xFF555555, false);
-        }
+        extractor.text(this.font, Component.literal("📥 Шины импорта"), 11, 77, impActive ? 0xFF70C0E0 : 0xFF555555, false);
+        String impSub = impActive ? (menu.getImportCount() + " шт. в сети (+" + (menu.getImportCount() * 2) + " FE/t)") : "Не подключено к сети (0 FE/t)";
+        extractor.text(this.font, Component.literal(impSub), 11, 86, impActive ? 0xFF88AA88 : 0xFF774444, false);
 
-        // 2. Export Bus
+        // 2. Export Buses
         boolean expActive = menu.isCategoryActive(2);
-        extractor.text(this.font, Component.literal("📤 Шина экспорта"), 11, 105, expActive ? 0xFFFFAA44 : 0xFF555555, false);
-        String expSub = expActive ? (menu.getExportCount() + " шт. в сети") : "Не подключено к сети";
-        extractor.text(this.font, Component.literal(expSub), 11, 114, expActive ? 0xFF88AA88 : 0xFF774444, false);
-        if (!expActive && !menu.getSlot(2).hasItem()) {
-            extractor.text(this.font, Component.literal("🔒"), 154, 109, 0xFF555555, false);
-        }
+        extractor.text(this.font, Component.literal("📤 Шины экспорта"), 11, 98, expActive ? 0xFFFFAA44 : 0xFF555555, false);
+        String expSub = expActive ? (menu.getExportCount() + " шт. в сети (+" + (menu.getExportCount() * 2) + " FE/t)") : "Не подключено к сети (0 FE/t)";
+        extractor.text(this.font, Component.literal(expSub), 11, 107, expActive ? 0xFF88AA88 : 0xFF774444, false);
 
-        // 3. Crafter
+        // 3. Pattern Providers (Crafters)
         boolean crActive = menu.isCategoryActive(3);
-        extractor.text(this.font, Component.literal("⚙ Поставщик"), 11, 128, crActive ? 0xFFC088FF : 0xFF555555, false);
-        String crSub = crActive ? (menu.getCrafterCount() + " шт. в сети") : "Не подключено к сети";
-        extractor.text(this.font, Component.literal(crSub), 11, 137, crActive ? 0xFF88AA88 : 0xFF774444, false);
-        if (!crActive && !menu.getSlot(3).hasItem()) {
-            extractor.text(this.font, Component.literal("🔒"), 154, 132, 0xFF555555, false);
-        }
+        extractor.text(this.font, Component.literal("⚙ Поставщики шаблонов"), 11, 119, crActive ? 0xFFC088FF : 0xFF555555, false);
+        String crSub = crActive ? (menu.getCrafterCount() + " шт. в сети (+" + (menu.getCrafterCount() * 2) + " FE/t)") : "Не подключено к сети (0 FE/t)";
+        extractor.text(this.font, Component.literal(crSub), 11, 128, crActive ? 0xFF88AA88 : 0xFF774444, false);
+
+        // 4. Interfaces
+        boolean ifActive = menu.isCategoryActive(4);
+        extractor.text(this.font, Component.literal("🔀 Интерфейсы сети"), 11, 140, ifActive ? 0xFF50D0A0 : 0xFF555555, false);
+        String ifSub = ifActive ? (menu.getInterfaceCount() + " шт. в сети (+" + (menu.getInterfaceCount() * 2) + " FE/t)") : "Не подключено к сети (0 FE/t)";
+        extractor.text(this.font, Component.literal(ifSub), 11, 149, ifActive ? 0xFF88AA88 : 0xFF774444, false);
 
         // Player Inventory Title
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);

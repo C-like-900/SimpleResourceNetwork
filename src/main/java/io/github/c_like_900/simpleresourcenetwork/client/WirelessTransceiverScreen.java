@@ -9,12 +9,15 @@ import net.minecraft.world.entity.player.Inventory;
 
 /**
  * Screen for Wireless & Dimensional Network Transceivers.
- * 176px wide dark UI showing card slot, connection status, distance, energy drain, and target.
+ * 176px wide dark UI displaying link status, distance, energy consumption, and target coordinates.
  */
 public class WirelessTransceiverScreen extends AbstractContainerScreen<WirelessTransceiverMenu> {
 
     public WirelessTransceiverScreen(WirelessTransceiverMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, 176, 166);
+        this.titleLabelX = 8;
+        this.titleLabelY = 5;
+        this.inventoryLabelX = 8;
         this.inventoryLabelY = 73;
     }
 
@@ -25,20 +28,17 @@ public class WirelessTransceiverScreen extends AbstractContainerScreen<WirelessT
         int y = this.topPos;
 
         // Dark industrial background panel
-        extractor.fill(x, y, x + imageWidth, y + imageHeight, 0xFF2B2B2B);
-        extractor.outline(x, y, imageWidth, imageHeight, 0xFF1B6B40);
-        extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF181818);
+        extractor.fill(x, y, x + imageWidth, y + imageHeight, 0xFF2A2A2E);
+        extractor.outline(x, y, imageWidth, imageHeight, 0xFF4A4A52);
+        extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF18181A);
 
         // Header bar
-        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF1B3D2B);
+        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF202024);
+        extractor.outline(x + 2, y + 2, imageWidth - 4, 13, 0xFF3E3E44);
 
-        // Card slot backdrop (at x = 15, y = 34, 18x18)
-        extractor.fill(x + 15, y + 34, x + 33, y + 52, 0xFF1E1E1E);
-        extractor.outline(x + 15, y + 34, 18, 18, 0xFF00AAFF); // Cyan outline for card slot
-
-        // Info box backdrop (x = 38, y = 20, width = 131, height = 48)
-        extractor.fill(x + 38, y + 20, x + 169, y + 68, 0xFF181818);
-        extractor.outline(x + 38, y + 20, 131, 48, 0xFF1F804C);
+        // Info box backdrop (width = 162, height = 50 from x + 7, y + 18)
+        extractor.fill(x + 7, y + 18, x + 169, y + 68, 0xFF18181C);
+        extractor.outline(x + 7, y + 18, 162, 50, 0xFF35353C);
 
         // Player Inventory backdrop (starts at y = 83)
         int startX = x + 7;
@@ -47,65 +47,66 @@ public class WirelessTransceiverScreen extends AbstractContainerScreen<WirelessT
             for (int col = 0; col < 9; col++) {
                 int px = startX + col * 18;
                 int py = startY + row * 18;
-                extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E1E);
-                extractor.outline(px, py, 18, 18, 0xFF444444);
+                extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E22);
+                extractor.outline(px, py, 18, 18, 0xFF35353C);
             }
         }
 
-        // Hotbar backdrop
-        int hotbarY = startY + 58;
+        // Hotbar backdrop (at y = 141)
+        int hotbarY = y + 141;
         for (int col = 0; col < 9; col++) {
             int px = startX + col * 18;
-            extractor.fill(px, hotbarY, px + 18, hotbarY + 18, 0xFF1E1E1E);
-            extractor.outline(px, hotbarY, 18, 18, 0xFF555555);
+            extractor.fill(px, hotbarY, px + 18, hotbarY + 18, 0xFF1E1E22);
+            extractor.outline(px, hotbarY, 18, 18, 0xFF35353C);
         }
     }
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        extractor.text(this.font, this.title, 8, 5, 0xFF66FFAA, false);
+        extractor.text(this.font, this.title, this.titleLabelX, this.titleLabelY, 0xFFFFAA00, false);
 
-        // Card slot label
-        extractor.text(this.font, Component.literal("Карта:"), 11, 23, 0xFF88CCEE, false);
-
-        // Status text & colors
         int status = menu.getStatus();
+        boolean dimensional = menu.isDimensional();
+
+        // Line 1: Status
         Component statusText = switch (status) {
-            case 1 -> Component.literal("Статус: Активен");
-            case 2 -> Component.literal("Статус: Другой мир!");
-            case 3 -> Component.literal("Статус: Не найден");
-            default -> Component.literal("Статус: Нет связи");
+            case 1 -> Component.literal("● Связь активна");
+            case 2 -> Component.literal("● Другой мир!");
+            case 3 -> Component.literal("● Вне радиуса (макс. 16 бл.)");
+            case 4 -> Component.literal("● Не найден / выгружен");
+            default -> Component.literal("● Нет связи (не настроен)");
         };
         int statusColor = switch (status) {
             case 1 -> 0xFF55FF55;
             case 2 -> 0xFFFFAA00;
-            case 3 -> 0xFFFF5555;
+            case 3, 4 -> 0xFFFF5555;
             default -> 0xFF888888;
         };
-        extractor.text(this.font, statusText, 42, 24, statusColor, false);
+        extractor.text(this.font, statusText, 11, 23, statusColor, false);
 
-        // Distance text
-        int dist = menu.getDistance();
-        String distStr;
-        if (status == 1) {
-            distStr = dist >= 0 ? dist + " блоков" : "Межмир.";
-        } else {
-            distStr = "---";
-        }
-        extractor.text(this.font, Component.literal("Дистанция: " + distStr), 42, 34, 0xFF88DDFF, false);
-
-        // Energy drain text
-        int drain = menu.getDrain();
-        String drainStr = status == 1 ? drain + " FE/t" : "0 FE/t";
-        extractor.text(this.font, Component.literal("Расход: " + drainStr), 42, 44, 0xFFFFDD55, false);
-
-        // Target coordinates
+        // Line 2: Target coordinates
         BlockPos target = menu.getTargetPos();
         String targetStr = (target.getX() != 0 || target.getY() != 0 || target.getZ() != 0)
                 ? "[" + target.getX() + ", " + target.getY() + ", " + target.getZ() + "]"
-                : "Не указана";
-        extractor.text(this.font, Component.literal("Цель: " + targetStr), 42, 54, 0xFFAAAAAA, false);
+                : "не указана";
+        extractor.text(this.font, Component.literal("Цель: " + targetStr), 11, 34, 0xFFAAAAAA, false);
 
+        // Line 3: Distance & Energy drain
+        int dist = menu.getDistance();
+        String distStr;
+        if (status == 1 || status == 3) {
+            distStr = dist >= 0 ? (dist + " бл.") : "межмир.";
+        } else {
+            distStr = "---";
+        }
+        int drain = menu.getDrain();
+        String drainStr = status == 1 ? (drain + " FE/t") : "0 FE/t";
+        extractor.text(this.font, Component.literal("Дальность: " + distStr + " | Расход: " + drainStr), 11, 45, 0xFF88CCEE, false);
+
+        // Line 4: Tip
+        extractor.text(this.font, Component.literal("Связывается Сетевым связывателем"), 11, 56, 0xFF666666, false);
+
+        // Player Inventory Title
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }
 }

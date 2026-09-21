@@ -1,0 +1,231 @@
+package io.github.c_like_900.simpleresourcenetwork.item;
+
+import io.github.c_like_900.simpleresourcenetwork.block.DimensionalTransceiverBlock;
+import io.github.c_like_900.simpleresourcenetwork.block.WirelessTransceiverBlock;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.function.Consumer;
+
+/**
+ * Network Linker ("Сетевой связыватель"):
+ * Tool used to wirelessly link two Network Transceivers.
+ * 1. Right-click on transceiver 1 to select source.
+ * 2. Right-click on transceiver 2 to establish bidirectional connection.
+ * Range for Wireless Transceivers: maximum 16 blocks.
+ * Shift + Right-Click on a transceiver unlinks it.
+ * Shift + Right-Click in air clears selection.
+ */
+public class NetworkLinkerItem extends Item {
+
+    public NetworkLinkerItem(Properties properties) {
+        super(properties.stacksTo(1));
+    }
+
+    @Override
+    public InteractionResult useOn(UseOnContext context) {
+        Level level = context.getLevel();
+        BlockPos pos = context.getClickedPos();
+        Player player = context.getPlayer();
+        ItemStack stack = context.getItemInHand();
+        BlockState state = level.getBlockState(pos);
+
+        if (!(state.getBlock() instanceof WirelessTransceiverBlock || state.getBlock() instanceof DimensionalTransceiverBlock)) {
+            return super.useOn(context);
+        }
+
+        BlockEntity be = level.getBlockEntity(pos);
+        if (!(be instanceof WirelessTransceiverBlockEntity transceiver)) {
+            return super.useOn(context);
+        }
+
+        // Shift + Right-Click on transceiver -> UNLINK
+        if (player != null && player.isShiftKeyDown()) {
+            if (!level.isClientSide()) {
+                BlockPos targetPos = transceiver.getTargetPos();
+                ResourceKey<Level> targetDim = transceiver.getTargetDim();
+
+                if (targetPos != null) {
+                    transceiver.unlink();
+
+                    // If other end is loaded, unlink it too
+                    if (targetDim != null) {
+                        Level otherLevel = targetDim.equals(level.dimension())
+                                ? level
+                                : (level.getServer() != null ? level.getServer().getLevel(targetDim) : null);
+                        if (otherLevel != null && otherLevel.isLoaded(targetPos)) {
+                            BlockEntity otherBe = otherLevel.getBlockEntity(targetPos);
+                            if (otherBe instanceof WirelessTransceiverBlockEntity otherTransceiver) {
+                                otherTransceiver.unlink();
+                            }
+                        }
+                    }
+
+                    player.sendOverlayMessage(
+                            Component.literal("Связь ретранслятора разорвана!").withStyle(ChatFormatting.RED)
+                    );
+                    level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.9F, 1.0F);
+                } else {
+                    player.sendOverlayMessage(
+                            Component.literal("Этот ретранслятор не имеет активной связи.").withStyle(ChatFormatting.YELLOW)
+                    );
+                }
+            }
+            return InteractionResult.SUCCESS;
+        }
+
+        // Normal Right-Click on transceiver -> LINKING
+        NetworkLinkData pending = stack.get(ModDataComponents.NETWORK_LINK.get());
+
+        if (pending == null) {
+            // STEP 1: Select first transceiver
+            if (!level.isClientSide() && player != null) {
+                String dim = level.dimension().identifier().toString();
+                stack.set(ModDataComponents.NETWORK_LINK.get(), new NetworkLinkData(pos, dim));
+                level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                        SoundEvents.SCULK_CLICKING, SoundSource.BLOCKS, 1.0F, 1.4F);
+                player.sendOverlayMessage(
+                        Component.literal("Выбран 1-й ретранслятор: [" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "]. Выберите 2-й...")
+                                .withStyle(ChatFormatting.AQUA)
+                );
+            }
+            return InteractionResult.SUCCESS;
+        } else {
+            // STEP 2: Link to second transceiver
+            BlockPos firstPos = pending.pos();
+            String firstDimStr = pending.dimension();
+
+            if (pos.equals(firstPos) && level.dimension().identifier().toString().equals(firstDimStr)) {
+                if (!level.isClientSide() && player != null) {
+                    player.sendOverlayMessage(
+                            Component.literal("Нельзя связать ретранслятор с самим собой!").withStyle(ChatFormatting.RED)
+                    );
+                    level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 1.0F);
+                }
+                return InteractionResult.SUCCESS;
+            }
+
+            if (!level.isClientSide() && player != null) {
+                MinecraftServer server = level.getServer();
+                Identifier firstDimId = Identifier.tryParse(firstDimStr);
+                ResourceKey<Level> firstDimKey = firstDimId != null ? ResourceKey.create(Registries.DIMENSION, firstDimId) : level.dimension();
+                Level firstLevel = firstDimKey.equals(level.dimension()) ? level : (server != null ? server.getLevel(firstDimKey) : null);
+
+                if (firstLevel == null || !firstLevel.isLoaded(firstPos)) {
+                    player.sendOverlayMessage(
+                            Component.literal("Первый ретранслятор выгружен или не найден! Сброс выбора.").withStyle(ChatFormatting.RED)
+                    );
+                    stack.remove(ModDataComponents.NETWORK_LINK.get());
+                    return InteractionResult.SUCCESS;
+                }
+
+                BlockEntity firstBe = firstLevel.getBlockEntity(firstPos);
+                if (!(firstBe instanceof WirelessTransceiverBlockEntity firstTransceiver)) {
+                    player.sendOverlayMessage(
+                            Component.literal("Первый блок больше не является ретранслятором! Сброс выбора.").withStyle(ChatFormatting.RED)
+                    );
+                    stack.remove(ModDataComponents.NETWORK_LINK.get());
+                    return InteractionResult.SUCCESS;
+                }
+
+                boolean sameDim = firstLevel.dimension().equals(level.dimension());
+                boolean dimensional = firstTransceiver.isDimensional() && transceiver.isDimensional();
+
+                if (!sameDim && !dimensional) {
+                    player.sendOverlayMessage(
+                            Component.literal("Обычные ретрансляторы работают только в одном измерении!").withStyle(ChatFormatting.RED)
+                    );
+                    level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 0.8F);
+                    return InteractionResult.SUCCESS;
+                }
+
+                double dist = sameDim ? Math.sqrt(firstPos.distSqr(pos)) : -1;
+                if (!dimensional && dist > 16.0) {
+                    player.sendOverlayMessage(
+                            Component.literal("Слишком далеко! Максимальная дистанция — 16 блоков (текущая: " + (int) Math.round(dist) + " бл.)")
+                                    .withStyle(ChatFormatting.RED)
+                    );
+                    level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 0.8F);
+                    return InteractionResult.SUCCESS;
+                }
+
+                // Link both ends!
+                firstTransceiver.linkTo(level.dimension(), pos);
+                transceiver.linkTo(firstDimKey, firstPos);
+
+                // Clear tool
+                stack.remove(ModDataComponents.NETWORK_LINK.get());
+
+                String distMsg = sameDim ? ((int) Math.round(dist) + " бл.") : "межмир.";
+                player.sendOverlayMessage(
+                        Component.literal("Ретрансляторы успешно связаны! (" + distMsg + ")").withStyle(ChatFormatting.GREEN)
+                );
+                level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                        SoundEvents.SCULK_BLOCK_CHARGE, SoundSource.BLOCKS, 1.0F, 1.2F);
+            }
+            return InteractionResult.SUCCESS;
+        }
+    }
+
+    @Override
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (player.isShiftKeyDown()) {
+            if (stack.has(ModDataComponents.NETWORK_LINK.get())) {
+                stack.remove(ModDataComponents.NETWORK_LINK.get());
+                if (!level.isClientSide()) {
+                    player.sendOverlayMessage(
+                            Component.literal("Выбор ретранслятора сброшен.").withStyle(ChatFormatting.GRAY)
+                    );
+                    level.playSound(player, player.getX(), player.getY(), player.getZ(),
+                            SoundEvents.UI_BUTTON_CLICK, SoundSource.PLAYERS, 0.6F, 1.0F);
+                }
+                return InteractionResult.SUCCESS;
+            }
+        }
+        return super.use(level, player, hand);
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltipAdder, TooltipFlag flag) {
+        super.appendHoverText(stack, context, display, tooltipAdder, flag);
+
+        NetworkLinkData link = stack.get(ModDataComponents.NETWORK_LINK.get());
+        if (link != null) {
+            tooltipAdder.accept(Component.literal("1-й блок: [" + link.pos().getX() + ", " + link.pos().getY() + ", " + link.pos().getZ() + "]")
+                    .withStyle(ChatFormatting.GOLD));
+            tooltipAdder.accept(Component.literal("Мир: " + link.dimension()).withStyle(ChatFormatting.GRAY));
+            tooltipAdder.accept(Component.literal("Нажмите ПКМ по 2-му блоку для связи").withStyle(ChatFormatting.YELLOW));
+            tooltipAdder.accept(Component.literal("Shift + ПКМ в воздух для сброса").withStyle(ChatFormatting.DARK_GRAY));
+        } else {
+            tooltipAdder.accept(Component.literal("Инструмент для беспроводной линковки").withStyle(ChatFormatting.AQUA));
+            tooltipAdder.accept(Component.literal("• ПКМ по первому, затем по второму ретранслятору").withStyle(ChatFormatting.GRAY));
+            tooltipAdder.accept(Component.literal("• Лимит обычного ретранслятора: 16 блоков").withStyle(ChatFormatting.DARK_AQUA));
+            tooltipAdder.accept(Component.literal("• Shift + ПКМ по блоку разрывает связь").withStyle(ChatFormatting.DARK_GRAY));
+        }
+    }
+}
