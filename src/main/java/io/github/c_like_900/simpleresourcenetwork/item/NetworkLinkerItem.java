@@ -83,20 +83,6 @@ public class NetworkLinkerItem extends Item {
         NetworkLinkData pending = stack.get(ModDataComponents.NETWORK_LINK.get());
 
         if (pending == null) {
-            // Check if this transceiver already reached max connections
-            if (!transceiver.canAddConnection()) {
-                if (!level.isClientSide() && player != null) {
-                    player.sendOverlayMessage(
-                            Component.literal("У этого ретранслятора уже максимум подключений (" +
-                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + " из " +
-                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + ")!").withStyle(ChatFormatting.RED)
-                    );
-                    level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
-                            SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 0.8F);
-                }
-                return InteractionResult.SUCCESS;
-            }
-
             // STEP 1: Select first transceiver
             if (!level.isClientSide() && player != null) {
                 String dim = level.dimension().identifier().toString();
@@ -105,7 +91,7 @@ public class NetworkLinkerItem extends Item {
                         SoundEvents.SCULK_CLICKING, SoundSource.BLOCKS, 1.0F, 1.4F);
                 player.sendOverlayMessage(
                         Component.literal("Выбран 1-й ретранслятор: [" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() +
-                                "] (" + transceiver.getConnectionCount() + "/" + WirelessTransceiverBlockEntity.MAX_CONNECTIONS + "). Выберите 2-й...")
+                                "]. Выберите 2-й для связи...")
                                 .withStyle(ChatFormatting.AQUA)
                 );
             }
@@ -149,38 +135,16 @@ public class NetworkLinkerItem extends Item {
                     return InteractionResult.SUCCESS;
                 }
 
-                // If already linked -> TOGGLE DISCONNECT
+                // If already linked together -> TOGGLE DISCONNECT
                 if (firstTransceiver.hasTarget(level.dimension(), pos) || transceiver.hasTarget(firstDimKey, firstPos)) {
-                    firstTransceiver.removeConnection(level.dimension(), pos);
-                    transceiver.removeConnection(firstDimKey, firstPos);
+                    firstTransceiver.unlinkAll();
+                    transceiver.unlinkAll();
                     stack.remove(ModDataComponents.NETWORK_LINK.get());
                     player.sendOverlayMessage(
                             Component.literal("Связь между ретрансляторами разорвана!").withStyle(ChatFormatting.YELLOW)
                     );
                     level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                             SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.9F, 1.0F);
-                    return InteractionResult.SUCCESS;
-                }
-
-                // Check connection limits for both
-                if (!firstTransceiver.canAddConnection()) {
-                    player.sendOverlayMessage(
-                            Component.literal("У 1-го ретранслятора достигнут лимит подключений (" +
-                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + " из " +
-                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + ")!").withStyle(ChatFormatting.RED)
-                    );
-                    level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
-                            SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 0.8F);
-                    return InteractionResult.SUCCESS;
-                }
-                if (!transceiver.canAddConnection()) {
-                    player.sendOverlayMessage(
-                            Component.literal("У 2-го ретранслятора достигнут лимит подключений (" +
-                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + " из " +
-                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + ")!").withStyle(ChatFormatting.RED)
-                    );
-                    level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
-                            SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 0.8F);
                     return InteractionResult.SUCCESS;
                 }
 
@@ -216,9 +180,7 @@ public class NetworkLinkerItem extends Item {
 
                 String distMsg = sameDim ? ((int) Math.round(dist) + " бл.") : "межмир.";
                 player.sendOverlayMessage(
-                        Component.literal("Ретрансляторы успешно связаны! (" + distMsg + ") [1-й: " +
-                                firstTransceiver.getConnectionCount() + "/" + WirelessTransceiverBlockEntity.MAX_CONNECTIONS +
-                                ", 2-й: " + transceiver.getConnectionCount() + "/" + WirelessTransceiverBlockEntity.MAX_CONNECTIONS + "]")
+                        Component.literal("Ретрансляторы успешно связаны! (" + distMsg + ")")
                                 .withStyle(ChatFormatting.GREEN)
                 );
                 level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,

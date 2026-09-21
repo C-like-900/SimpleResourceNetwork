@@ -41,7 +41,7 @@ import java.util.List;
  */
 public class WirelessTransceiverBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
 
-    public static final int MAX_CONNECTIONS = 4;
+    public static final int MAX_CONNECTIONS = 1;
 
     public record TargetLink(ResourceKey<Level> dimension, BlockPos pos) {}
 
@@ -146,8 +146,8 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
         if (hasTarget(dim, pos)) {
             return true;
         }
-        if (targets.size() >= MAX_CONNECTIONS) {
-            return false;
+        if (!targets.isEmpty()) {
+            unlinkAll();
         }
         targets.add(new TargetLink(dim, pos));
         setChanged();

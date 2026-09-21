@@ -71,17 +71,14 @@ public class WirelessTransceiverScreen extends AbstractContainerScreen<WirelessT
         int status = menu.getStatus();
         int drain = menu.getDrain();
 
-        // Line 1: Connection count (X / 4)
+        // Line 1: Connection status
         Component countText;
         int countColor;
         if (count == 0) {
-            countText = Component.literal("● Нет связей (0 / " + max + ")");
+            countText = Component.literal("● Нет связи");
             countColor = 0xFF888888;
-        } else if (count >= max) {
-            countText = Component.literal("● Лимит связей: " + count + " / " + max);
-            countColor = 0xFFFFAA00;
         } else {
-            countText = Component.literal("● Подключено: " + count + " / " + max);
+            countText = Component.literal("● Связь установлена (1/1)");
             countColor = 0xFF55FF55;
         }
         extractor.text(this.font, countText, 11, 23, countColor, false);
@@ -89,7 +86,7 @@ public class WirelessTransceiverScreen extends AbstractContainerScreen<WirelessT
         // Line 2: Status
         Component statusText = switch (status) {
             case 1 -> Component.literal("Статус: Активен");
-            case 2 -> Component.literal("Статус: Другой мир");
+            case 2 -> Component.literal("Статус: Межмирная связь");
             case 3 -> Component.literal("Статус: Вне радиуса (16 бл.)");
             case 4 -> Component.literal("Статус: Выгружен / не найден");
             default -> Component.literal("Статус: Ожидание подключения");
@@ -106,21 +103,22 @@ public class WirelessTransceiverScreen extends AbstractContainerScreen<WirelessT
         String drainStr = count > 0 ? (drain + " FE/t") : "0 FE/t";
         extractor.text(this.font, Component.literal("Расход энергии: " + drainStr), 11, 45, 0xFF88CCEE, false);
 
-        // Line 4: Linking tool hint or connected dimension
+        // Line 4: Dimension or Distance information
         WirelessTransceiverBlockEntity be = menu.getBlockEntity();
         boolean hasCustomLine4 = false;
         if (be != null && !be.getTargets().isEmpty() && be.getLevel() != null) {
-            java.util.List<WirelessTransceiverBlockEntity.TargetLink> crossTargets = be.getTargets().stream()
-                    .filter(t -> !t.dimension().equals(be.getLevel().dimension()))
-                    .toList();
-            if (!crossTargets.isEmpty()) {
-                WirelessTransceiverBlockEntity.TargetLink firstCross = crossTargets.get(0);
-                String dimName = NetworkLinkerRenderer.getDimensionName(firstCross.dimension());
-                int dimColor = NetworkLinkerRenderer.getDimensionColor(firstCross.dimension());
-                String infoStr = crossTargets.size() > 1
-                        ? ("Мир связи: " + dimName + " (+" + (crossTargets.size() - 1) + ")")
-                        : ("Мир связи: " + dimName);
-                extractor.text(this.font, Component.literal(infoStr), 11, 56, dimColor, false);
+            WirelessTransceiverBlockEntity.TargetLink firstTarget = be.getTargets().get(0);
+            if (!firstTarget.dimension().equals(be.getLevel().dimension())) {
+                String dimName = NetworkLinkerRenderer.getDimensionName(firstTarget.dimension());
+                int dimColor = NetworkLinkerRenderer.getDimensionColor(firstTarget.dimension());
+                extractor.text(this.font, Component.literal("Мир связи: " + dimName), 11, 56, dimColor, false);
+                hasCustomLine4 = true;
+            } else {
+                int dist = (int) Math.round(Math.sqrt(be.getBlockPos().distSqr(firstTarget.pos())));
+                String distStr = dist > 16
+                        ? ("Дистанция: " + dist + " бл. (Вектор)")
+                        : ("Дистанция: " + dist + " бл.");
+                extractor.text(this.font, Component.literal(distStr), 11, 56, 0xFF88CCEE, false);
                 hasCustomLine4 = true;
             }
         }

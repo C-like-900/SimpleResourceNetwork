@@ -32,13 +32,12 @@ import java.util.Set;
 /**
  * Renders network links and link points when the player holds the Network Linker tool.
  * - Hardware X-ray rendering (alwaysOnTop): Lines and endpoint node points are visible THROUGH solid blocks.
- * - Adjacent blocks: Center-to-center line and both endpoint dots are clearly visible through solid cubes.
- * - Distinct endpoint points: Distinct dots and 3D node markers at the linked blocks.
- * - Active intra-dimensional links: Sculk cyan line and endpoint node dots.
- * - Active cross-dimensional links: Glowing 3D gyroscopic core, ascending dimensional rift tether beam,
- *   and expanding portal vortex rings rendered in the TARGET DIMENSION'S COLOR!
- * - Pending setup: Amber/gold line and dots (turning warning red if > 16 blocks), or dimensional portal beam.
- * - Atmospheric particles matching dimension colors on top of linked blocks.
+ * - Thick volumetric cables styled after Scrap Mechanic's Connect Tool.
+ * - Single 1-to-1 connections per transceiver.
+ * - Same dimension &lt;= 16 blocks: Full Scrap Mechanic 3D cable connecting the two blocks.
+ * - Same dimension &gt; 16 blocks (Dimensional Transceiver): Directional vector arrow pointing towards the target block.
+ * - Cross-dimensional link: Compact neat antenna on top of the block rendered in the target dimension's color.
+ * - Atmospheric colored particles rising from the antenna or transceiver top.
  */
 public class NetworkLinkerRenderer {
 
@@ -122,25 +121,22 @@ public class NetworkLinkerRenderer {
             if (sameDim) {
                 BlockPos sourcePos = pending.pos();
                 double dist = Math.sqrt(sourcePos.distToCenterSqr(targetPoint));
-                boolean outOfRange = dist > 16.0;
+                boolean isDimensional = level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity be && be.isDimensional();
+                boolean outOfRange = !isDimensional && dist > 16.0;
                 int setupColor = outOfRange ? COLOR_SETUP_WARN_RED : COLOR_SETUP_AMBER;
 
                 Vec3 startPoint = Vec3.atCenterOf(sourcePos);
-                lines.add(new DrawableGizmoPrimitives.Line(startPoint, targetPoint, setupColor, 4.0F));
-
-                // Endpoint dots
-                addEndpointMarker(lines, points, startPoint, setupColor, 12.0F);
-                addEndpointMarker(lines, points, targetPoint, setupColor, 9.0F);
+                renderScrapMechanicCable(lines, points, startPoint, targetPoint, setupColor, true);
             } else {
-                // Cross-dimensional pending link!
+                // Cross-dimensional pending link: render compact antenna at target in source dimension color
                 Identifier srcDimId = Identifier.tryParse(pending.dimension());
                 ResourceKey<Level> srcDimKey = srcDimId != null ? ResourceKey.create(Registries.DIMENSION, srcDimId) : Level.OVERWORLD;
                 int setupColor = getDimensionColor(srcDimKey);
 
-                renderCrossDimensionalLink(lines, points, targetPoint, setupColor, true);
+                renderCompactAntenna(lines, points, targetPoint, setupColor, true);
             }
         } else {
-            // Hover highlight: If player is aiming at a transceiver, show a node marker on it
+            // Hover highlight: If player is aiming at a transceiver, show a node socket on it
             HitResult hit = mc.hitResult;
             if (hit instanceof BlockHitResult bHit && bHit.getType() != HitResult.Type.MISS) {
                 BlockPos aimPos = bHit.getBlockPos();
@@ -153,14 +149,14 @@ public class NetworkLinkerRenderer {
                             break;
                         }
                     }
-                    addEndpointMarker(lines, points, aimCenter, aimColor, 10.0F);
+                    addEndpointMarker(lines, points, aimCenter, aimColor, 12.0F);
                 }
             }
         }
 
         // 2. Active established links in player radius
         BlockPos playerPos = player.blockPosition();
-        int searchRadius = 32;
+        int searchRadius = 36;
         int minChunkX = (playerPos.getX() - searchRadius) >> 4;
         int maxChunkX = (playerPos.getX() + searchRadius) >> 4;
         int minChunkZ = (playerPos.getZ() - searchRadius) >> 4;
@@ -181,23 +177,31 @@ public class NetworkLinkerRenderer {
                         for (WirelessTransceiverBlockEntity.TargetLink target : transceiver.getTargets()) {
                             if (target.dimension().equals(level.dimension())) {
                                 BlockPos tPos = target.pos();
-                                String key = bPos.compareTo(tPos) <= 0 ? (bPos + "<->" + tPos) : (tPos + "<->" + bPos);
-                                if (drawnLinks.add(key)) {
-                                    Vec3 p2 = Vec3.atCenterOf(tPos);
+                                double dist = Math.sqrt(bPos.distSqr(tPos));
 
-                                    int linkColor = active ? COLOR_SCULK_CYAN : 0xFF557788;
-                                    float lineWidth = active ? 3.5F : 2.0F;
-
-                                    lines.add(new DrawableGizmoPrimitives.Line(p1, p2, linkColor, lineWidth));
-                                    addEndpointMarker(lines, points, p1, linkColor, active ? 12.0F : 8.0F);
-                                    addEndpointMarker(lines, points, p2, linkColor, active ? 12.0F : 8.0F);
+                                if (dist <= 16.0) {
+                                    // Near connection (<= 16 blocks): draw full Scrap Mechanic cable
+                                    String key = bPos.compareTo(tPos) <= 0 ? (bPos + "<->" + tPos) : (tPos + "<->" + bPos);
+                                    if (drawnLinks.add(key)) {
+                                        Vec3 p2 = Vec3.atCenterOf(tPos);
+                                        int linkColor = active ? COLOR_SCULK_CYAN : 0xFF557788;
+                                        renderScrapMechanicCable(lines, points, p1, p2, linkColor, active);
+                                    }
+                                } else {
+                                    // Far connection (> 16 blocks): draw direction vector arrow
+                                    String key = "VEC:" + bPos + "->" + tPos;
+                                    if (drawnLinks.add(key)) {
+                                        Vec3 p2 = Vec3.atCenterOf(tPos);
+                                        int linkColor = active ? COLOR_SCULK_CYAN : 0xFF557788;
+                                        renderDirectionVector(lines, points, p1, p2, linkColor, active);
+                                    }
                                 }
                             } else {
-                                // Cross-dimensional link to another dimension!
-                                String crossKey = "CROSS:" + bPos + "->" + target.dimension().identifier() + "@" + target.pos();
+                                // Cross-dimensional link: render neat compact antenna on top of block
+                                String crossKey = "ANTENNA:" + bPos + "->" + target.dimension().identifier() + "@" + target.pos();
                                 if (drawnLinks.add(crossKey)) {
                                     int dimColor = getDimensionColor(target.dimension());
-                                    renderCrossDimensionalLink(lines, points, p1, dimColor, active);
+                                    renderCompactAntenna(lines, points, p1, dimColor, active);
                                 }
                             }
                         }
@@ -221,58 +225,177 @@ public class NetworkLinkerRenderer {
     }
 
     /**
-     * Renders an interdimensional portal link reaching across dimensions.
-     * Consists of:
-     * - A glowing 3D gyroscopic core (3 perpendicular orbital rings) at the transceiver.
-     * - A vertical dimensional rift beam shooting upwards into the higher realm.
-     * - 3 ascending portal vortex rings expanding along the beam.
-     * - A rift apex star node at the top of the beam.
+     * Renders a thick, volumetric 3D cable between two points, inspired by Scrap Mechanic's connection tool.
+     * Features:
+     * - Volumetric cylindrical wire bundle (6 outer lines at radius r + 1 glowing core line).
+     * - Circumferential rings/collars spaced along the cable length.
+     * - Terminal socket rings and plugs at both endpoints.
      */
-    private static void renderCrossDimensionalLink(
+    public static void renderScrapMechanicCable(
             List<DrawableGizmoPrimitives.Line> lines,
             List<DrawableGizmoPrimitives.Point> points,
-            Vec3 pos,
+            Vec3 p1,
+            Vec3 p2,
             int color,
             boolean active
     ) {
-        float lineWidth = active ? 3.5F : 2.0F;
-        float corePointSize = active ? 14.0F : 8.0F;
+        Vec3 diff = p2.subtract(p1);
+        double len = diff.length();
+        if (len < 0.001) return;
+        Vec3 dir = diff.scale(1.0 / len);
 
-        // 1. Center glowing point
-        points.add(new DrawableGizmoPrimitives.Point(pos, color, corePointSize));
+        // Orthonormal basis (u, v, dir)
+        Vec3 up = Math.abs(dir.y) < 0.90 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
+        Vec3 u = dir.cross(up).normalize();
+        Vec3 v = dir.cross(u).normalize();
 
-        // 2. 3D Gyroscopic Core (3 perpendicular diamond rings at pos, radius 0.28)
-        double r = 0.28;
-        // Horizontal ring (XZ plane)
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(r, 0, 0), pos.add(0, 0, r), color, lineWidth));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, 0, r), pos.add(-r, 0, 0), color, lineWidth));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(-r, 0, 0), pos.add(0, 0, -r), color, lineWidth));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, 0, -r), pos.add(r, 0, 0), color, lineWidth));
+        double cableRadius = 0.045; // 4.5 cm thick cable
+        int numSides = 6;
 
-        // Vertical ring 1 (XY plane)
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(r, 0, 0), pos.add(0, r, 0), color, 2.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, r, 0), pos.add(-r, 0, 0), color, 2.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(-r, 0, 0), pos.add(0, -r, 0), color, 2.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, -r, 0), pos.add(r, 0, 0), color, 2.0F));
+        // 1. Center glowing core wire
+        int coreColor = active ? 0xFFFFFFFF : color;
+        lines.add(new DrawableGizmoPrimitives.Line(p1, p2, coreColor, 3.0F));
 
-        // Vertical ring 2 (YZ plane)
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, 0, r), pos.add(0, r, 0), color, 2.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, r, 0), pos.add(0, 0, -r), color, 2.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, 0, -r), pos.add(0, -r, 0), color, 2.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, -r, 0), pos.add(0, 0, r), color, 2.0F));
+        // 2. Outer cylindrical strands
+        Vec3[] ring1 = new Vec3[numSides];
+        Vec3[] ring2 = new Vec3[numSides];
 
-        // 3. Vertical dimensional rift tether beam (height 4.0 blocks)
-        double beamHeight = 4.0;
-        Vec3 topPoint = pos.add(0, beamHeight, 0);
-        lines.add(new DrawableGizmoPrimitives.Line(pos, topPoint, color, lineWidth));
+        for (int i = 0; i < numSides; i++) {
+            double angle = (2.0 * Math.PI * i) / numSides;
+            Vec3 offset = u.scale(Math.cos(angle) * cableRadius).add(v.scale(Math.sin(angle) * cableRadius));
+            ring1[i] = p1.add(offset);
+            ring2[i] = p2.add(offset);
+            lines.add(new DrawableGizmoPrimitives.Line(ring1[i], ring2[i], color, 3.5F));
+        }
 
-        // 4. Ascending portal vortex rings along the beam
-        renderHorizontalRing(lines, pos.add(0, 1.2, 0), 0.35, color, 2.0F);
-        renderHorizontalRing(lines, pos.add(0, 2.4, 0), 0.50, color, 2.5F);
-        renderHorizontalRing(lines, pos.add(0, 3.6, 0), 0.65, color, 2.5F);
+        // 3. Connect perimeter rings at endpoints (sockets)
+        for (int i = 0; i < numSides; i++) {
+            int next = (i + 1) % numSides;
+            lines.add(new DrawableGizmoPrimitives.Line(ring1[i], ring1[next], color, 2.5F));
+            lines.add(new DrawableGizmoPrimitives.Line(ring2[i], ring2[next], color, 2.5F));
+        }
 
-        // 5. Apex rift node marker
-        addEndpointMarker(lines, points, topPoint, color, active ? 12.0F : 7.0F);
+        // 4. Circumferential cable rings / collars spaced along the cable
+        int intermediateRings = (int) Math.floor(len / 0.75);
+        for (int s = 1; s <= intermediateRings; s++) {
+            double t = (double) s / (intermediateRings + 1);
+            Vec3 centerOnCable = p1.add(diff.scale(t));
+            for (int i = 0; i < numSides; i++) {
+                int next = (i + 1) % numSides;
+                double a1 = (2.0 * Math.PI * i) / numSides;
+                double a2 = (2.0 * Math.PI * next) / numSides;
+                Vec3 pA = centerOnCable.add(u.scale(Math.cos(a1) * (cableRadius * 1.15)).add(v.scale(Math.sin(a1) * (cableRadius * 1.15))));
+                Vec3 pB = centerOnCable.add(u.scale(Math.cos(a2) * (cableRadius * 1.15)).add(v.scale(Math.sin(a2) * (cableRadius * 1.15))));
+                lines.add(new DrawableGizmoPrimitives.Line(pA, pB, color, 2.0F));
+            }
+        }
+
+        // 5. Solid terminal plugs at both ends
+        points.add(new DrawableGizmoPrimitives.Point(p1, color, 14.0F));
+        points.add(new DrawableGizmoPrimitives.Point(p2, color, 14.0F));
+        points.add(new DrawableGizmoPrimitives.Point(p1, 0xFFFFFFFF, 8.0F));
+        points.add(new DrawableGizmoPrimitives.Point(p2, 0xFFFFFFFF, 8.0F));
+    }
+
+    /**
+     * Renders a directional vector arrow pointing towards a distant transceiver (> 16 blocks).
+     * Compact ~1.8 block arrow shaft + 3D arrowhead.
+     */
+    public static void renderDirectionVector(
+            List<DrawableGizmoPrimitives.Line> lines,
+            List<DrawableGizmoPrimitives.Point> points,
+            Vec3 origin,
+            Vec3 target,
+            int color,
+            boolean active
+    ) {
+        Vec3 diff = target.subtract(origin);
+        double len = diff.length();
+        if (len < 0.001) return;
+        Vec3 dir = diff.scale(1.0 / len);
+
+        double arrowLength = 1.80; // 1.8 blocks long
+        Vec3 tip = origin.add(dir.scale(arrowLength));
+
+        // Shaft as a thick Scrap Mechanic cable
+        renderScrapMechanicCable(lines, points, origin, tip, color, active);
+
+        // Orthonormal basis for arrowhead
+        Vec3 up = Math.abs(dir.y) < 0.90 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
+        Vec3 u = dir.cross(up).normalize();
+        Vec3 v = dir.cross(u).normalize();
+
+        double arrowHeadLen = 0.40;
+        double arrowHeadWidth = 0.22;
+        Vec3 base = tip.subtract(dir.scale(arrowHeadLen));
+
+        // 4 fins flaring back from tip
+        Vec3 fin1 = base.add(u.scale(arrowHeadWidth));
+        Vec3 fin2 = base.add(u.scale(-arrowHeadWidth));
+        Vec3 fin3 = base.add(v.scale(arrowHeadWidth));
+        Vec3 fin4 = base.add(v.scale(-arrowHeadWidth));
+
+        lines.add(new DrawableGizmoPrimitives.Line(tip, fin1, color, 4.0F));
+        lines.add(new DrawableGizmoPrimitives.Line(tip, fin2, color, 4.0F));
+        lines.add(new DrawableGizmoPrimitives.Line(tip, fin3, color, 4.0F));
+        lines.add(new DrawableGizmoPrimitives.Line(tip, fin4, color, 4.0F));
+
+        // Cross braces connecting fins
+        lines.add(new DrawableGizmoPrimitives.Line(fin1, fin3, color, 2.5F));
+        lines.add(new DrawableGizmoPrimitives.Line(fin3, fin2, color, 2.5F));
+        lines.add(new DrawableGizmoPrimitives.Line(fin2, fin4, color, 2.5F));
+        lines.add(new DrawableGizmoPrimitives.Line(fin4, fin1, color, 2.5F));
+
+        // Tip glowing point
+        points.add(new DrawableGizmoPrimitives.Point(tip, 0xFFFFFFFF, 10.0F));
+    }
+
+    /**
+     * Renders a neat, compact antenna on top of the block when linked across dimensions.
+     * Height: ~0.50 blocks above the block top face.
+     * Features mast, crossbars, dish, and glowing beacon tip in the target dimension's color.
+     */
+    public static void renderCompactAntenna(
+            List<DrawableGizmoPrimitives.Line> lines,
+            List<DrawableGizmoPrimitives.Point> points,
+            Vec3 blockCenter,
+            int color,
+            boolean active
+    ) {
+        // Base on top face of the block
+        Vec3 base = new Vec3(blockCenter.x, Math.floor(blockCenter.y) + 1.0, blockCenter.z);
+        double mastHeight = 0.50;
+        Vec3 tip = base.add(0, mastHeight, 0);
+
+        // 1. Vertical central antenna mast
+        lines.add(new DrawableGizmoPrimitives.Line(base, tip, color, 4.0F));
+        lines.add(new DrawableGizmoPrimitives.Line(base, tip, 0xFFFFFFFF, 2.0F));
+
+        // 2. Base socket ring
+        renderHorizontalRing(lines, base.add(0, 0.04, 0), 0.12, color, 2.5F);
+
+        // 3. Lower crossbar at height +0.18 (radius 0.10)
+        renderHorizontalRing(lines, base.add(0, 0.18, 0), 0.10, color, 2.5F);
+
+        // 4. Middle receiver dish at height +0.34 (radius 0.18)
+        renderHorizontalRing(lines, base.add(0, 0.34, 0), 0.18, color, 3.0F);
+        // Diagonal cross struts on dish
+        lines.add(new DrawableGizmoPrimitives.Line(base.add(0.18, 0.34, 0), base.add(-0.18, 0.34, 0), color, 2.0F));
+        lines.add(new DrawableGizmoPrimitives.Line(base.add(0, 0.34, 0.18), base.add(0, 0.34, -0.18), color, 2.0F));
+
+        // 5. 4 angled reception whiskers at tip (length 0.10, angled up and out)
+        double wLen = 0.09;
+        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(wLen, 0.08, 0), color, 2.5F));
+        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(-wLen, 0.08, 0), color, 2.5F));
+        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(0, 0.08, wLen), color, 2.5F));
+        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(0, 0.08, -wLen), color, 2.5F));
+
+        // 6. Glowing antenna beacon tip
+        points.add(new DrawableGizmoPrimitives.Point(tip, color, active ? 13.0F : 8.0F));
+        points.add(new DrawableGizmoPrimitives.Point(tip, 0xFFFFFFFF, active ? 7.0F : 4.0F));
+
+        // Base node point at block center
+        points.add(new DrawableGizmoPrimitives.Point(blockCenter, color, 10.0F));
     }
 
     private static void renderHorizontalRing(List<DrawableGizmoPrimitives.Line> lines, Vec3 center, double radius, int color, float width) {
@@ -290,20 +413,15 @@ public class NetworkLinkerRenderer {
      * Adds an endpoint marker consisting of a central point and a 3D node star/cross.
      */
     private static void addEndpointMarker(List<DrawableGizmoPrimitives.Line> lines, List<DrawableGizmoPrimitives.Point> points, Vec3 pos, int color, float pointSize) {
-        // Large central point
         points.add(new DrawableGizmoPrimitives.Point(pos, color, pointSize));
+        points.add(new DrawableGizmoPrimitives.Point(pos, 0xFFFFFFFF, pointSize * 0.55F));
 
-        // 3D cross axes (0.2 blocks in each direction)
         double r = 0.20;
         lines.add(new DrawableGizmoPrimitives.Line(pos.add(-r, 0, 0), pos.add(r, 0, 0), color, 3.0F));
         lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, -r, 0), pos.add(0, r, 0), color, 3.0F));
         lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, 0, -r), pos.add(0, 0, r), color, 3.0F));
 
-        // Diamond ring in the horizontal plane around the point
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(r, 0, 0), pos.add(0, 0, r), color, 2.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, 0, r), pos.add(-r, 0, 0), color, 2.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(-r, 0, 0), pos.add(0, 0, -r), color, 2.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, 0, -r), pos.add(r, 0, 0), color, 2.0F));
+        renderHorizontalRing(lines, pos, r, color, 2.0F);
     }
 
     /**
@@ -346,33 +464,29 @@ public class NetworkLinkerRenderer {
                         if (transceiver.isNetworkActive()) {
                             BlockPos bPos = entry.getKey();
 
-                            List<ResourceKey<Level>> crossDims = new ArrayList<>();
-                            boolean hasSameDim = false;
+                            ResourceKey<Level> crossDim = null;
+                            boolean sameDim = false;
                             for (WirelessTransceiverBlockEntity.TargetLink target : transceiver.getTargets()) {
                                 if (target.dimension().equals(level.dimension())) {
-                                    hasSameDim = true;
+                                    sameDim = true;
                                 } else {
-                                    crossDims.add(target.dimension());
+                                    crossDim = target.dimension();
                                 }
                             }
 
-                            // Emit colored particles for cross-dimensional links
-                            if (!crossDims.isEmpty()) {
-                                for (ResourceKey<Level> cDim : crossDims) {
-                                    int dimRgb = getDimensionColor(cDim) & 0x00FFFFFF;
-                                    DustParticleOptions dimDust = new DustParticleOptions(dimRgb, 0.9F);
-                                    level.addParticle(
-                                            dimDust,
-                                            bPos.getX() + 0.5 + (level.getRandom().nextDouble() - 0.5) * 0.45,
-                                            bPos.getY() + 1.05,
-                                            bPos.getZ() + 0.5 + (level.getRandom().nextDouble() - 0.5) * 0.45,
-                                            0.0, 0.04, 0.0
-                                    );
-                                }
-                            }
-
-                            // Emit standard sculk cyan particles for same-dimension or default
-                            if (hasSameDim || crossDims.isEmpty()) {
+                            // Emit colored particles from the antenna if cross-dimensional
+                            if (crossDim != null) {
+                                int dimRgb = getDimensionColor(crossDim) & 0x00FFFFFF;
+                                DustParticleOptions dimDust = new DustParticleOptions(dimRgb, 0.9F);
+                                level.addParticle(
+                                        dimDust,
+                                        bPos.getX() + 0.5 + (level.getRandom().nextDouble() - 0.5) * 0.25,
+                                        bPos.getY() + 1.48,
+                                        bPos.getZ() + 0.5 + (level.getRandom().nextDouble() - 0.5) * 0.25,
+                                        0.0, 0.03, 0.0
+                                );
+                            } else if (sameDim) {
+                                // Default sculk cyan particles
                                 level.addParticle(
                                         sculkDust,
                                         bPos.getX() + 0.5 + (level.getRandom().nextDouble() - 0.5) * 0.4,
