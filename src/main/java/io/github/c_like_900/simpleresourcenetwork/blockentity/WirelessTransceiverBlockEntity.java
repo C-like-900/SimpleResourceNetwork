@@ -47,6 +47,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
 
     private ResourceNetwork network;
     private final List<TargetLink> targets = new ArrayList<>(MAX_CONNECTIONS);
+    private boolean clientNetworkActive = false;
 
     public final ContainerData dataAccess = new ContainerData() {
         @Override
@@ -104,7 +105,20 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
 
     @Override
     public void setNetwork(@Nullable ResourceNetwork network) {
+        boolean wasActive = isNetworkActive();
         this.network = network;
+        boolean nowActive = isNetworkActive();
+        if (wasActive != nowActive && level != null && !level.isClientSide()) {
+            setChanged();
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        }
+    }
+
+    public boolean isNetworkActive() {
+        if (level != null && level.isClientSide()) {
+            return clientNetworkActive;
+        }
+        return network != null && network.isActive() && !targets.isEmpty();
     }
 
     public List<TargetLink> getTargets() {
@@ -151,6 +165,22 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
             if (level != null && !level.isClientSide()) {
                 level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
                 NetworkGraph.findControllerAndRebuild(level, worldPosition);
+
+                // Reciprocal removal on target transceiver
+                MinecraftServer server = level.getServer();
+                Level targetLevel = dim.equals(level.dimension())
+                        ? level
+                        : (server != null ? server.getLevel(dim) : null);
+                if (targetLevel != null && targetLevel.isLoaded(pos)) {
+                    BlockEntity be = targetLevel.getBlockEntity(pos);
+                    if (be instanceof WirelessTransceiverBlockEntity other) {
+                        if (other.removeConnectionInternal(level.dimension(), worldPosition)) {
+                            other.setChanged();
+                            targetLevel.sendBlockUpdated(other.getBlockPos(), other.getBlockState(), other.getBlockState(), 3);
+                            NetworkGraph.findControllerAndRebuild(targetLevel, other.getBlockPos());
+                        }
+                    }
+                }
             }
         }
         return removed;
@@ -163,23 +193,29 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     public void unlinkAll() {
         if (level != null && !level.isClientSide()) {
             MinecraftServer server = level.getServer();
-            for (TargetLink target : new ArrayList<>(targets)) {
+            List<TargetLink> oldTargets = new ArrayList<>(targets);
+            targets.clear();
+            setChanged();
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+            NetworkGraph.findControllerAndRebuild(level, worldPosition);
+
+            for (TargetLink target : oldTargets) {
                 Level targetLevel = target.dimension().equals(level.dimension())
                         ? level
                         : (server != null ? server.getLevel(target.dimension()) : null);
                 if (targetLevel != null && targetLevel.isLoaded(target.pos())) {
                     BlockEntity be = targetLevel.getBlockEntity(target.pos());
                     if (be instanceof WirelessTransceiverBlockEntity other) {
-                        other.removeConnectionInternal(level.dimension(), worldPosition);
+                        if (other.removeConnectionInternal(level.dimension(), worldPosition)) {
+                            other.setChanged();
+                            targetLevel.sendBlockUpdated(other.getBlockPos(), other.getBlockState(), other.getBlockState(), 3);
+                            NetworkGraph.findControllerAndRebuild(targetLevel, other.getBlockPos());
+                        }
                     }
                 }
             }
-        }
-        targets.clear();
-        setChanged();
-        if (level != null && !level.isClientSide()) {
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
-            NetworkGraph.findControllerAndRebuild(level, worldPosition);
+        } else {
+            targets.clear();
         }
     }
 
@@ -308,6 +344,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
+        output.putBoolean("NetworkActive", isNetworkActive());
         output.putInt("TargetCount", targets.size());
         for (int i = 0; i < targets.size(); i++) {
             TargetLink t = targets.get(i);
@@ -330,6 +367,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
+        this.clientNetworkActive = input.getBooleanOr("NetworkActive", false);
         targets.clear();
         int count = input.getIntOr("TargetCount", -1);
         if (count >= 0) {

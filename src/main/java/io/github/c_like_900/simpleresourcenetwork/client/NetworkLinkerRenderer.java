@@ -127,9 +127,13 @@ public class NetworkLinkerRenderer {
                                     Vec3 p1 = Vec3.atCenterOf(bPos);
                                     Vec3 p2 = Vec3.atCenterOf(tPos);
 
-                                    lines.add(new DrawableGizmoPrimitives.Line(p1, p2, COLOR_SCULK_CYAN, 3.5F));
-                                    addEndpointMarker(lines, points, p1, COLOR_SCULK_CYAN, 12.0F);
-                                    addEndpointMarker(lines, points, p2, COLOR_SCULK_CYAN, 12.0F);
+                                    boolean active = transceiver.isNetworkActive();
+                                    int linkColor = active ? COLOR_SCULK_CYAN : 0xFF557788;
+                                    float lineWidth = active ? 3.5F : 2.0F;
+
+                                    lines.add(new DrawableGizmoPrimitives.Line(p1, p2, linkColor, lineWidth));
+                                    addEndpointMarker(lines, points, p1, linkColor, active ? 12.0F : 8.0F);
+                                    addEndpointMarker(lines, points, p2, linkColor, active ? 12.0F : 8.0F);
                                 }
                             }
                         }
@@ -209,7 +213,7 @@ public class NetworkLinkerRenderer {
                 LevelChunk chunk = level.getChunk(cx, cz);
                 for (Map.Entry<BlockPos, BlockEntity> entry : chunk.getBlockEntities().entrySet()) {
                     if (entry.getValue() instanceof WirelessTransceiverBlockEntity transceiver) {
-                        if (!transceiver.getTargets().isEmpty()) {
+                        if (transceiver.isNetworkActive()) {
                             BlockPos bPos = entry.getKey();
                             // Spawn rising particle on top of the block
                             level.addParticle(

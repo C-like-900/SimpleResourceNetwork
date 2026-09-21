@@ -55,7 +55,15 @@ public class ResourceNetwork {
     }
 
     public void setActive(boolean active) {
-        this.active = active;
+        if (this.active != active) {
+            this.active = active;
+            for (io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity t : transceivers) {
+                if (t != null && !t.isRemoved() && t.getLevel() != null && !t.getLevel().isClientSide()) {
+                    t.setChanged();
+                    t.getLevel().sendBlockUpdated(t.getBlockPos(), t.getBlockState(), t.getBlockState(), 3);
+                }
+            }
+        }
     }
 
     public Set<BlockPos> getConnectedNodes() {

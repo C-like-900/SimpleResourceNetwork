@@ -180,11 +180,29 @@ public class NetworkGraph {
         if (level == null || level.isClientSide()) return;
         if (IS_REBUILDING.get()) return;
 
-        ControllerBlockEntity controller = findController(level, startPos);
-        if (controller != null) {
-            ResourceNetwork network = controller.getNetwork();
+        // 1. Remember old network at startPos if any
+        ResourceNetwork oldNetwork = null;
+        BlockEntity startBe = level.getBlockEntity(startPos);
+        if (startBe instanceof INetworkNode node && node.getNetwork() != null) {
+            oldNetwork = node.getNetwork();
+        }
+
+        // 2. Rebuild network for current controller reachable from startPos
+        ControllerBlockEntity currentController = findController(level, startPos);
+        if (currentController != null) {
+            ResourceNetwork network = currentController.getNetwork();
             if (network != null) {
-                rebuildNetwork(controller.getLevel(), controller.getBlockPos(), network);
+                rebuildNetwork(currentController.getLevel(), currentController.getBlockPos(), network);
+            }
+        } else if (startBe instanceof INetworkNode node) {
+            node.setNetwork(null);
+        }
+
+        // 3. If startPos previously belonged to a network whose controller is no longer reachable, rebuild old network too!
+        if (oldNetwork != null && (currentController == null || oldNetwork != currentController.getNetwork())) {
+            ControllerBlockEntity oldController = oldNetwork.getController();
+            if (oldController != null && !oldController.isRemoved()) {
+                rebuildNetwork(oldController.getLevel(), oldController.getBlockPos(), oldNetwork);
             }
         }
     }
