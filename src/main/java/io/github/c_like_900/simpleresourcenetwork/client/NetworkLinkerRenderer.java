@@ -44,26 +44,28 @@ public class NetworkLinkerRenderer {
 
     private static int tickCounter = 0;
 
-    public static final int COLOR_SCULK_CYAN = 0xFF00F5D8;
-    public static final int COLOR_SCULK_ELECTRIC = 0xFF00FFE5;
-    public static final int COLOR_SCULK_TEAL = 0xFF00A896;
-    public static final int COLOR_SCULK_DARK_TEAL = 0xFF006B62;
-    public static final int COLOR_SETUP_WARN_RED = 0xFFFF3333;
+    public static final int COLOR_ACTIVE_LIGHT_BLUE = 0xFF4DE2FF; // Светлый голубой для рабочей связи
+    public static final int COLOR_INACTIVE_BLUE = 0xFF207088;     // Приглушенный синий для неактивной связи
+    public static final int COLOR_SETUP_ORANGE = 0xFFFF9500;      // Яркий оранжевый при связывании
+    public static final int COLOR_SETUP_WARN_RED = 0xFFFF2222;    // Предупреждающий красный при превышении дальности
+
+    // Backward-compatibility alias
+    public static final int COLOR_SCULK_CYAN = COLOR_ACTIVE_LIGHT_BLUE;
 
     /**
      * Resolves a bright, vibrant glowing highlight for any line/point color.
      * Prevents washing out to pure white by preserving hue saturation.
      */
     public static int getHighlightColor(int color) {
-        if (color == COLOR_SCULK_CYAN || color == COLOR_SCULK_TEAL || color == COLOR_SCULK_DARK_TEAL) {
-            return COLOR_SCULK_ELECTRIC;
+        if (color == COLOR_ACTIVE_LIGHT_BLUE) {
+            return 0xFF7AEBFF;
         }
         int r = (color >> 16) & 0xFF;
         int g = (color >> 8) & 0xFF;
         int b = color & 0xFF;
-        int rHi = Math.min(255, (int)(r * 1.3 + 40));
-        int gHi = Math.min(255, (int)(g * 1.3 + 40));
-        int bHi = Math.min(255, (int)(b * 1.3 + 40));
+        int rHi = Math.min(255, (int)(r * 1.2 + 35));
+        int gHi = Math.min(255, (int)(g * 1.2 + 35));
+        int bHi = Math.min(255, (int)(b * 1.2 + 35));
         return 0xFF000000 | (rHi << 16) | (gHi << 8) | bHi;
     }
 
@@ -71,8 +73,8 @@ public class NetworkLinkerRenderer {
      * Resolves a deeper, dimmer shade for inactive states while preserving color identity.
      */
     public static int getDimmerColor(int color) {
-        if (color == COLOR_SCULK_CYAN || color == COLOR_SCULK_ELECTRIC) {
-            return COLOR_SCULK_DARK_TEAL;
+        if (color == COLOR_ACTIVE_LIGHT_BLUE) {
+            return COLOR_INACTIVE_BLUE;
         }
         int r = (color >> 16) & 0xFF;
         int g = (color >> 8) & 0xFF;
@@ -138,7 +140,7 @@ public class NetworkLinkerRenderer {
 
         DrawableGizmoPrimitives primitives = new DrawableGizmoPrimitives();
 
-        // 1. Pending link setup (source transceiver is selected, aiming at target)
+        // 1. Pending link setup (source transceiver is selected, aiming at target) - ORANGE!
         NetworkLinkData pending = held.get(ModDataComponents.NETWORK_LINK.get());
         if (pending != null) {
             boolean sameDim = pending.dimension().equals(level.dimension().identifier().toString());
@@ -155,7 +157,7 @@ public class NetworkLinkerRenderer {
                 double dist = Math.sqrt(sourcePos.distToCenterSqr(targetPoint));
                 boolean isDimensional = level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity be && be.isDimensional();
                 boolean outOfRange = !isDimensional && dist > 16.0;
-                int setupColor = outOfRange ? COLOR_SETUP_WARN_RED : COLOR_SCULK_CYAN;
+                int setupColor = outOfRange ? COLOR_SETUP_WARN_RED : COLOR_SETUP_ORANGE;
 
                 Vec3 startPoint = Vec3.atCenterOf(sourcePos);
                 renderSolidSphere(primitives, startPoint, 0.08, setupColor, true);
@@ -176,7 +178,7 @@ public class NetworkLinkerRenderer {
                 BlockPos aimPos = bHit.getBlockPos();
                 if (level.getBlockEntity(aimPos) instanceof WirelessTransceiverBlockEntity transceiver) {
                     Vec3 aimCenter = Vec3.atCenterOf(aimPos);
-                    int aimColor = COLOR_SCULK_CYAN;
+                    int aimColor = COLOR_ACTIVE_LIGHT_BLUE;
                     for (WirelessTransceiverBlockEntity.TargetLink target : transceiver.getTargets()) {
                         if (!target.dimension().equals(level.dimension())) {
                             aimColor = getDimensionColor(target.dimension());
@@ -188,7 +190,7 @@ public class NetworkLinkerRenderer {
             }
         }
 
-        // 2. Active established links in player radius
+        // 2. Active established links in player radius - LIGHT BLUE!
         BlockPos playerPos = player.blockPosition();
         int searchRadius = 36;
         int minChunkX = (playerPos.getX() - searchRadius) >> 4;
@@ -218,7 +220,7 @@ public class NetworkLinkerRenderer {
                                     String key = bPos.compareTo(tPos) <= 0 ? (bPos + "<->" + tPos) : (tPos + "<->" + bPos);
                                     if (drawnLinks.add(key)) {
                                         Vec3 p2 = Vec3.atCenterOf(tPos);
-                                        int linkColor = active ? COLOR_SCULK_CYAN : COLOR_SCULK_TEAL;
+                                        int linkColor = active ? COLOR_ACTIVE_LIGHT_BLUE : COLOR_INACTIVE_BLUE;
                                         renderSolidSphere(primitives, p1, 0.08, linkColor, active);
                                         renderSolidSphere(primitives, p2, 0.08, linkColor, active);
                                         renderThickLine(primitives, p1, p2, linkColor, active);
@@ -228,7 +230,7 @@ public class NetworkLinkerRenderer {
                                     String key = "VEC:" + bPos + "->" + tPos;
                                     if (drawnLinks.add(key)) {
                                         Vec3 p2 = Vec3.atCenterOf(tPos);
-                                        int linkColor = active ? COLOR_SCULK_CYAN : COLOR_SCULK_TEAL;
+                                        int linkColor = active ? COLOR_ACTIVE_LIGHT_BLUE : COLOR_INACTIVE_BLUE;
                                         renderDirectionVector(primitives, p1, p2, linkColor, active);
                                     }
                                 }
@@ -250,8 +252,7 @@ public class NetworkLinkerRenderer {
     }
 
     /**
-     * Renders a clean, opaque 3D solid sphere node with lighting depth and glowing center.
-     * Uses non-overlapping filled quads to ensure smooth, zero-flicker rendering.
+     * Renders a clean, opaque 3D solid sphere node with flat uniform glowing color (no shadows).
      */
     public static void renderSolidSphere(
             DrawableGizmoPrimitives primitives,
@@ -261,12 +262,11 @@ public class NetworkLinkerRenderer {
             boolean active
     ) {
         int coreColor = active ? getHighlightColor(color) : color;
-        int baseColor = active ? color : getDimmerColor(color);
 
         // 1. Central glowing core point
         primitives.addPoint(center, coreColor, active ? 16.0F : 10.0F);
 
-        // 2. 3D solid sphere surface using filled quads (6 latitude bands, 10 longitude slices)
+        // 2. 3D solid sphere surface using filled quads (no shadows, flat uniform bright color)
         int latBands = 6;
         int lonSlices = 10;
 
@@ -279,9 +279,6 @@ public class NetworkLinkerRenderer {
             double y1 = Math.sin(lat1) * radius;
             double r1 = Math.cos(lat1) * radius;
 
-            float shadeFactor = 0.80F + 0.20F * ((float) i / (latBands - 1));
-            int quadColor = shadeColor(baseColor, shadeFactor);
-
             for (int j = 0; j < lonSlices; j++) {
                 double lon0 = (2.0 * Math.PI * j) / lonSlices;
                 double lon1 = (2.0 * Math.PI * (j + 1)) / lonSlices;
@@ -291,8 +288,7 @@ public class NetworkLinkerRenderer {
                 Vec3 p11 = center.add(r1 * Math.cos(lon1), y1, r1 * Math.sin(lon1));
                 Vec3 p10 = center.add(r1 * Math.cos(lon0), y1, r1 * Math.sin(lon0));
 
-                // Single outward-facing quad: zero Z-fighting, zero blinking!
-                primitives.addQuad(p00, p01, p11, p10, quadColor);
+                primitives.addQuad(p00, p01, p11, p10, color);
             }
         }
     }
@@ -305,14 +301,6 @@ public class NetworkLinkerRenderer {
             boolean active
     ) {
         renderSolidSphere(primitives, center, radius, color, active);
-    }
-
-    public static int shadeColor(int color, float factor) {
-        int a = (color >> 24) & 0xFF;
-        int r = Math.min(255, (int) (((color >> 16) & 0xFF) * factor));
-        int g = Math.min(255, (int) (((color >> 8) & 0xFF) * factor));
-        int b = Math.min(255, (int) ((color & 0xFF) * factor));
-        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
     private static void renderHorizontalCircle(DrawableGizmoPrimitives primitives, Vec3 center, double radius, int segments, int color, float width) {
@@ -329,9 +317,8 @@ public class NetworkLinkerRenderer {
 
     /**
      * Renders a real 3D solid volumetric cylindrical cable between two points.
-     * Uses an 8-sided 3D polygonal tube of solid quads with realistic lighting.
-     * Guaranteed volumetric thickness on all GPUs and drivers (no glLineWidth dependency),
-     * and zero Z-fighting/blinking.
+     * Uses an 8-sided 3D polygonal tube of solid quads.
+     * Shadows are DISABLED: all faces render at uniform full brightness.
      */
     public static void renderThickLine(
             DrawableGizmoPrimitives primitives,
@@ -345,15 +332,12 @@ public class NetworkLinkerRenderer {
         if (len < 0.001) return;
         Vec3 dir = diff.scale(1.0 / len);
 
-        int coreColor = active ? getHighlightColor(color) : color;
-        int strandColor = active ? color : getDimmerColor(color);
-
         // Orthonormal basis perpendicular to the cable direction
         Vec3 up = Math.abs(dir.y) < 0.90 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
         Vec3 u = dir.cross(up).normalize();
         Vec3 v = dir.cross(u).normalize();
 
-        // Solid cable radius: 0.038 blocks = 3.8 cm radius (7.6 cm thick cable, >1 Minecraft pixel in 3D space!)
+        // Solid cable radius: 0.038 blocks = 3.8 cm radius (7.6 cm thick cable)
         double radius = active ? 0.038 : 0.028;
 
         int numSides = 8;
@@ -367,7 +351,7 @@ public class NetworkLinkerRenderer {
             ring2[i] = p2.add(offset);
         }
 
-        // Render each face of the 8-sided 3D cylinder
+        // Render each face of the 8-sided 3D cylinder (no shadows: pure uniform color!)
         for (int i = 0; i < numSides; i++) {
             int next = (i + 1) % numSides;
             Vec3 a = ring1[i];
@@ -375,14 +359,7 @@ public class NetworkLinkerRenderer {
             Vec3 c = ring2[next];
             Vec3 d = ring2[i];
 
-            // Shading based on vertical orientation for a cylindrical 3D look
-            double midAngle = (2.0 * Math.PI * (i + 0.5)) / numSides;
-            double normalY = Math.cos(midAngle) * u.y + Math.sin(midAngle) * v.y;
-            float shade = (float) (0.82 + 0.18 * Math.max(0, normalY));
-            int faceColor = shadeColor(active ? coreColor : strandColor, shade);
-
-            // Single outward-facing quad: zero z-fighting, zero blinking!
-            primitives.addQuad(a, b, c, d, faceColor);
+            primitives.addQuad(a, b, c, d, color);
         }
     }
 
@@ -425,17 +402,16 @@ public class NetworkLinkerRenderer {
         Vec3 fin3 = base.add(v.scale(arrowHeadWidth));
         Vec3 fin4 = base.add(v.scale(-arrowHeadWidth));
 
-        int coreColor = active ? getHighlightColor(color) : color;
-        // Solid arrowhead faces
+        // Solid arrowhead faces (no shadows, pure uniform color)
         primitives.addQuad(tip, fin1, base, fin3, color);
         primitives.addQuad(tip, fin3, base, fin2, color);
         primitives.addQuad(tip, fin2, base, fin4, color);
         primitives.addQuad(tip, fin4, base, fin1, color);
 
-        primitives.addLine(tip, fin1, coreColor, 3.0F);
-        primitives.addLine(tip, fin2, coreColor, 3.0F);
-        primitives.addLine(tip, fin3, coreColor, 3.0F);
-        primitives.addLine(tip, fin4, coreColor, 3.0F);
+        primitives.addLine(tip, fin1, color, 3.0F);
+        primitives.addLine(tip, fin2, color, 3.0F);
+        primitives.addLine(tip, fin3, color, 3.0F);
+        primitives.addLine(tip, fin4, color, 3.0F);
 
         // Glowing small sphere at arrow tip
         renderSolidSphere(primitives, tip, 0.04, color, active);
