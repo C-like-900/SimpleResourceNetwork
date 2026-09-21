@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
+import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.menu.WirelessTransceiverMenu;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -105,8 +106,27 @@ public class WirelessTransceiverScreen extends AbstractContainerScreen<WirelessT
         String drainStr = count > 0 ? (drain + " FE/t") : "0 FE/t";
         extractor.text(this.font, Component.literal("Расход энергии: " + drainStr), 11, 45, 0xFF88CCEE, false);
 
-        // Line 4: Linking tool hint
-        extractor.text(this.font, Component.literal("Линковка: Сетевой связыватель"), 11, 56, 0xFF777788, false);
+        // Line 4: Linking tool hint or connected dimension
+        WirelessTransceiverBlockEntity be = menu.getBlockEntity();
+        boolean hasCustomLine4 = false;
+        if (be != null && !be.getTargets().isEmpty() && be.getLevel() != null) {
+            java.util.List<WirelessTransceiverBlockEntity.TargetLink> crossTargets = be.getTargets().stream()
+                    .filter(t -> !t.dimension().equals(be.getLevel().dimension()))
+                    .toList();
+            if (!crossTargets.isEmpty()) {
+                WirelessTransceiverBlockEntity.TargetLink firstCross = crossTargets.get(0);
+                String dimName = NetworkLinkerRenderer.getDimensionName(firstCross.dimension());
+                int dimColor = NetworkLinkerRenderer.getDimensionColor(firstCross.dimension());
+                String infoStr = crossTargets.size() > 1
+                        ? ("Мир связи: " + dimName + " (+" + (crossTargets.size() - 1) + ")")
+                        : ("Мир связи: " + dimName);
+                extractor.text(this.font, Component.literal(infoStr), 11, 56, dimColor, false);
+                hasCustomLine4 = true;
+            }
+        }
+        if (!hasCustomLine4) {
+            extractor.text(this.font, Component.literal("Линковка: Сетевой связыватель"), 11, 56, 0xFF777788, false);
+        }
 
         // Player Inventory Title
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
