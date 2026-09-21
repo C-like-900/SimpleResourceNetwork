@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * Payload sent to client to synchronize the list of currently active and queued craft jobs.
  */
-public record SyncActiveJobsPayload(List<ActiveCraftRecord> jobs) implements CustomPacketPayload {
+public record SyncActiveJobsPayload(List<ActiveCraftRecord> jobs, List<CraftResourceRecord> resources) implements CustomPacketPayload {
     public static final Type<SyncActiveJobsPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "sync_active_jobs"));
 
@@ -20,6 +20,8 @@ public record SyncActiveJobsPayload(List<ActiveCraftRecord> jobs) implements Cus
             StreamCodec.composite(
                     ActiveCraftRecord.STREAM_CODEC.apply(ByteBufCodecs.list()),
                     SyncActiveJobsPayload::jobs,
+                    CraftResourceRecord.STREAM_CODEC.apply(ByteBufCodecs.list()),
+                    SyncActiveJobsPayload::resources,
                     SyncActiveJobsPayload::new
             );
 

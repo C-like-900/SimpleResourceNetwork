@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -53,8 +54,18 @@ public class WirelessTransceiverBlock extends Block implements EntityBlock {
     }
 
     @Override
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hitResult) {
+        if (stack.is(io.github.c_like_900.simpleresourcenetwork.init.ModItems.NETWORK_LINKER.get())) {
+            return InteractionResult.PASS;
+        }
+        return super.useItemOn(stack, state, level, pos, player, hand, hitResult);
+    }
+
+    @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
-        if (player.isShiftKeyDown()) {
+        if (player.isShiftKeyDown()
+                || player.getMainHandItem().is(io.github.c_like_900.simpleresourcenetwork.init.ModItems.NETWORK_LINKER.get())
+                || player.getOffhandItem().is(io.github.c_like_900.simpleresourcenetwork.init.ModItems.NETWORK_LINKER.get())) {
             return InteractionResult.PASS;
         }
 

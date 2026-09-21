@@ -27,6 +27,7 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
     private final AutocraftTerminalBlockEntity blockEntity;
     private final Player player;
     private List<ActiveCraftRecord> clientActiveJobs = new ArrayList<>();
+    private List<io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord> clientResources = new ArrayList<>();
     private int syncTicks = 0;
 
     // Client constructor
@@ -41,17 +42,17 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
         this.blockEntity = blockEntity;
         this.player = playerInventory.player;
 
-        // Player Inventory (3 rows x 9 columns) at startY = 176, startX = 8
-        int startX = 8;
-        int startY = 176;
+        // Player Inventory (3 rows x 9 columns) horizontally centered at startX = 74 (imageWidth = 310)
+        int startX = 74;
+        int startY = 153;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 this.addSlot(new Slot(playerInventory, col + row * 9 + 9, startX + col * 18, startY + row * 18));
             }
         }
 
-        // Player Hotbar (1 row x 9 columns) at hotbarY = 234
-        int hotbarY = 234;
+        // Player Hotbar (1 row x 9 columns) at hotbarY = 211
+        int hotbarY = 211;
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, startX + col * 18, hotbarY));
         }
@@ -65,6 +66,11 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
         return blockEntity;
     }
 
+    public void setClientData(List<ActiveCraftRecord> jobs, List<io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord> resources) {
+        this.clientActiveJobs = jobs;
+        this.clientResources = resources;
+    }
+
     public void setClientActiveJobs(List<ActiveCraftRecord> jobs) {
         this.clientActiveJobs = jobs;
     }
@@ -75,6 +81,25 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
         }
         if (blockEntity != null && blockEntity.getNetwork() != null) {
             return blockEntity.getNetwork().getActiveCraftJobs();
+        }
+        return Collections.emptyList();
+    }
+
+    public List<io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord> getResourcesForJob(int jobId) {
+        if (this.player.level().isClientSide()) {
+            List<io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord> list = new ArrayList<>();
+            for (var rec : clientResources) {
+                if (rec.jobId() == jobId) {
+                    list.add(rec);
+                }
+            }
+            return list;
+        }
+        if (blockEntity != null && blockEntity.getNetwork() != null) {
+            var job = blockEntity.getNetwork().getActiveJobsMap().get(jobId);
+            if (job != null) {
+                return job.getTakenResourceRecords();
+            }
         }
         return Collections.emptyList();
     }
@@ -94,7 +119,8 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
     public void syncToPlayer(ServerPlayer serverPlayer) {
         if (this.blockEntity != null && this.blockEntity.getNetwork() != null) {
             List<ActiveCraftRecord> jobs = this.blockEntity.getNetwork().getActiveCraftJobs();
-            PacketDistributor.sendToPlayer(serverPlayer, new SyncActiveJobsPayload(jobs));
+            List<io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord> resources = this.blockEntity.getNetwork().getAllTakenResources();
+            PacketDistributor.sendToPlayer(serverPlayer, new SyncActiveJobsPayload(jobs, resources));
         }
     }
 

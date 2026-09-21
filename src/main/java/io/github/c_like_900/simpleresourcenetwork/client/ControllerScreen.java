@@ -164,25 +164,25 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         // 1. Import Buses
         boolean impActive = menu.isCategoryActive(1);
         extractor.text(this.font, Component.literal("📥 Шины импорта"), 11, 77, impActive ? 0xFF70C0E0 : 0xFF555555, false);
-        String impSub = impActive ? (menu.getImportCount() + " шт. в сети (+" + (menu.getImportCount() * 2) + " FE/t)") : "Не подключено к сети (0 FE/t)";
+        String impSub = impActive ? (menu.getImportCount() + " шт. • +" + (menu.getImportCount() * 2) + " FE/t") : "Не подключено • 0 FE/t";
         extractor.text(this.font, Component.literal(impSub), 11, 86, impActive ? 0xFF88AA88 : 0xFF774444, false);
 
         // 2. Export Buses
         boolean expActive = menu.isCategoryActive(2);
         extractor.text(this.font, Component.literal("📤 Шины экспорта"), 11, 98, expActive ? 0xFFFFAA44 : 0xFF555555, false);
-        String expSub = expActive ? (menu.getExportCount() + " шт. в сети (+" + (menu.getExportCount() * 2) + " FE/t)") : "Не подключено к сети (0 FE/t)";
+        String expSub = expActive ? (menu.getExportCount() + " шт. • +" + (menu.getExportCount() * 2) + " FE/t") : "Не подключено • 0 FE/t";
         extractor.text(this.font, Component.literal(expSub), 11, 107, expActive ? 0xFF88AA88 : 0xFF774444, false);
 
         // 3. Pattern Providers (Crafters)
         boolean crActive = menu.isCategoryActive(3);
         extractor.text(this.font, Component.literal("⚙ Поставщики шаблонов"), 11, 119, crActive ? 0xFFC088FF : 0xFF555555, false);
-        String crSub = crActive ? (menu.getCrafterCount() + " шт. в сети (+" + (menu.getCrafterCount() * 2) + " FE/t)") : "Не подключено к сети (0 FE/t)";
+        String crSub = crActive ? (menu.getCrafterCount() + " шт. • +" + (menu.getCrafterCount() * 2) + " FE/t") : "Не подключено • 0 FE/t";
         extractor.text(this.font, Component.literal(crSub), 11, 128, crActive ? 0xFF88AA88 : 0xFF774444, false);
 
         // 4. Interfaces
         boolean ifActive = menu.isCategoryActive(4);
         extractor.text(this.font, Component.literal("🔀 Интерфейсы сети"), 11, 140, ifActive ? 0xFF50D0A0 : 0xFF555555, false);
-        String ifSub = ifActive ? (menu.getInterfaceCount() + " шт. в сети (+" + (menu.getInterfaceCount() * 2) + " FE/t)") : "Не подключено к сети (0 FE/t)";
+        String ifSub = ifActive ? (menu.getInterfaceCount() + " шт. • +" + (menu.getInterfaceCount() * 2) + " FE/t") : "Не подключено • 0 FE/t";
         extractor.text(this.font, Component.literal(ifSub), 11, 149, ifActive ? 0xFF88AA88 : 0xFF774444, false);
 
         // Player Inventory Title

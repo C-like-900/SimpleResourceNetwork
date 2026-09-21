@@ -386,6 +386,9 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 ItemStack extracted = network.extractItem(sample, batch, false);
                 if (extracted.isEmpty()) break;
                 memoryBuffer.add(extracted);
+                if (currentJobId > 0 && network != null) {
+                    network.recordResourceTakenForJob(currentJobId, extracted, extracted.getCount());
+                }
                 toExtract -= extracted.getCount();
             }
         }

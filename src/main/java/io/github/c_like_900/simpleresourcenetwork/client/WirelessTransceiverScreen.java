@@ -104,7 +104,7 @@ public class WirelessTransceiverScreen extends AbstractContainerScreen<WirelessT
         extractor.text(this.font, Component.literal("Дальность: " + distStr + " | Расход: " + drainStr), 11, 45, 0xFF88CCEE, false);
 
         // Line 4: Tip
-        extractor.text(this.font, Component.literal("Связывается Сетевым связывателем"), 11, 56, 0xFF666666, false);
+        extractor.text(this.font, Component.literal("Настройка: Связыватель"), 11, 56, 0xFF666666, false);
 
         // Player Inventory Title
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);

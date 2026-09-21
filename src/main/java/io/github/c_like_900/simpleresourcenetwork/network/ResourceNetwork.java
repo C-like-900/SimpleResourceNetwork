@@ -210,6 +210,8 @@ public class ResourceNetwork {
         public final ItemStack rootOutput;
         public final int rootTotal;
         public int rootRemaining;
+        public final Map<ItemKey, Integer> takenResources = new LinkedHashMap<>();
+        public final Map<ItemKey, ItemStack> sampleResources = new LinkedHashMap<>();
 
         public CraftJob(int jobId, ItemStack rootOutput, int rootTotal) {
             this.jobId = jobId;
@@ -217,10 +219,47 @@ public class ResourceNetwork {
             this.rootTotal = rootTotal;
             this.rootRemaining = rootTotal;
         }
+
+        public void addTakenResource(ItemStack stack, int count) {
+            if (stack == null || stack.isEmpty() || count <= 0) return;
+            ItemKey key = new ItemKey(stack);
+            takenResources.put(key, takenResources.getOrDefault(key, 0) + count);
+            sampleResources.putIfAbsent(key, stack.copyWithCount(1));
+        }
+
+        public List<io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord> getTakenResourceRecords() {
+            List<io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord> list = new ArrayList<>();
+            for (Map.Entry<ItemKey, Integer> entry : takenResources.entrySet()) {
+                ItemStack sample = sampleResources.get(entry.getKey());
+                if (sample != null && !sample.isEmpty()) {
+                    list.add(new io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord(
+                            jobId, sample.copyWithCount(entry.getValue()), entry.getValue()
+                    ));
+                }
+            }
+            return list;
+        }
     }
 
     private int nextJobId = 1;
     private final Map<Integer, CraftJob> activeJobs = new LinkedHashMap<>();
+
+    public void recordResourceTakenForJob(int jobId, ItemStack stack, int count) {
+        if (jobId <= 0 || stack == null || stack.isEmpty() || count <= 0) return;
+        CraftJob job = activeJobs.get(jobId);
+        if (job != null) {
+            job.addTakenResource(stack, count);
+        }
+    }
+
+    public List<io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord> getAllTakenResources() {
+        if (!active) return Collections.emptyList();
+        List<io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord> list = new ArrayList<>();
+        for (CraftJob job : activeJobs.values()) {
+            list.addAll(job.getTakenResourceRecords());
+        }
+        return list;
+    }
 
     public Map<Integer, CraftJob> getActiveJobsMap() {
         return activeJobs;

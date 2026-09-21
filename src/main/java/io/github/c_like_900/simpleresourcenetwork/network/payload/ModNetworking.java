@@ -99,7 +99,7 @@ public class ModNetworking {
     public static void handleSyncActiveJobs(SyncActiveJobsPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player().containerMenu instanceof AutocraftTerminalMenu autoMenu) {
-                autoMenu.setClientActiveJobs(payload.jobs());
+                autoMenu.setClientData(payload.jobs(), payload.resources());
             }
         });
     }
