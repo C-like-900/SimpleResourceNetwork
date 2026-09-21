@@ -32,11 +32,12 @@ import java.util.Set;
 /**
  * Renders network links and link points when the player holds the Network Linker tool.
  * - Hardware X-ray rendering (alwaysOnTop): Lines and endpoint node points are visible THROUGH solid blocks.
- * - Thick volumetric cables styled after Scrap Mechanic's Connect Tool.
+ * - ONE thick solid line for links (single volumetric glowing stroke, no ribs/cage).
+ * - Spheres for all connection nodes (3D spherical wireframe orbs with glowing core).
  * - Single 1-to-1 connections per transceiver.
- * - Same dimension &lt;= 16 blocks: Full Scrap Mechanic 3D cable connecting the two blocks.
- * - Same dimension &gt; 16 blocks (Dimensional Transceiver): Directional vector arrow pointing towards the target block.
- * - Cross-dimensional link: Compact neat antenna on top of the block rendered in the target dimension's color.
+ * - Same dimension &lt;= 16 blocks: Single thick solid cable connecting the two node spheres.
+ * - Same dimension &gt; 16 blocks (Dimensional Transceiver): Directional vector arrow pointing towards target block.
+ * - Cross-dimensional link: Compact neat antenna with sphere node on top of the block rendered in the target dimension's color.
  * - Atmospheric colored particles rising from the antenna or transceiver top.
  */
 public class NetworkLinkerRenderer {
@@ -126,7 +127,9 @@ public class NetworkLinkerRenderer {
                 int setupColor = outOfRange ? COLOR_SETUP_WARN_RED : COLOR_SETUP_AMBER;
 
                 Vec3 startPoint = Vec3.atCenterOf(sourcePos);
-                renderScrapMechanicCable(lines, points, startPoint, targetPoint, setupColor, true);
+                renderSphere(lines, points, startPoint, 0.18, setupColor, true);
+                renderSphere(lines, points, targetPoint, 0.14, setupColor, true);
+                renderThickLine(lines, points, startPoint, targetPoint, setupColor, true);
             } else {
                 // Cross-dimensional pending link: render compact antenna at target in source dimension color
                 Identifier srcDimId = Identifier.tryParse(pending.dimension());
@@ -136,7 +139,7 @@ public class NetworkLinkerRenderer {
                 renderCompactAntenna(lines, points, targetPoint, setupColor, true);
             }
         } else {
-            // Hover highlight: If player is aiming at a transceiver, show a node socket on it
+            // Hover highlight: If player is aiming at a transceiver, show a glowing sphere node on it
             HitResult hit = mc.hitResult;
             if (hit instanceof BlockHitResult bHit && bHit.getType() != HitResult.Type.MISS) {
                 BlockPos aimPos = bHit.getBlockPos();
@@ -149,7 +152,7 @@ public class NetworkLinkerRenderer {
                             break;
                         }
                     }
-                    addEndpointMarker(lines, points, aimCenter, aimColor, 12.0F);
+                    renderSphere(lines, points, aimCenter, 0.20, aimColor, false);
                 }
             }
         }
@@ -180,12 +183,14 @@ public class NetworkLinkerRenderer {
                                 double dist = Math.sqrt(bPos.distSqr(tPos));
 
                                 if (dist <= 16.0) {
-                                    // Near connection (<= 16 blocks): draw full Scrap Mechanic cable
+                                    // Near connection (<= 16 blocks): draw one thick line between two spheres
                                     String key = bPos.compareTo(tPos) <= 0 ? (bPos + "<->" + tPos) : (tPos + "<->" + bPos);
                                     if (drawnLinks.add(key)) {
                                         Vec3 p2 = Vec3.atCenterOf(tPos);
                                         int linkColor = active ? COLOR_SCULK_CYAN : 0xFF557788;
-                                        renderScrapMechanicCable(lines, points, p1, p2, linkColor, active);
+                                        renderSphere(lines, points, p1, 0.18, linkColor, active);
+                                        renderSphere(lines, points, p2, 0.18, linkColor, active);
+                                        renderThickLine(lines, points, p1, p2, linkColor, active);
                                     }
                                 } else {
                                     // Far connection (> 16 blocks): draw direction vector arrow
@@ -197,7 +202,7 @@ public class NetworkLinkerRenderer {
                                     }
                                 }
                             } else {
-                                // Cross-dimensional link: render neat compact antenna on top of block
+                                // Cross-dimensional link: render neat compact antenna with sphere node on top of block
                                 String crossKey = "ANTENNA:" + bPos + "->" + target.dimension().identifier() + "@" + target.pos();
                                 if (drawnLinks.add(crossKey)) {
                                     int dimColor = getDimensionColor(target.dimension());
@@ -225,13 +230,71 @@ public class NetworkLinkerRenderer {
     }
 
     /**
-     * Renders a thick, volumetric 3D cable between two points, inspired by Scrap Mechanic's connection tool.
-     * Features:
-     * - Volumetric cylindrical wire bundle (6 outer lines at radius r + 1 glowing core line).
-     * - Circumferential rings/collars spaced along the cable length.
-     * - Terminal socket rings and plugs at both endpoints.
+     * Renders a 3D spherical node using horizontal latitude rings and vertical meridians.
      */
-    public static void renderScrapMechanicCable(
+    public static void renderSphere(
+            List<DrawableGizmoPrimitives.Line> lines,
+            List<DrawableGizmoPrimitives.Point> points,
+            Vec3 center,
+            double radius,
+            int color,
+            boolean active
+    ) {
+        // 1. Central glowing core point
+        points.add(new DrawableGizmoPrimitives.Point(center, color, active ? 16.0F : 10.0F));
+        points.add(new DrawableGizmoPrimitives.Point(center, 0xFFFFFFFF, active ? 8.0F : 5.0F));
+
+        int segments = 12;
+
+        // 2. Latitude rings (horizontal circles)
+        // Equator
+        renderHorizontalCircle(lines, center, radius, segments, color, active ? 3.0F : 2.0F);
+        // Mid-latitudes (+/- 0.6 R)
+        double rMid = radius * 0.80;
+        double yMid = radius * 0.60;
+        renderHorizontalCircle(lines, center.add(0, yMid, 0), rMid, segments, color, active ? 2.5F : 1.5F);
+        renderHorizontalCircle(lines, center.add(0, -yMid, 0), rMid, segments, color, active ? 2.5F : 1.5F);
+
+        // 3. Meridians (vertical circles through poles)
+        // 4 meridians rotated by 0, 45, 90, 135 degrees around Y axis
+        for (int m = 0; m < 4; m++) {
+            double angle = m * Math.PI / 4.0;
+            double cos = Math.cos(angle);
+            double sin = Math.sin(angle);
+
+            Vec3 prev = null;
+            for (int i = 0; i <= segments; i++) {
+                double theta = i * 2.0 * Math.PI / segments;
+                double localR = radius * Math.cos(theta);
+                double localY = radius * Math.sin(theta);
+                Vec3 p = center.add(localR * cos, localY, localR * sin);
+                if (prev != null) {
+                    lines.add(new DrawableGizmoPrimitives.Line(prev, p, color, active ? 2.5F : 1.5F));
+                }
+                prev = p;
+            }
+        }
+    }
+
+    private static void renderHorizontalCircle(List<DrawableGizmoPrimitives.Line> lines, Vec3 center, double radius, int segments, int color, float width) {
+        Vec3 prev = null;
+        for (int i = 0; i <= segments; i++) {
+            double theta = i * 2.0 * Math.PI / segments;
+            Vec3 p = center.add(Math.cos(theta) * radius, 0, Math.sin(theta) * radius);
+            if (prev != null) {
+                lines.add(new DrawableGizmoPrimitives.Line(prev, p, color, width));
+            }
+            prev = p;
+        }
+    }
+
+    /**
+     * Renders ONE thick solid connection line between two points.
+     * Uses tightly packed parallel strands (radius ~0.024) with central core,
+     * so they fuse into a single continuous solid cylindrical cable.
+     * No ribs, no collars, no wire cage effect.
+     */
+    public static void renderThickLine(
             List<DrawableGizmoPrimitives.Line> lines,
             List<DrawableGizmoPrimitives.Point> points,
             Vec3 p1,
@@ -244,62 +307,34 @@ public class NetworkLinkerRenderer {
         if (len < 0.001) return;
         Vec3 dir = diff.scale(1.0 / len);
 
-        // Orthonormal basis (u, v, dir)
+        // Orthonormal basis
         Vec3 up = Math.abs(dir.y) < 0.90 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
         Vec3 u = dir.cross(up).normalize();
         Vec3 v = dir.cross(u).normalize();
 
-        double cableRadius = 0.045; // 4.5 cm thick cable
-        int numSides = 6;
+        double cableRadius = 0.024; // ~2.4 cm radius (solid thick line)
 
         // 1. Center glowing core wire
-        int coreColor = active ? 0xFFFFFFFF : color;
-        lines.add(new DrawableGizmoPrimitives.Line(p1, p2, coreColor, 3.0F));
+        lines.add(new DrawableGizmoPrimitives.Line(p1, p2, active ? 0xFFFFFFFF : color, 3.5F));
 
-        // 2. Outer cylindrical strands
-        Vec3[] ring1 = new Vec3[numSides];
-        Vec3[] ring2 = new Vec3[numSides];
-
-        for (int i = 0; i < numSides; i++) {
-            double angle = (2.0 * Math.PI * i) / numSides;
+        // 2. Outer tightly-packed strands fusing into a single thick line
+        int numStrands = 8;
+        for (int i = 0; i < numStrands; i++) {
+            double angle = (2.0 * Math.PI * i) / numStrands;
             Vec3 offset = u.scale(Math.cos(angle) * cableRadius).add(v.scale(Math.sin(angle) * cableRadius));
-            ring1[i] = p1.add(offset);
-            ring2[i] = p2.add(offset);
-            lines.add(new DrawableGizmoPrimitives.Line(ring1[i], ring2[i], color, 3.5F));
+            lines.add(new DrawableGizmoPrimitives.Line(p1.add(offset), p2.add(offset), color, 3.5F));
         }
 
-        // 3. Connect perimeter rings at endpoints (sockets)
-        for (int i = 0; i < numSides; i++) {
-            int next = (i + 1) % numSides;
-            lines.add(new DrawableGizmoPrimitives.Line(ring1[i], ring1[next], color, 2.5F));
-            lines.add(new DrawableGizmoPrimitives.Line(ring2[i], ring2[next], color, 2.5F));
+        // 3. Inner fill strands
+        for (int i = 0; i < 4; i++) {
+            double angle = (i * Math.PI / 2.0) + (Math.PI / 8.0);
+            Vec3 offset = u.scale(Math.cos(angle) * cableRadius * 0.5).add(v.scale(Math.sin(angle) * cableRadius * 0.5));
+            lines.add(new DrawableGizmoPrimitives.Line(p1.add(offset), p2.add(offset), color, 3.0F));
         }
-
-        // 4. Circumferential cable rings / collars spaced along the cable
-        int intermediateRings = (int) Math.floor(len / 0.75);
-        for (int s = 1; s <= intermediateRings; s++) {
-            double t = (double) s / (intermediateRings + 1);
-            Vec3 centerOnCable = p1.add(diff.scale(t));
-            for (int i = 0; i < numSides; i++) {
-                int next = (i + 1) % numSides;
-                double a1 = (2.0 * Math.PI * i) / numSides;
-                double a2 = (2.0 * Math.PI * next) / numSides;
-                Vec3 pA = centerOnCable.add(u.scale(Math.cos(a1) * (cableRadius * 1.15)).add(v.scale(Math.sin(a1) * (cableRadius * 1.15))));
-                Vec3 pB = centerOnCable.add(u.scale(Math.cos(a2) * (cableRadius * 1.15)).add(v.scale(Math.sin(a2) * (cableRadius * 1.15))));
-                lines.add(new DrawableGizmoPrimitives.Line(pA, pB, color, 2.0F));
-            }
-        }
-
-        // 5. Solid terminal plugs at both ends
-        points.add(new DrawableGizmoPrimitives.Point(p1, color, 14.0F));
-        points.add(new DrawableGizmoPrimitives.Point(p2, color, 14.0F));
-        points.add(new DrawableGizmoPrimitives.Point(p1, 0xFFFFFFFF, 8.0F));
-        points.add(new DrawableGizmoPrimitives.Point(p2, 0xFFFFFFFF, 8.0F));
     }
 
     /**
      * Renders a directional vector arrow pointing towards a distant transceiver (> 16 blocks).
-     * Compact ~1.8 block arrow shaft + 3D arrowhead.
      */
     public static void renderDirectionVector(
             List<DrawableGizmoPrimitives.Line> lines,
@@ -317,16 +352,19 @@ public class NetworkLinkerRenderer {
         double arrowLength = 1.80; // 1.8 blocks long
         Vec3 tip = origin.add(dir.scale(arrowLength));
 
-        // Shaft as a thick Scrap Mechanic cable
-        renderScrapMechanicCable(lines, points, origin, tip, color, active);
+        // Node sphere at transceiver
+        renderSphere(lines, points, origin, 0.18, color, active);
+
+        // One thick line for the arrow shaft
+        renderThickLine(lines, points, origin, tip, color, active);
 
         // Orthonormal basis for arrowhead
         Vec3 up = Math.abs(dir.y) < 0.90 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
         Vec3 u = dir.cross(up).normalize();
         Vec3 v = dir.cross(u).normalize();
 
-        double arrowHeadLen = 0.40;
-        double arrowHeadWidth = 0.22;
+        double arrowHeadLen = 0.42;
+        double arrowHeadWidth = 0.24;
         Vec3 base = tip.subtract(dir.scale(arrowHeadLen));
 
         // 4 fins flaring back from tip
@@ -346,14 +384,13 @@ public class NetworkLinkerRenderer {
         lines.add(new DrawableGizmoPrimitives.Line(fin2, fin4, color, 2.5F));
         lines.add(new DrawableGizmoPrimitives.Line(fin4, fin1, color, 2.5F));
 
-        // Tip glowing point
-        points.add(new DrawableGizmoPrimitives.Point(tip, 0xFFFFFFFF, 10.0F));
+        // Glowing sphere at the arrow tip
+        renderSphere(lines, points, tip, 0.06, color, active);
     }
 
     /**
      * Renders a neat, compact antenna on top of the block when linked across dimensions.
-     * Height: ~0.50 blocks above the block top face.
-     * Features mast, crossbars, dish, and glowing beacon tip in the target dimension's color.
+     * Features a sphere at the block center, vertical mast, crossbars, dish, and a glowing node sphere at the top.
      */
     public static void renderCompactAntenna(
             List<DrawableGizmoPrimitives.Line> lines,
@@ -362,66 +399,35 @@ public class NetworkLinkerRenderer {
             int color,
             boolean active
     ) {
+        // Node sphere at the block center
+        renderSphere(lines, points, blockCenter, 0.18, color, active);
+
         // Base on top face of the block
         Vec3 base = new Vec3(blockCenter.x, Math.floor(blockCenter.y) + 1.0, blockCenter.z);
-        double mastHeight = 0.50;
+        double mastHeight = 0.48;
         Vec3 tip = base.add(0, mastHeight, 0);
 
-        // 1. Vertical central antenna mast
+        // Thick mast
         lines.add(new DrawableGizmoPrimitives.Line(base, tip, color, 4.0F));
         lines.add(new DrawableGizmoPrimitives.Line(base, tip, 0xFFFFFFFF, 2.0F));
 
-        // 2. Base socket ring
-        renderHorizontalRing(lines, base.add(0, 0.04, 0), 0.12, color, 2.5F);
+        // Mounting ring
+        renderHorizontalCircle(lines, base.add(0, 0.08, 0), 0.10, 8, color, 2.5F);
 
-        // 3. Lower crossbar at height +0.18 (radius 0.10)
-        renderHorizontalRing(lines, base.add(0, 0.18, 0), 0.10, color, 2.5F);
+        // Receiver dish
+        renderHorizontalCircle(lines, base.add(0, 0.30, 0), 0.16, 8, color, 3.0F);
+        lines.add(new DrawableGizmoPrimitives.Line(base.add(0.16, 0.30, 0), base.add(-0.16, 0.30, 0), color, 2.0F));
+        lines.add(new DrawableGizmoPrimitives.Line(base.add(0, 0.30, 0.16), base.add(0, 0.30, -0.16), color, 2.0F));
 
-        // 4. Middle receiver dish at height +0.34 (radius 0.18)
-        renderHorizontalRing(lines, base.add(0, 0.34, 0), 0.18, color, 3.0F);
-        // Diagonal cross struts on dish
-        lines.add(new DrawableGizmoPrimitives.Line(base.add(0.18, 0.34, 0), base.add(-0.18, 0.34, 0), color, 2.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(base.add(0, 0.34, 0.18), base.add(0, 0.34, -0.18), color, 2.0F));
+        // 4 reception whiskers
+        double wLen = 0.08;
+        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(wLen, 0.07, 0), color, 2.5F));
+        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(-wLen, 0.07, 0), color, 2.5F));
+        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(0, 0.07, wLen), color, 2.5F));
+        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(0, 0.07, -wLen), color, 2.5F));
 
-        // 5. 4 angled reception whiskers at tip (length 0.10, angled up and out)
-        double wLen = 0.09;
-        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(wLen, 0.08, 0), color, 2.5F));
-        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(-wLen, 0.08, 0), color, 2.5F));
-        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(0, 0.08, wLen), color, 2.5F));
-        lines.add(new DrawableGizmoPrimitives.Line(tip, tip.add(0, 0.08, -wLen), color, 2.5F));
-
-        // 6. Glowing antenna beacon tip
-        points.add(new DrawableGizmoPrimitives.Point(tip, color, active ? 13.0F : 8.0F));
-        points.add(new DrawableGizmoPrimitives.Point(tip, 0xFFFFFFFF, active ? 7.0F : 4.0F));
-
-        // Base node point at block center
-        points.add(new DrawableGizmoPrimitives.Point(blockCenter, color, 10.0F));
-    }
-
-    private static void renderHorizontalRing(List<DrawableGizmoPrimitives.Line> lines, Vec3 center, double radius, int color, float width) {
-        Vec3 pE = center.add(radius, 0, 0);
-        Vec3 pS = center.add(0, 0, radius);
-        Vec3 pW = center.add(-radius, 0, 0);
-        Vec3 pN = center.add(0, 0, -radius);
-        lines.add(new DrawableGizmoPrimitives.Line(pE, pS, color, width));
-        lines.add(new DrawableGizmoPrimitives.Line(pS, pW, color, width));
-        lines.add(new DrawableGizmoPrimitives.Line(pW, pN, color, width));
-        lines.add(new DrawableGizmoPrimitives.Line(pN, pE, color, width));
-    }
-
-    /**
-     * Adds an endpoint marker consisting of a central point and a 3D node star/cross.
-     */
-    private static void addEndpointMarker(List<DrawableGizmoPrimitives.Line> lines, List<DrawableGizmoPrimitives.Point> points, Vec3 pos, int color, float pointSize) {
-        points.add(new DrawableGizmoPrimitives.Point(pos, color, pointSize));
-        points.add(new DrawableGizmoPrimitives.Point(pos, 0xFFFFFFFF, pointSize * 0.55F));
-
-        double r = 0.20;
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(-r, 0, 0), pos.add(r, 0, 0), color, 3.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, -r, 0), pos.add(0, r, 0), color, 3.0F));
-        lines.add(new DrawableGizmoPrimitives.Line(pos.add(0, 0, -r), pos.add(0, 0, r), color, 3.0F));
-
-        renderHorizontalRing(lines, pos, r, color, 2.0F);
+        // Glowing sphere node at the antenna tip!
+        renderSphere(lines, points, tip, 0.09, color, active);
     }
 
     /**
