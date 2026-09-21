@@ -182,7 +182,7 @@ public class NetworkLinkerRenderer {
      */
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) return;
+        if (mc.player == null || mc.level == null || mc.isPaused()) return;
 
         Player player = mc.player;
         Level level = mc.level;
