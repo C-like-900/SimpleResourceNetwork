@@ -147,6 +147,29 @@ public class ControllerMenu extends AbstractContainerMenu {
                     return 1;
                 }
             });
+
+            // Slot 5: Network Transceivers (y = 144)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 5, 148, 144) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return getTransceiverCount() > 0 && stack.getItem() instanceof UpgradeItem;
+                }
+
+                @Override
+                public boolean isActive() {
+                    return getTransceiverCount() > 0 || this.hasItem();
+                }
+
+                @Override
+                public int getMaxStackSize() {
+                    return 1;
+                }
+
+                @Override
+                public int getMaxStackSize(ItemStack stack) {
+                    return 1;
+                }
+            });
         }
 
         // Player Inventory (3 rows x 9 cols) centered at x=8, y=174
@@ -174,7 +197,7 @@ public class ControllerMenu extends AbstractContainerMenu {
             case 2 -> getExportCount() > 0 || (slots.size() > 2 && slots.get(2).hasItem());
             case 3 -> getCrafterCount() > 0 || (slots.size() > 3 && slots.get(3).hasItem());
             case 4 -> getInterfaceCount() > 0 || (slots.size() > 4 && slots.get(4).hasItem());
-            case 5 -> getTransceiverCount() > 0;
+            case 5 -> getTransceiverCount() > 0 || (slots.size() > 5 && slots.get(5).hasItem());
             default -> false;
         };
     }
@@ -242,6 +265,16 @@ public class ControllerMenu extends AbstractContainerMenu {
         return data.get(14);
     }
 
+    public int getTransceiverDiscountPercent() {
+        if (slots.size() > 5 && slots.get(5).hasItem()) {
+            ItemStack stack = slots.get(5).getItem();
+            if (stack.getItem() instanceof UpgradeItem up) {
+                return (int) Math.round(up.getTier().getEnergyDiscount() * 100);
+            }
+        }
+        return 0;
+    }
+
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
         ItemStack itemstack = ItemStack.EMPTY;
@@ -250,22 +283,24 @@ public class ControllerMenu extends AbstractContainerMenu {
             ItemStack stackInSlot = slot.getItem();
             itemstack = stackInSlot.copy();
 
-            if (index < 5) {
-                // From upgrade slots to player inventory
-                if (!this.moveItemStackTo(stackInSlot, 5, 41, true)) {
+            if (index < 6) {
+                // From upgrade slots (0..5) to player inventory (6..41)
+                if (!this.moveItemStackTo(stackInSlot, 6, 42, true)) {
                     return ItemStack.EMPTY;
                 }
             } else {
-                // From player inventory to upgrade slots
+                // From player inventory to upgrade slots (0..5)
                 if (stackInSlot.getItem() instanceof UpgradeItem) {
-                    if (!this.moveItemStackTo(stackInSlot, 0, 5, false)) {
+                    if (!this.moveItemStackTo(stackInSlot, 0, 6, false)) {
                         return ItemStack.EMPTY;
                     }
-                } else if (index < 32) {
-                    if (!this.moveItemStackTo(stackInSlot, 32, 41, false)) {
+                } else if (index < 33) {
+                    // Main player inventory to hotbar
+                    if (!this.moveItemStackTo(stackInSlot, 33, 42, false)) {
                         return ItemStack.EMPTY;
                     }
-                } else if (index < 41 && !this.moveItemStackTo(stackInSlot, 5, 32, false)) {
+                } else if (index < 42 && !this.moveItemStackTo(stackInSlot, 6, 33, false)) {
+                    // Hotbar to main player inventory
                     return ItemStack.EMPTY;
                 }
             }

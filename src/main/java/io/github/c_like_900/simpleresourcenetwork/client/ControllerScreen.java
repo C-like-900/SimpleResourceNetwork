@@ -73,16 +73,10 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             int slotFrameY = rowY;
             extractor.fill(slotFrameX, slotFrameY, slotFrameX + 18, slotFrameY + 18, 0xFF141416);
 
-            if (i < 5) {
-                extractor.outline(slotFrameX, slotFrameY, 18, 18, active ? 0xFFFFAA00 : 0xFF35353C);
-                // If locked and empty, draw crisp centered lock icon
-                if (!active && !menu.getSlot(i).hasItem()) {
-                    renderLock(extractor, slotFrameX, slotFrameY);
-                }
-            } else {
-                // Row 5: Transceiver status indicator
-                extractor.outline(slotFrameX, slotFrameY, 18, 18, active ? 0xFF00E5FF : 0xFF35353C);
-                renderSignalIcon(extractor, slotFrameX, slotFrameY, active);
+            extractor.outline(slotFrameX, slotFrameY, 18, 18, active ? 0xFFFFAA00 : 0xFF35353C);
+            // If locked and empty, draw crisp centered lock icon
+            if (!active && (menu.slots.size() <= i || !menu.getSlot(i).hasItem())) {
+                renderLock(extractor, slotFrameX, slotFrameY);
             }
         }
 
@@ -213,8 +207,17 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         // 5. Network Transceivers
         boolean trActive = menu.isCategoryActive(5);
         extractor.text(this.font, Component.literal("◎ Сетевые ретрансляторы"), 11, 144, trActive ? 0xFF40D8E0 : 0xFF555555, false);
-        String trSub = trActive ? (menu.getTransceiverCount() + " шт. • +" + menu.getWirelessDrain() + " FE/t") : "Не подключено • 0 FE/t";
-        extractor.text(this.font, Component.literal(trSub), 11, 153, trActive ? 0xFF88AA88 : 0xFF774444, false);
+        int discPct = menu.getTransceiverDiscountPercent();
+        String trSub;
+        if (!trActive) {
+            trSub = "Не подключено • 0 FE/t";
+        } else if (discPct > 0) {
+            trSub = menu.getTransceiverCount() + " шт. • +" + menu.getWirelessDrain() + " FE/t (-" + discPct + "%)";
+        } else {
+            trSub = menu.getTransceiverCount() + " шт. • +" + menu.getWirelessDrain() + " FE/t";
+        }
+        int subColor = trActive ? (discPct > 0 ? 0xFF55FF55 : 0xFF88AA88) : 0xFF774444;
+        extractor.text(this.font, Component.literal(trSub), 11, 153, subColor, false);
 
         // Player Inventory Title
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);

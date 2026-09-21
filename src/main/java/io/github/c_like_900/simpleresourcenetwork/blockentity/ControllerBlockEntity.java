@@ -121,7 +121,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     }
 
     private final ControllerEnergyStorage energy = new ControllerEnergyStorage(this, 50_000, 10_000, 10_000);
-    private final ItemStackHandler upgradeInventory = new ItemStackHandler(5) {
+    private final ItemStackHandler upgradeInventory = new ItemStackHandler(6) {
         @Override
         protected void onContentsChanged(int slot) {
             energy.updateCapacity();
@@ -162,7 +162,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
                 case 11 -> network != null ? network.getCrafterCount() : 0;
                 case 12 -> network != null ? network.getInterfaceCount() : 0;
                 case 13 -> network != null ? network.getTransceiverCount() : 0;
-                case 14 -> network != null ? network.getWirelessDrain() : 0;
+                case 14 -> getEffectiveWirelessDrain();
                 case 15 -> (getMaxEnergyBonus() >> 16) & 0xFFFF;
                 default -> 0;
             };
@@ -269,6 +269,25 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return 0.0;
     }
 
+    // Slot 5: Transceiver Upgrades
+    public double getTransceiverDiscount() {
+        ItemStack stack = upgradeInventory.getStackInSlot(5);
+        if (stack.getItem() instanceof UpgradeItem upgrade) {
+            return upgrade.getTier().getEnergyDiscount();
+        }
+        return 0.0;
+    }
+
+    public int getEffectiveWirelessDrain() {
+        if (network == null) return 0;
+        int rawDrain = network.getWirelessDrain();
+        double discount = getTransceiverDiscount();
+        if (discount > 0.0) {
+            return (int) Math.round(rawDrain * (1.0 - discount));
+        }
+        return rawDrain;
+    }
+
     @Override
     public Component getDisplayName() {
         return Component.translatable("gui.simple_resource_network.controller");
@@ -337,7 +356,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         }
 
         int functionalNodes = network != null ? network.getFunctionalNodeCount() : 1;
-        int wirelessDrain = network != null ? network.getWirelessDrain() : 0;
+        int wirelessDrain = getEffectiveWirelessDrain();
         int baseDrain = functionalNodes * 2 + wirelessDrain;
         int finalDrain = Math.max(1, baseDrain);
         lastDrain = finalDrain;

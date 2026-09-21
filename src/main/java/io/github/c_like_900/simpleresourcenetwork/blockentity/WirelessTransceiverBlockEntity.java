@@ -292,6 +292,12 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
         for (TargetLink target : targets) {
             total += getDrainForLink(target);
         }
+        if (network != null && network.getController() instanceof ControllerBlockEntity controller) {
+            double discount = controller.getTransceiverDiscount();
+            if (discount > 0.0) {
+                total = (int) Math.round(total * (1.0 - discount));
+            }
+        }
         return total;
     }
 
