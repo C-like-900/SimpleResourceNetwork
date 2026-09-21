@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": "minecraft:ender_pearl",
+    "G": "simple_resource_network:grid",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    " E ",
+    "IGI",
+    "IRI"
+  ],
+  "result": {
+    "id": "simple_resource_network:wireless_terminal"
+  }
+}

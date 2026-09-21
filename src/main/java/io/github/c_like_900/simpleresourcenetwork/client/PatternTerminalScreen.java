@@ -52,6 +52,13 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
         this.addRenderableWidget(DarkButton.builder(Component.literal("Очистить"), b -> sendButton(1))
                 .bounds(x + 182, y + 153, 74, 20).build());
 
+        if (this.menu.isUniversal()) {
+            io.github.c_like_900.simpleresourcenetwork.client.gui.UniversalTerminalTabs.addTabs(
+                    this::addRenderableWidget, this.leftPos, this.topPos,
+                    io.github.c_like_900.simpleresourcenetwork.client.gui.UniversalTerminalTabs.MODE_PATTERN
+            );
+        }
+
         updateSlotPositions();
     }
 

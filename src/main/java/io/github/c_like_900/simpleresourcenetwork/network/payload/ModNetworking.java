@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
@@ -50,6 +51,18 @@ public class ModNetworking {
                 CancelCraftPayload.TYPE,
                 CancelCraftPayload.STREAM_CODEC,
                 ModNetworking::handleCancelCraft
+        );
+
+        registrar.playToServer(
+                ClearCraftingGridPayload.TYPE,
+                ClearCraftingGridPayload.STREAM_CODEC,
+                ModNetworking::handleClearCraftingGrid
+        );
+
+        registrar.playToServer(
+                SwitchTerminalModePayload.TYPE,
+                SwitchTerminalModePayload.STREAM_CODEC,
+                ModNetworking::handleSwitchTerminalMode
         );
     }
 
@@ -109,6 +122,36 @@ public class ModNetworking {
             if (context.player() instanceof ServerPlayer serverPlayer) {
                 if (serverPlayer.containerMenu instanceof AutocraftTerminalMenu autoMenu) {
                     autoMenu.handleCancelCraft(payload.jobId(), payload.crafterPos(), serverPlayer);
+                }
+            }
+        });
+    }
+
+    public static void handleClearCraftingGrid(ClearCraftingGridPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer serverPlayer) {
+                if (serverPlayer.containerMenu instanceof io.github.c_like_900.simpleresourcenetwork.menu.CraftingGridMenu menu) {
+                    menu.clearCraftingGrid(serverPlayer);
+                }
+            }
+        });
+    }
+
+    public static void handleSwitchTerminalMode(SwitchTerminalModePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer serverPlayer) {
+                ItemStack stack = serverPlayer.getMainHandItem();
+                if (!(stack.getItem() instanceof io.github.c_like_900.simpleresourcenetwork.item.WirelessUniversalTerminalItem)) {
+                    stack = serverPlayer.getOffhandItem();
+                    if (!(stack.getItem() instanceof io.github.c_like_900.simpleresourcenetwork.item.WirelessUniversalTerminalItem)) {
+                        return;
+                    }
+                }
+                int mode = Math.max(0, Math.min(3, payload.mode()));
+                stack.set(io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents.TERMINAL_MODE.get(), mode);
+                io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData link = stack.get(io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents.NETWORK_LINK.get());
+                if (link != null) {
+                    io.github.c_like_900.simpleresourcenetwork.item.WirelessUniversalTerminalItem.openMode(serverPlayer, stack, link.pos(), mode);
                 }
             }
         });

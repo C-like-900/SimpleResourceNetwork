@@ -122,6 +122,28 @@ public class ResourceNetwork {
         return (int) transceivers.stream().filter(t -> t != null && !t.isRemoved()).count();
     }
 
+    public int getDimensionalTransceiverCount() {
+        return (int) transceivers.stream().filter(t -> t != null && !t.isRemoved() && t.isDimensional()).count();
+    }
+
+    public io.github.c_like_900.simpleresourcenetwork.blockentity.PatternTerminalBlockEntity getFirstPatternTerminal() {
+        for (INetworkNode node : allNodes) {
+            if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.PatternTerminalBlockEntity pt && !pt.isRemoved()) {
+                return pt;
+            }
+        }
+        return null;
+    }
+
+    public io.github.c_like_900.simpleresourcenetwork.blockentity.AutocraftTerminalBlockEntity getFirstAutocraftTerminal() {
+        for (INetworkNode node : allNodes) {
+            if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.AutocraftTerminalBlockEntity at && !at.isRemoved()) {
+                return at;
+            }
+        }
+        return null;
+    }
+
     public void clear() {
         for (INetworkNode node : allNodes) {
             if (node != null && node != getController()) {

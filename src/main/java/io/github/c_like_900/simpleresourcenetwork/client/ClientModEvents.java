@@ -18,6 +18,7 @@ public class ClientModEvents {
         event.register(ModMenuTypes.AUTOCRAFT_TERMINAL_MENU.get(), AutocraftTerminalScreen::new);
         event.register(ModMenuTypes.INTERFACE_MENU.get(), InterfaceScreen::new);
         event.register(ModMenuTypes.WIRELESS_TRANSCEIVER_MENU.get(), WirelessTransceiverScreen::new);
+        event.register(ModMenuTypes.CRAFTING_GRID_MENU.get(), CraftingGridScreen::new);
 
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkLinkerRenderer::onSubmitCustomGeometry);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkLinkerRenderer::onClientTick);

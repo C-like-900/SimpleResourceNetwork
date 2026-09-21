@@ -106,6 +106,13 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         this.inventoryLabelY = pStartY - 10;
 
         SlotPositioner.positionInventorySlots(this.menu, pStartX, pStartY, hotbarY);
+
+        if (this.menu.isUniversal()) {
+            io.github.c_like_900.simpleresourcenetwork.client.gui.UniversalTerminalTabs.addTabs(
+                    this::addRenderableWidget, this.leftPos, this.topPos,
+                    io.github.c_like_900.simpleresourcenetwork.client.gui.UniversalTerminalTabs.MODE_AUTOCRAFT
+            );
+        }
     }
 
     private List<JobGroup> groupJobs(List<ActiveCraftRecord> records) {

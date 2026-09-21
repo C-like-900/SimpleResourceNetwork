@@ -150,6 +150,13 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             sortDirection = sortDirection.toggle();
             b.setMessage(Component.literal(sortDirection.getLabel()));
         }).bounds(this.leftPos + 131, this.topPos + 18, 48, 13).build());
+
+        if (this.menu.isUniversal()) {
+            io.github.c_like_900.simpleresourcenetwork.client.gui.UniversalTerminalTabs.addTabs(
+                    this::addRenderableWidget, this.leftPos, this.topPos,
+                    io.github.c_like_900.simpleresourcenetwork.client.gui.UniversalTerminalTabs.MODE_GRID
+            );
+        }
     }
 
     @Override

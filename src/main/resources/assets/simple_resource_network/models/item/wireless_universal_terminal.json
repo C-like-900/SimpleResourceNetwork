@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "simple_resource_network:item/wireless_universal_terminal"
+  }
+}

@@ -29,18 +29,29 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
     private List<ActiveCraftRecord> clientActiveJobs = new ArrayList<>();
     private List<io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord> clientResources = new ArrayList<>();
     private int syncTicks = 0;
+    private final boolean isWireless;
+    private final boolean isUniversal;
 
     // Client constructor
     public AutocraftTerminalMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory,
-                (AutocraftTerminalBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()));
+                (AutocraftTerminalBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()),
+                extraData.readableBytes() > 0 && extraData.readBoolean(),
+                extraData.readableBytes() > 0 && extraData.readBoolean());
     }
 
-    // Server constructor
+    // Server constructor (Block)
     public AutocraftTerminalMenu(int containerId, Inventory playerInventory, AutocraftTerminalBlockEntity blockEntity) {
+        this(containerId, playerInventory, blockEntity, false, false);
+    }
+
+    // Server constructor (Wireless / Universal)
+    public AutocraftTerminalMenu(int containerId, Inventory playerInventory, AutocraftTerminalBlockEntity blockEntity, boolean isWireless, boolean isUniversal) {
         super(ModMenuTypes.AUTOCRAFT_TERMINAL_MENU.get(), containerId);
         this.blockEntity = blockEntity;
         this.player = playerInventory.player;
+        this.isWireless = isWireless;
+        this.isUniversal = isUniversal;
 
         // Player Inventory (3 rows x 9 columns) horizontally centered at startX = 74 (imageWidth = 310)
         int startX = 74;
@@ -170,5 +181,13 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player player) {
         return blockEntity != null && !blockEntity.isRemoved();
+    }
+
+    public boolean isWireless() {
+        return isWireless;
+    }
+
+    public boolean isUniversal() {
+        return isUniversal;
     }
 }

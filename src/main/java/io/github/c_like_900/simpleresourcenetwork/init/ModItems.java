@@ -69,4 +69,20 @@ public class ModItems {
             "crafting_pattern",
             io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem::new
     );
+
+    // Wireless Terminals
+    public static final DeferredItem<io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem> WIRELESS_TERMINAL = ITEMS.registerItem(
+            "wireless_terminal",
+            io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem::new
+    );
+
+    public static final DeferredItem<io.github.c_like_900.simpleresourcenetwork.item.WirelessCraftingTerminalItem> WIRELESS_CRAFTING_TERMINAL = ITEMS.registerItem(
+            "wireless_crafting_terminal",
+            io.github.c_like_900.simpleresourcenetwork.item.WirelessCraftingTerminalItem::new
+    );
+
+    public static final DeferredItem<io.github.c_like_900.simpleresourcenetwork.item.WirelessUniversalTerminalItem> WIRELESS_UNIVERSAL_TERMINAL = ITEMS.registerItem(
+            "wireless_universal_terminal",
+            io.github.c_like_900.simpleresourcenetwork.item.WirelessUniversalTerminalItem::new
+    );
 }
