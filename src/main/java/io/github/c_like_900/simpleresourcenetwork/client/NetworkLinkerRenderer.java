@@ -251,7 +251,7 @@ public class NetworkLinkerRenderer {
 
     /**
      * Renders a clean, opaque 3D solid sphere node with lighting depth and glowing center.
-     * Uses filled quads so it is completely solid, with NO wire cage or hollow transparent gaps.
+     * Uses non-overlapping filled quads to ensure smooth, zero-flicker rendering.
      */
     public static void renderSolidSphere(
             DrawableGizmoPrimitives primitives,
@@ -266,9 +266,9 @@ public class NetworkLinkerRenderer {
         // 1. Central glowing core point
         primitives.addPoint(center, coreColor, active ? 16.0F : 10.0F);
 
-        // 2. 3D solid sphere surface using filled quads (closed, opaque surface)
-        int latBands = 4;
-        int lonSlices = 8;
+        // 2. 3D solid sphere surface using filled quads (6 latitude bands, 10 longitude slices)
+        int latBands = 6;
+        int lonSlices = 10;
 
         for (int i = 0; i < latBands; i++) {
             double lat0 = -Math.PI / 2.0 + (Math.PI * i) / latBands;
@@ -279,7 +279,7 @@ public class NetworkLinkerRenderer {
             double y1 = Math.sin(lat1) * radius;
             double r1 = Math.cos(lat1) * radius;
 
-            float shadeFactor = 0.82F + 0.18F * ((float) i / (latBands - 1));
+            float shadeFactor = 0.80F + 0.20F * ((float) i / (latBands - 1));
             int quadColor = shadeColor(baseColor, shadeFactor);
 
             for (int j = 0; j < lonSlices; j++) {
@@ -291,14 +291,10 @@ public class NetworkLinkerRenderer {
                 Vec3 p11 = center.add(r1 * Math.cos(lon1), y1, r1 * Math.sin(lon1));
                 Vec3 p10 = center.add(r1 * Math.cos(lon0), y1, r1 * Math.sin(lon0));
 
-                // Add quad facing outwards and inwards for full solid visibility
+                // Single outward-facing quad: zero Z-fighting, zero blinking!
                 primitives.addQuad(p00, p01, p11, p10, quadColor);
-                primitives.addQuad(p10, p11, p01, p00, quadColor);
             }
         }
-
-        // 3. Crisp equator contour ring
-        renderHorizontalCircle(primitives, center, radius * 1.01, 12, coreColor, active ? 2.5F : 1.5F);
     }
 
     public static void renderSphere(
@@ -332,9 +328,10 @@ public class NetworkLinkerRenderer {
     }
 
     /**
-     * Renders EXACTLY ONE thick solid connection line between two points.
-     * Uses a single bold stroke with an inner glowing core along the exact same path.
-     * No ribs, no cage, no multiple strands.
+     * Renders a real 3D solid volumetric cylindrical cable between two points.
+     * Uses an 8-sided 3D polygonal tube of solid quads with realistic lighting.
+     * Guaranteed volumetric thickness on all GPUs and drivers (no glLineWidth dependency),
+     * and zero Z-fighting/blinking.
      */
     public static void renderThickLine(
             DrawableGizmoPrimitives primitives,
@@ -344,16 +341,49 @@ public class NetworkLinkerRenderer {
             boolean active
     ) {
         Vec3 diff = p2.subtract(p1);
-        if (diff.lengthSqr() < 1.0E-6) return;
+        double len = diff.length();
+        if (len < 0.001) return;
+        Vec3 dir = diff.scale(1.0 / len);
 
         int coreColor = active ? getHighlightColor(color) : color;
         int strandColor = active ? color : getDimmerColor(color);
 
-        // Exactly ONE thick line:
-        // Outer bold stroke (6.5 pixels wide)
-        primitives.addLine(p1, p2, strandColor, active ? 6.5F : 4.5F);
-        // Inner glowing core stroke (3.0 pixels wide) directly along the same path
-        primitives.addLine(p1, p2, coreColor, active ? 3.0F : 2.0F);
+        // Orthonormal basis perpendicular to the cable direction
+        Vec3 up = Math.abs(dir.y) < 0.90 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
+        Vec3 u = dir.cross(up).normalize();
+        Vec3 v = dir.cross(u).normalize();
+
+        // Solid cable radius: 0.038 blocks = 3.8 cm radius (7.6 cm thick cable, >1 Minecraft pixel in 3D space!)
+        double radius = active ? 0.038 : 0.028;
+
+        int numSides = 8;
+        Vec3[] ring1 = new Vec3[numSides];
+        Vec3[] ring2 = new Vec3[numSides];
+
+        for (int i = 0; i < numSides; i++) {
+            double angle = (2.0 * Math.PI * i) / numSides;
+            Vec3 offset = u.scale(Math.cos(angle) * radius).add(v.scale(Math.sin(angle) * radius));
+            ring1[i] = p1.add(offset);
+            ring2[i] = p2.add(offset);
+        }
+
+        // Render each face of the 8-sided 3D cylinder
+        for (int i = 0; i < numSides; i++) {
+            int next = (i + 1) % numSides;
+            Vec3 a = ring1[i];
+            Vec3 b = ring1[next];
+            Vec3 c = ring2[next];
+            Vec3 d = ring2[i];
+
+            // Shading based on vertical orientation for a cylindrical 3D look
+            double midAngle = (2.0 * Math.PI * (i + 0.5)) / numSides;
+            double normalY = Math.cos(midAngle) * u.y + Math.sin(midAngle) * v.y;
+            float shade = (float) (0.82 + 0.18 * Math.max(0, normalY));
+            int faceColor = shadeColor(active ? coreColor : strandColor, shade);
+
+            // Single outward-facing quad: zero z-fighting, zero blinking!
+            primitives.addQuad(a, b, c, d, faceColor);
+        }
     }
 
     /**
