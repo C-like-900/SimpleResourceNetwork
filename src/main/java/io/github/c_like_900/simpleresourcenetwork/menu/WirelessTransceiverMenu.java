@@ -24,7 +24,7 @@ public class WirelessTransceiverMenu extends AbstractContainerMenu {
     public WirelessTransceiverMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory,
                 (WirelessTransceiverBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()),
-                new SimpleContainerData(7));
+                new SimpleContainerData(8));
     }
 
     // Server constructor
@@ -54,11 +54,11 @@ public class WirelessTransceiverMenu extends AbstractContainerMenu {
         return blockEntity;
     }
 
-    public int getStatus() {
+    public int getConnectionCount() {
         return data.get(0);
     }
 
-    public int getDistance() {
+    public int getMaxConnections() {
         return data.get(1);
     }
 
@@ -66,12 +66,20 @@ public class WirelessTransceiverMenu extends AbstractContainerMenu {
         return data.get(2);
     }
 
-    public BlockPos getTargetPos() {
-        return new BlockPos(data.get(3), data.get(4), data.get(5));
+    public int getStatus() {
+        return data.get(3);
     }
 
     public boolean isDimensional() {
-        return data.get(6) == 1;
+        return data.get(4) == 1;
+    }
+
+    public BlockPos getTargetPos() {
+        return new BlockPos(data.get(5), data.get(6), data.get(7));
+    }
+
+    public int getDistance() {
+        return blockEntity != null ? blockEntity.getDistance() : -1;
     }
 
     @Override

@@ -85,18 +85,16 @@ public class NetworkGraph {
 
                 // 2. Traverse wireless / dimensional links
                 if (currentBe instanceof WirelessTransceiverBlockEntity transceiver) {
-                    WirelessTarget target = transceiver.resolveTarget(server);
-                    if (target != null && target.level().isLoaded(target.pos())) {
-                        BlockEntity targetBe = target.level().getBlockEntity(target.pos());
-                        if (targetBe instanceof WirelessTransceiverBlockEntity targetTransceiver) {
-                            // Register reverse link for bidirectional pathfinding
-                            targetTransceiver.setIncomingLink(currentLoc.dimension(), currentLoc.pos());
-
-                            NodeLocation targetLoc = new NodeLocation(target.level().dimension(), target.pos());
-                            if (!visited.contains(targetLoc)) {
-                                visited.add(targetLoc);
-                                network.addNode(targetTransceiver);
-                                queue.add(targetLoc);
+                    for (WirelessTarget target : transceiver.resolveTargets(server)) {
+                        if (target != null && target.level().isLoaded(target.pos())) {
+                            BlockEntity targetBe = target.level().getBlockEntity(target.pos());
+                            if (targetBe instanceof WirelessTransceiverBlockEntity targetTransceiver) {
+                                NodeLocation targetLoc = new NodeLocation(target.level().dimension(), target.pos());
+                                if (!visited.contains(targetLoc)) {
+                                    visited.add(targetLoc);
+                                    network.addNode(targetTransceiver);
+                                    queue.add(targetLoc);
+                                }
                             }
                         }
                     }
@@ -158,33 +156,16 @@ public class NetworkGraph {
                     }
                 }
 
-                // 2. Traverse wireless links (both outgoing card link and incoming reverse link)
+                // 2. Traverse wireless links
                 if (be instanceof WirelessTransceiverBlockEntity transceiver) {
-                    // Outgoing target from card
-                    WirelessTarget target = transceiver.resolveTarget(server);
-                    if (target != null && target.level().isLoaded(target.pos())) {
-                        NodeLocation targetLoc = new NodeLocation(target.level().dimension(), target.pos());
-                        if (!visited.contains(targetLoc)) {
-                            BlockEntity targetBe = target.level().getBlockEntity(target.pos());
-                            if (targetBe instanceof WirelessTransceiverBlockEntity) {
-                                visited.add(targetLoc);
-                                queue.add(targetLoc);
-                            }
-                        }
-                    }
-
-                    // Incoming link from a remote transceiver pointing to this one
-                    if (transceiver.getIncomingDim() != null && transceiver.getIncomingPos() != null) {
-                        Level inLevel = transceiver.getIncomingDim().equals(level.dimension())
-                                ? level
-                                : (server != null ? server.getLevel(transceiver.getIncomingDim()) : null);
-                        if (inLevel != null && inLevel.isLoaded(transceiver.getIncomingPos())) {
-                            NodeLocation inLoc = new NodeLocation(inLevel.dimension(), transceiver.getIncomingPos());
-                            if (!visited.contains(inLoc)) {
-                                BlockEntity inBe = inLevel.getBlockEntity(transceiver.getIncomingPos());
-                                if (inBe instanceof WirelessTransceiverBlockEntity) {
-                                    visited.add(inLoc);
-                                    queue.add(inLoc);
+                    for (WirelessTarget target : transceiver.resolveTargets(server)) {
+                        if (target != null && target.level().isLoaded(target.pos())) {
+                            NodeLocation targetLoc = new NodeLocation(target.level().dimension(), target.pos());
+                            if (!visited.contains(targetLoc)) {
+                                BlockEntity targetBe = target.level().getBlockEntity(target.pos());
+                                if (targetBe instanceof WirelessTransceiverBlockEntity) {
+                                    visited.add(targetLoc);
+                                    queue.add(targetLoc);
                                 }
                             }
                         }

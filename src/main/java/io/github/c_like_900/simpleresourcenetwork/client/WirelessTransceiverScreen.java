@@ -65,46 +65,48 @@ public class WirelessTransceiverScreen extends AbstractContainerScreen<WirelessT
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
         extractor.text(this.font, this.title, this.titleLabelX, this.titleLabelY, 0xFFFFAA00, false);
 
+        int count = menu.getConnectionCount();
+        int max = menu.getMaxConnections();
         int status = menu.getStatus();
-        boolean dimensional = menu.isDimensional();
+        int drain = menu.getDrain();
 
-        // Line 1: Status
+        // Line 1: Connection count (X / 4)
+        Component countText;
+        int countColor;
+        if (count == 0) {
+            countText = Component.literal("● Нет связей (0 / " + max + ")");
+            countColor = 0xFF888888;
+        } else if (count >= max) {
+            countText = Component.literal("● Лимит связей: " + count + " / " + max);
+            countColor = 0xFFFFAA00;
+        } else {
+            countText = Component.literal("● Подключено: " + count + " / " + max);
+            countColor = 0xFF55FF55;
+        }
+        extractor.text(this.font, countText, 11, 23, countColor, false);
+
+        // Line 2: Status
         Component statusText = switch (status) {
-            case 1 -> Component.literal("● Связь активна");
-            case 2 -> Component.literal("● Другой мир!");
-            case 3 -> Component.literal("● Вне радиуса (макс. 16 бл.)");
-            case 4 -> Component.literal("● Не найден / выгружен");
-            default -> Component.literal("● Нет связи (не настроен)");
+            case 1 -> Component.literal("Статус: Активен");
+            case 2 -> Component.literal("Статус: Другой мир");
+            case 3 -> Component.literal("Статус: Вне радиуса (16 бл.)");
+            case 4 -> Component.literal("Статус: Выгружен / не найден");
+            default -> Component.literal("Статус: Ожидание подключения");
         };
         int statusColor = switch (status) {
-            case 1 -> 0xFF55FF55;
+            case 1 -> 0xFF88FFAA;
             case 2 -> 0xFFFFAA00;
-            case 3, 4 -> 0xFFFF5555;
-            default -> 0xFF888888;
+            case 3, 4 -> 0xFFFF6666;
+            default -> 0xFFAAAAAA;
         };
-        extractor.text(this.font, statusText, 11, 23, statusColor, false);
+        extractor.text(this.font, statusText, 11, 34, statusColor, false);
 
-        // Line 2: Target coordinates
-        BlockPos target = menu.getTargetPos();
-        String targetStr = (target.getX() != 0 || target.getY() != 0 || target.getZ() != 0)
-                ? "[" + target.getX() + ", " + target.getY() + ", " + target.getZ() + "]"
-                : "не указана";
-        extractor.text(this.font, Component.literal("Цель: " + targetStr), 11, 34, 0xFFAAAAAA, false);
+        // Line 3: Total energy drain
+        String drainStr = count > 0 ? (drain + " FE/t") : "0 FE/t";
+        extractor.text(this.font, Component.literal("Расход энергии: " + drainStr), 11, 45, 0xFF88CCEE, false);
 
-        // Line 3: Distance & Energy drain
-        int dist = menu.getDistance();
-        String distStr;
-        if (status == 1 || status == 3) {
-            distStr = dist >= 0 ? (dist + " бл.") : "межмир.";
-        } else {
-            distStr = "---";
-        }
-        int drain = menu.getDrain();
-        String drainStr = status == 1 ? (drain + " FE/t") : "0 FE/t";
-        extractor.text(this.font, Component.literal("Дальность: " + distStr + " | Расход: " + drainStr), 11, 45, 0xFF88CCEE, false);
-
-        // Line 4: Tip
-        extractor.text(this.font, Component.literal("Настройка: Связыватель"), 11, 56, 0xFF666666, false);
+        // Line 4: Linking tool hint
+        extractor.text(this.font, Component.literal("Линковка: Сетевой связыватель"), 11, 56, 0xFF777788, false);
 
         // Player Inventory Title
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);

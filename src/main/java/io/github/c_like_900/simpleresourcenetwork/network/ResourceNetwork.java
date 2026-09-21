@@ -76,13 +76,17 @@ public class ResourceNetwork {
         int total = 0;
         Set<String> processedLinks = new HashSet<>();
         for (io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity t : transceivers) {
-            if (t != null && !t.isRemoved() && t.isLinkedAndActive()) {
+            if (t != null && !t.isRemoved() && t.isLinkedAndActive() && t.getLevel() != null) {
+                String dim1 = t.getLevel().dimension().identifier().toString();
                 BlockPos p1 = t.getBlockPos();
-                BlockPos p2 = t.getTargetPos();
-                if (p2 != null) {
-                    String linkKey = (p1.compareTo(p2) <= 0) ? (p1 + "<->" + p2) : (p2 + "<->" + p1);
+                for (io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity.TargetLink target : t.getTargets()) {
+                    String dim2 = target.dimension().identifier().toString();
+                    BlockPos p2 = target.pos();
+                    String node1 = dim1 + "/" + p1.toShortString();
+                    String node2 = dim2 + "/" + p2.toShortString();
+                    String linkKey = node1.compareTo(node2) <= 0 ? (node1 + "<->" + node2) : (node2 + "<->" + node1);
                     if (processedLinks.add(linkKey)) {
-                        total += t.getEnergyDrain();
+                        total += t.getDrainForLink(target);
                     }
                 }
             }

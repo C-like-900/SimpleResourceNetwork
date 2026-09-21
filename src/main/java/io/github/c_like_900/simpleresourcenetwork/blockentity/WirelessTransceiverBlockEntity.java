@@ -29,31 +29,37 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /**
- * Block Entity for Wireless & Dimensional Network Transceivers.
- * Directly links to another transceiver using the Network Linker tool.
- * Tier 1 (Wireless): Range <= 16 blocks in same dimension.
+ * Block Entity for Wireless &amp; Dimensional Network Transceivers.
+ * Supports up to MAX_CONNECTIONS (4) simultaneous links per transceiver.
+ * Tier 1 (Wireless): Range &lt;= 16 blocks in same dimension.
  * Tier 2 (Dimensional): Infinite range and cross-dimensional.
  */
 public class WirelessTransceiverBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
 
+    public static final int MAX_CONNECTIONS = 4;
+
+    public record TargetLink(ResourceKey<Level> dimension, BlockPos pos) {}
+
     private ResourceNetwork network;
-    @Nullable private ResourceKey<Level> targetDim;
-    @Nullable private BlockPos targetPos;
-    @Nullable private ResourceKey<Level> incomingDim;
-    @Nullable private BlockPos incomingPos;
+    private final List<TargetLink> targets = new ArrayList<>(MAX_CONNECTIONS);
 
     public final ContainerData dataAccess = new ContainerData() {
         @Override
         public int get(int index) {
             return switch (index) {
-                case 0 -> getConnectionStatus();
-                case 1 -> getDistance();
+                case 0 -> getConnectionCount();
+                case 1 -> MAX_CONNECTIONS;
                 case 2 -> getEnergyDrain();
-                case 3 -> targetPos != null ? targetPos.getX() : 0;
-                case 4 -> targetPos != null ? targetPos.getY() : 0;
-                case 5 -> targetPos != null ? targetPos.getZ() : 0;
-                case 6 -> isDimensional() ? 1 : 0;
+                case 3 -> getConnectionStatus();
+                case 4 -> isDimensional() ? 1 : 0;
+                case 5 -> !targets.isEmpty() ? targets.get(0).pos().getX() : 0;
+                case 6 -> !targets.isEmpty() ? targets.get(0).pos().getY() : 0;
+                case 7 -> !targets.isEmpty() ? targets.get(0).pos().getZ() : 0;
                 default -> 0;
             };
         }
@@ -64,7 +70,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
 
         @Override
         public int getCount() {
-            return 7;
+            return 8;
         }
     };
 
@@ -101,141 +107,189 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
         this.network = network;
     }
 
-    public void linkTo(ResourceKey<Level> dim, BlockPos pos) {
-        this.targetDim = dim;
-        this.targetPos = pos;
+    public List<TargetLink> getTargets() {
+        return Collections.unmodifiableList(targets);
+    }
+
+    public int getConnectionCount() {
+        return targets.size();
+    }
+
+    public boolean canAddConnection() {
+        return targets.size() < MAX_CONNECTIONS;
+    }
+
+    public boolean hasTarget(ResourceKey<Level> dim, BlockPos pos) {
+        for (TargetLink t : targets) {
+            if (t.dimension().equals(dim) && t.pos().equals(pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean addConnection(ResourceKey<Level> dim, BlockPos pos) {
+        if (hasTarget(dim, pos)) {
+            return true;
+        }
+        if (targets.size() >= MAX_CONNECTIONS) {
+            return false;
+        }
+        targets.add(new TargetLink(dim, pos));
         setChanged();
         if (level != null && !level.isClientSide()) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
             NetworkGraph.findControllerAndRebuild(level, worldPosition);
         }
+        return true;
+    }
+
+    public boolean removeConnection(ResourceKey<Level> dim, BlockPos pos) {
+        boolean removed = removeConnectionInternal(dim, pos);
+        if (removed) {
+            setChanged();
+            if (level != null && !level.isClientSide()) {
+                level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+                NetworkGraph.findControllerAndRebuild(level, worldPosition);
+            }
+        }
+        return removed;
+    }
+
+    private boolean removeConnectionInternal(ResourceKey<Level> dim, BlockPos pos) {
+        return targets.removeIf(t -> t.dimension().equals(dim) && t.pos().equals(pos));
+    }
+
+    public void unlinkAll() {
+        if (level != null && !level.isClientSide()) {
+            MinecraftServer server = level.getServer();
+            for (TargetLink target : new ArrayList<>(targets)) {
+                Level targetLevel = target.dimension().equals(level.dimension())
+                        ? level
+                        : (server != null ? server.getLevel(target.dimension()) : null);
+                if (targetLevel != null && targetLevel.isLoaded(target.pos())) {
+                    BlockEntity be = targetLevel.getBlockEntity(target.pos());
+                    if (be instanceof WirelessTransceiverBlockEntity other) {
+                        other.removeConnectionInternal(level.dimension(), worldPosition);
+                    }
+                }
+            }
+        }
+        targets.clear();
+        setChanged();
+        if (level != null && !level.isClientSide()) {
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+            NetworkGraph.findControllerAndRebuild(level, worldPosition);
+        }
+    }
+
+    // Backwards-compatible methods
+    public void linkTo(ResourceKey<Level> dim, BlockPos pos) {
+        addConnection(dim, pos);
     }
 
     public void unlink() {
-        this.targetDim = null;
-        this.targetPos = null;
-        setChanged();
-        if (level != null && !level.isClientSide()) {
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
-            NetworkGraph.findControllerAndRebuild(level, worldPosition);
-        }
-    }
-
-    public void setIncomingLink(ResourceKey<Level> dim, BlockPos pos) {
-        this.incomingDim = dim;
-        this.incomingPos = pos;
-    }
-
-    @Nullable
-    public ResourceKey<Level> getIncomingDim() {
-        return incomingDim;
-    }
-
-    @Nullable
-    public BlockPos getIncomingPos() {
-        return incomingPos;
+        unlinkAll();
     }
 
     @Nullable
     public BlockPos getTargetPos() {
-        return targetPos;
+        return targets.isEmpty() ? null : targets.get(0).pos();
     }
 
     @Nullable
     public ResourceKey<Level> getTargetDim() {
-        return targetDim;
+        return targets.isEmpty() ? null : targets.get(0).dimension();
     }
 
-    public String getTargetDimension() {
-        return targetDim != null ? targetDim.identifier().toString() : "";
+    public List<WirelessTarget> resolveTargets(MinecraftServer server) {
+        if (level == null || targets.isEmpty()) return Collections.emptyList();
+
+        List<WirelessTarget> resolved = new ArrayList<>();
+        for (TargetLink target : targets) {
+            boolean sameDim = level.dimension().equals(target.dimension());
+            if (!sameDim && !isDimensional()) {
+                continue; // Tier 1 cannot cross dimensions
+            }
+
+            if (!isDimensional() && worldPosition.distSqr(target.pos()) > 16.0 * 16.0) {
+                continue; // Tier 1 cannot exceed 16 blocks
+            }
+
+            Level targetLevel = sameDim ? level : (server != null ? server.getLevel(target.dimension()) : null);
+            if (targetLevel == null) continue;
+
+            resolved.add(new WirelessTarget(targetLevel, target.pos(), sameDim));
+        }
+        return resolved;
     }
 
     @Nullable
     public WirelessTarget resolveTarget(MinecraftServer server) {
-        if (level == null || targetPos == null || targetDim == null) return null;
+        List<WirelessTarget> list = resolveTargets(server);
+        return list.isEmpty() ? null : list.get(0);
+    }
 
-        boolean sameDim = level.dimension().equals(targetDim);
-        if (!sameDim && !isDimensional()) {
-            return null; // Tier 1 cannot cross dimensions
+    public int getDistance(TargetLink target) {
+        if (level != null && !level.dimension().equals(target.dimension())) {
+            return -1;
         }
-
-        if (!isDimensional() && worldPosition.distSqr(targetPos) > 16.0 * 16.0) {
-            return null; // Tier 1 cannot exceed 16 blocks
-        }
-
-        Level targetLevel = sameDim ? level : (server != null ? server.getLevel(targetDim) : null);
-        if (targetLevel == null) return null;
-
-        return new WirelessTarget(targetLevel, targetPos, sameDim);
+        return (int) Math.round(Math.sqrt(worldPosition.distSqr(target.pos())));
     }
 
     public int getDistance() {
-        if (targetPos == null) return -1;
-        if (level != null && targetDim != null && !level.dimension().equals(targetDim)) {
-            return -1; // Different dimension
-        }
-        return (int) Math.round(Math.sqrt(worldPosition.distSqr(targetPos)));
+        return targets.isEmpty() ? -1 : getDistance(targets.get(0));
     }
 
-    /**
-     * Returns the FE/t energy drain of this wireless link.
-     */
+    public int getDrainForLink(TargetLink target) {
+        if (isDimensional()) {
+            return 1000;
+        }
+        int dist = getDistance(target);
+        if (dist < 0) return 0;
+        return 50 + (dist / 2);
+    }
+
     public int getEnergyDrain() {
         if (!isLinkedAndActive()) return 0;
-        if (isDimensional()) {
-            return 1000; // High fixed drain for dimensional links
+        int total = 0;
+        for (TargetLink target : targets) {
+            total += getDrainForLink(target);
         }
-        int dist = getDistance();
-        if (dist < 0) return 0;
-        return 50 + (dist / 2); // Base 50 FE/t + 1 FE/t per 2 blocks
+        return total;
     }
 
-    /**
-     * 0: Not linked
-     * 1: Connected and operational
-     * 2: Dimension mismatch
-     * 3: Out of range (> 16 blocks for Tier 1)
-     * 4: Target chunk unloaded or target block missing
-     */
     public int getConnectionStatus() {
-        if (targetPos == null || targetDim == null) return 0;
+        if (targets.isEmpty()) return 0; // Not linked
+        if (level == null) return 0;
 
-        if (level != null && !level.dimension().equals(targetDim)) {
-            if (!isDimensional()) {
-                return 2; // Dimension mismatch
+        MinecraftServer server = level.getServer();
+        List<WirelessTarget> resolved = resolveTargets(server);
+        if (resolved.isEmpty()) {
+            return isDimensional() ? 4 : 3;
+        }
+
+        for (WirelessTarget rt : resolved) {
+            if (rt.level().isLoaded(rt.pos()) && rt.level().getBlockEntity(rt.pos()) instanceof WirelessTransceiverBlockEntity) {
+                return 1; // Connected
             }
         }
-
-        if (!isDimensional() && getDistance() > 16) {
-            return 3; // Out of range
-        }
-
-        if (level == null) return 0;
-        MinecraftServer server = level.getServer();
-        WirelessTarget resolved = resolveTarget(server);
-        if (resolved == null) return isDimensional() ? 4 : 2;
-
-        if (!resolved.level().isLoaded(resolved.pos())) {
-            return 4;
-        }
-
-        BlockEntity targetBe = resolved.level().getBlockEntity(resolved.pos());
-        if (targetBe instanceof WirelessTransceiverBlockEntity) {
-            return 1; // Connected
-        }
-        return 4;
+        return 4; // Target unloaded or missing
     }
 
     public boolean isLinkedAndActive() {
-        if (level == null) return false;
+        if (level == null || targets.isEmpty()) return false;
         if (level.isClientSide()) {
-            return targetPos != null && (isDimensional() || (targetDim != null && targetDim.equals(level.dimension()) && worldPosition.distSqr(targetPos) <= 16.0 * 16.0));
+            return true;
         }
-        WirelessTarget target = resolveTarget(level.getServer());
-        if (target == null) return false;
-        if (!target.level().isLoaded(target.pos())) return false;
-        BlockEntity targetBe = target.level().getBlockEntity(target.pos());
-        return targetBe instanceof WirelessTransceiverBlockEntity;
+        MinecraftServer server = level.getServer();
+        List<WirelessTarget> resolved = resolveTargets(server);
+        for (WirelessTarget rt : resolved) {
+            if (rt.level().isLoaded(rt.pos()) && rt.level().getBlockEntity(rt.pos()) instanceof WirelessTransceiverBlockEntity) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -254,44 +308,61 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
-        if (targetDim != null && targetPos != null) {
-            output.putString("TargetDim", targetDim.identifier().toString());
-            output.putInt("TargetX", targetPos.getX());
-            output.putInt("TargetY", targetPos.getY());
-            output.putInt("TargetZ", targetPos.getZ());
+        output.putInt("TargetCount", targets.size());
+        for (int i = 0; i < targets.size(); i++) {
+            TargetLink t = targets.get(i);
+            output.putString("TDim_" + i, t.dimension().identifier().toString());
+            output.putInt("TX_" + i, t.pos().getX());
+            output.putInt("TY_" + i, t.pos().getY());
+            output.putInt("TZ_" + i, t.pos().getZ());
         }
-        if (incomingDim != null && incomingPos != null) {
-            output.putString("IncomingDim", incomingDim.identifier().toString());
-            output.putInt("IncomingX", incomingPos.getX());
-            output.putInt("IncomingY", incomingPos.getY());
-            output.putInt("IncomingZ", incomingPos.getZ());
+
+        // Backwards compatibility fields for 1st target
+        if (!targets.isEmpty()) {
+            TargetLink first = targets.get(0);
+            output.putString("TargetDim", first.dimension().identifier().toString());
+            output.putInt("TargetX", first.pos().getX());
+            output.putInt("TargetY", first.pos().getY());
+            output.putInt("TargetZ", first.pos().getZ());
         }
     }
 
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
-        String tDim = input.getStringOr("TargetDim", "");
-        if (!tDim.isEmpty()) {
-            Identifier loc = Identifier.tryParse(tDim);
-            if (loc != null) {
-                targetDim = ResourceKey.create(Registries.DIMENSION, loc);
-                targetPos = new BlockPos(input.getIntOr("TargetX", 0), input.getIntOr("TargetY", 0), input.getIntOr("TargetZ", 0));
+        targets.clear();
+        int count = input.getIntOr("TargetCount", -1);
+        if (count >= 0) {
+            for (int i = 0; i < count && i < MAX_CONNECTIONS; i++) {
+                String dimStr = input.getStringOr("TDim_" + i, "");
+                if (!dimStr.isEmpty()) {
+                    Identifier loc = Identifier.tryParse(dimStr);
+                    if (loc != null) {
+                        ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, loc);
+                        BlockPos pos = new BlockPos(
+                                input.getIntOr("TX_" + i, 0),
+                                input.getIntOr("TY_" + i, 0),
+                                input.getIntOr("TZ_" + i, 0)
+                        );
+                        targets.add(new TargetLink(key, pos));
+                    }
+                }
             }
         } else {
-            targetDim = null;
-            targetPos = null;
-        }
-        String inDim = input.getStringOr("IncomingDim", "");
-        if (!inDim.isEmpty()) {
-            Identifier loc = Identifier.tryParse(inDim);
-            if (loc != null) {
-                incomingDim = ResourceKey.create(Registries.DIMENSION, loc);
-                incomingPos = new BlockPos(input.getIntOr("IncomingX", 0), input.getIntOr("IncomingY", 0), input.getIntOr("IncomingZ", 0));
+            // Legacy single target
+            String tDim = input.getStringOr("TargetDim", "");
+            if (!tDim.isEmpty()) {
+                Identifier loc = Identifier.tryParse(tDim);
+                if (loc != null) {
+                    ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, loc);
+                    BlockPos pos = new BlockPos(
+                            input.getIntOr("TargetX", 0),
+                            input.getIntOr("TargetY", 0),
+                            input.getIntOr("TargetZ", 0)
+                    );
+                    targets.add(new TargetLink(key, pos));
+                }
             }
-        } else {
-            incomingDim = null;
-            incomingPos = null;
         }
     }
 

@@ -59,36 +59,20 @@ public class NetworkLinkerItem extends Item {
             return super.useOn(context);
         }
 
-        // Shift + Right-Click on transceiver -> UNLINK
+        // Shift + Right-Click on transceiver -> UNLINK ALL
         if (player != null && player.isShiftKeyDown()) {
             if (!level.isClientSide()) {
-                BlockPos targetPos = transceiver.getTargetPos();
-                ResourceKey<Level> targetDim = transceiver.getTargetDim();
-
-                if (targetPos != null) {
-                    transceiver.unlink();
-
-                    // If other end is loaded, unlink it too
-                    if (targetDim != null) {
-                        Level otherLevel = targetDim.equals(level.dimension())
-                                ? level
-                                : (level.getServer() != null ? level.getServer().getLevel(targetDim) : null);
-                        if (otherLevel != null && otherLevel.isLoaded(targetPos)) {
-                            BlockEntity otherBe = otherLevel.getBlockEntity(targetPos);
-                            if (otherBe instanceof WirelessTransceiverBlockEntity otherTransceiver) {
-                                otherTransceiver.unlink();
-                            }
-                        }
-                    }
-
+                int count = transceiver.getConnectionCount();
+                if (count > 0) {
+                    transceiver.unlinkAll();
                     player.sendOverlayMessage(
-                            Component.literal("Связь ретранслятора разорвана!").withStyle(ChatFormatting.RED)
+                            Component.literal("Все связи ретранслятора разорваны (" + count + ")!").withStyle(ChatFormatting.RED)
                     );
-                    level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                    level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                             SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.9F, 1.0F);
                 } else {
                     player.sendOverlayMessage(
-                            Component.literal("Этот ретранслятор не имеет активной связи.").withStyle(ChatFormatting.YELLOW)
+                            Component.literal("Этот ретранслятор не имеет активных связей.").withStyle(ChatFormatting.YELLOW)
                     );
                 }
             }
@@ -99,14 +83,29 @@ public class NetworkLinkerItem extends Item {
         NetworkLinkData pending = stack.get(ModDataComponents.NETWORK_LINK.get());
 
         if (pending == null) {
+            // Check if this transceiver already reached max connections
+            if (!transceiver.canAddConnection()) {
+                if (!level.isClientSide() && player != null) {
+                    player.sendOverlayMessage(
+                            Component.literal("У этого ретранслятора уже максимум подключений (" +
+                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + " из " +
+                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + ")!").withStyle(ChatFormatting.RED)
+                    );
+                    level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 0.8F);
+                }
+                return InteractionResult.SUCCESS;
+            }
+
             // STEP 1: Select first transceiver
             if (!level.isClientSide() && player != null) {
                 String dim = level.dimension().identifier().toString();
                 stack.set(ModDataComponents.NETWORK_LINK.get(), new NetworkLinkData(pos, dim));
-                level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                         SoundEvents.SCULK_CLICKING, SoundSource.BLOCKS, 1.0F, 1.4F);
                 player.sendOverlayMessage(
-                        Component.literal("Выбран 1-й ретранслятор: [" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "]. Выберите 2-й...")
+                        Component.literal("Выбран 1-й ретранслятор: [" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() +
+                                "] (" + transceiver.getConnectionCount() + "/" + WirelessTransceiverBlockEntity.MAX_CONNECTIONS + "). Выберите 2-й...")
                                 .withStyle(ChatFormatting.AQUA)
                 );
             }
@@ -121,7 +120,7 @@ public class NetworkLinkerItem extends Item {
                     player.sendOverlayMessage(
                             Component.literal("Нельзя связать ретранслятор с самим собой!").withStyle(ChatFormatting.RED)
                     );
-                    level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                    level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                             SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 1.0F);
                 }
                 return InteractionResult.SUCCESS;
@@ -150,6 +149,41 @@ public class NetworkLinkerItem extends Item {
                     return InteractionResult.SUCCESS;
                 }
 
+                // If already linked -> TOGGLE DISCONNECT
+                if (firstTransceiver.hasTarget(level.dimension(), pos) || transceiver.hasTarget(firstDimKey, firstPos)) {
+                    firstTransceiver.removeConnection(level.dimension(), pos);
+                    transceiver.removeConnection(firstDimKey, firstPos);
+                    stack.remove(ModDataComponents.NETWORK_LINK.get());
+                    player.sendOverlayMessage(
+                            Component.literal("Связь между ретрансляторами разорвана!").withStyle(ChatFormatting.YELLOW)
+                    );
+                    level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.9F, 1.0F);
+                    return InteractionResult.SUCCESS;
+                }
+
+                // Check connection limits for both
+                if (!firstTransceiver.canAddConnection()) {
+                    player.sendOverlayMessage(
+                            Component.literal("У 1-го ретранслятора достигнут лимит подключений (" +
+                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + " из " +
+                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + ")!").withStyle(ChatFormatting.RED)
+                    );
+                    level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 0.8F);
+                    return InteractionResult.SUCCESS;
+                }
+                if (!transceiver.canAddConnection()) {
+                    player.sendOverlayMessage(
+                            Component.literal("У 2-го ретранслятора достигнут лимит подключений (" +
+                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + " из " +
+                                    WirelessTransceiverBlockEntity.MAX_CONNECTIONS + ")!").withStyle(ChatFormatting.RED)
+                    );
+                    level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 0.8F);
+                    return InteractionResult.SUCCESS;
+                }
+
                 boolean sameDim = firstLevel.dimension().equals(level.dimension());
                 boolean dimensional = firstTransceiver.isDimensional() && transceiver.isDimensional();
 
@@ -157,7 +191,7 @@ public class NetworkLinkerItem extends Item {
                     player.sendOverlayMessage(
                             Component.literal("Обычные ретрансляторы работают только в одном измерении!").withStyle(ChatFormatting.RED)
                     );
-                    level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                    level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                             SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 0.8F);
                     return InteractionResult.SUCCESS;
                 }
@@ -168,23 +202,26 @@ public class NetworkLinkerItem extends Item {
                             Component.literal("Слишком далеко! Максимальная дистанция — 16 блоков (текущая: " + (int) Math.round(dist) + " бл.)")
                                     .withStyle(ChatFormatting.RED)
                     );
-                    level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                    level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                             SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1.0F, 0.8F);
                     return InteractionResult.SUCCESS;
                 }
 
                 // Link both ends!
-                firstTransceiver.linkTo(level.dimension(), pos);
-                transceiver.linkTo(firstDimKey, firstPos);
+                firstTransceiver.addConnection(level.dimension(), pos);
+                transceiver.addConnection(firstDimKey, firstPos);
 
                 // Clear tool
                 stack.remove(ModDataComponents.NETWORK_LINK.get());
 
                 String distMsg = sameDim ? ((int) Math.round(dist) + " бл.") : "межмир.";
                 player.sendOverlayMessage(
-                        Component.literal("Ретрансляторы успешно связаны! (" + distMsg + ")").withStyle(ChatFormatting.GREEN)
+                        Component.literal("Ретрансляторы успешно связаны! (" + distMsg + ") [1-й: " +
+                                firstTransceiver.getConnectionCount() + "/" + WirelessTransceiverBlockEntity.MAX_CONNECTIONS +
+                                ", 2-й: " + transceiver.getConnectionCount() + "/" + WirelessTransceiverBlockEntity.MAX_CONNECTIONS + "]")
+                                .withStyle(ChatFormatting.GREEN)
                 );
-                level.playSound(player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                         SoundEvents.SCULK_BLOCK_CHARGE, SoundSource.BLOCKS, 1.0F, 1.2F);
             }
             return InteractionResult.SUCCESS;
@@ -201,7 +238,7 @@ public class NetworkLinkerItem extends Item {
                     player.sendOverlayMessage(
                             Component.literal("Выбор ретранслятора сброшен.").withStyle(ChatFormatting.GRAY)
                     );
-                    level.playSound(player, player.getX(), player.getY(), player.getZ(),
+                    level.playSound(null, player.getX(), player.getY(), player.getZ(),
                             SoundEvents.UI_BUTTON_CLICK, SoundSource.PLAYERS, 0.6F, 1.0F);
                 }
                 return InteractionResult.SUCCESS;
@@ -223,9 +260,11 @@ public class NetworkLinkerItem extends Item {
             tooltipAdder.accept(Component.literal("Shift + ПКМ в воздух для сброса").withStyle(ChatFormatting.DARK_GRAY));
         } else {
             tooltipAdder.accept(Component.literal("Инструмент для беспроводной линковки").withStyle(ChatFormatting.AQUA));
-            tooltipAdder.accept(Component.literal("• ПКМ по первому, затем по второму ретранслятору").withStyle(ChatFormatting.GRAY));
+            tooltipAdder.accept(Component.literal("• ПКМ по 1-му, затем по 2-му ретранслятору для связи").withStyle(ChatFormatting.GRAY));
+            tooltipAdder.accept(Component.literal("• Повторный клик связки разрывает соединение").withStyle(ChatFormatting.DARK_GRAY));
+            tooltipAdder.accept(Component.literal("• Максимум 4 подключения на ретранслятор").withStyle(ChatFormatting.GOLD));
             tooltipAdder.accept(Component.literal("• Лимит обычного ретранслятора: 16 блоков").withStyle(ChatFormatting.DARK_AQUA));
-            tooltipAdder.accept(Component.literal("• Shift + ПКМ по блоку разрывает связь").withStyle(ChatFormatting.DARK_GRAY));
+            tooltipAdder.accept(Component.literal("• Shift + ПКМ по блоку разрывает все его связи").withStyle(ChatFormatting.DARK_GRAY));
         }
     }
 }
