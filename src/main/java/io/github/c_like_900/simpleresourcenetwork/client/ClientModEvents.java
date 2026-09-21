@@ -19,6 +19,7 @@ public class ClientModEvents {
         event.register(ModMenuTypes.INTERFACE_MENU.get(), InterfaceScreen::new);
         event.register(ModMenuTypes.WIRELESS_TRANSCEIVER_MENU.get(), WirelessTransceiverScreen::new);
 
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkLinkerParticleHandler::onClientTick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkLinkerRenderer::onSubmitCustomGeometry);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkLinkerRenderer::onClientTick);
     }
 }
