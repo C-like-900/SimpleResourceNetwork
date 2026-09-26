@@ -72,7 +72,16 @@ public class WirelessTransceiverBlock extends Block implements EntityBlock {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof WirelessTransceiverBlockEntity transceiver) {
-                serverPlayer.openMenu(transceiver, pos);
+                serverPlayer.openMenu(transceiver, buf -> {
+                    buf.writeBlockPos(pos);
+                    boolean hasTarget = !transceiver.getTargets().isEmpty();
+                    buf.writeBoolean(hasTarget);
+                    if (hasTarget) {
+                        WirelessTransceiverBlockEntity.TargetLink link = transceiver.getTargets().get(0);
+                        buf.writeBlockPos(link.pos());
+                        buf.writeUtf(link.dimension().identifier().toString());
+                    }
+                });
             }
         }
         return InteractionResult.SUCCESS;
