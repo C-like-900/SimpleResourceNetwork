@@ -551,21 +551,46 @@ public class ResourceNetwork {
             }
         }
 
-        // Try idle crafter first
-        for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter : crafters) {
-            if (crafter != null && !crafter.isRemoved() && !crafter.isBusy() && crafter.canCraft(pattern)) {
-                return crafter.startCraft(jobId, pattern, cyclesNeeded);
-            }
-        }
-
-        // Otherwise queue in any matching crafter
+        // Parallel crafting distribution: find all crafters with this pattern
+        List<io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity> availableCrafters = new ArrayList<>();
         for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter : crafters) {
             if (crafter != null && !crafter.isRemoved() && crafter.canCraft(pattern)) {
-                return crafter.startCraft(jobId, pattern, cyclesNeeded);
+                availableCrafters.add(crafter);
             }
         }
 
-        return false;
+        if (availableCrafters.isEmpty()) {
+            return false;
+        }
+
+        // Prefer idle crafters so they immediately start working in parallel
+        List<io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity> idleCrafters = new ArrayList<>();
+        for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity c : availableCrafters) {
+            if (!c.isBusy()) {
+                idleCrafters.add(c);
+            }
+        }
+
+        List<io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity> targetCrafters =
+                !idleCrafters.isEmpty() ? idleCrafters : availableCrafters;
+
+        // Distribute cyclesNeeded evenly across target crafters
+        int numCrafters = targetCrafters.size();
+        int baseCycles = cyclesNeeded / numCrafters;
+        int remainder = cyclesNeeded % numCrafters;
+
+        boolean anyScheduled = false;
+        for (int i = 0; i < numCrafters; i++) {
+            int cyclesForThisCrafter = baseCycles + (i < remainder ? 1 : 0);
+            if (cyclesForThisCrafter > 0) {
+                boolean ok = targetCrafters.get(i).startCraft(jobId, pattern, cyclesForThisCrafter);
+                if (ok) {
+                    anyScheduled = true;
+                }
+            }
+        }
+
+        return anyScheduled;
     }
 
     public int getStoredCount(ItemStack target) {
