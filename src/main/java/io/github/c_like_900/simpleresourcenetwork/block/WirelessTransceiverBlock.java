@@ -55,10 +55,10 @@ public class WirelessTransceiverBlock extends Block implements EntityBlock {
 
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hitResult) {
-        if (stack.is(io.github.c_like_900.simpleresourcenetwork.init.ModItems.NETWORK_LINKER.get())) {
+        if (player.isShiftKeyDown() || stack.is(io.github.c_like_900.simpleresourcenetwork.init.ModItems.NETWORK_LINKER.get())) {
             return InteractionResult.PASS;
         }
-        return super.useItemOn(stack, state, level, pos, player, hand, hitResult);
+        return useWithoutItem(state, level, pos, player, hitResult);
     }
 
     @Override

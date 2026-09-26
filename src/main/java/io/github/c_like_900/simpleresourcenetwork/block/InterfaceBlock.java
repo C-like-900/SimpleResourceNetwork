@@ -44,7 +44,7 @@ public class InterfaceBlock extends Block implements EntityBlock {
         if (be instanceof InterfaceBlockEntity interfaceBe) {
             if (!player.isCreative()) {
                 for (int i = 0; i < interfaceBe.getBufferInventory().getContainerSize(); i++) {
-                    Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), interfaceBe.getBufferInventory().getItem(i));
+                    Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, interfaceBe.getBufferInventory().getItem(i));
                 }
             }
         }
@@ -57,6 +57,14 @@ public class InterfaceBlock extends Block implements EntityBlock {
         for (Direction dir : Direction.values()) {
             NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
         }
+    }
+
+    @Override
+    protected InteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hitResult) {
+        if (player.isShiftKeyDown()) {
+            return InteractionResult.PASS;
+        }
+        return useWithoutItem(state, level, pos, player, hitResult);
     }
 
     @Override

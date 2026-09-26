@@ -48,6 +48,9 @@ public class ControllerBlock extends Block implements EntityBlock {
 
     @Override
     protected net.minecraft.world.InteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState state, Level level, BlockPos pos, net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hitResult) {
+        if (player.isShiftKeyDown()) {
+            return net.minecraft.world.InteractionResult.PASS;
+        }
         if (!level.isClientSide()) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof ControllerBlockEntity controller) {

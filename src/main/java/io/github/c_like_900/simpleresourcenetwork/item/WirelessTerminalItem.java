@@ -45,10 +45,6 @@ public class WirelessTerminalItem extends Item {
         return 64;
     }
 
-    public boolean canCrossDimensions() {
-        return false;
-    }
-
     @Override
     public InteractionResult useOn(UseOnContext context) {
         Player player = context.getPlayer();
@@ -127,10 +123,6 @@ public class WirelessTerminalItem extends Item {
 
         boolean sameDim = player.level().dimension().equals(targetDim);
         if (!sameDim) {
-            if (!canCrossDimensions()) {
-                player.sendOverlayMessage(Component.literal("§cСвязь недоступна: сеть находится в другом измерении!"));
-                return;
-            }
             if (network.getDimensionalTransceiverCount() == 0) {
                 player.sendOverlayMessage(Component.literal("§cДля межпространственной связи в сети нужен Межпространственный ретранслятор!"));
                 return;
@@ -180,10 +172,6 @@ public class WirelessTerminalItem extends Item {
             tooltipAdder.accept(Component.literal("§8  (Shift+ПКМ по Контроллеру для привязки)"));
         }
 
-        if (canCrossDimensions()) {
-            tooltipAdder.accept(Component.literal("§7• Радиус: §dМежпространственный"));
-        } else {
-            tooltipAdder.accept(Component.literal("§7• Радиус: §e" + getBaseRange() + " бл. §7(§a∞ §7с ретранслятором)"));
-        }
+        tooltipAdder.accept(Component.literal("§7• Радиус: §e" + getBaseRange() + " бл. §7(§a∞ §7с ретранслятором, §dмежмир §7с межпространственным)"));
     }
 }
