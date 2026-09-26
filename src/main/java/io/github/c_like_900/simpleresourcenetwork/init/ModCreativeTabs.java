@@ -46,10 +46,8 @@ public class ModCreativeTabs {
                         output.accept(ModItems.CRAFTING_PATTERN.get());
                         output.accept(ModItems.NETWORK_LINKER.get());
 
-                        // Wireless Terminals
+                        // Wireless Terminal
                         output.accept(ModItems.WIRELESS_TERMINAL.get());
-                        output.accept(ModItems.WIRELESS_CRAFTING_TERMINAL.get());
-                        output.accept(ModItems.WIRELESS_UNIVERSAL_TERMINAL.get());
                     })
                     .build());
 }

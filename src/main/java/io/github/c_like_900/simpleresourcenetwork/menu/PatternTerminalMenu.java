@@ -33,27 +33,23 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
     private final Container ghostCraftContainer = new SimpleContainer(108); // 81 inputs + 27 outputs
     private final DataSlot processingModeData = DataSlot.standalone();
     private final boolean isWireless;
-    private final boolean isUniversal;
 
     // Client constructor
     public PatternTerminalMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory,
                 (PatternTerminalBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()),
-                extraData.readableBytes() > 0 && extraData.readBoolean(),
                 extraData.readableBytes() > 0 && extraData.readBoolean());
     }
 
     // Server constructor
     public PatternTerminalMenu(int containerId, Inventory playerInventory, PatternTerminalBlockEntity blockEntity) {
-        this(containerId, playerInventory, blockEntity, false, false);
+        this(containerId, playerInventory, blockEntity, false);
     }
 
-    // Wireless / Universal constructor
-    public PatternTerminalMenu(int containerId, Inventory playerInventory, PatternTerminalBlockEntity blockEntity, boolean isWireless, boolean isUniversal) {
+    public PatternTerminalMenu(int containerId, Inventory playerInventory, PatternTerminalBlockEntity blockEntity, boolean isWireless) {
         super(ModMenuTypes.PATTERN_TERMINAL_MENU.get(), containerId);
         this.blockEntity = blockEntity;
         this.isWireless = isWireless;
-        this.isUniversal = isUniversal;
 
         addDataSlot(new DataSlot() {
             @Override
@@ -412,9 +408,5 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             return blockEntity != null && !blockEntity.isRemoved();
         }
         return stillValid(this.blockEntity != null ? net.minecraft.world.inventory.ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos()) : net.minecraft.world.inventory.ContainerLevelAccess.NULL, player, io.github.c_like_900.simpleresourcenetwork.init.ModBlocks.PATTERN_TERMINAL.get());
-    }
-
-    public boolean isUniversal() {
-        return isUniversal;
     }
 }

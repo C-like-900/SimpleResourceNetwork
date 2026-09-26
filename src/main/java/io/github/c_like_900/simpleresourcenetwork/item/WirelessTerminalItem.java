@@ -144,10 +144,10 @@ public class WirelessTerminalItem extends Item {
             }
         }
 
-        openMenuForTerminal(player, stack, targetPos, false);
+        openMenuForTerminal(player, stack, targetPos);
     }
 
-    protected void openMenuForTerminal(ServerPlayer player, ItemStack stack, BlockPos controllerPos, boolean isUniversal) {
+    protected void openMenuForTerminal(ServerPlayer player, ItemStack stack, BlockPos controllerPos) {
         player.openMenu(new MenuProvider() {
             @Override
             public Component getDisplayName() {
@@ -156,12 +156,11 @@ public class WirelessTerminalItem extends Item {
 
             @Override
             public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
-                return new GridMenu(containerId, inventory, controllerPos, true, isUniversal);
+                return new GridMenu(containerId, inventory, controllerPos, true);
             }
         }, buf -> {
             buf.writeBlockPos(controllerPos);
             buf.writeBoolean(true); // isWireless
-            buf.writeBoolean(isUniversal); // isUniversal
         });
     }
 

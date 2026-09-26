@@ -53,29 +53,4 @@ public class SlotPositioner {
             }
         }
     }
-
-    public static void positionCraftingGridSlots(AbstractContainerMenu menu, int craftX, int craftY, int resultX, int resultY, int pStartX, int pStartY, int hotbarY) {
-        if (menu == null || menu.slots == null || menu.slots.size() < 46) return;
-        // Crafting matrix (0..8)
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 3; col++) {
-                int index = row * 3 + col;
-                setSlotPosition(menu.slots.get(index), craftX + col * 18, craftY + row * 18);
-            }
-        }
-        // Result slot (9)
-        setSlotPosition(menu.slots.get(9), resultX, resultY);
-        // Main inventory (10..36)
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                int index = 10 + row * 9 + col;
-                setSlotPosition(menu.slots.get(index), pStartX + col * 18, pStartY + row * 18);
-            }
-        }
-        // Hotbar (37..45)
-        for (int col = 0; col < 9; col++) {
-            int index = 37 + col;
-            setSlotPosition(menu.slots.get(index), pStartX + col * 18, hotbarY);
-        }
-    }
 }

@@ -34,7 +34,6 @@ public class GridMenu extends AbstractContainerMenu {
     protected final GridBlockEntity blockEntity;
     protected final BlockPos targetPos;
     protected final boolean isWireless;
-    protected final boolean isUniversal;
     protected final ContainerLevelAccess access;
     protected final Player player;
     private List<ItemStack> clientStoredItems = new ArrayList<>();
@@ -44,30 +43,28 @@ public class GridMenu extends AbstractContainerMenu {
     // Client constructor
     public GridMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(ModMenuTypes.GRID_MENU.get(), containerId, playerInventory, null, extraData.readBlockPos(),
-                extraData.readableBytes() > 0 && extraData.readBoolean(),
                 extraData.readableBytes() > 0 && extraData.readBoolean());
     }
 
     // Server constructor for Block
     public GridMenu(int containerId, Inventory playerInventory, GridBlockEntity blockEntity) {
         this(ModMenuTypes.GRID_MENU.get(), containerId, playerInventory, blockEntity,
-                blockEntity != null ? blockEntity.getBlockPos() : BlockPos.ZERO, false, false);
+                blockEntity != null ? blockEntity.getBlockPos() : BlockPos.ZERO, false);
     }
 
     // Server constructor for Wireless Item
-    public GridMenu(int containerId, Inventory playerInventory, BlockPos controllerPos, boolean isWireless, boolean isUniversal) {
-        this(ModMenuTypes.GRID_MENU.get(), containerId, playerInventory, null, controllerPos, isWireless, isUniversal);
+    public GridMenu(int containerId, Inventory playerInventory, BlockPos controllerPos, boolean isWireless) {
+        this(ModMenuTypes.GRID_MENU.get(), containerId, playerInventory, null, controllerPos, isWireless);
     }
 
     // Master constructor
     protected GridMenu(MenuType<?> menuType, int containerId, Inventory playerInventory,
                        @Nullable GridBlockEntity blockEntity, BlockPos targetPos,
-                       boolean isWireless, boolean isUniversal) {
+                       boolean isWireless) {
         super(menuType, containerId);
         this.blockEntity = blockEntity;
         this.targetPos = targetPos;
         this.isWireless = isWireless;
-        this.isUniversal = isUniversal;
         this.player = playerInventory.player;
         this.access = !isWireless && blockEntity != null && blockEntity.getLevel() != null
                 ? ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos())
@@ -125,10 +122,6 @@ public class GridMenu extends AbstractContainerMenu {
 
     public boolean isWireless() {
         return isWireless;
-    }
-
-    public boolean isUniversal() {
-        return isUniversal;
     }
 
     public void setClientStoredItems(List<ItemStack> items) {

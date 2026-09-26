@@ -29,20 +29,4 @@ public class ModDataComponents {
                             .networkSynchronized(io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData.STREAM_CODEC)
                             .build()
             );
-
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<java.util.List<net.minecraft.world.item.ItemStack>>> CRAFTING_MATRIX =
-            DATA_COMPONENTS.register("crafting_matrix", () ->
-                    DataComponentType.<java.util.List<net.minecraft.world.item.ItemStack>>builder()
-                            .persistent(net.minecraft.world.item.ItemStack.OPTIONAL_CODEC.listOf())
-                            .networkSynchronized(net.minecraft.world.item.ItemStack.OPTIONAL_STREAM_CODEC.apply(net.minecraft.network.codec.ByteBufCodecs.list()))
-                            .build()
-            );
-
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> TERMINAL_MODE =
-            DATA_COMPONENTS.register("terminal_mode", () ->
-                    DataComponentType.<Integer>builder()
-                            .persistent(com.mojang.serialization.Codec.INT)
-                            .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT)
-                            .build()
-            );
 }
