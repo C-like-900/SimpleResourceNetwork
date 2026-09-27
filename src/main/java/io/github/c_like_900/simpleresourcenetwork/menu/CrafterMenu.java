@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.menu;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
@@ -28,19 +29,42 @@ public class CrafterMenu extends AbstractContainerMenu {
     private final CrafterBlockEntity blockEntity;
     private final ContainerData data;
     private final Container activeCraftContainer = new SimpleContainer(1);
+    private final java.util.List<CrafterBlockEntity.ReferencedPatternRecord> referencedPatterns;
+    private int currentPatternTab = 0; // 0 = local, 1 = referenced
+    private int referencedPage = 0;
 
     // Client constructor
     public CrafterMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory,
                 (CrafterBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()),
-                new SimpleContainerData(5));
+                new SimpleContainerData(5),
+                readReferencedPatterns(extraData));
+    }
+
+    private static java.util.List<CrafterBlockEntity.ReferencedPatternRecord> readReferencedPatterns(RegistryFriendlyByteBuf extraData) {
+        if (extraData.readableBytes() <= 0) return java.util.Collections.emptyList();
+        int count = extraData.readVarInt();
+        java.util.List<CrafterBlockEntity.ReferencedPatternRecord> list = new java.util.ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            BlockPos sourcePos = extraData.readBlockPos();
+            ItemStack stack = ItemStack.OPTIONAL_STREAM_CODEC.decode(extraData);
+            list.add(new CrafterBlockEntity.ReferencedPatternRecord(sourcePos, stack));
+        }
+        return list;
     }
 
     // Server constructor
     public CrafterMenu(int containerId, Inventory playerInventory, CrafterBlockEntity blockEntity, ContainerData data) {
+        this(containerId, playerInventory, blockEntity, data,
+                blockEntity != null ? blockEntity.getReferencedPatternRecords() : java.util.Collections.emptyList());
+    }
+
+    public CrafterMenu(int containerId, Inventory playerInventory, CrafterBlockEntity blockEntity, ContainerData data,
+                       java.util.List<CrafterBlockEntity.ReferencedPatternRecord> referencedPatterns) {
         super(ModMenuTypes.CRAFTER_MENU.get(), containerId);
         this.blockEntity = blockEntity;
         this.data = data;
+        this.referencedPatterns = referencedPatterns != null ? referencedPatterns : java.util.Collections.emptyList();
         this.addDataSlots(data);
 
         if (blockEntity != null) {
@@ -211,6 +235,40 @@ public class CrafterMenu extends AbstractContainerMenu {
         }
 
         return itemstack;
+    }
+
+    public java.util.List<CrafterBlockEntity.ReferencedPatternRecord> getReferencedPatterns() {
+        if (blockEntity != null && blockEntity.getLevel() != null && !blockEntity.getLevel().isClientSide()) {
+            return blockEntity.getReferencedPatternRecords();
+        }
+        return referencedPatterns;
+    }
+
+    public int getCurrentPatternTab() {
+        return currentPatternTab;
+    }
+
+    public void setPatternTab(int tab) {
+        this.currentPatternTab = tab;
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 9; col++) {
+                int slotIndex = col + row * 9;
+                Slot slot = this.slots.get(slotIndex);
+                if (tab == 0) {
+                    SlotPositioner.setSlotPosition(slot, 8 + col * 18, 51 + row * 18);
+                } else {
+                    SlotPositioner.setSlotPosition(slot, -2000, -2000);
+                }
+            }
+        }
+    }
+
+    public int getReferencedPage() {
+        return referencedPage;
+    }
+
+    public void setReferencedPage(int page) {
+        this.referencedPage = Math.max(0, page);
     }
 
     @Override

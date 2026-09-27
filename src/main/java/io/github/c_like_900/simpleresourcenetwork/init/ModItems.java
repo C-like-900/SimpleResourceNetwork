@@ -26,6 +26,8 @@ public class ModItems {
     public static final DeferredItem<BlockItem> INTERFACE = ITEMS.registerSimpleBlockItem(ModBlocks.INTERFACE);
     public static final DeferredItem<BlockItem> WIRELESS_TRANSCEIVER = ITEMS.registerSimpleBlockItem(ModBlocks.WIRELESS_TRANSCEIVER);
     public static final DeferredItem<BlockItem> DIMENSIONAL_TRANSCEIVER = ITEMS.registerSimpleBlockItem(ModBlocks.DIMENSIONAL_TRANSCEIVER);
+    public static final DeferredItem<BlockItem> PATTERN_STORAGE = ITEMS.registerSimpleBlockItem(ModBlocks.PATTERN_STORAGE);
+    public static final DeferredItem<BlockItem> CRAFTING_CABLE = ITEMS.registerSimpleBlockItem(ModBlocks.CRAFTING_CABLE);
 
     // Tools
     public static final DeferredItem<io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkerItem> NETWORK_LINKER = ITEMS.registerItem(

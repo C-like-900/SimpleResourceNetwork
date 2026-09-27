@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
+import io.github.c_like_900.simpleresourcenetwork.menu.SlotPositioner;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CancelCraftPayload;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord;
@@ -96,7 +97,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
     @Override
     protected void init() {
-        SlotPositioner.setImageHeight(this, SCREEN_HEIGHT);
+        ScreenHelper.setImageHeight(this, SCREEN_HEIGHT);
         super.init();
 
         int pStartX = (this.imageWidth - 162) / 2; // 74

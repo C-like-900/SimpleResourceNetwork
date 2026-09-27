@@ -2,6 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.menu.PatternTerminalMenu;
+import io.github.c_like_900.simpleresourcenetwork.menu.SlotPositioner;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;

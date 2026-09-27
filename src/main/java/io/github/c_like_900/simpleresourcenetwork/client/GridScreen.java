@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
+import io.github.c_like_900.simpleresourcenetwork.menu.SlotPositioner;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.GridActionPayload;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.RequestCraftPayload;
 import net.minecraft.ChatFormatting;
@@ -111,7 +112,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     protected void init() {
         this.visibleRows = Math.max(4, Math.min(18, (this.height - 24 - 130) / 18));
         int targetImageHeight = 130 + this.visibleRows * 18;
-        SlotPositioner.setImageHeight(this, targetImageHeight);
+        ScreenHelper.setImageHeight(this, targetImageHeight);
 
         super.init();
 

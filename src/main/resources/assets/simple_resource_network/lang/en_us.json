@@ -11,6 +11,8 @@
   "block.simple_resource_network.interface": "Network Interface",
   "block.simple_resource_network.wireless_transceiver": "Wireless Network Transceiver",
   "block.simple_resource_network.dimensional_transceiver": "Dimensional Network Transceiver",
+  "block.simple_resource_network.pattern_storage": "Pattern Vault",
+  "block.simple_resource_network.crafting_cable": "Crafting Pipe",
 
   "itemGroup.simple_resource_network": "Simple Resource Network",
 
@@ -25,6 +27,11 @@
   "gui.simple_resource_network.interface": "Interface",
   "gui.simple_resource_network.wireless_transceiver": "Wireless Transceiver",
   "gui.simple_resource_network.dimensional_transceiver": "Dimensional Transceiver",
+  "gui.simple_resource_network.pattern_storage": "Pattern Vault",
+  "gui.simple_resource_network.crafter.local_tab": "Local",
+  "gui.simple_resource_network.crafter.referenced_tab": "Referenced",
+  "gui.simple_resource_network.crafter.crafting_cable_connected": "Crafting Pipe: Connected",
+  "gui.simple_resource_network.crafter.crafting_cable_disconnected": "Crafting Pipe: Not Connected",
 
   "item.simple_resource_network.upgrade_iron": "Iron Network Upgrade",
   "item.simple_resource_network.upgrade_gold": "Gold Network Upgrade",

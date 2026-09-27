@@ -1,6 +1,5 @@
-package io.github.c_like_900.simpleresourcenetwork.client;
+package io.github.c_like_900.simpleresourcenetwork.menu;
 
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 
@@ -10,7 +9,6 @@ public class SlotPositioner {
     private static final sun.misc.Unsafe UNSAFE;
     private static final long SLOT_X_OFFSET;
     private static final long SLOT_Y_OFFSET;
-    private static final long SCREEN_IMAGE_HEIGHT_OFFSET;
 
     static {
         try {
@@ -19,7 +17,6 @@ public class SlotPositioner {
             UNSAFE = (sun.misc.Unsafe) f.get(null);
             SLOT_X_OFFSET = UNSAFE.objectFieldOffset(Slot.class.getField("x"));
             SLOT_Y_OFFSET = UNSAFE.objectFieldOffset(Slot.class.getField("y"));
-            SCREEN_IMAGE_HEIGHT_OFFSET = UNSAFE.objectFieldOffset(AbstractContainerScreen.class.getDeclaredField("imageHeight"));
         } catch (Exception e) {
             throw new RuntimeException("Failed to initialize SlotPositioner", e);
         }
@@ -28,10 +25,6 @@ public class SlotPositioner {
     public static void setSlotPosition(Slot slot, int x, int y) {
         UNSAFE.putInt(slot, SLOT_X_OFFSET, x);
         UNSAFE.putInt(slot, SLOT_Y_OFFSET, y);
-    }
-
-    public static void setImageHeight(AbstractContainerScreen<?> screen, int height) {
-        UNSAFE.putInt(screen, SCREEN_IMAGE_HEIGHT_OFFSET, height);
     }
 
     public static void positionInventorySlots(AbstractContainerMenu menu, int startX, int startY, int hotbarY) {

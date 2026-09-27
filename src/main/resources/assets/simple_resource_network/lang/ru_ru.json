@@ -11,6 +11,8 @@
   "block.simple_resource_network.interface": "Интерфейс сети",
   "block.simple_resource_network.wireless_transceiver": "Сетевой ретранслятор",
   "block.simple_resource_network.dimensional_transceiver": "Межпространственный ретранслятор",
+  "block.simple_resource_network.pattern_storage": "Хранилище шаблонов",
+  "block.simple_resource_network.crafting_cable": "Труба для крафта",
 
   "itemGroup.simple_resource_network": "Simple Resource Network",
 
@@ -25,6 +27,11 @@
   "gui.simple_resource_network.interface": "Интерфейс",
   "gui.simple_resource_network.wireless_transceiver": "Сетевой ретранслятор",
   "gui.simple_resource_network.dimensional_transceiver": "Межпространственный ретранслятор",
+  "gui.simple_resource_network.pattern_storage": "Хранилище шаблонов",
+  "gui.simple_resource_network.crafter.local_tab": "Локальные",
+  "gui.simple_resource_network.crafter.referenced_tab": "Ссылочные",
+  "gui.simple_resource_network.crafter.crafting_cable_connected": "Труба крафта: подключено",
+  "gui.simple_resource_network.crafter.crafting_cable_disconnected": "Труба крафта: нет связи",
 
   "item.simple_resource_network.upgrade_iron": "Железное улучшение сети",
   "item.simple_resource_network.upgrade_gold": "Золотое улучшение сети",

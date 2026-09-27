@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:chest",
+    "O": "minecraft:orange_dye",
+    "R": "minecraft:redstone",
+    "B": "simple_resource_network:crafting_cable"
+  },
+  "pattern": [
+    "ICI",
+    "RBR",
+    "IOI"
+  ],
+  "result": {
+    "id": "simple_resource_network:pattern_storage"
+  }
+}

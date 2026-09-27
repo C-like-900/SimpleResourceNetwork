@@ -83,4 +83,16 @@ public class ModBlocks {
             DimensionalTransceiverBlock::new,
             props -> props.strength(3.0f).sound(SoundType.METAL)
     );
+
+    public static final DeferredBlock<PatternStorageBlock> PATTERN_STORAGE = BLOCKS.registerBlock(
+            "pattern_storage",
+            PatternStorageBlock::new,
+            props -> props.strength(3.0f).sound(SoundType.METAL)
+    );
+
+    public static final DeferredBlock<CraftingCableBlock> CRAFTING_CABLE = BLOCKS.registerBlock(
+            "crafting_cable",
+            CraftingCableBlock::new,
+            props -> props.strength(1.5f).sound(SoundType.COPPER).noOcclusion()
+    );
 }

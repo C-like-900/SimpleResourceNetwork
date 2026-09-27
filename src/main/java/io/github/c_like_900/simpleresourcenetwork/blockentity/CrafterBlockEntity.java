@@ -1,6 +1,8 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
 import io.github.c_like_900.simpleresourcenetwork.block.CrafterBlock;
+import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
+import io.github.c_like_900.simpleresourcenetwork.block.PatternStorageBlock;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
@@ -251,8 +253,96 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return 1;
     }
 
+    public record ReferencedPatternRecord(BlockPos sourcePos, ItemStack patternStack) {}
+
+    private final Set<BlockPos> connectedPatternStorages = new HashSet<>();
+    private boolean craftingCablesDirty = true;
+    private int cableCheckCooldown = 0;
+
+    public void invalidateCraftingCables() {
+        this.craftingCablesDirty = true;
+    }
+
+    public Set<BlockPos> getConnectedPatternStorages() {
+        if (level == null) return Collections.emptySet();
+        if (craftingCablesDirty || --cableCheckCooldown <= 0) {
+            cableCheckCooldown = 40;
+            craftingCablesDirty = false;
+            rebuildConnectedPatternStorages();
+        }
+        return connectedPatternStorages;
+    }
+
+    private void rebuildConnectedPatternStorages() {
+        connectedPatternStorages.clear();
+        if (level == null) return;
+
+        Queue<BlockPos> queue = new ArrayDeque<>();
+        Set<BlockPos> visited = new HashSet<>();
+
+        for (Direction dir : Direction.values()) {
+            BlockPos neighborPos = worldPosition.relative(dir);
+            BlockState state = level.getBlockState(neighborPos);
+            if (state.getBlock() instanceof PatternStorageBlock) {
+                connectedPatternStorages.add(neighborPos);
+            } else if (state.getBlock() instanceof CraftingCableBlock) {
+                queue.add(neighborPos);
+                visited.add(neighborPos);
+            }
+        }
+
+        int maxTraverse = 512;
+        while (!queue.isEmpty() && visited.size() < maxTraverse) {
+            BlockPos current = queue.poll();
+            for (Direction dir : Direction.values()) {
+                BlockPos next = current.relative(dir);
+                if (visited.contains(next) || next.equals(worldPosition)) continue;
+
+                BlockState state = level.getBlockState(next);
+                if (state.getBlock() instanceof PatternStorageBlock) {
+                    connectedPatternStorages.add(next);
+                    visited.add(next);
+                } else if (state.getBlock() instanceof CraftingCableBlock) {
+                    visited.add(next);
+                    queue.add(next);
+                }
+            }
+        }
+    }
+
+    public List<ReferencedPatternRecord> getReferencedPatternRecords() {
+        if (level == null) return Collections.emptyList();
+        List<ReferencedPatternRecord> list = new ArrayList<>();
+        for (BlockPos storagePos : getConnectedPatternStorages()) {
+            if (level.isLoaded(storagePos) && level.getBlockEntity(storagePos) instanceof PatternStorageBlockEntity storage) {
+                for (int i = 0; i < storage.getInventory().getSlots(); i++) {
+                    ItemStack stack = storage.getInventory().getStackInSlot(i);
+                    if (stack.is(ModItems.CRAFTING_PATTERN.get())) {
+                        PatternData data = CraftingPatternItem.getPatternData(stack);
+                        if (data.isValid()) {
+                            list.add(new ReferencedPatternRecord(storagePos, stack.copy()));
+                        }
+                    }
+                }
+            }
+        }
+        return list;
+    }
+
+    public List<PatternData> getReferencedPatterns() {
+        List<PatternData> list = new ArrayList<>();
+        for (ReferencedPatternRecord rec : getReferencedPatternRecords()) {
+            PatternData data = CraftingPatternItem.getPatternData(rec.patternStack());
+            if (data.isValid()) {
+                list.add(data);
+            }
+        }
+        return list;
+    }
+
     public List<PatternData> getAvailablePatterns() {
         List<PatternData> list = new ArrayList<>();
+        // 1. Local patterns
         for (int i = 0; i < patternInventory.getSlots(); i++) {
             ItemStack stack = patternInventory.getStackInSlot(i);
             if (stack.is(ModItems.CRAFTING_PATTERN.get())) {
@@ -262,15 +352,29 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 }
             }
         }
+        // 2. Referenced patterns from connected Pattern Storages
+        list.addAll(getReferencedPatterns());
         return list;
     }
 
     public boolean canCraft(PatternData pattern) {
+        if (pattern == null || !pattern.isValid()) return false;
+        // 1. Local patterns
         for (int i = 0; i < patternInventory.getSlots(); i++) {
             ItemStack stack = patternInventory.getStackInSlot(i);
             PatternData data = CraftingPatternItem.getPatternData(stack);
             if (data.isValid()) {
                 for (ItemStack out : data.outputs()) {
+                    if (ItemStack.isSameItemSameComponents(out, pattern.output())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        // 2. Referenced patterns
+        for (PatternData ref : getReferencedPatterns()) {
+            if (ref.isValid()) {
+                for (ItemStack out : ref.outputs()) {
                     if (ItemStack.isSameItemSameComponents(out, pattern.output())) {
                         return true;
                     }

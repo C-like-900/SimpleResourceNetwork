@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -112,10 +113,27 @@ public class CrafterBlock extends Block implements EntityBlock {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof CrafterBlockEntity crafterBe) {
-                serverPlayer.openMenu(crafterBe, pos);
+                serverPlayer.openMenu(crafterBe, buf -> {
+                    buf.writeBlockPos(pos);
+                    java.util.List<CrafterBlockEntity.ReferencedPatternRecord> refs = crafterBe.getReferencedPatternRecords();
+                    buf.writeVarInt(refs.size());
+                    for (CrafterBlockEntity.ReferencedPatternRecord ref : refs) {
+                        buf.writeBlockPos(ref.sourcePos());
+                        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, ref.patternStack());
+                    }
+                });
             }
         }
         return InteractionResult.SUCCESS;
+    }
+
+    @Override
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, @Nullable net.minecraft.world.level.redstone.Orientation orientation, boolean isMoving) {
+        super.neighborChanged(state, level, pos, neighborBlock, orientation, isMoving);
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof CrafterBlockEntity crafterBe) {
+            crafterBe.invalidateCraftingCables();
+        }
     }
 
     @Nullable

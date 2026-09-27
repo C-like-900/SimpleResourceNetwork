@@ -1,17 +1,26 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.CrafterMenu;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * Screen for the Pattern Provider (Поставщик шаблонов / Автокрафтер).
  * Beautifully symmetrical, industrial design:
  * - Active craft status & progress bar (top)
- * - 27 Pattern slots (9x3)
+ * - Tabs for Local (27 slots) vs Referenced Patterns from Crafting Pipes (orange)
  * - 9 Return / input buffer slots (9x1)
  * - Player inventory & hotbar (9x4)
  */
@@ -49,13 +58,71 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         extractor.fill(x + 7, y + 18, x + 25, y + 36, 0xFF141414);
         extractor.outline(x + 7, y + 18, 18, 18, slotBorder);
 
+        // Tabs for Patterns (Local vs Referenced) at y=38..48
+        int tabLocalX = x + 58;
+        int tabLocalW = 50;
+        int tabRefX = x + 111;
+        int tabRefW = 60;
+        int tabY = y + 38;
+
+        int activeTab = menu.getCurrentPatternTab();
+        int refCount = menu.getReferencedPatterns().size();
+
+        // Local Tab Button
+        boolean hoverLocal = mouseX >= tabLocalX && mouseX <= tabLocalX + tabLocalW && mouseY >= tabY && mouseY <= tabY + 10;
+        int localBg = (activeTab == 0) ? 0xFF383840 : (hoverLocal ? 0xFF2C2C32 : 0xFF222226);
+        int localBorder = (activeTab == 0) ? 0xFFFFAA00 : 0xFF4A4A52;
+        extractor.fill(tabLocalX, tabY, tabLocalX + tabLocalW, tabY + 10, localBg);
+        extractor.outline(tabLocalX, tabY, tabLocalW, 10, localBorder);
+        extractor.text(this.font, Component.literal("Локальные"), tabLocalX + 3, tabY + 1, activeTab == 0 ? 0xFFFFAA00 : 0xFF888888, false);
+
+        // Referenced Tab Button (with orange accent)
+        boolean hoverRef = mouseX >= tabRefX && mouseX <= tabRefX + tabRefW && mouseY >= tabY && mouseY <= tabY + 10;
+        int refBg = (activeTab == 1) ? 0xFF3D2C1E : (hoverRef ? 0xFF2E241E : 0xFF222226);
+        int refBorder = (activeTab == 1) ? 0xFFFF9500 : (refCount > 0 ? 0xFF995511 : 0xFF4A4A52);
+        extractor.fill(tabRefX, tabY, tabRefX + tabRefW, tabY + 10, refBg);
+        extractor.outline(tabRefX, tabY, tabRefW, 10, refBorder);
+        String refTitle = "⚡ Ссылки (" + refCount + ")";
+        extractor.text(this.font, Component.literal(refTitle), tabRefX + 3, tabY + 1, (activeTab == 1 || refCount > 0) ? 0xFFFF9500 : 0xFF888888, false);
+
         // 27 Pattern Slots backdrop (3 rows x 9 columns at y=50)
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                int px = x + 7 + col * 18;
-                int py = y + 50 + row * 18;
-                extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E22);
-                extractor.outline(px, py, 18, 18, 0xFF3E3E44);
+        if (activeTab == 0) {
+            // Local physical slots
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 9; col++) {
+                    int px = x + 7 + col * 18;
+                    int py = y + 50 + row * 18;
+                    extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E22);
+                    extractor.outline(px, py, 18, 18, 0xFF3E3E44);
+                }
+            }
+        } else {
+            // Referenced virtual slots (Orange styling)
+            List<CrafterBlockEntity.ReferencedPatternRecord> refs = menu.getReferencedPatterns();
+            int totalPages = Math.max(1, (int) Math.ceil((double) refs.size() / 27));
+            int page = Math.min(menu.getReferencedPage(), totalPages - 1);
+            int startIdx = page * 27;
+
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 9; col++) {
+                    int slotIdx = col + row * 9;
+                    int px = x + 7 + col * 18;
+                    int py = y + 50 + row * 18;
+
+                    extractor.fill(px, py, px + 18, py + 18, 0xFF221A14);
+                    extractor.outline(px, py, 18, 18, 0xFFFF9500);
+
+                    int itemIdx = startIdx + slotIdx;
+                    if (itemIdx < refs.size()) {
+                        CrafterBlockEntity.ReferencedPatternRecord rec = refs.get(itemIdx);
+                        PatternData pData = CraftingPatternItem.getPatternData(rec.patternStack());
+                        if (pData.isValid()) {
+                            ItemStack out = pData.output();
+                            extractor.item(out, px + 1, py + 1);
+                            extractor.itemDecorations(this.font, out, px + 1, py + 1);
+                        }
+                    }
+                }
             }
         }
 
@@ -92,7 +159,6 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         extractor.text(this.font, this.title, 7, 4, 0xFFFFAA00, false);
 
         // Active Craft Panel - 2 Clean Lines (x=29)
-        // Line 1: Item Name / "Простой" (y=19)
         ItemStack active = menu.getActiveCraftItem();
         Component titleLine;
         int titleColor;
@@ -136,5 +202,87 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         extractor.text(this.font, Component.literal("Шаблоны:"), 7, 40, 0xFFAAAAAA, false);
         extractor.text(this.font, Component.literal("Возврат / Ввод:"), 7, 108, 0xFFAAAAAA, false);
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        if (event.button() == 0) {
+            int x = this.leftPos;
+            int y = this.topPos;
+
+            int tabLocalX = x + 58;
+            int tabLocalW = 50;
+            int tabRefX = x + 111;
+            int tabRefW = 60;
+            int tabY = y + 38;
+
+            // Click Local Tab
+            if (mouseX >= tabLocalX && mouseX <= tabLocalX + tabLocalW && mouseY >= tabY && mouseY <= tabY + 10) {
+                if (menu.getCurrentPatternTab() != 0) {
+                    menu.setPatternTab(0);
+                    playClick();
+                }
+                return true;
+            }
+
+            // Click Referenced Tab
+            if (mouseX >= tabRefX && mouseX <= tabRefX + tabRefW && mouseY >= tabY && mouseY <= tabY + 10) {
+                if (menu.getCurrentPatternTab() != 1) {
+                    menu.setPatternTab(1);
+                    playClick();
+                }
+                return true;
+            }
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    private void playClick() {
+        if (minecraft != null && minecraft.player != null) {
+            minecraft.player.playSound(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(), 0.4F, 1.0F);
+        }
+    }
+
+    @Override
+    protected void extractTooltip(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
+        super.extractTooltip(extractor, mouseX, mouseY);
+
+        int x = this.leftPos;
+        int y = this.topPos;
+
+        // Hover tooltip over referenced pattern items on Tab 1
+        if (menu.getCurrentPatternTab() == 1) {
+            List<CrafterBlockEntity.ReferencedPatternRecord> refs = menu.getReferencedPatterns();
+            int page = menu.getReferencedPage();
+            int startIdx = page * 27;
+
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 9; col++) {
+                    int px = x + 7 + col * 18;
+                    int py = y + 50 + row * 18;
+
+                    if (mouseX >= px && mouseX <= px + 18 && mouseY >= py && mouseY <= py + 18) {
+                        int slotIdx = col + row * 9;
+                        int itemIdx = startIdx + slotIdx;
+                        if (itemIdx < refs.size()) {
+                            CrafterBlockEntity.ReferencedPatternRecord rec = refs.get(itemIdx);
+                            PatternData pData = CraftingPatternItem.getPatternData(rec.patternStack());
+                            if (pData.isValid()) {
+                                List<Component> tooltip = new ArrayList<>();
+                                tooltip.add(pData.output().getHoverName());
+                                tooltip.add(Component.literal("§6⚡ Ссылочный шаблон (Труба крафта)"));
+                                BlockPos src = rec.sourcePos();
+                                tooltip.add(Component.literal(String.format("§7• Хранилище: §fX: %d, Y: %d, Z: %d", src.getX(), src.getY(), src.getZ())));
+                                tooltip.add(Component.literal("§a• Доступен для параллельного автокрафта"));
+                                extractor.setTooltipForNextFrame(this.font, tooltip, Optional.empty(), mouseX, mouseY);
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

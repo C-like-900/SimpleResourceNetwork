@@ -63,4 +63,8 @@ public class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DimensionalTransceiverBlockEntity>> DIMENSIONAL_TRANSCEIVER =
             BLOCK_ENTITIES.register("dimensional_transceiver", () ->
                     new BlockEntityType<>(DimensionalTransceiverBlockEntity::new, Set.of(ModBlocks.DIMENSIONAL_TRANSCEIVER.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PatternStorageBlockEntity>> PATTERN_STORAGE =
+            BLOCK_ENTITIES.register("pattern_storage", () ->
+                    new BlockEntityType<>(PatternStorageBlockEntity::new, Set.of(ModBlocks.PATTERN_STORAGE.get())));
 }

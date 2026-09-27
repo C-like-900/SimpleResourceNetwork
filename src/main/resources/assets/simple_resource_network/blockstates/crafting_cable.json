@@ -1,0 +1,44 @@
+{
+  "multipart": [
+    {
+      "when": { "core_type": "straight_z" },
+      "apply": { "model": "simple_resource_network:block/crafting_cable_core_z" }
+    },
+    {
+      "when": { "core_type": "straight_x" },
+      "apply": { "model": "simple_resource_network:block/crafting_cable_core_x" }
+    },
+    {
+      "when": { "core_type": "straight_y" },
+      "apply": { "model": "simple_resource_network:block/crafting_cable_core_y" }
+    },
+    {
+      "when": { "core_type": "junction" },
+      "apply": { "model": "simple_resource_network:block/crafting_cable_core_junction" }
+    },
+    {
+      "when": { "north": "true" },
+      "apply": { "model": "simple_resource_network:block/crafting_cable_arm" }
+    },
+    {
+      "when": { "south": "true" },
+      "apply": { "model": "simple_resource_network:block/crafting_cable_arm", "y": 180 }
+    },
+    {
+      "when": { "west": "true" },
+      "apply": { "model": "simple_resource_network:block/crafting_cable_arm", "y": 270 }
+    },
+    {
+      "when": { "east": "true" },
+      "apply": { "model": "simple_resource_network:block/crafting_cable_arm", "y": 90 }
+    },
+    {
+      "when": { "down": "true" },
+      "apply": { "model": "simple_resource_network:block/crafting_cable_arm", "x": 90 }
+    },
+    {
+      "when": { "up": "true" },
+      "apply": { "model": "simple_resource_network:block/crafting_cable_arm", "x": 270 }
+    }
+  ]
+}
