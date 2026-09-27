@@ -572,7 +572,9 @@ public class ResourceNetwork {
             if (available < totalRequired) {
                 int deficit = totalRequired - available;
                 for (io.github.c_like_900.simpleresourcenetwork.item.PatternData subPattern : getAllAvailablePatterns()) {
-                    if (subPattern != null && subPattern.isValid() && ItemStack.isSameItemSameComponents(subPattern.output(), sample)) {
+                    if (subPattern != null && subPattern.isValid() &&
+                        (ItemStack.isSameItemSameComponents(subPattern.output(), sample) ||
+                         (sample.isComponentsPatchEmpty() && subPattern.output().is(sample.getItem())))) {
                         scheduleCraft(jobId, subPattern, deficit);
                         break;
                     }
@@ -626,7 +628,8 @@ public class ResourceNetwork {
         if (!active || target == null || target.isEmpty()) return 0;
         int total = 0;
         for (ItemStack st : getAllStoredItems()) {
-            if (ItemStack.isSameItemSameComponents(st, target)) {
+            if (ItemStack.isSameItemSameComponents(st, target) ||
+                (target.isComponentsPatchEmpty() && st.is(target.getItem()))) {
                 total += st.getCount();
             }
         }
@@ -639,12 +642,14 @@ public class ResourceNetwork {
         for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter : crafters) {
             if (crafter != null && !crafter.isRemoved()) {
                 if (crafter.isBusy() && crafter.getCurrentJob() != null) {
-                    if (ItemStack.isSameItemSameComponents(crafter.getCurrentJob().output(), target)) {
+                    if (ItemStack.isSameItemSameComponents(crafter.getCurrentJob().output(), target) ||
+                        (target.isComponentsPatchEmpty() && crafter.getCurrentJob().output().is(target.getItem()))) {
                         count += crafter.getRemainingCount() * crafter.getCurrentJob().output().getCount();
                     }
                 }
                 for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity.QueuedCraft q : crafter.getJobQueue()) {
-                    if (q.pattern() != null && ItemStack.isSameItemSameComponents(q.pattern().output(), target)) {
+                    if (q.pattern() != null && (ItemStack.isSameItemSameComponents(q.pattern().output(), target) ||
+                        (target.isComponentsPatchEmpty() && q.pattern().output().is(target.getItem())))) {
                         count += q.count() * q.pattern().output().getCount();
                     }
                 }
@@ -741,37 +746,43 @@ public class ResourceNetwork {
         ItemResource targetResource = ItemResource.of(target);
         Set<BlockPos> visitedInventories = new HashSet<>();
 
-        for (IStorageNode node : storageNodes) {
-            BlockPos canonical = node.getCanonicalTargetPos();
-            if (canonical != null && !visitedInventories.add(canonical)) {
-                continue;
-            }
+        try (Transaction tx = Transaction.openRoot()) {
+            for (IStorageNode node : storageNodes) {
+                BlockPos canonical = node.getCanonicalTargetPos();
+                if (canonical != null && !visitedInventories.add(canonical)) {
+                    continue;
+                }
 
-            if (!node.canExtract(target)) continue;
-            ResourceHandler<ItemResource> handler = node.getItemHandler();
-            if (handler == null) continue;
+                if (!node.canExtract(target)) continue;
+                ResourceHandler<ItemResource> handler = node.getItemHandler();
+                if (handler == null) continue;
 
-            for (int slot = 0; slot < handler.size(); slot++) {
-                ItemResource inSlot = handler.getResource(slot);
-                if (inSlot != null && inSlot.equals(targetResource)) {
-                    try (Transaction tx = Transaction.openRoot()) {
-                        int extracted = handler.extract(slot, targetResource, needed, tx);
-                        if (extracted > 0) {
-                            if (!simulate) {
-                                tx.commit();
-                            }
-                            if (extractedTotal.isEmpty()) {
-                                extractedTotal = targetResource.toStack(extracted);
-                            } else {
-                                extractedTotal.grow(extracted);
-                            }
-                            needed -= extracted;
-                            if (needed <= 0) {
-                                return extractedTotal;
+                for (int slot = 0; slot < handler.size(); slot++) {
+                    ItemResource inSlot = handler.getResource(slot);
+                    if (inSlot != null && !inSlot.isEmpty()) {
+                        boolean matches = inSlot.equals(targetResource) ||
+                                (target.isComponentsPatchEmpty() && inSlot.getItem() == target.getItem());
+                        if (matches) {
+                            int extracted = handler.extract(slot, inSlot, needed, tx);
+                            if (extracted > 0) {
+                                if (extractedTotal.isEmpty()) {
+                                    extractedTotal = inSlot.toStack(extracted);
+                                } else {
+                                    extractedTotal.grow(extracted);
+                                }
+                                needed -= extracted;
+                                if (needed <= 0) {
+                                    break;
+                                }
                             }
                         }
                     }
                 }
+                if (needed <= 0) break;
+            }
+
+            if (!simulate && !extractedTotal.isEmpty()) {
+                tx.commit();
             }
         }
 

@@ -112,7 +112,8 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
             ItemStack filter = filterInventory.getStackInSlot(i);
             if (!filter.isEmpty()) {
                 hasAnyFilter = true;
-                if (ItemStack.isSameItemSameComponents(filter, stack)) {
+                if (ItemStack.isSameItemSameComponents(filter, stack) ||
+                    (filter.isComponentsPatchEmpty() && stack.is(filter.getItem()))) {
                     matched = true;
                     break;
                 }
@@ -121,6 +122,7 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         if (!hasAnyFilter) return true;
         return isBlacklist ? !matched : matched;
     }
+
 
     @Override
     public boolean canConnectOnSide(Direction side) {

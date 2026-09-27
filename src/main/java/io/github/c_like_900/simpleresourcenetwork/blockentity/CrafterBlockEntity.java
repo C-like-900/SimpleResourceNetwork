@@ -365,7 +365,8 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             PatternData data = CraftingPatternItem.getPatternData(stack);
             if (data.isValid()) {
                 for (ItemStack out : data.outputs()) {
-                    if (ItemStack.isSameItemSameComponents(out, pattern.output())) {
+                    if (ItemStack.isSameItemSameComponents(out, pattern.output()) ||
+                        (pattern.output().isComponentsPatchEmpty() && out.is(pattern.output().getItem()))) {
                         return true;
                     }
                 }
@@ -375,7 +376,8 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         for (PatternData ref : getReferencedPatterns()) {
             if (ref.isValid()) {
                 for (ItemStack out : ref.outputs()) {
-                    if (ItemStack.isSameItemSameComponents(out, pattern.output())) {
+                    if (ItemStack.isSameItemSameComponents(out, pattern.output()) ||
+                        (pattern.output().isComponentsPatchEmpty() && out.is(pattern.output().getItem()))) {
                         return true;
                     }
                 }
@@ -451,40 +453,55 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     }
 
     /**
-     * Upfront reservation: extracts ALL ingredients for remainingCount crafts from the network
-     * into the local memoryBuffer. If network does not have enough, extracts nothing.
+     * Reserves/buffers ingredients from the network for ongoing crafting.
+     * Buffers up to 16 cycles (or remainingCount) at a time.
+     * Returns true if memoryBuffer contains at least 1 cycle's worth of ingredients.
      */
     public boolean tryReserveUpfront() {
         if (currentJob == null || !currentJob.isValid() || remainingCount <= 0) return false;
-        if (!memoryBuffer.isEmpty()) return true;
         if (network == null || !network.isActive()) return false;
 
+        // 1. If buffer already has enough for at least 1 cycle, we are ready!
+        if (hasBufferedIngredientsForOneCycle()) {
+            this.waitingForResources = false;
+            return true;
+        }
+
+        // 2. Calculate needed inputs for 1 craft cycle
         Map<String, ItemStack> sampleInputs = new LinkedHashMap<>();
-        Map<String, Integer> neededCounts = new LinkedHashMap<>();
+        Map<String, Integer> neededPerCycle = new LinkedHashMap<>();
         for (ItemStack input : currentJob.inputs()) {
             if (input != null && !input.isEmpty()) {
                 String key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(input.getItem()).toString();
                 sampleInputs.putIfAbsent(key, input.copyWithCount(1));
-                neededCounts.put(key, neededCounts.getOrDefault(key, 0) + input.getCount() * remainingCount);
+                neededPerCycle.put(key, neededPerCycle.getOrDefault(key, 0) + input.getCount());
             }
         }
 
-        // Verify full availability
-        for (Map.Entry<String, Integer> entry : neededCounts.entrySet()) {
+        // 3. Verify if network can provide at least enough for 1 cycle (including what's already in buffer)
+        for (Map.Entry<String, Integer> entry : neededPerCycle.entrySet()) {
             ItemStack sample = sampleInputs.get(entry.getKey());
-            int reqCount = entry.getValue();
-            ItemStack simulated = network.extractItem(sample, reqCount, true);
-            if (simulated.getCount() < reqCount) {
-                this.waitingForResources = true;
-                return false;
+            int neededForOne = entry.getValue();
+            int inBuf = countInBufferedMemory(sample);
+            int deficitForOne = Math.max(0, neededForOne - inBuf);
+            if (deficitForOne > 0) {
+                ItemStack sim = network.extractItem(sample, deficitForOne, true);
+                if (sim.getCount() < deficitForOne) {
+                    this.waitingForResources = true;
+                    return false;
+                }
             }
         }
 
-        // All ingredients confirmed available - extract all into memoryBuffer
+        // 4. Network has enough for at least 1 cycle. Fetch a batch (up to 16 cycles or remainingCount)
         this.waitingForResources = false;
-        for (Map.Entry<String, Integer> entry : neededCounts.entrySet()) {
+        int targetCycles = Math.min(remainingCount, 16);
+        for (Map.Entry<String, Integer> entry : neededPerCycle.entrySet()) {
             ItemStack sample = sampleInputs.get(entry.getKey());
-            int toExtract = entry.getValue();
+            int neededTarget = entry.getValue() * targetCycles;
+            int inBuf = countInBufferedMemory(sample);
+            int toExtract = Math.max(0, neededTarget - inBuf);
+
             while (toExtract > 0) {
                 int batch = Math.min(toExtract, sample.getMaxStackSize());
                 ItemStack extracted = network.extractItem(sample, batch, false);
@@ -498,6 +515,14 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         }
 
         setChanged();
+
+        // 5. Final check that buffer has at least 1 cycle
+        if (!hasBufferedIngredientsForOneCycle()) {
+            this.waitingForResources = true;
+            return false;
+        }
+
+        this.waitingForResources = false;
         return true;
     }
 
@@ -547,7 +572,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             Iterator<QueuedCraft> it = jobQueue.iterator();
             while (it.hasNext()) {
                 QueuedCraft q = it.next();
-                if (canExecute(q.pattern(), q.count())) {
+                if (canExecute(q.pattern(), 1)) {
                     chosen = q;
                     it.remove();
                     break;
@@ -635,27 +660,58 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         }
     }
 
-    private boolean hasInBufferedMemory(ItemStack req, int count) {
-        int found = 0;
+    private boolean matchesReq(ItemStack bufferStack, ItemStack req) {
+        if (bufferStack == null || bufferStack.isEmpty() || req == null || req.isEmpty()) return false;
+        return ItemStack.isSameItemSameComponents(bufferStack, req) ||
+               (req.isComponentsPatchEmpty() && bufferStack.is(req.getItem()));
+    }
+
+    private int countInBufferedMemory(ItemStack req) {
+        if (req == null || req.isEmpty()) return 0;
+        int total = 0;
         for (ItemStack st : memoryBuffer) {
-            if (ItemStack.isSameItemSameComponents(st, req)) {
-                found += st.getCount();
-                if (found >= count) return true;
+            if (matchesReq(st, req)) {
+                total += st.getCount();
             }
         }
-        return false;
+        return total;
+    }
+
+    private boolean hasBufferedIngredientsForOneCycle() {
+        if (currentJob == null || !currentJob.isValid()) return false;
+        Map<Item, Integer> neededPerCycle = new HashMap<>();
+        for (ItemStack input : currentJob.inputs()) {
+            if (input != null && !input.isEmpty()) {
+                neededPerCycle.put(input.getItem(), neededPerCycle.getOrDefault(input.getItem(), 0) + input.getCount());
+            }
+        }
+        for (Map.Entry<Item, Integer> entry : neededPerCycle.entrySet()) {
+            ItemStack sample = new ItemStack(entry.getKey());
+            if (countInBufferedMemory(sample) < entry.getValue()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean hasInBufferedMemory(ItemStack req, int count) {
+        return countInBufferedMemory(req) >= count;
     }
 
     private ItemStack takeFromBufferedMemory(ItemStack req, int count) {
         int needed = count;
-        ItemStack result = req.copyWithCount(0);
+        ItemStack result = ItemStack.EMPTY;
         Iterator<ItemStack> it = memoryBuffer.iterator();
         while (it.hasNext() && needed > 0) {
             ItemStack st = it.next();
-            if (ItemStack.isSameItemSameComponents(st, req)) {
+            if (matchesReq(st, req)) {
                 int take = Math.min(needed, st.getCount());
+                if (result.isEmpty()) {
+                    result = st.copyWithCount(take);
+                } else {
+                    result.grow(take);
+                }
                 st.shrink(take);
-                result.grow(take);
                 needed -= take;
                 if (st.isEmpty()) {
                     it.remove();
@@ -663,6 +719,38 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             }
         }
         return result;
+    }
+
+    private boolean tryRotateQueueIfStuck() {
+        if (jobQueue.isEmpty()) return false;
+        Iterator<QueuedCraft> it = jobQueue.iterator();
+        QueuedCraft readyCraft = null;
+        while (it.hasNext()) {
+            QueuedCraft q = it.next();
+            if (canExecute(q.pattern(), 1)) {
+                readyCraft = q;
+                it.remove();
+                break;
+            }
+        }
+        if (readyCraft != null) {
+            jobQueue.addFirst(new QueuedCraft(currentJobId, currentJob, remainingCount, totalCount));
+            currentJobId = readyCraft.jobId();
+            currentJob = readyCraft.pattern();
+            remainingCount = readyCraft.count();
+            totalCount = readyCraft.totalCount();
+            progress = 0;
+            itemsLoadedInCrafter = false;
+            waitingForOutput = false;
+            waitingForMachine = false;
+            waitingForResources = false;
+            returnMemoryBufferToNetwork();
+            lastSentInput = ItemStack.EMPTY;
+            tryReserveUpfront();
+            setChanged();
+            return true;
+        }
+        return false;
     }
 
     private net.minecraft.world.level.block.entity.CrafterBlockEntity getConnectedVanillaCrafter(BlockPos targetPos, Direction facing) {
@@ -710,11 +798,13 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     private boolean isCraftOutputOrByproduct(ItemStack stack) {
         if (stack.isEmpty() || currentJob == null || !currentJob.isValid()) return false;
 
-        if (ItemStack.isSameItemSameComponents(stack, currentJob.output())) {
+        if (ItemStack.isSameItemSameComponents(stack, currentJob.output()) ||
+            (currentJob.output().isComponentsPatchEmpty() && stack.is(currentJob.output().getItem()))) {
             return true;
         }
         for (ItemStack out : currentJob.outputs()) {
-            if (ItemStack.isSameItemSameComponents(stack, out)) {
+            if (ItemStack.isSameItemSameComponents(stack, out) ||
+                (out.isComponentsPatchEmpty() && stack.is(out.getItem()))) {
                 return true;
             }
         }
@@ -724,7 +814,8 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 var template = in.getItem().getCraftingRemainder();
                 if (template != null) {
                     ItemStack remainder = template.create();
-                    if (!remainder.isEmpty() && ItemStack.isSameItemSameComponents(stack, remainder)) {
+                    if (!remainder.isEmpty() && (ItemStack.isSameItemSameComponents(stack, remainder) ||
+                        (remainder.isComponentsPatchEmpty() && stack.is(remainder.getItem())))) {
                         return true;
                     }
                 }
@@ -823,19 +914,25 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     private boolean pushRecipeToVanillaCrafter(net.minecraft.world.level.block.entity.CrafterBlockEntity crafter, List<ItemStack> inputs) {
         int limit = Math.min(9, inputs.size());
+        Map<Item, Integer> totalNeeded = new HashMap<>();
         for (int slot = 0; slot < limit; slot++) {
             ItemStack req = inputs.get(slot);
-            if (!req.isEmpty()) {
-                if (!hasInBufferedMemory(req, 1)) {
-                    return false;
-                }
+            if (req != null && !req.isEmpty()) {
+                totalNeeded.put(req.getItem(), totalNeeded.getOrDefault(req.getItem(), 0) + req.getCount());
+            }
+        }
+
+        for (Map.Entry<Item, Integer> entry : totalNeeded.entrySet()) {
+            ItemStack sample = new ItemStack(entry.getKey());
+            if (countInBufferedMemory(sample) < entry.getValue()) {
+                return false;
             }
         }
 
         for (int slot = 0; slot < limit; slot++) {
             ItemStack req = inputs.get(slot);
-            if (!req.isEmpty()) {
-                ItemStack taken = takeFromBufferedMemory(req, 1);
+            if (req != null && !req.isEmpty()) {
+                ItemStack taken = takeFromBufferedMemory(req, req.getCount());
                 crafter.setItem(slot, taken);
                 if (lastSentInput.isEmpty()) {
                     lastSentInput = taken.copy();
@@ -956,13 +1053,18 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         int batchesPushed = 0;
         while (batchesPushed < maxBatches) {
             // 1. Check if memoryBuffer has at least 1 craft's inputs
-            boolean hasInputs = true;
+            Map<Item, Integer> neededForOne = new HashMap<>();
             for (ItemStack in : currentJob.inputs()) {
                 if (in != null && !in.isEmpty()) {
-                    if (!hasInBufferedMemory(in, in.getCount())) {
-                        hasInputs = false;
-                        break;
-                    }
+                    neededForOne.put(in.getItem(), neededForOne.getOrDefault(in.getItem(), 0) + in.getCount());
+                }
+            }
+            boolean hasInputs = true;
+            for (Map.Entry<Item, Integer> entry : neededForOne.entrySet()) {
+                ItemStack sample = new ItemStack(entry.getKey());
+                if (countInBufferedMemory(sample) < entry.getValue()) {
+                    hasInputs = false;
+                    break;
                 }
             }
             if (!hasInputs) break;
@@ -1138,39 +1240,11 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 return;
             }
 
-            if (!jobReserved) {
-                boolean reserved = tryReserveUpfront();
-                if (reserved) {
-                    this.jobReserved = true;
+            if (waitingForResources) {
+                if (tryReserveUpfront()) {
+                    waitingForResources = false;
                 } else {
-                    if (!jobQueue.isEmpty()) {
-                        Iterator<QueuedCraft> it = jobQueue.iterator();
-                        QueuedCraft readyCraft = null;
-                        while (it.hasNext()) {
-                            QueuedCraft q = it.next();
-                            if (canExecute(q.pattern(), q.count())) {
-                                readyCraft = q;
-                                it.remove();
-                                break;
-                            }
-                        }
-                        if (readyCraft != null) {
-                            jobQueue.addFirst(new QueuedCraft(currentJobId, currentJob, remainingCount, totalCount));
-                            currentJobId = readyCraft.jobId();
-                            currentJob = readyCraft.pattern();
-                            remainingCount = readyCraft.count();
-                            totalCount = readyCraft.totalCount();
-                            progress = 0;
-                            itemsLoadedInCrafter = false;
-                            waitingForOutput = false;
-                            waitingForMachine = false;
-                            waitingForResources = false;
-                            memoryBuffer.clear();
-                            lastSentInput = ItemStack.EMPTY;
-                            jobReserved = tryReserveUpfront();
-                            setChanged();
-                        }
-                    }
+                    tryRotateQueueIfStuck();
                     return;
                 }
             }
@@ -1227,6 +1301,14 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                         return;
                     }
 
+                    if (!hasBufferedIngredientsForOneCycle()) {
+                        if (!tryReserveUpfront()) {
+                            waitingForResources = true;
+                            tryRotateQueueIfStuck();
+                            return;
+                        }
+                    }
+
                     boolean pushed = pushRecipeToVanillaCrafter(vanillaCrafter, currentJob.inputs());
                     if (pushed) {
                         itemsLoadedInCrafter = true;
@@ -1236,6 +1318,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                         setChanged();
                     } else {
                         waitingForResources = true;
+                        tryRotateQueueIfStuck();
                     }
                     return;
                 }
@@ -1262,16 +1345,25 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
                 // 2. If the craft is still active, supply next batch of inputs from memoryBuffer to machine
                 if (isBusy() && currentJob != null && currentJob.isProcessing()) {
+                    if (!hasBufferedIngredientsForOneCycle()) {
+                        tryReserveUpfront();
+                    }
                     if (!memoryBuffer.isEmpty()) {
                         boolean pushed = trySupplyToProcessingMachine(targetPos, facing);
                         if (pushed) {
                             waitingForMachine = false;
                             waitingForOutput = true;
+                            waitingForResources = false;
                         } else {
                             waitingForMachine = true;
                         }
                     } else {
-                        // All ingredients have already been supplied to the machine; waiting for results
+                        if (hasBufferedIngredientsForOneCycle() || tryReserveUpfront()) {
+                            waitingForResources = false;
+                        } else {
+                            waitingForResources = true;
+                            tryRotateQueueIfStuck();
+                        }
                         waitingForMachine = false;
                         waitingForOutput = true;
                     }
@@ -1301,7 +1393,9 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         if (stack.isEmpty()) return ItemStack.EMPTY;
 
         // If this matches the expected output of the active craft job, count the finished cycles:
-        if (currentJob != null && currentJob.isValid() && ItemStack.isSameItemSameComponents(stack, currentJob.output())) {
+        if (currentJob != null && currentJob.isValid() &&
+            (ItemStack.isSameItemSameComponents(stack, currentJob.output()) ||
+             (currentJob.output().isComponentsPatchEmpty() && stack.is(currentJob.output().getItem())))) {
             int outputCount = Math.max(1, currentJob.output().getCount());
             partialOutputCount += stack.getCount();
             int cyclesFinished = partialOutputCount / outputCount;
