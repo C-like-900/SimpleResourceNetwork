@@ -17,6 +17,9 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
+import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
+import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,16 +28,17 @@ import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 /**
  * BlockEntity for Pattern Vault / Pattern Storage (Хранилище шаблонов).
  * Houses 108 pattern slots (2 pages of 54) that distribute pattern references
  * across connected Crafter blocks via Crafting Pipes.
  */
-public class PatternStorageBlockEntity extends BlockEntity implements MenuProvider {
+public class PatternStorageBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
     public static final int TOTAL_SLOTS = 108;
+
+    private ResourceNetwork network;
 
     private final ItemStackHandler inventory = new ItemStackHandler(TOTAL_SLOTS) {
         @Override
@@ -58,6 +62,17 @@ public class PatternStorageBlockEntity extends BlockEntity implements MenuProvid
         super(ModBlockEntities.PATTERN_STORAGE.get(), pos, state);
     }
 
+    @Nullable
+    @Override
+    public ResourceNetwork getNetwork() {
+        return network;
+    }
+
+    @Override
+    public void setNetwork(@Nullable ResourceNetwork network) {
+        this.network = network;
+    }
+
     public ItemStackHandler getInventory() {
         return inventory;
     }
@@ -78,11 +93,30 @@ public class PatternStorageBlockEntity extends BlockEntity implements MenuProvid
 
     public void notifyConnectedCrafters() {
         if (level == null || level.isClientSide()) return;
-        for (Direction dir : Direction.values()) {
-            BlockPos neighborPos = worldPosition.relative(dir);
-            BlockEntity be = level.getBlockEntity(neighborPos);
-            if (be instanceof CrafterBlockEntity crafter) {
-                crafter.invalidateCraftingCables();
+        Queue<BlockPos> queue = new ArrayDeque<>();
+        Set<BlockPos> visited = new HashSet<>();
+        queue.add(worldPosition);
+        visited.add(worldPosition);
+
+        while (!queue.isEmpty()) {
+            BlockPos current = queue.poll();
+            for (Direction dir : Direction.values()) {
+                BlockPos next = current.relative(dir);
+                if (visited.contains(next)) continue;
+
+                BlockState state = level.getBlockState(next);
+                if (state.getBlock() instanceof CraftingCableBlock) {
+                    visited.add(next);
+                    queue.add(next);
+                } else {
+                    BlockEntity be = level.getBlockEntity(next);
+                    if (be instanceof CrafterBlockEntity crafter) {
+                        visited.add(next);
+                        crafter.invalidateCraftingCables();
+                    } else if (be instanceof PatternStorageBlockEntity) {
+                        visited.add(next);
+                    }
+                }
             }
         }
     }

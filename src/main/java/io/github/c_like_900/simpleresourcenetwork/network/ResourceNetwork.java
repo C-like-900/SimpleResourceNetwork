@@ -24,6 +24,7 @@ public class ResourceNetwork {
     private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity> crafters = new ArrayList<>();
     private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity> interfaces = new ArrayList<>();
     private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity> transceivers = new ArrayList<>();
+    private final List<io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity> patternStorages = new ArrayList<>();
     private boolean active = true;
 
     public ResourceNetwork(Level level, BlockPos controllerPos) {
@@ -143,6 +144,7 @@ public class ResourceNetwork {
         exportBuses.clear();
         crafters.clear();
         interfaces.clear();
+        patternStorages.clear();
         transceivers.clear();
     }
 
@@ -178,6 +180,11 @@ public class ResourceNetwork {
                 transceivers.add(transceiver);
             }
         }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity storage) {
+            if (!patternStorages.contains(storage)) {
+                patternStorages.add(storage);
+            }
+        }
     }
 
     public void removeNode(INetworkNode node) {
@@ -202,6 +209,9 @@ public class ResourceNetwork {
         if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity transceiver) {
             transceivers.remove(transceiver);
         }
+        if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity storage) {
+            patternStorages.remove(storage);
+        }
     }
 
     public List<io.github.c_like_900.simpleresourcenetwork.item.PatternData> getAllAvailablePatterns() {
@@ -219,6 +229,25 @@ public class ResourceNetwork {
                     }
                     if (!duplicate) {
                         list.add(p);
+                    }
+                }
+            }
+        }
+        // Also ensure patterns from connected Pattern Storages are included if there is at least one active crafter
+        if (!crafters.isEmpty()) {
+            for (io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity storage : patternStorages) {
+                if (storage != null && !storage.isRemoved()) {
+                    for (io.github.c_like_900.simpleresourcenetwork.item.PatternData p : storage.getValidPatterns()) {
+                        boolean duplicate = false;
+                        for (io.github.c_like_900.simpleresourcenetwork.item.PatternData existing : list) {
+                            if (ItemStack.isSameItemSameComponents(existing.output(), p.output())) {
+                                duplicate = true;
+                                break;
+                            }
+                        }
+                        if (!duplicate) {
+                            list.add(p);
+                        }
                     }
                 }
             }

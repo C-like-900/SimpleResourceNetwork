@@ -265,7 +265,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     public Set<BlockPos> getConnectedPatternStorages() {
         if (level == null) return Collections.emptySet();
-        if (craftingCablesDirty || --cableCheckCooldown <= 0) {
+        if (craftingCablesDirty || connectedPatternStorages.isEmpty() || --cableCheckCooldown <= 0) {
             cableCheckCooldown = 40;
             craftingCablesDirty = false;
             rebuildConnectedPatternStorages();

@@ -126,6 +126,9 @@ public class CraftingCableBlock extends Block {
                 level.setBlock(pos, connected, 3);
             }
             notifyNeighbors(level, pos);
+            if (!level.isClientSide()) {
+                io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+            }
         }
     }
 
@@ -133,6 +136,10 @@ public class CraftingCableBlock extends Block {
     protected void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean movedByPiston) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         notifyNeighbors(level, pos);
+        io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+        for (Direction dir : Direction.values()) {
+            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
+        }
     }
 
     @Override

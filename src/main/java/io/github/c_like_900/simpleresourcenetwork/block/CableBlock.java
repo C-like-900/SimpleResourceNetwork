@@ -202,6 +202,7 @@ public class CableBlock extends Block implements EntityBlock {
         if (neighborState.getBlock() instanceof ControllerBlock ||
             neighborState.getBlock() instanceof GridBlock ||
             neighborState.getBlock() instanceof CrafterBlock ||
+            neighborState.getBlock() instanceof PatternStorageBlock ||
             neighborState.getBlock() instanceof PatternTerminalBlock ||
             neighborState.getBlock() instanceof AutocraftTerminalBlock) {
             return true;

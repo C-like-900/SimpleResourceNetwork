@@ -113,6 +113,7 @@ public class CrafterBlock extends Block implements EntityBlock {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof CrafterBlockEntity crafterBe) {
+                crafterBe.invalidateCraftingCables();
                 serverPlayer.openMenu(crafterBe, buf -> {
                     buf.writeBlockPos(pos);
                     java.util.List<CrafterBlockEntity.ReferencedPatternRecord> refs = crafterBe.getReferencedPatternRecords();

@@ -1,6 +1,9 @@
 package io.github.c_like_900.simpleresourcenetwork.network;
 
+import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTarget;
 import net.minecraft.core.BlockPos;
@@ -9,6 +12,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.*;
 
@@ -59,26 +63,49 @@ public class NetworkGraph {
 
                 BlockEntity currentBe = currentLevel.getBlockEntity(currentLoc.pos());
                 INetworkNode currentNode = currentBe instanceof INetworkNode n ? n : null;
+                BlockState currentState = currentLevel.getBlockState(currentLoc.pos());
+                boolean isCraftingCable = currentState.getBlock() instanceof CraftingCableBlock;
 
-                // 1. Traverse 6 physical neighbors
-                for (Direction dir : Direction.values()) {
-                    if (currentNode != null && !currentNode.canConnectOnSide(dir)) continue;
+                if (currentNode != null || isCraftingCable) {
+                    // 1. Traverse 6 physical neighbors
+                    for (Direction dir : Direction.values()) {
+                        if (currentNode != null && !isCraftingCable && !currentNode.canConnectOnSide(dir)) continue;
 
-                    BlockPos neighborPos = currentLoc.pos().relative(dir);
-                    NodeLocation neighborLoc = new NodeLocation(currentLoc.dimension(), neighborPos);
-                    if (visited.contains(neighborLoc)) continue;
+                        BlockPos neighborPos = currentLoc.pos().relative(dir);
+                        NodeLocation neighborLoc = new NodeLocation(currentLoc.dimension(), neighborPos);
+                        if (visited.contains(neighborLoc)) continue;
 
-                    BlockEntity be = currentLevel.getBlockEntity(neighborPos);
-                    if (be instanceof INetworkNode neighborNode) {
-                        if (!neighborNode.canConnectOnSide(dir.getOpposite())) continue;
+                        BlockState neighborState = currentLevel.getBlockState(neighborPos);
+                        if (neighborState.getBlock() instanceof CraftingCableBlock) {
+                            if (isCraftingCable || currentBe instanceof CrafterBlockEntity || currentBe instanceof PatternStorageBlockEntity) {
+                                visited.add(neighborLoc);
+                                queue.add(neighborLoc);
+                            }
+                            continue;
+                        }
 
-                        visited.add(neighborLoc);
-                        if (be instanceof ControllerBlockEntity otherController) {
-                            controllers.add(otherController);
-                            queue.add(neighborLoc);
-                        } else {
-                            network.addNode(neighborNode);
-                            queue.add(neighborLoc);
+                        BlockEntity be = currentLevel.getBlockEntity(neighborPos);
+                        if (isCraftingCable) {
+                            if (be instanceof CrafterBlockEntity crafterNode) {
+                                visited.add(neighborLoc);
+                                network.addNode(crafterNode);
+                                queue.add(neighborLoc);
+                            } else if (be instanceof PatternStorageBlockEntity storageNode) {
+                                visited.add(neighborLoc);
+                                network.addNode(storageNode);
+                                queue.add(neighborLoc);
+                            }
+                        } else if (be instanceof INetworkNode neighborNode) {
+                            if (!neighborNode.canConnectOnSide(dir.getOpposite())) continue;
+
+                            visited.add(neighborLoc);
+                            if (be instanceof ControllerBlockEntity otherController) {
+                                controllers.add(otherController);
+                                queue.add(neighborLoc);
+                            } else {
+                                network.addNode(neighborNode);
+                                queue.add(neighborLoc);
+                            }
                         }
                     }
                 }
@@ -139,20 +166,38 @@ public class NetworkGraph {
                 return controller;
             }
 
-            if (be instanceof INetworkNode currentNode) {
+            BlockState currentState = currentLevel.getBlockState(currentLoc.pos());
+            boolean isCraftingCable = currentState.getBlock() instanceof CraftingCableBlock;
+            INetworkNode currentNode = be instanceof INetworkNode n ? n : null;
+
+            if (currentNode != null || isCraftingCable) {
                 // 1. Traverse 6 physical neighbors
                 for (Direction dir : Direction.values()) {
-                    if (!currentNode.canConnectOnSide(dir)) continue;
+                    if (currentNode != null && !isCraftingCable && !currentNode.canConnectOnSide(dir)) continue;
 
                     BlockPos neighbor = currentLoc.pos().relative(dir);
                     NodeLocation neighborLoc = new NodeLocation(currentLoc.dimension(), neighbor);
-                    if (!visited.contains(neighborLoc)) {
-                        BlockEntity neighborBe = currentLevel.getBlockEntity(neighbor);
-                        if (neighborBe instanceof INetworkNode neighborNode) {
-                            if (!neighborNode.canConnectOnSide(dir.getOpposite())) continue;
+                    if (visited.contains(neighborLoc)) continue;
+
+                    BlockState neighborState = currentLevel.getBlockState(neighbor);
+                    if (neighborState.getBlock() instanceof CraftingCableBlock) {
+                        if (isCraftingCable || be instanceof CrafterBlockEntity || be instanceof PatternStorageBlockEntity) {
                             visited.add(neighborLoc);
                             queue.add(neighborLoc);
                         }
+                        continue;
+                    }
+
+                    BlockEntity neighborBe = currentLevel.getBlockEntity(neighbor);
+                    if (isCraftingCable) {
+                        if (neighborBe instanceof CrafterBlockEntity || neighborBe instanceof PatternStorageBlockEntity) {
+                            visited.add(neighborLoc);
+                            queue.add(neighborLoc);
+                        }
+                    } else if (neighborBe instanceof INetworkNode neighborNode) {
+                        if (!neighborNode.canConnectOnSide(dir.getOpposite())) continue;
+                        visited.add(neighborLoc);
+                        queue.add(neighborLoc);
                     }
                 }
 
