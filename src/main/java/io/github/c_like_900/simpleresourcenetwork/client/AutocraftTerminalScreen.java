@@ -1,7 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
-import io.github.c_like_900.simpleresourcenetwork.menu.SlotPositioner;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CancelCraftPayload;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord;
@@ -22,17 +21,21 @@ import java.util.*;
 
 /**
  * Screen for the Autocraft Terminal (Монитор автокрафта).
- * Architecture:
+ * Viewer-only architecture:
+ * - No player inventory (maximizes monitoring space).
  * - Window 1 (Left, width 115): Scrollable Orders list (JobGroup).
  * - Window 2 (Right, width 177): Details for selected order, subdivided into 2 scrollable sub-windows:
- *   - Sub-window 2.1 (Left, width 85): Active and queued crafts/operations for selected job.
+ *   - Sub-window 2.1 (Left, width 86): Active and queued crafts/operations for selected job.
  *   - Sub-window 2.2 (Right, width 84): Resources taken/consumed from network storage for selected job.
  * - All 3 windows have independent scrolling with mouse wheel and visual scrollbars.
- * - Player inventory centered at the bottom.
  */
 public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTerminalMenu> {
     private static final int SCREEN_WIDTH = 310;
-    private static final int SCREEN_HEIGHT = 236;
+    private static final int SCREEN_HEIGHT = 224;
+
+    private static final int VISIBLE_ORDERS = 8;
+    private static final int VISIBLE_STEPS = 9;
+    private static final int VISIBLE_RESOURCES = 9;
 
     private int orderScrollOffset = 0;
     private int craftsScrollOffset = 0;
@@ -99,15 +102,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
     protected void init() {
         ScreenHelper.setImageHeight(this, SCREEN_HEIGHT);
         super.init();
-
-        int pStartX = (this.imageWidth - 162) / 2; // 74
-        int pStartY = 153;
-        int hotbarY = 211;
-        this.inventoryLabelX = pStartX;
-        this.inventoryLabelY = pStartY - 10;
-
-        SlotPositioner.positionInventorySlots(this.menu, pStartX, pStartY, hotbarY);
-
     }
 
     private List<JobGroup> groupJobs(List<ActiveCraftRecord> records) {
@@ -194,13 +188,13 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         int relX = (int) (mouseX - this.leftPos);
         int relY = (int) (mouseY - this.topPos);
 
-        if (relY >= 19 && relY <= 145) {
+        if (relY >= 19 && relY <= 220) {
             List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
             JobGroup selected = getSelectedGroup(groups);
 
             // 1. Left Window: Orders list
             if (relX >= 7 && relX <= 123) {
-                int max = Math.max(0, groups.size() - 5);
+                int max = Math.max(0, groups.size() - VISIBLE_ORDERS);
                 if (scrollY > 0) {
                     orderScrollOffset = Math.max(0, orderScrollOffset - 1);
                     return true;
@@ -213,7 +207,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
             // 2. Right Sub-window 1: Crafts
             if (relX >= 126 && relX <= 214 && selected != null) {
                 List<AggregatedStep> steps = aggregateSteps(selected);
-                int max = Math.max(0, steps.size() - 5);
+                int max = Math.max(0, steps.size() - VISIBLE_STEPS);
                 if (scrollY > 0) {
                     craftsScrollOffset = Math.max(0, craftsScrollOffset - 1);
                     return true;
@@ -226,7 +220,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
             // 3. Right Sub-window 2: Resources
             if (relX >= 215 && relX <= 305 && selected != null) {
                 List<CraftResourceRecord> res = this.menu.getResourcesForJob(selected.jobId);
-                int max = Math.max(0, res.size() - 5);
+                int max = Math.max(0, res.size() - VISIBLE_RESOURCES);
                 if (scrollY > 0) {
                     resourcesScrollOffset = Math.max(0, resourcesScrollOffset - 1);
                     return true;
@@ -263,10 +257,10 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
             // 2. Left Window: Order rows selection & Cancel button
             List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
             int orderListY = y + 33;
-            int maxOrderScroll = Math.max(0, groups.size() - 5);
+            int maxOrderScroll = Math.max(0, groups.size() - VISIBLE_ORDERS);
             int startOrderIdx = Math.min(orderScrollOffset, maxOrderScroll);
 
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < VISIBLE_ORDERS; i++) {
                 int idx = startOrderIdx + i;
                 if (idx >= groups.size()) break;
                 JobGroup g = groups.get(idx);
@@ -309,7 +303,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Main industrial container panel (310 x 236)
+        // Main industrial container panel (310 x 224)
         extractor.fill(x, y, x + this.imageWidth, y + this.imageHeight, 0xFF2A2A2E);
         extractor.outline(x, y, this.imageWidth, this.imageHeight, 0xFF4A4A52);
         extractor.outline(x + 1, y + 1, this.imageWidth - 2, this.imageHeight - 2, 0xFF18181A);
@@ -333,12 +327,12 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         JobGroup selected = getSelectedGroup(groups);
 
         // =========================================================================
-        // ОКНО 1 (ЛЕВОЕ: ЗАКАЗЫ)
+        // ОКНО 1 (ЛЕВОЕ: ЗАКАЗЫ) - Высота 198px (y+19 to y+217)
         // =========================================================================
         int orderBoxX = x + 7;
         int orderBoxY = y + 19;
         int orderBoxW = 115;
-        int orderBoxH = 126;
+        int orderBoxH = 198;
         extractor.fill(orderBoxX, orderBoxY, orderBoxX + orderBoxW, orderBoxY + orderBoxH, 0xFF141417);
         extractor.outline(orderBoxX, orderBoxY, orderBoxW, orderBoxH, 0xFF35353C);
 
@@ -352,10 +346,10 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
             int cw = this.font.width("Нет заказов");
             extractor.text(this.font, Component.literal("Нет заказов").withStyle(ChatFormatting.GRAY), orderBoxX + (orderBoxW - cw) / 2, cy - 4, 0xFF777777, false);
         } else {
-            int maxOrderScroll = Math.max(0, groups.size() - 5);
+            int maxOrderScroll = Math.max(0, groups.size() - VISIBLE_ORDERS);
             int startOrderIdx = Math.min(orderScrollOffset, maxOrderScroll);
 
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < VISIBLE_ORDERS; i++) {
                 int idx = startOrderIdx + i;
                 if (idx >= groups.size()) break;
                 JobGroup g = groups.get(idx);
@@ -409,21 +403,21 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 int sbX = orderBoxX + orderBoxW - 4;
                 int sbY = orderListY;
                 int sbW = 3;
-                int sbH = 110;
+                int sbH = orderBoxH - 18;
                 extractor.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xFF101012);
-                int thumbH = Math.max(14, sbH * 5 / groups.size());
+                int thumbH = Math.max(14, sbH * VISIBLE_ORDERS / groups.size());
                 int thumbY = sbY + (int) ((float) startOrderIdx / maxOrderScroll * (sbH - thumbH));
                 extractor.fill(sbX, thumbY, sbX + sbW, thumbY + thumbH, 0xFF666675);
             }
         }
 
         // =========================================================================
-        // ОКНО 2 (ПРАВОЕ: ДЕТАЛИ ЗАКАЗА)
+        // ОКНО 2 (ПРАВОЕ: ДЕТАЛИ ЗАКАЗА) - Высота 198px
         // =========================================================================
         int detailBoxX = x + 126;
         int detailBoxY = y + 19;
         int detailBoxW = 177;
-        int detailBoxH = 126;
+        int detailBoxH = 198;
         extractor.fill(detailBoxX, detailBoxY, detailBoxX + detailBoxW, detailBoxY + detailBoxH, 0xFF141417);
         extractor.outline(detailBoxX, detailBoxY, detailBoxW, detailBoxH, 0xFF35353C);
 
@@ -458,10 +452,10 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
             List<AggregatedStep> steps = aggregateSteps(selected);
             int sub1ListY = sub1Y + 11;
-            int maxCraftsScroll = Math.max(0, steps.size() - 5);
+            int maxCraftsScroll = Math.max(0, steps.size() - VISIBLE_STEPS);
             int startCraftIdx = Math.min(craftsScrollOffset, maxCraftsScroll);
 
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < VISIBLE_STEPS; i++) {
                 int idx = startCraftIdx + i;
                 if (idx >= steps.size()) break;
                 AggregatedStep step = steps.get(idx);
@@ -515,9 +509,9 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 int sbX = sub1X + sub1W - 4;
                 int sbY = sub1ListY;
                 int sbW = 3;
-                int sbH = 95;
+                int sbH = sub1H - 12;
                 extractor.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xFF101012);
-                int thumbH = Math.max(12, sbH * 5 / steps.size());
+                int thumbH = Math.max(12, sbH * VISIBLE_STEPS / steps.size());
                 int thumbY = sbY + (int) ((float) startCraftIdx / maxCraftsScroll * (sbH - thumbH));
                 extractor.fill(sbX, thumbY, sbX + sbW, thumbY + thumbH, 0xFF666675);
             }
@@ -546,10 +540,10 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 int cw = this.font.width("0 ресурсов");
                 extractor.text(this.font, Component.literal("0 ресурсов").withStyle(ChatFormatting.DARK_GRAY), sub2X + (sub2W - cw) / 2, cy - 4, 0xFF666666, false);
             } else {
-                int maxResScroll = Math.max(0, resList.size() - 5);
+                int maxResScroll = Math.max(0, resList.size() - VISIBLE_RESOURCES);
                 int startResIdx = Math.min(resourcesScrollOffset, maxResScroll);
 
-                for (int i = 0; i < 5; i++) {
+                for (int i = 0; i < VISIBLE_RESOURCES; i++) {
                     int idx = startResIdx + i;
                     if (idx >= resList.size()) break;
                     CraftResourceRecord res = resList.get(idx);
@@ -564,9 +558,9 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
                     extractor.item(res.item(), rX + 1, rY + 1);
 
-                    // Consumed count indicator e.g. "-4"
-                    String resStr = "-" + res.count();
-                    extractor.text(this.font, Component.literal(resStr).withStyle(ChatFormatting.RED), rX + 20, rY + 5, 0xFFFF7777, false);
+                    // Count taken
+                    String takenStr = "×" + res.count();
+                    extractor.text(this.font, Component.literal(takenStr).withStyle(ChatFormatting.WHITE), rX + 19, rY + 5, 0xFFFFFFFF, false);
 
                     if (hover && mouseX >= rX + 1 && mouseX <= rX + 17) {
                         extractor.setTooltipForNextFrame(this.font, res.item(), mouseX, mouseY);
@@ -578,41 +572,18 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                     int sbX = sub2X + sub2W - 4;
                     int sbY = sub2ListY;
                     int sbW = 3;
-                    int sbH = 95;
+                    int sbH = sub2H - 12;
                     extractor.fill(sbX, sbY, sbX + sbW, sbY + sbH, 0xFF101012);
-                    int thumbH = Math.max(12, sbH * 5 / resList.size());
+                    int thumbH = Math.max(12, sbH * VISIBLE_RESOURCES / resList.size());
                     int thumbY = sbY + (int) ((float) startResIdx / maxResScroll * (sbH - thumbH));
                     extractor.fill(sbX, thumbY, sbX + sbW, thumbY + thumbH, 0xFF666675);
                 }
             }
-        }
-
-        // =========================================================================
-        // ИНВЕНТАРЬ ИГРОКА (ПО ЦЕНТРУ, x = 74)
-        // =========================================================================
-        int invStartX = x + (this.imageWidth - 162) / 2; // 74
-        int pStartY = y + 153;
-        for (int r = 0; r < 3; r++) {
-            for (int c = 0; c < 9; c++) {
-                int sx = invStartX + c * 18;
-                int sy = pStartY + r * 18 - 1;
-                extractor.fill(sx, sy, sx + 18, sy + 18, 0xFF1E1E22);
-                extractor.outline(sx, sy, 18, 18, 0xFF35353C);
-            }
-        }
-
-        // Player Hotbar Grid backdrop (1 row x 9 columns)
-        int hotbarY = y + 211;
-        for (int c = 0; c < 9; c++) {
-            int sx = invStartX + c * 18;
-            extractor.fill(sx, hotbarY - 1, sx + 18, hotbarY + 17, 0xFF1E1E22);
-            extractor.outline(sx, hotbarY - 1, 18, 18, 0xFF35353C);
         }
     }
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
         extractor.text(this.font, this.title, 8, 6, 0xFFFFAA00, false);
-        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }
 }

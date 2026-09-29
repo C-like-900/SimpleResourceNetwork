@@ -5,8 +5,6 @@ import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -55,36 +53,12 @@ public class WirelessTransceiverBlock extends Block implements EntityBlock {
 
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hitResult) {
-        if (player.isShiftKeyDown() || stack.is(io.github.c_like_900.simpleresourcenetwork.init.ModItems.NETWORK_LINKER.get())) {
-            return InteractionResult.PASS;
-        }
-        return useWithoutItem(state, level, pos, player, hitResult);
+        return InteractionResult.PASS;
     }
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
-        if (player.isShiftKeyDown()
-                || player.getMainHandItem().is(io.github.c_like_900.simpleresourcenetwork.init.ModItems.NETWORK_LINKER.get())
-                || player.getOffhandItem().is(io.github.c_like_900.simpleresourcenetwork.init.ModItems.NETWORK_LINKER.get())) {
-            return InteractionResult.PASS;
-        }
-
-        if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
-            BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof WirelessTransceiverBlockEntity transceiver) {
-                serverPlayer.openMenu(transceiver, buf -> {
-                    buf.writeBlockPos(pos);
-                    boolean hasTarget = !transceiver.getTargets().isEmpty();
-                    buf.writeBoolean(hasTarget);
-                    if (hasTarget) {
-                        WirelessTransceiverBlockEntity.TargetLink link = transceiver.getTargets().get(0);
-                        buf.writeBlockPos(link.pos());
-                        buf.writeUtf(link.dimension().identifier().toString());
-                    }
-                });
-            }
-        }
-        return InteractionResult.SUCCESS;
+        return InteractionResult.PASS;
     }
 
     @Nullable

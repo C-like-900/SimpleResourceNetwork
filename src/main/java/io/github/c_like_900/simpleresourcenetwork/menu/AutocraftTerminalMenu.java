@@ -50,21 +50,6 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
         this.player = playerInventory.player;
         this.isWireless = isWireless;
 
-        // Player Inventory (3 rows x 9 columns) horizontally centered at startX = 74 (imageWidth = 310)
-        int startX = 74;
-        int startY = 153;
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                this.addSlot(new Slot(playerInventory, col + row * 9 + 9, startX + col * 18, startY + row * 18));
-            }
-        }
-
-        // Player Hotbar (1 row x 9 columns) at hotbarY = 211
-        int hotbarY = 211;
-        for (int col = 0; col < 9; col++) {
-            this.addSlot(new Slot(playerInventory, col, startX + col * 18, hotbarY));
-        }
-
         if (!player.level().isClientSide() && player instanceof ServerPlayer serverPlayer) {
             syncToPlayer(serverPlayer);
         }
@@ -156,22 +141,6 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        Slot slot = this.slots.get(index);
-        if (slot != null && slot.hasItem()) {
-            ItemStack stackInSlot = slot.getItem();
-            if (index < 27) {
-                if (!this.moveItemStackTo(stackInSlot, 27, 36, false)) {
-                    return ItemStack.EMPTY;
-                }
-            } else if (!this.moveItemStackTo(stackInSlot, 0, 27, false)) {
-                return ItemStack.EMPTY;
-            }
-            if (stackInSlot.isEmpty()) {
-                slot.set(ItemStack.EMPTY);
-            } else {
-                slot.setChanged();
-            }
-        }
         return ItemStack.EMPTY;
     }
 

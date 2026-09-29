@@ -42,9 +42,6 @@ public class ModMenuTypes {
     public static final DeferredHolder<MenuType<?>, MenuType<InterfaceMenu>> INTERFACE_MENU =
             MENUS.register("interface", () -> IMenuTypeExtension.create(InterfaceMenu::new));
 
-    public static final DeferredHolder<MenuType<?>, MenuType<WirelessTransceiverMenu>> WIRELESS_TRANSCEIVER_MENU =
-            MENUS.register("wireless_transceiver", () -> IMenuTypeExtension.create(WirelessTransceiverMenu::new));
-
     public static final DeferredHolder<MenuType<?>, MenuType<PatternStorageMenu>> PATTERN_STORAGE_MENU =
             MENUS.register("pattern_storage", () -> IMenuTypeExtension.create(PatternStorageMenu::new));
 }

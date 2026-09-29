@@ -329,11 +329,38 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         return list;
     }
 
+    public boolean hasConnectedMachineFor(PatternData pattern) {
+        if (level == null || pattern == null) return false;
+        Direction facing = getBlockState().getValue(CrafterBlock.FACING);
+        BlockPos targetPos = worldPosition.relative(facing);
+        if (!pattern.isProcessing()) {
+            return getConnectedVanillaCrafter(targetPos, facing) != null;
+        } else {
+            BlockEntity be = level.getBlockEntity(targetPos);
+            if (be instanceof AbstractFurnaceBlockEntity || (be instanceof Container && !(be instanceof net.minecraft.world.level.block.entity.CrafterBlockEntity))) {
+                return true;
+            }
+            return level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite()) != null
+                || level.getCapability(Capabilities.Item.BLOCK, targetPos, Direction.UP) != null;
+        }
+    }
+
     public List<PatternData> getReferencedPatterns() {
         List<PatternData> list = new ArrayList<>();
+        if (network != null) {
+            for (PatternStorageBlockEntity storage : network.getPatternStorages()) {
+                if (storage != null && !storage.isRemoved()) {
+                    for (PatternData p : storage.getValidPatterns()) {
+                        if (!list.contains(p)) {
+                            list.add(p);
+                        }
+                    }
+                }
+            }
+        }
         for (ReferencedPatternRecord rec : getReferencedPatternRecords()) {
             PatternData data = CraftingPatternItem.getPatternData(rec.patternStack());
-            if (data.isValid()) {
+            if (data.isValid() && !list.contains(data)) {
                 list.add(data);
             }
         }
@@ -359,6 +386,8 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     public boolean canCraft(PatternData pattern) {
         if (pattern == null || !pattern.isValid()) return false;
+        if (!hasConnectedMachineFor(pattern)) return false;
+
         // 1. Local patterns
         for (int i = 0; i < patternInventory.getSlots(); i++) {
             ItemStack stack = patternInventory.getStackInSlot(i);
@@ -828,8 +857,20 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     private void vacuumVanillaCrafterOutputs(net.minecraft.world.level.block.entity.CrafterBlockEntity vanillaCrafter) {
         if (level == null || currentJob == null || !currentJob.isValid()) return;
         BlockPos crafterPos = vanillaCrafter.getBlockPos();
+        Direction front = vanillaCrafter.getBlockState().getValue(BlockStateProperties.ORIENTATION).front();
+        BlockPos frontPos = crafterPos.relative(front);
 
-        List<ItemEntity> nearbyItems = level.getEntitiesOfClass(ItemEntity.class, new AABB(crafterPos).inflate(2.5));
+        // Targeted search strictly in front of this specific vanilla crafter (+0.15 margin) to prevent stealing neighbor outputs
+        AABB searchBox = new AABB(
+                Math.min(crafterPos.getX(), frontPos.getX()),
+                Math.min(crafterPos.getY(), frontPos.getY()),
+                Math.min(crafterPos.getZ(), frontPos.getZ()),
+                Math.max(crafterPos.getX() + 1, frontPos.getX() + 1),
+                Math.max(crafterPos.getY() + 1, frontPos.getY() + 1),
+                Math.max(crafterPos.getZ() + 1, frontPos.getZ() + 1)
+        ).inflate(0.15);
+
+        List<ItemEntity> nearbyItems = level.getEntitiesOfClass(ItemEntity.class, searchBox);
         for (ItemEntity itemEntity : nearbyItems) {
             if (currentJob == null || !currentJob.isValid()) break;
             if (!itemEntity.isAlive()) continue;

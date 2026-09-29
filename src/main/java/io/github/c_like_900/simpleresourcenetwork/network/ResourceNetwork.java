@@ -127,6 +127,14 @@ public class ResourceNetwork {
         return (int) transceivers.stream().filter(t -> t != null && !t.isRemoved() && t.isDimensional()).count();
     }
 
+    public int getPatternStorageCount() {
+        return (int) patternStorages.stream().filter(p -> p != null && !p.isRemoved()).count();
+    }
+
+    public List<io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity> getPatternStorages() {
+        return Collections.unmodifiableList(patternStorages);
+    }
+
 
     public void clear() {
         for (INetworkNode node : allNodes) {
@@ -594,27 +602,37 @@ public class ResourceNetwork {
             return false;
         }
 
-        // Prefer idle crafters so they immediately start working in parallel
-        List<io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity> idleCrafters = new ArrayList<>();
-        for (io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity c : availableCrafters) {
-            if (!c.isBusy()) {
-                idleCrafters.add(c);
+        // Evenly balance cycles across available crafters based on their current workload (greedy min-workload)
+        int numCrafters = availableCrafters.size();
+        int[] workloads = new int[numCrafters];
+        int[] toAssign = new int[numCrafters];
+
+        for (int i = 0; i < numCrafters; i++) {
+            var c = availableCrafters.get(i);
+            int currentWork = c.isBusy() ? c.getRemainingCount() : 0;
+            for (var q : c.getJobQueue()) {
+                currentWork += q.count();
             }
+            workloads[i] = currentWork;
         }
 
-        List<io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity> targetCrafters =
-                !idleCrafters.isEmpty() ? idleCrafters : availableCrafters;
-
-        // Distribute cyclesNeeded evenly across target crafters
-        int numCrafters = targetCrafters.size();
-        int baseCycles = cyclesNeeded / numCrafters;
-        int remainder = cyclesNeeded % numCrafters;
+        for (int step = 0; step < cyclesNeeded; step++) {
+            int bestIdx = 0;
+            int minLoad = Integer.MAX_VALUE;
+            for (int i = 0; i < numCrafters; i++) {
+                int totalLoad = workloads[i] + toAssign[i];
+                if (totalLoad < minLoad) {
+                    minLoad = totalLoad;
+                    bestIdx = i;
+                }
+            }
+            toAssign[bestIdx]++;
+        }
 
         boolean anyScheduled = false;
         for (int i = 0; i < numCrafters; i++) {
-            int cyclesForThisCrafter = baseCycles + (i < remainder ? 1 : 0);
-            if (cyclesForThisCrafter > 0) {
-                boolean ok = targetCrafters.get(i).startCraft(jobId, pattern, cyclesForThisCrafter);
+            if (toAssign[i] > 0) {
+                boolean ok = availableCrafters.get(i).startCraft(jobId, pattern, toAssign[i]);
                 if (ok) {
                     anyScheduled = true;
                 }

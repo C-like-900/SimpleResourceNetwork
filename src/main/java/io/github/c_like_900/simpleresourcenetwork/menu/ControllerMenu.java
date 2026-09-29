@@ -38,8 +38,8 @@ public class ControllerMenu extends AbstractContainerMenu {
 
         // 5 Dedicated Upgrade Slots: 0=Energy, 1=Import, 2=Export, 3=Crafter, 4=Interface
         if (blockEntity != null) {
-            // Slot 0: Energy (y = 49)
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 0, 148, 49) {
+            // Slot 0: Energy Buffer (Left col, row 0)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 0, 98, 64) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return stack.getItem() instanceof UpgradeItem;
@@ -56,8 +56,8 @@ public class ControllerMenu extends AbstractContainerMenu {
                 }
             });
 
-            // Slot 1: Import Bus (y = 68)
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 1, 148, 68) {
+            // Slot 1: Import Bus (Left col, row 1)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 1, 98, 100) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return getImportCount() > 0 && stack.getItem() instanceof UpgradeItem;
@@ -79,8 +79,8 @@ public class ControllerMenu extends AbstractContainerMenu {
                 }
             });
 
-            // Slot 2: Export Bus (y = 87)
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 2, 148, 87) {
+            // Slot 2: Export Bus (Left col, row 2)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 2, 98, 136) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return getExportCount() > 0 && stack.getItem() instanceof UpgradeItem;
@@ -102,8 +102,8 @@ public class ControllerMenu extends AbstractContainerMenu {
                 }
             });
 
-            // Slot 3: Pattern Provider / Crafter (y = 106)
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 3, 148, 106) {
+            // Slot 3: Pattern Provider / Crafter (Right col, row 0)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 3, 210, 64) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return getCrafterCount() > 0 && stack.getItem() instanceof UpgradeItem;
@@ -125,8 +125,8 @@ public class ControllerMenu extends AbstractContainerMenu {
                 }
             });
 
-            // Slot 4: Interface (y = 125)
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 4, 148, 125) {
+            // Slot 4: Interface (Right col, row 1)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 4, 210, 100) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return getInterfaceCount() > 0 && stack.getItem() instanceof UpgradeItem;
@@ -148,8 +148,8 @@ public class ControllerMenu extends AbstractContainerMenu {
                 }
             });
 
-            // Slot 5: Network Transceivers (y = 144)
-            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 5, 148, 144) {
+            // Slot 5: Network Transceivers (Right col, row 2)
+            this.addSlot(new SlotItemHandler(blockEntity.getUpgradeInventory(), 5, 210, 136) {
                 @Override
                 public boolean mayPlace(ItemStack stack) {
                     return getTransceiverCount() > 0 && stack.getItem() instanceof UpgradeItem;
@@ -172,17 +172,17 @@ public class ControllerMenu extends AbstractContainerMenu {
             });
         }
 
-        // Player Inventory (3 rows x 9 cols) centered at x=8, y=174
-        int startX = 8;
-        int startY = 174;
+        // Player Inventory (3 rows x 9 cols) horizontally centered in 240px: startX = 39, startY = 168
+        int startX = 39;
+        int startY = 168;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 this.addSlot(new Slot(playerInventory, col + row * 9 + 9, startX + col * 18, startY + row * 18));
             }
         }
 
-        // Player Hotbar (1 row x 9 cols) at y=232
-        int hotbarY = 232;
+        // Player Hotbar (1 row x 9 cols) at y=226
+        int hotbarY = 226;
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, startX + col * 18, hotbarY));
         }

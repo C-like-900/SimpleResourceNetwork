@@ -1,7 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
-import io.github.c_like_900.simpleresourcenetwork.menu.WirelessTransceiverMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
@@ -16,11 +15,6 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.MenuProvider;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -39,7 +33,7 @@ import java.util.List;
  * Tier 1 (Wireless): Range &lt;= 16 blocks in same dimension.
  * Tier 2 (Dimensional): Infinite range and cross-dimensional.
  */
-public class WirelessTransceiverBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
+public class WirelessTransceiverBlockEntity extends BlockEntity implements INetworkNode {
 
     public static final int MAX_CONNECTIONS = 1;
 
@@ -48,32 +42,8 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     private ResourceNetwork network;
     private final List<TargetLink> targets = new ArrayList<>(MAX_CONNECTIONS);
     private boolean clientNetworkActive = false;
-
-    public final ContainerData dataAccess = new ContainerData() {
-        @Override
-        public int get(int index) {
-            return switch (index) {
-                case 0 -> getConnectionCount();
-                case 1 -> MAX_CONNECTIONS;
-                case 2 -> getEnergyDrain();
-                case 3 -> getConnectionStatus();
-                case 4 -> isDimensional() ? 1 : 0;
-                case 5 -> !targets.isEmpty() ? targets.get(0).pos().getX() : 0;
-                case 6 -> !targets.isEmpty() ? targets.get(0).pos().getY() : 0;
-                case 7 -> !targets.isEmpty() ? targets.get(0).pos().getZ() : 0;
-                default -> 0;
-            };
-        }
-
-        @Override
-        public void set(int index, int value) {
-        }
-
-        @Override
-        public int getCount() {
-            return 8;
-        }
-    };
+    private int clientEnergyDrain = 0;
+    private int clientConnectionStatus = 0;
 
     public WirelessTransceiverBlockEntity(BlockPos pos, BlockState state) {
         this(ModBlockEntities.WIRELESS_TRANSCEIVER.get(), pos, state);
@@ -287,6 +257,15 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     }
 
     public int getEnergyDrain() {
+        if (level != null && level.isClientSide()) {
+            if (clientEnergyDrain > 0) return clientEnergyDrain;
+            if (!isNetworkActive()) return 0;
+            int total = 0;
+            for (TargetLink target : targets) {
+                total += getDrainForLink(target);
+            }
+            return total;
+        }
         if (!isLinkedAndActive()) return 0;
         int total = 0;
         for (TargetLink target : targets) {
@@ -303,6 +282,10 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
 
     public int getConnectionStatus() {
         if (targets.isEmpty()) return 0; // Not linked
+        if (level != null && level.isClientSide()) {
+            if (clientConnectionStatus > 0) return clientConnectionStatus;
+            return isNetworkActive() ? 1 : 0;
+        }
         if (level == null) return 0;
 
         MinecraftServer server = level.getServer();
@@ -334,23 +317,18 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
         return false;
     }
 
-    @Override
     public Component getDisplayName() {
         return isDimensional()
                 ? Component.translatable("block.simple_resource_network.dimensional_transceiver")
                 : Component.translatable("block.simple_resource_network.wireless_transceiver");
     }
 
-    @Nullable
-    @Override
-    public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
-        return new WirelessTransceiverMenu(containerId, playerInventory, this, dataAccess);
-    }
-
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putBoolean("NetworkActive", isNetworkActive());
+        output.putInt("EnergyDrain", getEnergyDrain());
+        output.putInt("ConnectionStatus", getConnectionStatus());
         output.putInt("TargetCount", targets.size());
         for (int i = 0; i < targets.size(); i++) {
             TargetLink t = targets.get(i);
@@ -374,6 +352,8 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
         this.clientNetworkActive = input.getBooleanOr("NetworkActive", false);
+        this.clientEnergyDrain = input.getIntOr("EnergyDrain", 0);
+        this.clientConnectionStatus = input.getIntOr("ConnectionStatus", 0);
         targets.clear();
         int count = input.getIntOr("TargetCount", -1);
         if (count >= 0) {
