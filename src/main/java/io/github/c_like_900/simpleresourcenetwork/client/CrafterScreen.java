@@ -58,32 +58,36 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         extractor.fill(x + 7, y + 18, x + 25, y + 36, 0xFF141414);
         extractor.outline(x + 7, y + 18, 18, 18, slotBorder);
 
-        // Tabs for Patterns (Local vs Referenced) at y=38..48
-        int tabLocalX = x + 58;
-        int tabLocalW = 50;
-        int tabRefX = x + 111;
-        int tabRefW = 60;
-        int tabY = y + 38;
+        // Tabs for Patterns (Local vs Referenced) at y=37..48
+        int tabLocalX = x + 7;
+        int tabLocalW = 80;
+        int tabRefX = x + 89;
+        int tabRefW = 80;
+        int tabY = y + 37;
+        int tabH = 11;
 
         int activeTab = menu.getCurrentPatternTab();
         int refCount = menu.getReferencedPatterns().size();
 
         // Local Tab Button
-        boolean hoverLocal = mouseX >= tabLocalX && mouseX <= tabLocalX + tabLocalW && mouseY >= tabY && mouseY <= tabY + 10;
-        int localBg = (activeTab == 0) ? 0xFF383840 : (hoverLocal ? 0xFF2C2C32 : 0xFF222226);
+        boolean hoverLocal = mouseX >= tabLocalX && mouseX <= tabLocalX + tabLocalW && mouseY >= tabY && mouseY <= tabY + tabH;
+        int localBg = (activeTab == 0) ? 0xFF35353C : (hoverLocal ? 0xFF2A2A30 : 0xFF1E1E22);
         int localBorder = (activeTab == 0) ? 0xFFFFAA00 : 0xFF4A4A52;
-        extractor.fill(tabLocalX, tabY, tabLocalX + tabLocalW, tabY + 10, localBg);
-        extractor.outline(tabLocalX, tabY, tabLocalW, 10, localBorder);
-        extractor.text(this.font, Component.literal("Локальные"), tabLocalX + 3, tabY + 1, activeTab == 0 ? 0xFFFFAA00 : 0xFF888888, false);
+        extractor.fill(tabLocalX, tabY, tabLocalX + tabLocalW, tabY + tabH, localBg);
+        extractor.outline(tabLocalX, tabY, tabLocalW, tabH, localBorder);
+        Component localTitle = Component.literal("Локальные (27)");
+        int localTextX = tabLocalX + (tabLocalW - this.font.width(localTitle)) / 2;
+        extractor.text(this.font, localTitle, localTextX, tabY + 2, activeTab == 0 ? 0xFFFFAA00 : 0xFF888888, false);
 
         // Referenced Tab Button (with orange accent)
-        boolean hoverRef = mouseX >= tabRefX && mouseX <= tabRefX + tabRefW && mouseY >= tabY && mouseY <= tabY + 10;
-        int refBg = (activeTab == 1) ? 0xFF3D2C1E : (hoverRef ? 0xFF2E241E : 0xFF222226);
+        boolean hoverRef = mouseX >= tabRefX && mouseX <= tabRefX + tabRefW && mouseY >= tabY && mouseY <= tabY + tabH;
+        int refBg = (activeTab == 1) ? 0xFF3D2C1E : (hoverRef ? 0xFF2E241E : 0xFF1E1E22);
         int refBorder = (activeTab == 1) ? 0xFFFF9500 : (refCount > 0 ? 0xFF995511 : 0xFF4A4A52);
-        extractor.fill(tabRefX, tabY, tabRefX + tabRefW, tabY + 10, refBg);
-        extractor.outline(tabRefX, tabY, tabRefW, 10, refBorder);
-        String refTitle = "⚡ Ссылки (" + refCount + ")";
-        extractor.text(this.font, Component.literal(refTitle), tabRefX + 3, tabY + 1, (activeTab == 1 || refCount > 0) ? 0xFFFF9500 : 0xFF888888, false);
+        extractor.fill(tabRefX, tabY, tabRefX + tabRefW, tabY + tabH, refBg);
+        extractor.outline(tabRefX, tabY, tabRefW, tabH, refBorder);
+        Component refTitle = Component.literal("⚡ Внешние (" + refCount + ")");
+        int refTextX = tabRefX + (tabRefW - this.font.width(refTitle)) / 2;
+        extractor.text(this.font, refTitle, refTextX, tabY + 2, (activeTab == 1 || refCount > 0) ? 0xFFFF9500 : 0xFF888888, false);
 
         // 27 Pattern Slots backdrop (3 rows x 9 columns at y=50)
         if (activeTab == 0) {
@@ -199,7 +203,6 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         extractor.text(this.font, statusLine, 29, 29, statusColor, false);
 
         // Section labels
-        extractor.text(this.font, Component.literal("Шаблоны:"), 7, 40, 0xFFAAAAAA, false);
         extractor.text(this.font, Component.literal("Возврат / Ввод:"), 7, 108, 0xFFAAAAAA, false);
         extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }
@@ -212,14 +215,15 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
             int x = this.leftPos;
             int y = this.topPos;
 
-            int tabLocalX = x + 58;
-            int tabLocalW = 50;
-            int tabRefX = x + 111;
-            int tabRefW = 60;
-            int tabY = y + 38;
+            int tabLocalX = x + 7;
+            int tabLocalW = 80;
+            int tabRefX = x + 89;
+            int tabRefW = 80;
+            int tabY = y + 37;
+            int tabH = 11;
 
             // Click Local Tab
-            if (mouseX >= tabLocalX && mouseX <= tabLocalX + tabLocalW && mouseY >= tabY && mouseY <= tabY + 10) {
+            if (mouseX >= tabLocalX && mouseX <= tabLocalX + tabLocalW && mouseY >= tabY && mouseY <= tabY + tabH) {
                 if (menu.getCurrentPatternTab() != 0) {
                     menu.setPatternTab(0);
                     playClick();
@@ -228,7 +232,7 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
             }
 
             // Click Referenced Tab
-            if (mouseX >= tabRefX && mouseX <= tabRefX + tabRefW && mouseY >= tabY && mouseY <= tabY + 10) {
+            if (mouseX >= tabRefX && mouseX <= tabRefX + tabRefW && mouseY >= tabY && mouseY <= tabY + tabH) {
                 if (menu.getCurrentPatternTab() != 1) {
                     menu.setPatternTab(1);
                     playClick();

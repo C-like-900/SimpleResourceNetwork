@@ -263,10 +263,7 @@ public class NetworkLinkerRenderer {
     ) {
         int coreColor = active ? getHighlightColor(color) : color;
 
-        // 1. Central glowing core point
-        primitives.addPoint(center, coreColor, active ? 16.0F : 10.0F);
-
-        // 2. 3D solid sphere surface using filled quads (no shadows, flat uniform bright color)
+        // 3D solid sphere surface using filled quads (no shadows, flat uniform bright color)
         int latBands = 6;
         int lonSlices = 10;
 
