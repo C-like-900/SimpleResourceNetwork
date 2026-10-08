@@ -11,7 +11,9 @@ import net.minecraft.world.entity.player.Inventory;
  * Screen for the Export Bus.
  */
 public class ExportBusScreen extends AbstractContainerScreen<ExportBusMenu> {
-    private DarkButton modeButton;
+    private DarkButton listModeButton;
+    private DarkButton filterModeButton;
+    private DarkButton redstoneModeButton;
 
     public ExportBusScreen(ExportBusMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, 176, 154);
@@ -24,23 +26,48 @@ public class ExportBusScreen extends AbstractContainerScreen<ExportBusMenu> {
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Whitelist / Blacklist Mode Button
-        this.modeButton = this.addRenderableWidget(DarkButton.builder(getModeText(), b -> sendButton(0))
-                .bounds(x + 76, y + 17, 92, 14).build());
+        // 1. Whitelist / Blacklist Mode Button
+        this.listModeButton = this.addRenderableWidget(DarkButton.builder(getListModeText(), b -> sendButton(0))
+                .bounds(x + 46, y + 17, 36, 14).build());
+        this.listModeButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Режим списка: Белый / Чёрный")));
+
+        // 2. Filter Matching Mode Button (Exact / Fuzzy / Tag)
+        this.filterModeButton = this.addRenderableWidget(DarkButton.builder(getFilterModeText(), b -> sendButton(1))
+                .bounds(x + 84, y + 17, 40, 14).build());
+        this.filterModeButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Фильтрация: Точно / Нечётко / По тегам")));
+
+        // 3. Redstone Mode Button (Ignore / Signal / No Signal)
+        this.redstoneModeButton = this.addRenderableWidget(DarkButton.builder(getRedstoneModeText(), b -> sendButton(2))
+                .bounds(x + 126, y + 17, 44, 14).build());
+        this.redstoneModeButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Редстоун: Игнор / При сигнале / Без сигнала")));
     }
 
     @Override
     public void containerTick() {
         super.containerTick();
-        if (modeButton != null) {
-            modeButton.setMessage(getModeText());
+        if (listModeButton != null) {
+            listModeButton.setMessage(getListModeText());
+        }
+        if (filterModeButton != null) {
+            filterModeButton.setMessage(getFilterModeText());
+        }
+        if (redstoneModeButton != null) {
+            redstoneModeButton.setMessage(getRedstoneModeText());
         }
     }
 
-    private Component getModeText() {
+    private Component getListModeText() {
         return menu.isBlacklist()
-                ? Component.literal("Чёрный список")
-                : Component.literal("Белый список");
+                ? Component.literal("Чёрный")
+                : Component.literal("Белый");
+    }
+
+    private Component getFilterModeText() {
+        return Component.literal(io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.FilterMode.byId(menu.getFilterMode()).getShortName());
+    }
+
+    private Component getRedstoneModeText() {
+        return Component.literal(io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.RedstoneMode.byId(menu.getRedstoneMode()).getShortName());
     }
 
     private void sendButton(int buttonId) {

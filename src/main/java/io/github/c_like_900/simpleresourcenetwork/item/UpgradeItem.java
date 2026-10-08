@@ -83,6 +83,14 @@ public class UpgradeItem extends Item {
         tooltipAdder.accept(Component.literal("§7• Скорость: §fкаждые " + tier.getTickDelay() + " такта(ов)"));
         tooltipAdder.accept(Component.literal("§7• Передача: §e" + stackInfo));
         tooltipAdder.accept(Component.literal("§7• Буфер энергии: §6+" + String.format("%,d", tier.getEnergyBufferBonus()) + " FE"));
+        int drawerCap = switch (tier) {
+            case IRON -> 8_192;
+            case GOLD -> 32_768;
+            case DIAMOND -> 131_072;
+            case NETHERITE -> 524_288;
+            case END -> 2_097_152;
+        };
+        tooltipAdder.accept(Component.literal("§7• Ящик ресурсов: §b" + String.format("%,d", drawerCap) + " шт. §7(" + (drawerCap / 64) + " стак.)"));
         int discountPct = (int) Math.round(tier.getEnergyDiscount() * 100);
         if (discountPct > 0) {
             tooltipAdder.accept(Component.literal("§7• Энергия ретрансляторов: §a-" + discountPct + "%"));

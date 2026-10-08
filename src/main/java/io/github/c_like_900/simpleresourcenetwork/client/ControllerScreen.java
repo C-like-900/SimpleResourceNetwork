@@ -165,9 +165,9 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
 
         // 6 Upgrade Bays text:
         // Left Column (cardX = 8): text at X = 23
-        // Card 0: Energy Buffer
+        // Card 0: Energy Buffer & Drawer Core
         int bonus = menu.getEnergyBonus();
-        extractor.text(this.font, Component.literal("⚡ Буфер"), 23, 51, 0xFFFFCC33, false);
+        extractor.text(this.font, Component.literal("⚡ Буфер / Ящик"), 23, 51, 0xFFFFCC33, false);
         String energySub = bonus > 0 ? String.format("+%,d", bonus) : "50k FE";
         extractor.text(this.font, Component.literal(energySub), 23, 60, bonus > 0 ? 0xFFFFAA00 : 0xFF777788, false);
 

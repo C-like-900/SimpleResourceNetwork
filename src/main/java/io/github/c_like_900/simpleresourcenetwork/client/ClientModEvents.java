@@ -23,4 +23,8 @@ public class ClientModEvents {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkLinkerRenderer::onClientTick);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(TransceiverHudOverlay::onRenderGuiPost);
     }
+
+    public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities.STORAGE_DRAWER.get(), StorageDrawerRenderer::new);
+    }
 }

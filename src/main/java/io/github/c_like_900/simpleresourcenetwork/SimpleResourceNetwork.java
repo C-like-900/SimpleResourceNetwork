@@ -26,6 +26,7 @@ public class SimpleResourceNetwork {
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modEventBus);
 
         modEventBus.addListener(ClientModEvents::registerScreens);
+        modEventBus.addListener(ClientModEvents::registerRenderers);
         modEventBus.addListener(io.github.c_like_900.simpleresourcenetwork.network.payload.ModNetworking::registerPayloads);
         modEventBus.addListener(this::registerCapabilities);
         modEventBus.addListener(this::commonSetup);
@@ -42,6 +43,11 @@ public class SimpleResourceNetwork {
                 net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
                 ModBlockEntities.INTERFACE.get(),
                 (interfaceBe, side) -> net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(interfaceBe.getBufferInventory())
+        );
+        event.registerBlockEntity(
+                net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
+                ModBlockEntities.STORAGE_DRAWER.get(),
+                (drawerBe, side) -> drawerBe.getItemHandler()
         );
         event.registerBlockEntity(
                 net.neoforged.neoforge.capabilities.Capabilities.Energy.BLOCK,

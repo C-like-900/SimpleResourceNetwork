@@ -64,14 +64,34 @@ public class PatternStorageBlock extends Block implements EntityBlock {
         return InteractionResult.SUCCESS;
     }
 
-    @Override
-    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+    private void dropInventory(net.minecraft.world.level.LevelAccessor level, BlockPos pos) {
         BlockEntity be = level.getBlockEntity(pos);
-        if (be instanceof PatternStorageBlockEntity storageBe && !player.isCreative()) {
+        if (be instanceof PatternStorageBlockEntity storageBe && level instanceof Level lvl) {
             for (int i = 0; i < storageBe.getInventory().getSlots(); i++) {
                 ItemStack stack = storageBe.getInventory().getStackInSlot(i);
                 if (!stack.isEmpty()) {
-                    Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
+                    Containers.dropItemStack(lvl, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
+                    storageBe.getInventory().setStackInSlot(i, ItemStack.EMPTY);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void destroy(net.minecraft.world.level.LevelAccessor level, BlockPos pos, BlockState state) {
+        dropInventory(level, pos);
+        super.destroy(level, pos, state);
+    }
+
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        if (!player.isCreative()) {
+            dropInventory(level, pos);
+        } else {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof PatternStorageBlockEntity storageBe) {
+                for (int i = 0; i < storageBe.getInventory().getSlots(); i++) {
+                    storageBe.getInventory().setStackInSlot(i, ItemStack.EMPTY);
                 }
             }
         }

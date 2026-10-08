@@ -75,16 +75,34 @@ public class PatternTerminalBlock extends Block implements EntityBlock {
         return InteractionResult.SUCCESS;
     }
 
-    @Override
-    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+    private void dropInventory(net.minecraft.world.level.LevelAccessor level, BlockPos pos) {
         BlockEntity be = level.getBlockEntity(pos);
-        if (be instanceof PatternTerminalBlockEntity terminalBe && !player.isCreative()) {
+        if (be instanceof PatternTerminalBlockEntity terminalBe && level instanceof Level lvl) {
             if (!terminalBe.getInputPattern().isEmpty()) {
-                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, terminalBe.getInputPattern());
+                Containers.dropItemStack(lvl, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, terminalBe.getInputPattern());
                 terminalBe.setInputPattern(net.minecraft.world.item.ItemStack.EMPTY);
             }
             if (!terminalBe.getOutputPattern().isEmpty()) {
-                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, terminalBe.getOutputPattern());
+                Containers.dropItemStack(lvl, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, terminalBe.getOutputPattern());
+                terminalBe.setOutputPattern(net.minecraft.world.item.ItemStack.EMPTY);
+            }
+        }
+    }
+
+    @Override
+    public void destroy(net.minecraft.world.level.LevelAccessor level, BlockPos pos, BlockState state) {
+        dropInventory(level, pos);
+        super.destroy(level, pos, state);
+    }
+
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        if (!player.isCreative()) {
+            dropInventory(level, pos);
+        } else {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof PatternTerminalBlockEntity terminalBe) {
+                terminalBe.setInputPattern(net.minecraft.world.item.ItemStack.EMPTY);
                 terminalBe.setOutputPattern(net.minecraft.world.item.ItemStack.EMPTY);
             }
         }

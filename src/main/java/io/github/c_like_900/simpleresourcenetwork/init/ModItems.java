@@ -27,6 +27,7 @@ public class ModItems {
     public static final DeferredItem<BlockItem> WIRELESS_TRANSCEIVER = ITEMS.registerSimpleBlockItem(ModBlocks.WIRELESS_TRANSCEIVER);
     public static final DeferredItem<BlockItem> DIMENSIONAL_TRANSCEIVER = ITEMS.registerSimpleBlockItem(ModBlocks.DIMENSIONAL_TRANSCEIVER);
     public static final DeferredItem<BlockItem> PATTERN_STORAGE = ITEMS.registerSimpleBlockItem(ModBlocks.PATTERN_STORAGE);
+    public static final DeferredItem<BlockItem> STORAGE_DRAWER = ITEMS.registerSimpleBlockItem(ModBlocks.STORAGE_DRAWER);
     public static final DeferredItem<BlockItem> CRAFTING_CABLE = ITEMS.registerSimpleBlockItem(ModBlocks.CRAFTING_CABLE);
 
     // Tools

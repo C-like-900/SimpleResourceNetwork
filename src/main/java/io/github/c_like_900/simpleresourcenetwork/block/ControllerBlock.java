@@ -105,14 +105,33 @@ public class ControllerBlock extends Block implements EntityBlock {
                 : null;
     }
 
-    @Override
-    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, net.minecraft.world.entity.player.Player player) {
+    private void dropInventory(net.minecraft.world.level.LevelAccessor level, BlockPos pos) {
         BlockEntity be = level.getBlockEntity(pos);
-        if (be instanceof ControllerBlockEntity controllerBe && !player.isCreative()) {
+        if (be instanceof ControllerBlockEntity controllerBe && level instanceof Level lvl) {
             for (int i = 0; i < controllerBe.getUpgradeInventory().getSlots(); i++) {
                 net.minecraft.world.item.ItemStack stack = controllerBe.getUpgradeInventory().getStackInSlot(i);
                 if (!stack.isEmpty()) {
-                    net.minecraft.world.Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
+                    net.minecraft.world.Containers.dropItemStack(lvl, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
+                    controllerBe.getUpgradeInventory().setStackInSlot(i, net.minecraft.world.item.ItemStack.EMPTY);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void destroy(net.minecraft.world.level.LevelAccessor level, BlockPos pos, BlockState state) {
+        dropInventory(level, pos);
+        super.destroy(level, pos, state);
+    }
+
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, net.minecraft.world.entity.player.Player player) {
+        if (!player.isCreative()) {
+            dropInventory(level, pos);
+        } else {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof ControllerBlockEntity controllerBe) {
+                for (int i = 0; i < controllerBe.getUpgradeInventory().getSlots(); i++) {
                     controllerBe.getUpgradeInventory().setStackInSlot(i, net.minecraft.world.item.ItemStack.EMPTY);
                 }
             }

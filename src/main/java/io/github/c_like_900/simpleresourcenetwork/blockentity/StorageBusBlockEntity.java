@@ -41,6 +41,7 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
     private ResourceNetwork network;
     private int priority = 0;
     private boolean isBlacklist = false;
+    private int filterMode = 0;
 
     protected final ContainerData priorityData = new ContainerData() {
         @Override
@@ -49,18 +50,21 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
                 case 0 -> priority & 0xFFFF;
                 case 1 -> (priority >> 16) & 0xFFFF;
                 case 2 -> isBlacklist ? 1 : 0;
+                case 3 -> filterMode;
                 default -> 0;
             };
         }
 
         @Override
         public void set(int index, int value) {
-            // Updated from server
+            if (index == 3) {
+                filterMode = value;
+            }
         }
 
         @Override
         public int getCount() {
-            return 3;
+            return 4;
         }
     };
 
@@ -105,6 +109,15 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         setChanged();
     }
 
+    public int getFilterMode() {
+        return filterMode;
+    }
+
+    public void setFilterMode(int filterMode) {
+        this.filterMode = filterMode;
+        setChanged();
+    }
+
     private boolean matchesFilter(ItemStack stack) {
         boolean hasAnyFilter = false;
         boolean matched = false;
@@ -112,8 +125,8 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
             ItemStack filter = filterInventory.getStackInSlot(i);
             if (!filter.isEmpty()) {
                 hasAnyFilter = true;
-                if (ItemStack.isSameItemSameComponents(filter, stack) ||
-                    (filter.isComponentsPatchEmpty() && stack.is(filter.getItem()))) {
+                if (io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.matches(
+                        filter, stack, io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.FilterMode.byId(filterMode))) {
                     matched = true;
                     break;
                 }
@@ -214,6 +227,7 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         super.saveAdditional(output);
         output.putInt("Priority", priority);
         output.putBoolean("IsBlacklist", isBlacklist);
+        output.putInt("FilterMode", filterMode);
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack stack = filterInventory.getStackInSlot(i);
             if (!stack.isEmpty()) {
@@ -227,6 +241,7 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         super.loadAdditional(input);
         this.priority = input.getIntOr("Priority", 0);
         this.isBlacklist = input.getBooleanOr("IsBlacklist", false);
+        this.filterMode = input.getIntOr("FilterMode", 0);
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack stack = input.read("Filter_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
             filterInventory.setStackInSlot(i, stack);

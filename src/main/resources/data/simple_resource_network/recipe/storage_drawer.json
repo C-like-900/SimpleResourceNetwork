@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:chest",
+    "R": "minecraft:redstone",
+    "B": "simple_resource_network:cable"
+  },
+  "pattern": [
+    "IRI",
+    "ICI",
+    "IBI"
+  ],
+  "result": {
+    "id": "simple_resource_network:storage_drawer"
+  }
+}

@@ -80,6 +80,15 @@ public class CrafterBlock extends Block implements EntityBlock {
     }
 
     @Override
+    public void destroy(net.minecraft.world.level.LevelAccessor level, BlockPos pos, BlockState state) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof CrafterBlockEntity crafterBe) {
+            crafterBe.dropContents();
+        }
+        super.destroy(level, pos, state);
+    }
+
+    @Override
     public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof CrafterBlockEntity crafterBe) {
@@ -87,6 +96,12 @@ public class CrafterBlock extends Block implements EntityBlock {
                 crafterBe.dropContents();
             } else {
                 crafterBe.cancelCraft();
+                for (int i = 0; i < crafterBe.getPatternInventory().getSlots(); i++) {
+                    crafterBe.getPatternInventory().setStackInSlot(i, ItemStack.EMPTY);
+                }
+                for (int i = 0; i < crafterBe.getReturnInventory().getSlots(); i++) {
+                    crafterBe.getReturnInventory().setStackInSlot(i, ItemStack.EMPTY);
+                }
             }
         }
         return super.playerWillDestroy(level, pos, state, player);

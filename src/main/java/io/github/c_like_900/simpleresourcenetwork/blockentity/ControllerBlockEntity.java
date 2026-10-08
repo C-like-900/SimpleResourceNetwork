@@ -265,6 +265,20 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return 0;
     }
 
+    public int getStorageDrawerCapacity() {
+        ItemStack stack = upgradeInventory.getStackInSlot(0);
+        if (stack.getItem() instanceof UpgradeItem upgrade) {
+            return switch (upgrade.getTier()) {
+                case IRON -> 8_192;
+                case GOLD -> 32_768;
+                case DIAMOND -> 131_072;
+                case NETHERITE -> 524_288;
+                case END -> 2_097_152;
+            };
+        }
+        return 2_048;
+    }
+
     public double getEnergyDiscount() {
         return 0.0;
     }

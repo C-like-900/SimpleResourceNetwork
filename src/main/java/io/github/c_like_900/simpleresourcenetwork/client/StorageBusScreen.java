@@ -12,7 +12,8 @@ import net.minecraft.world.entity.player.Inventory;
  * Allows setting storage priority (-10, -1, +1, +10) and configuring filter items.
  */
 public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
-    private DarkButton modeButton;
+    private DarkButton listModeButton;
+    private DarkButton filterModeButton;
 
     public StorageBusScreen(StorageBusMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, 176, 178);
@@ -35,23 +36,35 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
         this.addRenderableWidget(DarkButton.builder(Component.literal("+10"), b -> sendButton(3))
                 .bounds(x + 139, y + 27, 30, 14).build());
 
-        // Mode Button (width = 162, perfectly aligned with slots from x + 7 to x + 169)
-        this.modeButton = this.addRenderableWidget(DarkButton.builder(getModeText(), b -> sendButton(4))
-                .bounds(x + 7, y + 44, 162, 14).build());
+        // Mode Buttons (aligned with slots from x + 7 to x + 169)
+        this.listModeButton = this.addRenderableWidget(DarkButton.builder(getListModeText(), b -> sendButton(4))
+                .bounds(x + 7, y + 44, 78, 14).build());
+        this.listModeButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Режим списка: Белый / Чёрный")));
+
+        this.filterModeButton = this.addRenderableWidget(DarkButton.builder(getFilterModeText(), b -> sendButton(5))
+                .bounds(x + 89, y + 44, 80, 14).build());
+        this.filterModeButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Фильтрация: Точно / Нечётко / По тегам")));
     }
 
     @Override
     public void containerTick() {
         super.containerTick();
-        if (modeButton != null) {
-            modeButton.setMessage(getModeText());
+        if (listModeButton != null) {
+            listModeButton.setMessage(getListModeText());
+        }
+        if (filterModeButton != null) {
+            filterModeButton.setMessage(getFilterModeText());
         }
     }
 
-    private Component getModeText() {
+    private Component getListModeText() {
         return menu.isBlacklist()
-                ? Component.literal("Режим: Чёрный список")
-                : Component.literal("Режим: Белый список");
+                ? Component.literal("Чёрный список")
+                : Component.literal("Белый список");
+    }
+
+    private Component getFilterModeText() {
+        return Component.literal("Режим: " + io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.FilterMode.byId(menu.getFilterMode()).getShortName());
     }
 
     private void sendButton(int buttonId) {

@@ -23,7 +23,7 @@ public class StorageBusMenu extends AbstractContainerMenu {
     public StorageBusMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory,
                 (StorageBusBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()),
-                new SimpleContainerData(3));
+                new SimpleContainerData(4));
     }
 
     // Server constructor
@@ -79,11 +79,18 @@ public class StorageBusMenu extends AbstractContainerMenu {
         return data.get(2) == 1;
     }
 
+    public int getFilterMode() {
+        return data.get(3);
+    }
+
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (blockEntity != null) {
             if (id == 4) {
                 blockEntity.setBlacklist(!blockEntity.isBlacklist());
+                return true;
+            } else if (id == 5) {
+                blockEntity.setFilterMode((blockEntity.getFilterMode() + 1) % 3);
                 return true;
             }
             int current = blockEntity.getPriority();

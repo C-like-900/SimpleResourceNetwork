@@ -12,6 +12,7 @@
   "block.simple_resource_network.wireless_transceiver": "Wireless Network Transceiver",
   "block.simple_resource_network.dimensional_transceiver": "Dimensional Network Transceiver",
   "block.simple_resource_network.pattern_storage": "Pattern Vault",
+  "block.simple_resource_network.storage_drawer": "Resource Drawer",
   "block.simple_resource_network.crafting_cable": "Crafting Pipe",
 
   "itemGroup.simple_resource_network": "Simple Resource Network",

@@ -41,21 +41,32 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
     private ResourceNetwork network;
     private int tickCount = 0;
     private boolean isBlacklist = false;
+    private int redstoneMode = 0;
+    private int filterMode = 0;
 
     protected final net.minecraft.world.inventory.ContainerData dataAccess = new net.minecraft.world.inventory.ContainerData() {
         @Override
         public int get(int index) {
-            return isBlacklist ? 1 : 0;
+            return switch (index) {
+                case 0 -> isBlacklist ? 1 : 0;
+                case 1 -> redstoneMode;
+                case 2 -> filterMode;
+                default -> 0;
+            };
         }
 
         @Override
         public void set(int index, int value) {
-            isBlacklist = (value != 0);
+            switch (index) {
+                case 0 -> isBlacklist = (value != 0);
+                case 1 -> redstoneMode = value;
+                case 2 -> filterMode = value;
+            }
         }
 
         @Override
         public int getCount() {
-            return 1;
+            return 3;
         }
     };
 
@@ -76,6 +87,34 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
         setChanged();
     }
 
+    public int getRedstoneMode() {
+        return redstoneMode;
+    }
+
+    public void setRedstoneMode(int redstoneMode) {
+        this.redstoneMode = redstoneMode;
+        setChanged();
+    }
+
+    public int getFilterMode() {
+        return filterMode;
+    }
+
+    public void setFilterMode(int filterMode) {
+        this.filterMode = filterMode;
+        setChanged();
+    }
+
+    public boolean isRedstoneActive() {
+        if (level == null) return false;
+        boolean signal = level.hasNeighborSignal(worldPosition);
+        return switch (redstoneMode) {
+            case 1 -> signal;
+            case 2 -> !signal;
+            default -> true;
+        };
+    }
+
     @Override
     public boolean canConnectOnSide(Direction side) {
         Direction facing = getBlockState().getValue(ImportBusBlock.FACING);
@@ -85,6 +124,7 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
     public void serverTick() {
         if (level == null || level.isClientSide()) return;
         if (getNetwork() == null || !getNetwork().isActive()) return;
+        if (!isRedstoneActive()) return;
 
         ControllerBlockEntity controller = network.getController();
         int interval = controller != null ? controller.getImportInterval() : 20;
@@ -140,7 +180,8 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
             ItemStack filter = filterInventory.getStackInSlot(i);
             if (!filter.isEmpty()) {
                 hasAnyFilter = true;
-                if (ItemStack.isSameItemSameComponents(filter, stack)) {
+                if (io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.matches(
+                        filter, stack, io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.FilterMode.byId(filterMode))) {
                     matched = true;
                     break;
                 }
@@ -186,6 +227,8 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putBoolean("IsBlacklist", isBlacklist);
+        output.putInt("RedstoneMode", redstoneMode);
+        output.putInt("FilterMode", filterMode);
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack stack = filterInventory.getStackInSlot(i);
             if (!stack.isEmpty()) {
@@ -198,6 +241,8 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
         this.isBlacklist = input.getBooleanOr("IsBlacklist", false);
+        this.redstoneMode = input.getIntOr("RedstoneMode", 0);
+        this.filterMode = input.getIntOr("FilterMode", 0);
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack stack = input.read("Filter_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
             filterInventory.setStackInSlot(i, stack);

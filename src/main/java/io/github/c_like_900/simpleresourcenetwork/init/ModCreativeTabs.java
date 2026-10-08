@@ -34,6 +34,7 @@ public class ModCreativeTabs {
                         output.accept(ModBlocks.WIRELESS_TRANSCEIVER.get());
                         output.accept(ModBlocks.DIMENSIONAL_TRANSCEIVER.get());
                         output.accept(ModBlocks.PATTERN_STORAGE.get());
+                        output.accept(ModBlocks.STORAGE_DRAWER.get());
                         output.accept(ModBlocks.CRAFTING_CABLE.get());
 
                         // Global Network Upgrades

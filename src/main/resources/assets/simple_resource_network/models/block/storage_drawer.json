@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "particle": "simple_resource_network:block/casing",
+    "top": "simple_resource_network:block/casing",
+    "front": "simple_resource_network:block/storage_drawer_front",
+    "side": "simple_resource_network:block/casing"
+  }
+}

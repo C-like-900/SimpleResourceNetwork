@@ -12,6 +12,7 @@
   "block.simple_resource_network.wireless_transceiver": "Сетевой ретранслятор",
   "block.simple_resource_network.dimensional_transceiver": "Межпространственный ретранслятор",
   "block.simple_resource_network.pattern_storage": "Хранилище шаблонов",
+  "block.simple_resource_network.storage_drawer": "Хранилище ресурсов",
   "block.simple_resource_network.crafting_cable": "Труба для крафта",
 
   "itemGroup.simple_resource_network": "Simple Resource Network",

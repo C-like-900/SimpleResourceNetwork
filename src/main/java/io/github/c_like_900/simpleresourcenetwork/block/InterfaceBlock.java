@@ -38,13 +38,34 @@ public class InterfaceBlock extends Block implements EntityBlock {
         }
     }
 
+    private void dropInventory(net.minecraft.world.level.LevelAccessor level, BlockPos pos) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof InterfaceBlockEntity interfaceBe && level instanceof Level lvl) {
+            for (int i = 0; i < interfaceBe.getBufferInventory().getContainerSize(); i++) {
+                net.minecraft.world.item.ItemStack stack = interfaceBe.getBufferInventory().getItem(i);
+                if (!stack.isEmpty()) {
+                    Containers.dropItemStack(lvl, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
+                    interfaceBe.getBufferInventory().setItem(i, net.minecraft.world.item.ItemStack.EMPTY);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void destroy(net.minecraft.world.level.LevelAccessor level, BlockPos pos, BlockState state) {
+        dropInventory(level, pos);
+        super.destroy(level, pos, state);
+    }
+
     @Override
     public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
-        BlockEntity be = level.getBlockEntity(pos);
-        if (be instanceof InterfaceBlockEntity interfaceBe) {
-            if (!player.isCreative()) {
+        if (!player.isCreative()) {
+            dropInventory(level, pos);
+        } else {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof InterfaceBlockEntity interfaceBe) {
                 for (int i = 0; i < interfaceBe.getBufferInventory().getContainerSize(); i++) {
-                    Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, interfaceBe.getBufferInventory().getItem(i));
+                    interfaceBe.getBufferInventory().setItem(i, net.minecraft.world.item.ItemStack.EMPTY);
                 }
             }
         }
