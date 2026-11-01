@@ -14,6 +14,11 @@ public class ModDataComponents {
     public static final DeferredRegister<DataComponentType<?>> DATA_COMPONENTS =
             DeferredRegister.create(Registries.DATA_COMPONENT_TYPE, SimpleResourceNetwork.MODID);
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<io.github.c_like_900.simpleresourcenetwork.progression.ControllerData>> CONTROLLER_DATA =
+            DATA_COMPONENTS.register("controller_data", () -> DataComponentType.<io.github.c_like_900.simpleresourcenetwork.progression.ControllerData>builder()
+                    .persistent(io.github.c_like_900.simpleresourcenetwork.progression.ControllerData.CODEC)
+                    .networkSynchronized(io.github.c_like_900.simpleresourcenetwork.progression.ControllerData.STREAM_CODEC).build());
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<PatternData>> PATTERN_DATA =
             DATA_COMPONENTS.register("pattern_data", () ->
                     DataComponentType.<PatternData>builder()

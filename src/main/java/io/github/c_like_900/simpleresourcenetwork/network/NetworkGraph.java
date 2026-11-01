@@ -112,7 +112,8 @@ public class NetworkGraph {
 
                 // 2. Traverse wireless / dimensional links
                 if (currentBe instanceof WirelessTransceiverBlockEntity transceiver) {
-                    for (WirelessTarget target : transceiver.resolveTargets(server)) {
+                    int range = rootBe instanceof ControllerBlockEntity root ? root.getWirelessRange() : 16;
+                    for (WirelessTarget target : transceiver.resolveTargets(server, range)) {
                         if (target != null && target.level().isLoaded(target.pos())) {
                             BlockEntity targetBe = target.level().getBlockEntity(target.pos());
                             if (targetBe instanceof WirelessTransceiverBlockEntity targetTransceiver) {

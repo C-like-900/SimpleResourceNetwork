@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": ["IGI", "RCR", "III"],
+  "key": {"I": "minecraft:iron_ingot", "G": "minecraft:glass_pane", "R": "minecraft:redstone", "C": "simple_resource_network:cable"},
+  "result": {"id": "simple_resource_network:monitor", "count": 4}
+}

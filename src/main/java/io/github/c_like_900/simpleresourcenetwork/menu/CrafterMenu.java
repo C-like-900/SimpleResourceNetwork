@@ -26,6 +26,8 @@ import net.neoforged.neoforge.items.SlotItemHandler;
  * - 9 Player hotbar slots (9x1, x=7, y=210)
  */
 public class CrafterMenu extends AbstractContainerMenu {
+    public static final int LOCAL_PATTERN_SLOTS = 27;
+    public static final int DATA_COUNT = 6;
     private final CrafterBlockEntity blockEntity;
     private final ContainerData data;
     private final Container activeCraftContainer = new SimpleContainer(1);
@@ -37,7 +39,7 @@ public class CrafterMenu extends AbstractContainerMenu {
     public CrafterMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory,
                 (CrafterBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()),
-                new SimpleContainerData(5),
+                new SimpleContainerData(DATA_COUNT),
                 readReferencedPatterns(extraData));
     }
 
@@ -81,12 +83,19 @@ public class CrafterMenu extends AbstractContainerMenu {
                 this.addSlot(new SlotItemHandler(blockEntity.getPatternInventory(), slotIndex, 8 + col * 18, 51 + row * 18) {
                     @Override
                     public boolean mayPlace(ItemStack stack) {
-                        return stack.is(ModItems.CRAFTING_PATTERN.get());
+                        // The client block entity has no network. Use the server-synced capacity for click prediction.
+                        return slotIndex < getActivePatternSlots() && stack.is(ModItems.CRAFTING_PATTERN.get());
                     }
 
                     @Override
                     public int getMaxStackSize() {
                         return 1;
+                    }
+
+                    @Override
+                    public int getMaxStackSize(ItemStack stack) {
+                        // Keep both placement checks tied to the synchronized menu capacity.
+                        return mayPlace(stack) ? 1 : 0;
                     }
                 });
             }
@@ -125,6 +134,20 @@ public class CrafterMenu extends AbstractContainerMenu {
 
     public CrafterBlockEntity getBlockEntity() {
         return blockEntity;
+    }
+
+    public boolean isLocalPatternSlot(Slot slot) {
+        return slot != null && slot.index >= 0 && slot.index < LOCAL_PATTERN_SLOTS
+                && this.slots.get(slot.index) == slot;
+    }
+
+    public int getActivePatternSlots() {
+        int synchronizedLimit=data.get(5);
+        return synchronizedLimit<=0?9:Math.min(synchronizedLimit,LOCAL_PATTERN_SLOTS);
+    }
+
+    public boolean isLocalPatternSlotOpen(Slot slot) {
+        return isLocalPatternSlot(slot) && slot.index < getActivePatternSlots();
     }
 
     public int getProgress() {
@@ -206,7 +229,7 @@ public class CrafterMenu extends AbstractContainerMenu {
             // From Player Inventory (37..72)
             else {
                 if (stackInSlot.is(ModItems.CRAFTING_PATTERN.get())) {
-                    if (!this.moveItemStackTo(stackInSlot, 0, 27, false)) {
+                    if (!this.moveItemStackTo(stackInSlot, 0, getActivePatternSlots(), false)) {
                         return ItemStack.EMPTY;
                     }
                 } else if (!this.moveItemStackTo(stackInSlot, 28, 37, false)) {
@@ -268,7 +291,7 @@ public class CrafterMenu extends AbstractContainerMenu {
     }
 
     public void setReferencedPage(int page) {
-        this.referencedPage = Math.max(0, page);
+        this.referencedPage = Math.clamp(page,0,Math.max(0,(referencedPatterns.size()-1)/LOCAL_PATTERN_SLOTS));
     }
 
     @Override

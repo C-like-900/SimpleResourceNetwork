@@ -6,6 +6,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 import java.util.*;
@@ -42,7 +43,7 @@ public class ResourceNetwork {
     }
 
     public io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity getController() {
-        if (level != null) {
+        if (level != null && level.isLoaded(controllerPos)) {
             net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(controllerPos);
             if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity controller) {
                 return controller;
@@ -81,6 +82,16 @@ public class ResourceNetwork {
         return Math.max(1, count);
     }
 
+    /** Sum drawer upkeep before rounding: a fractional saving applies across every drawer. */
+    public double getFunctionalEnergyDrain() {
+        int drawers = 0;
+        for (INetworkNode node : allNodes) {
+            if (node instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.StorageDrawerBlockEntity) drawers++;
+        }
+        var controller = getController();
+        double discount = controller == null ? 0.0 : controller.getDrawerEnergyDiscount();
+        return io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentEnergy.nodeDrain(getFunctionalNodeCount(), drawers, discount);
+    }
     public int getWirelessDrain() {
         int total = 0;
         Set<String> processedLinks = new HashSet<>();
@@ -689,6 +700,88 @@ public class ResourceNetwork {
     }
 
     /**
+     * Pays an entire server-provided controller upgrade cost, or pays nothing.
+     * Unlike extractItem, this always requires exact components and never commits
+     * a partial result. The caller must validate the menu, upgrade and current level.
+     */
+    public boolean consumeUpgradeCost(List<ItemStack> costs, boolean simulate) {
+        if (!canAccessUpgradeResources() || costs == null || costs.size() > 128) return false;
+        List<AtomicResourcePayment.Requirement<ItemResource>> requirements = new ArrayList<>();
+        for (ItemStack cost : costs) {
+            if (cost == null || cost.isEmpty() || cost.getCount() <= 0) return false;
+            requirements.add(new AtomicResourcePayment.Requirement<>(ItemResource.of(cost), cost.getCount()));
+        }
+        List<AtomicResourcePayment.Source<ItemResource>> sources;
+        try {
+            sources = upgradePaymentSources();
+        } catch (RuntimeException unavailableHandler) {
+            return false;
+        }
+        return AtomicResourcePayment.consume(requirements, sources, simulate);
+    }
+
+    /** Exact, server-side availability for upgrade GUI costs, including interface buffers. */
+    public int getUpgradeResourceCount(ItemStack target) {
+        if (!canAccessUpgradeResources() || target == null || target.isEmpty()) return 0;
+        List<AtomicResourcePayment.Source<ItemResource>> sources;
+        try {
+            sources = upgradePaymentSources();
+        } catch (RuntimeException unavailableHandler) {
+            return 0;
+        }
+        return AtomicResourcePayment.count(sources, ItemResource.of(target));
+    }
+
+    /** Monitor-only count of an item type, including all components and interface buffers. */
+    public long getMonitorItemCount(net.minecraft.resources.Identifier itemId) {
+        if (!canAccessUpgradeResources() || itemId == null
+                || !net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(itemId)) return 0;
+        var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(itemId);
+        if (item == net.minecraft.world.item.Items.AIR) return 0;
+        List<AtomicResourcePayment.Source<ItemResource>> sources;
+        try {
+            sources = upgradePaymentSources();
+        } catch (RuntimeException unavailableHandler) {
+            return 0;
+        }
+        return AtomicResourcePayment.countMatching(sources, resource -> resource.getItem() == item);
+    }
+
+    private boolean canAccessUpgradeResources() {
+        return active && level != null && !level.isClientSide() && level.getServer() != null
+                && level.getServer().isSameThread() && level.isLoaded(controllerPos) && getController() != null;
+    }
+
+    private record InventoryLocation(Level level, BlockPos canonicalPos) {}
+
+    private List<AtomicResourcePayment.Source<ItemResource>> upgradePaymentSources() {
+        Map<InventoryLocation, List<AtomicResourcePayment.Source<ItemResource>>> inventories = new LinkedHashMap<>();
+        for (IStorageNode node : storageNodes) {
+            if (node.getNetwork() != this || node.getLevel() == null
+                    || !node.getLevel().isLoaded(node.getBlockPos())) continue;
+            ResourceHandler<ItemResource> handler = node.getItemHandler();
+            if (handler == null) continue;
+            BlockPos canonicalPos = node.getCanonicalTargetPos();
+            InventoryLocation inventory = new InventoryLocation(node.getLevel(),
+                    canonicalPos != null ? canonicalPos : node.getBlockPos());
+            inventories.computeIfAbsent(inventory, ignored -> new ArrayList<>()).add(
+                    new AtomicResourcePayment.Source<>(handler, resource -> node.canExtract(resource.toStack())));
+        }
+        for (var iface : interfaces) {
+            if (iface == null || iface.isRemoved() || iface.getNetwork() != this || iface.getLevel() == null
+                    || !iface.getLevel().isLoaded(iface.getBlockPos())) continue;
+            InventoryLocation inventory = new InventoryLocation(iface.getLevel(), iface.getBlockPos());
+            inventories.computeIfAbsent(inventory, ignored -> new ArrayList<>()).add(
+                    new AtomicResourcePayment.Source<>(VanillaContainerWrapper.of(iface.getBufferInventory()), resource -> true));
+        }
+        // Different faces may expose different subsets of one inventory. Retain
+        // those views rather than treating the first face as the whole container.
+        // The shared transaction sees already-decreased backing amounts, including
+        // through aliases; repeated handler objects are additionally deduplicated.
+        return inventories.values().stream().flatMap(Collection::stream).toList();
+    }
+
+    /**
      * Aggregates all unique items available in connected storage nodes.
      * Merges stacks of identical items into larger counts.
      * Deduplicates multiple storage buses connected to the same container or double chest.
@@ -697,11 +790,11 @@ public class ResourceNetwork {
         if (!active) return Collections.emptyList();
 
         Map<ItemKey, ItemStack> merged = new LinkedHashMap<>();
-        Set<BlockPos> visitedInventories = new HashSet<>();
+        Set<InventoryLocation> visitedInventories = new HashSet<>();
 
         for (IStorageNode node : storageNodes) {
             BlockPos canonical = node.getCanonicalTargetPos();
-            if (canonical != null && !visitedInventories.add(canonical)) {
+            if (canonical != null && !visitedInventories.add(new InventoryLocation(node.getLevel(), canonical))) {
                 continue; // Skip duplicate storage bus attached to the same container / double chest
             }
 
@@ -733,11 +826,11 @@ public class ResourceNetwork {
         if (!active || stack.isEmpty()) return stack;
 
         ItemStack remaining = stack.copy();
-        Set<BlockPos> visitedInventories = new HashSet<>();
+        Set<InventoryLocation> visitedInventories = new HashSet<>();
 
         for (IStorageNode node : storageNodes) {
             BlockPos canonical = node.getCanonicalTargetPos();
-            if (canonical != null && !visitedInventories.add(canonical)) {
+            if (canonical != null && !visitedInventories.add(new InventoryLocation(node.getLevel(), canonical))) {
                 continue;
             }
 
@@ -762,12 +855,12 @@ public class ResourceNetwork {
         int needed = amount;
         ItemStack extractedTotal = ItemStack.EMPTY;
         ItemResource targetResource = ItemResource.of(target);
-        Set<BlockPos> visitedInventories = new HashSet<>();
+        Set<InventoryLocation> visitedInventories = new HashSet<>();
 
         try (Transaction tx = Transaction.openRoot()) {
             for (IStorageNode node : storageNodes) {
                 BlockPos canonical = node.getCanonicalTargetPos();
-                if (canonical != null && !visitedInventories.add(canonical)) {
+                if (canonical != null && !visitedInventories.add(new InventoryLocation(node.getLevel(), canonical))) {
                     continue;
                 }
 

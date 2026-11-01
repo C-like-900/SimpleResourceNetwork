@@ -19,6 +19,12 @@ java {
     }
 }
 
+// NeoForm's helper tasks otherwise request Java 21 even for this Java 25 Minecraft version.
+tasks.withType(net.neoforged.nfrtgradle.NeoFormRuntimeTask).configureEach {
+    javaExecutable = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+            .map { it.executablePath.asFile.absolutePath }
+}
+
 neoForge {
     version = project.neo_forge_version
 
@@ -46,6 +52,9 @@ neoForge {
 }
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
+// ModDev attaches the Minecraft development classpath to main; regression suites need the same API.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
 
 tasks.withType(ProcessResources).configureEach {
     var replaceProperties = [
@@ -59,5 +68,83 @@ tasks.withType(ProcessResources).configureEach {
     inputs.properties replaceProperties
     filesMatching(['META-INF/neoforge.mods.toml']) {
         expand replaceProperties + [project: project]
+    }
+}
+
+// Executable regression suites use the actual NeoForge transaction/codec implementation, without a test-engine dependency.
+tasks.named('test') { failOnNoDiscoveredTests = false }
+def regressionMains = [
+        'network.AtomicResourcePaymentTest',
+        'progression.ControllerDataTest',
+        'monitor.MonitorPanelLayoutTest',
+        'monitor.MonitorSettingsTest',
+        'monitor.MonitorTextLayoutTest',
+        'menu.PatternStoragePaginationTest',
+        'menu.PatternTerminalLayoutTest',
+        'monitor.MonitorScaleTest',
+        'monitor.MonitorNavigationTest',
+        'util.DrawerDisplayTest',
+        'filter.TerminalFilterTest'
+]
+regressionMains.each { suite ->
+    def suiteName = suite.substring(suite.lastIndexOf('.') + 1)
+    tasks.register("run${suiteName}", JavaExec) {
+        dependsOn tasks.named('testClasses')
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "io.github.c_like_900.simpleresourcenetwork.${suite}"
+        workingDir = projectDir
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    }
+    tasks.named('check') { dependsOn "run${suiteName}" }
+}
+
+// Opt-in real-server regression mod. Its classes/resources never enter the released JAR.
+if (providers.gradleProperty('srnIntegration').isPresent()) {
+    def integration = sourceSets.create('integrationTestMod') {
+        java.srcDir 'src/testIntegration/java'
+        resources.srcDir 'src/testIntegration/resources'
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    def testMod = neoForge.mods.create('srn_smoke_test') { sourceSet integration }
+    neoForge.runs.server.gameDirectory.set(layout.projectDirectory.dir('Temp ChatGPT/server-smoke'))
+    neoForge.runs.server.loadedMods.set([neoForge.mods.getByName(mod_id), testMod])
+    tasks.named('runServer', JavaExec) {
+        dependsOn tasks.named('integrationTestModClasses')
+        jvmArgs '-Djava.awt.headless=true'
+        maxHeapSize = '2G'
+        standardInput = new ByteArrayInputStream('stop\n'.getBytes('UTF-8'))
+        doFirst { file('Temp ChatGPT/server-smoke/integration-result.txt').delete() }
+        doLast {
+            def result = file('Temp ChatGPT/server-smoke/integration-result.txt')
+            if (!result.isFile() || !result.getText('UTF-8').startsWith('PASS:')) {
+                throw new GradleException('Server integration checks failed; inspect Temp ChatGPT/server-smoke/integration-result.txt')
+            }
+        }
+    }
+}
+
+// Real client API regression checks in a disposable world; no desktop input automation.
+if (providers.gradleProperty('srnClientIntegration').isPresent()) {
+    def clientIntegration = sourceSets.create('clientTestMod') {
+        java.srcDir 'src/testClient/java'
+        resources.srcDir 'src/testClient/resources'
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    def clientTestMod = neoForge.mods.create('srn_client_smoke') { sourceSet clientIntegration }
+    neoForge.runs.client.gameDirectory.set(layout.projectDirectory.dir('Temp ChatGPT/client-smoke'))
+    neoForge.runs.client.loadedMods.set([neoForge.mods.getByName(mod_id), clientTestMod])
+    neoForge.runs.client.programArguments.addAll('--quickPlaySingleplayer', 'SRN GUI Smoke', '--width', '1280', '--height', '900')
+    tasks.named('runClient', JavaExec) {
+        dependsOn tasks.named('clientTestModClasses')
+        maxHeapSize = '3G'
+        doFirst { file('Temp ChatGPT/client-smoke/client-result.txt').delete() }
+        doLast {
+            def result = file('Temp ChatGPT/client-smoke/client-result.txt')
+            if (!result.isFile() || !result.getText('UTF-8').startsWith('PASS:')) {
+                throw new GradleException('Client checks failed; inspect Temp ChatGPT/client-smoke/client-result.txt and logs')
+            }
+        }
     }
 }

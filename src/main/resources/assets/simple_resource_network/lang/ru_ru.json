@@ -1,10 +1,14 @@
 {
+  "gui.simple_resource_network.terminal_crafting": "Крафт 3×3",
+  "gui.simple_resource_network.terminal_tab.resources": "Ресурсы и крафт",
+  "gui.simple_resource_network.terminal_tab.patterns": "Кодирование шаблонов",
+  "gui.simple_resource_network.terminal_tab.jobs": "Текущие заказы",
   "block.simple_resource_network.controller": "Контроллер сети",
   "block.simple_resource_network.cable": "Сетевая труба",
   "block.simple_resource_network.storage_bus": "Шина хранения",
   "block.simple_resource_network.import_bus": "Шина импорта",
   "block.simple_resource_network.export_bus": "Шина экспорта",
-  "block.simple_resource_network.grid": "Терминал сети",
+  "block.simple_resource_network.grid": "Терминал",
   "block.simple_resource_network.pattern_terminal": "Стол кодирования шаблонов",
   "block.simple_resource_network.crafter": "Поставщик шаблонов",
   "block.simple_resource_network.autocraft_terminal": "Терминал автокрафта",
@@ -14,11 +18,21 @@
   "block.simple_resource_network.pattern_storage": "Хранилище шаблонов",
   "block.simple_resource_network.storage_drawer": "Хранилище ресурсов",
   "block.simple_resource_network.crafting_cable": "Труба для крафта",
-
   "itemGroup.simple_resource_network": "Simple Resource Network",
-
   "gui.simple_resource_network.grid": "Терминал",
   "gui.simple_resource_network.controller": "Контроллер сети",
+  "gui.simple_resource_network.controller.buffer": "Буфер / ящики",
+  "gui.simple_resource_network.controller.import": "Импорт",
+  "gui.simple_resource_network.controller.export": "Экспорт",
+  "gui.simple_resource_network.controller.crafters": "Крафтеры",
+  "gui.simple_resource_network.controller.interfaces": "Интерфейсы",
+  "gui.simple_resource_network.controller.transceivers": "Связь",
+  "gui.simple_resource_network.controller.active": "Активна",
+  "gui.simple_resource_network.controller.no_energy": "Нет энергии",
+  "gui.simple_resource_network.controller.conflict": "Конфликт контроллеров",
+  "gui.simple_resource_network.controller.disconnected": "Не подключено",
+  "gui.simple_resource_network.controller.device_count": "%s шт.",
+  "gui.simple_resource_network.controller.link_summary": "%s · −%s%%",
   "gui.simple_resource_network.storage_bus": "Шина хранения",
   "gui.simple_resource_network.import_bus": "Шина импорта",
   "gui.simple_resource_network.export_bus": "Шина экспорта",
@@ -33,7 +47,6 @@
   "gui.simple_resource_network.crafter.referenced_tab": "Ссылочные",
   "gui.simple_resource_network.crafter.crafting_cable_connected": "Труба крафта: подключено",
   "gui.simple_resource_network.crafter.crafting_cable_disconnected": "Труба крафта: нет связи",
-
   "item.simple_resource_network.upgrade_iron": "Железное улучшение сети",
   "item.simple_resource_network.upgrade_gold": "Золотое улучшение сети",
   "item.simple_resource_network.upgrade_diamond": "Алмазное улучшение сети",
@@ -44,7 +57,6 @@
   "item.simple_resource_network.upgrade_diamond.desc": "Универсальное улучшение III уровня",
   "item.simple_resource_network.upgrade_netherite.desc": "Универсальное улучшение IV уровня",
   "item.simple_resource_network.upgrade_end.desc": "Универсальное улучшение V уровня (Максимум)",
-
   "item.simple_resource_network.blank_pattern": "Пустой шаблон",
   "item.simple_resource_network.crafting_pattern": "Шаблон крафта",
   "item.simple_resource_network.network_linker": "Сетевой связыватель",
@@ -52,5 +64,11 @@
   "tooltip.simple_resource_network.pattern_output": "Результат: %s x%d",
   "tooltip.simple_resource_network.pattern_inputs": "Ингредиенты:",
   "tooltip.simple_resource_network.pattern_clear_hint": "Shift + ПКМ для очистки шаблона",
-  "tooltip.simple_resource_network.pattern_empty": "Пустой шаблон"
+  "tooltip.simple_resource_network.pattern_empty": "Пустой шаблон",
+  "gui.simple_resource_network.filters.manager": "Фильтры сети",
+  "gui.simple_resource_network.filters.title": "Фильтры",
+  "gui.simple_resource_network.filters.all": "Все предметы",
+  "gui.simple_resource_network.filters.search": "Поиск",
+  "gui.simple_resource_network.filters.display_only": "Меняет только отображение в этом окне",
+  "block.simple_resource_network.monitor": "Информационный монитор"
 }

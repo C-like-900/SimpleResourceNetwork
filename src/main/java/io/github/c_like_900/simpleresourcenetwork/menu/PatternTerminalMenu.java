@@ -33,11 +33,23 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
     private final Container ghostCraftContainer = new SimpleContainer(108); // 81 inputs + 27 outputs
     private final DataSlot processingModeData = DataSlot.standalone();
     private final boolean isWireless;
+    private final Player owner;
+    private WirelessTerminalSession wirelessSession;
+
+    private static PatternTerminalBlockEntity clientEntity(Inventory inventory, RegistryFriendlyByteBuf buf) {
+        buf.readBlockPos();
+        return null; // Physical contents and mode arrive via the normal slot/data synchronization.
+    }
+
+    public PatternTerminalMenu(int containerId, Inventory inventory, PatternTerminalBlockEntity entity, WirelessTerminalSession session) {
+        this(containerId,inventory,entity,true);
+        this.wirelessSession=session;
+    }
 
     // Client constructor
     public PatternTerminalMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory,
-                (PatternTerminalBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()),
+                clientEntity(playerInventory, extraData),
                 extraData.readableBytes() > 0 && extraData.readBoolean());
     }
 
@@ -50,11 +62,14 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
         super(ModMenuTypes.PATTERN_TERMINAL_MENU.get(), containerId);
         this.blockEntity = blockEntity;
         this.isWireless = isWireless;
+        this.owner=playerInventory.player;
+        this.wirelessSession=isWireless && blockEntity!=null && !owner.level().isClientSide()
+                ? WirelessTerminalSession.capture(owner,blockEntity.getLevel(),blockEntity.getBlockPos()) : null;
 
         addDataSlot(new DataSlot() {
             @Override
             public int get() {
-                return (blockEntity != null && blockEntity.isProcessingMode()) ? 1 : 0;
+                return blockEntity != null ? (blockEntity.isProcessingMode() ? 1 : 0) : processingModeData.get();
             }
 
             @Override
@@ -173,6 +188,10 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, 8 + col * 18, 161));
         }
+        for(int i=0;i<slots.size();i++) {
+            var p=PatternTerminalLayout.position(i,isProcessingMode(),0,0);
+            SlotPositioner.setSlotPosition(slots.get(i),p.x(),p.y());
+        }
     }
 
     public boolean isProcessingMode() {
@@ -188,9 +207,19 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
 
     @Override
     public void clicked(int slotId, int button, ContainerInput clickType, Player player) {
+        if(!player.level().isClientSide() && (player!=owner || !stillValid(player))) return;
         // Handle Ghost Inputs (0..80) and Ghost Outputs (81..107)
         if (slotId >= 0 && slotId < 108) {
             boolean isOutput = (slotId >= 81);
+            if(clickType==ContainerInput.THROW && (!isOutput || isProcessingMode())) {
+                ghostCraftContainer.setItem(slotId,ItemStack.EMPTY);
+                if(blockEntity!=null) {
+                    if(isOutput) blockEntity.setOutputPreview(slotId-81,ItemStack.EMPTY);
+                    else blockEntity.setGhostSlot(slotId,ItemStack.EMPTY);
+                }
+                if(!isProcessingMode()) updateRecipeResult(player);
+                broadcastChanges();return;
+            }
             if (!isProcessingMode()) {
                 if (isOutput) {
                     // In crafting mode, outputs are strictly read-only
@@ -321,6 +350,8 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
+        if(player.level().isClientSide() || player!=owner || !stillValid(player)) return false;
+        if(id>=100 && id<=102) return wirelessSession!=null && wirelessSession.switchMode(player,id);
         if (id == 0) { // Encode
             if (blockEntity != null) {
                 boolean success = blockEntity.encodePattern();
@@ -357,6 +388,8 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
+        if(player!=owner || !stillValid(player)) return ItemStack.EMPTY;
+        if(index<0 || index>=slots.size()) return ItemStack.EMPTY;
         ItemStack itemstack = ItemStack.EMPTY;
         Slot slot = this.slots.get(index);
 
@@ -404,9 +437,33 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
+        if(player!=owner) return false;
         if (isWireless) {
-            return blockEntity != null && !blockEntity.isRemoved();
+            return player.level().isClientSide() || wirelessSession!=null && wirelessSession.valid(player);
         }
         return stillValid(this.blockEntity != null ? net.minecraft.world.inventory.ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos()) : net.minecraft.world.inventory.ContainerLevelAccess.NULL, player, io.github.c_like_900.simpleresourcenetwork.init.ModBlocks.PATTERN_TERMINAL.get());
+    }
+
+    public boolean isWireless() { return isWireless; }
+
+    @Override public void removed(Player player) {
+        super.removed(player);
+        if(isWireless && !player.level().isClientSide()) {
+            clearContainer(player,patternContainer);
+            if(blockEntity!=null) {
+                blockEntity.setInputPattern(ItemStack.EMPTY);
+                blockEntity.setOutputPattern(ItemStack.EMPTY);
+            }
+        }
+    }
+
+    @Override public void broadcastChanges() {
+        if(blockEntity!=null && blockEntity.getLevel()!=null && !blockEntity.getLevel().isClientSide()) {
+            for(int i=0;i<81;i++) ghostCraftContainer.setItem(i,blockEntity.getGhostSlot(i));
+            for(int i=0;i<27;i++) ghostCraftContainer.setItem(81+i,blockEntity.getOutputPreview(i));
+            patternContainer.setItem(0,blockEntity.getInputPattern());
+            patternContainer.setItem(1,blockEntity.getOutputPattern());
+        }
+        super.broadcastChanges();
     }
 }

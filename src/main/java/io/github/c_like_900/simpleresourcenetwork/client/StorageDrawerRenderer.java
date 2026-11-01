@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import io.github.c_like_900.simpleresourcenetwork.util.DrawerDisplay;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -25,6 +26,7 @@ import net.minecraft.world.phys.Vec3;
  * Renders the stored item and formatted item count directly on the front face of the block in-world.
  */
 public class StorageDrawerRenderer implements BlockEntityRenderer<StorageDrawerBlockEntity, StorageDrawerRenderState> {
+    private static final int FULL_BRIGHT=0x00F000F0;
     private final Font font;
     private final ItemModelResolver itemModelResolver;
 
@@ -43,7 +45,11 @@ public class StorageDrawerRenderer implements BlockEntityRenderer<StorageDrawerB
         BlockEntityRenderState.extractBase(entity, state, crumblingOverlay);
         state.facing = entity.getBlockState().getValue(StorageDrawerBlock.FACING);
         state.isLocked = entity.isLocked();
-        state.countText = entity.getFormattedCount();
+        int count=entity.getStoredCount(), capacity=entity.getCapacity();
+        state.countText = DrawerDisplay.quantity(count);
+        state.capacityText = DrawerDisplay.capacity(capacity);
+        state.fill = DrawerDisplay.fill(count,capacity);
+        state.overCapacity = count>capacity;
 
         if (entity.getLevel() != null) {
             state.lightCoords = net.minecraft.util.LightCoordsUtil.getLightCoords(entity.getLevel(), entity.getBlockPos().relative(state.facing));
@@ -66,39 +72,59 @@ public class StorageDrawerRenderer implements BlockEntityRenderer<StorageDrawerB
         // 1. Render 3D item hovering on front face
         if (!state.itemRenderState.isEmpty()) {
             poseStack.pushPose();
-            poseStack.translate(0.0f, 0.08f, 0.505f);
-            poseStack.scale(0.42f, 0.42f, 0.42f);
-            state.itemRenderState.submit(poseStack, submitNodeCollector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
+            poseStack.translate(0.0f, 0.10f, 0.505f);
+            poseStack.scale(0.38f, 0.38f, 0.38f);
+            state.itemRenderState.submit(poseStack, submitNodeCollector, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
             poseStack.popPose();
         }
 
         // 2. Render text count
         if (state.countText != null && !state.countText.isEmpty()) {
             poseStack.pushPose();
-            poseStack.translate(0.0f, -0.22f, 0.505f);
-            float scale = 0.012f;
+            poseStack.translate(-40f/96f, -0.15f, 0.515f);
+            float scale = 1f/96f;
             poseStack.scale(scale, -scale, scale);
+            quad(poseStack,submitNodeCollector,0,0,80,27,0xFF101820);
             float textWidth = font.width(state.countText);
-            submitNodeCollector.submitText(poseStack, -textWidth / 2.0f, 0,
+            // Modern API order: packed light, ARGB text colour, background, outline.
+            // The former call used the packed-light number as ARGB (alpha zero).
+            submitNodeCollector.submitText(poseStack, (80-textWidth)/2f, 2,
                     FormattedCharSequence.forward(state.countText, Style.EMPTY),
-                    false, Font.DisplayMode.NORMAL, 0, state.lightCoords, 0xFFFFFFFF, 0);
+                    false, Font.DisplayMode.NORMAL, FULL_BRIGHT, state.overCapacity ? 0xFFFFA070 : 0xFFFFFFFF, 0, 0);
+            float capacityWidth=font.width(state.capacityText);
+            submitNodeCollector.submitText(poseStack,(80-capacityWidth)/2f,13,
+                    FormattedCharSequence.forward(state.capacityText,Style.EMPTY),false,Font.DisplayMode.NORMAL,FULL_BRIGHT,0xFFB9D5DE,0,0);
+            quad(poseStack,submitNodeCollector,3,24,77,26,0xFF34424E,-.015f);
+            if(state.fill>0) quad(poseStack,submitNodeCollector,3,24,3+74*state.fill,26,state.overCapacity ? 0xFFF0A060 : 0xFF48D3AD,-.01f);
             poseStack.popPose();
         }
 
         // 3. Render lock icon if locked
         if (state.isLocked) {
             poseStack.pushPose();
-            poseStack.translate(0.32f, 0.30f, 0.505f);
-            float scale = 0.010f;
+            poseStack.translate(0.25f, 0.34f, 0.515f);
+            float scale = 1f/96f;
             poseStack.scale(scale, -scale, scale);
-            String lockStr = "🔒";
-            float lockW = font.width(lockStr);
-            submitNodeCollector.submitText(poseStack, -lockW / 2.0f, 0,
-                    FormattedCharSequence.forward(lockStr, Style.EMPTY),
-                    false, Font.DisplayMode.NORMAL, 0, state.lightCoords, 0xFFFFAA00, 0);
+            // A geometric padlock also works with fonts that lack emoji glyphs.
+            quad(poseStack,submitNodeCollector,0,0,11,13,0xFF101820);
+            quad(poseStack,submitNodeCollector,3,1,8,3,0xFFFFCC66,-.015f);
+            quad(poseStack,submitNodeCollector,2,2,4,7,0xFFFFCC66,-.015f);
+            quad(poseStack,submitNodeCollector,7,2,9,7,0xFFFFCC66,-.015f);
+            quad(poseStack,submitNodeCollector,1,6,10,12,0xFFFFCC66,-.015f);
             poseStack.popPose();
         }
 
         poseStack.popPose();
+    }
+    private static void quad(PoseStack poses,SubmitNodeCollector collector,float x1,float y1,float x2,float y2,int colour) {
+        quad(poses,collector,x1,y1,x2,y2,colour,-.02f);
+    }
+    private static void quad(PoseStack poses,SubmitNodeCollector collector,float x1,float y1,float x2,float y2,int colour,float depth) {
+        collector.submitCustomGeometry(poses,DisplayRenderTypes.SURFACE,(pose,vertices)->{
+            vertices.addVertex(pose.pose(),x1,y1,depth).setColor(colour);
+            vertices.addVertex(pose.pose(),x1,y2,depth).setColor(colour);
+            vertices.addVertex(pose.pose(),x2,y2,depth).setColor(colour);
+            vertices.addVertex(pose.pose(),x2,y1,depth).setColor(colour);
+        });
     }
 }

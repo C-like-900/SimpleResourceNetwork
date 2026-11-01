@@ -17,17 +17,27 @@ public class SimpleResourceNetwork {
     public static final String MODID = "simple_resource_network";
     public static final Logger LOGGER = LogUtils.getLogger();
 
-    public SimpleResourceNetwork(IEventBus modEventBus) {
+    public SimpleResourceNetwork(IEventBus modEventBus, net.neoforged.fml.ModContainer modContainer) {
+        modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
+                io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig.SPEC,
+                "simple_resource_network-development.toml");
         ModBlocks.BLOCKS.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents.DATA_COMPONENTS.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
         ModMenuTypes.MENUS.register(modEventBus);
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modEventBus);
+        io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature.register(modEventBus);
+        io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature.register(modEventBus);
 
-        modEventBus.addListener(ClientModEvents::registerScreens);
-        modEventBus.addListener(ClientModEvents::registerRenderers);
+        if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
+            modEventBus.addListener(ClientModEvents::registerScreens);
+            modEventBus.addListener(ClientModEvents::registerRenderers);
+            modEventBus.addListener(io.github.c_like_900.simpleresourcenetwork.client.DisplayRenderTypes::register);
+        }
         modEventBus.addListener(io.github.c_like_900.simpleresourcenetwork.network.payload.ModNetworking::registerPayloads);
+        modEventBus.addListener(io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature::registerPayloads);
+        modEventBus.addListener(io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature::registerPayloads);
         modEventBus.addListener(this::registerCapabilities);
         modEventBus.addListener(this::commonSetup);
         LOGGER.info("Simple Resource Network initialized with all registries!");

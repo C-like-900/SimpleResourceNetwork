@@ -15,7 +15,12 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public class ModNetworking {
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("1");
+        PayloadRegistrar registrar = event.registrar("5");
+        registrar.playToClient(ControllerSnapshotPayload.TYPE, ControllerSnapshotPayload.STREAM_CODEC, (payload, context) ->
+                context.enqueueWork(() -> {
+                    if (context.player().containerMenu instanceof io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu menu
+                            && menu.containerId == payload.containerId()) menu.applySnapshot(payload);
+                }));
 
         registrar.playToClient(
                 SyncGridItemsPayload.TYPE,

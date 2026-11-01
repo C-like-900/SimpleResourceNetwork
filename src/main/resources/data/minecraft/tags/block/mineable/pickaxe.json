@@ -14,6 +14,7 @@
     "simple_resource_network:wireless_transceiver",
     "simple_resource_network:dimensional_transceiver",
     "simple_resource_network:pattern_storage",
-    "simple_resource_network:crafting_cable"
+    "simple_resource_network:crafting_cable",
+    "simple_resource_network:monitor"
   ]
 }

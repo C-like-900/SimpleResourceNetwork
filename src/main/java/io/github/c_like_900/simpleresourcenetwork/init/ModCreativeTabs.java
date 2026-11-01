@@ -36,13 +36,9 @@ public class ModCreativeTabs {
                         output.accept(ModBlocks.PATTERN_STORAGE.get());
                         output.accept(ModBlocks.STORAGE_DRAWER.get());
                         output.accept(ModBlocks.CRAFTING_CABLE.get());
+                        output.accept(io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature.ITEM.get());
 
-                        // Global Network Upgrades
-                        output.accept(ModItems.UPGRADE_IRON.get());
-                        output.accept(ModItems.UPGRADE_GOLD.get());
-                        output.accept(ModItems.UPGRADE_DIAMOND.get());
-                        output.accept(ModItems.UPGRADE_NETHERITE.get());
-                        output.accept(ModItems.UPGRADE_END.get());
+                        // Legacy upgrade IDs remain registered solely for old-save migration.
 
                         // Patterns & Tools
                         output.accept(ModItems.BLANK_PATTERN.get());

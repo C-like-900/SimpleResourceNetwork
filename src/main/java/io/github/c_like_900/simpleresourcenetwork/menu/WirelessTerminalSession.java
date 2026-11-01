@@ -1,0 +1,69 @@
+package io.github.c_like_900.simpleresourcenetwork.menu;
+
+import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
+import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData;
+import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
+import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+
+/** A server-side capability tied to the exact held item and its original binding. */
+public final class WirelessTerminalSession {
+    private final Player owner;
+    private final ItemStack terminal;
+    private final InteractionHand hand;
+    private final NetworkLinkData link;
+    private final Level level;
+    private final BlockPos pos;
+
+    private WirelessTerminalSession(Player owner, ItemStack terminal, InteractionHand hand, Level level, BlockPos pos) {
+        this.owner=owner; this.terminal=terminal; this.hand=hand; this.level=level; this.pos=pos.immutable();
+        this.link=terminal.get(ModDataComponents.NETWORK_LINK.get());
+    }
+
+    public static WirelessTerminalSession capture(Player player, Level level, BlockPos pos) {
+        return capture(player,level,pos,null);
+    }
+
+    public static WirelessTerminalSession capture(Player player, Level level, BlockPos pos, ItemStack expected) {
+        for (InteractionHand hand : InteractionHand.values()) {
+            ItemStack stack=player.getItemInHand(hand);
+            if(expected!=null && stack!=expected) continue;
+            NetworkLinkData link=stack.get(ModDataComponents.NETWORK_LINK.get());
+            if(stack.getItem() instanceof WirelessTerminalItem && link!=null && link.pos().equals(pos)
+                    && link.dimension().equals(level.dimension().identifier().toString()))
+                return new WirelessTerminalSession(player,stack,hand,level,pos);
+        }
+        return null;
+    }
+
+    public ResourceNetwork network() {
+        if(!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof ControllerBlockEntity controller)) return null;
+        return controller.getNetwork();
+    }
+
+    public boolean valid(Player player) {
+        if(player!=owner || player.getItemInHand(hand)!=terminal || terminal.isEmpty()
+                || !link.equals(terminal.get(ModDataComponents.NETWORK_LINK.get()))) return false;
+        ResourceNetwork network=network();
+        if(network==null || !network.isActive()) return false;
+        if(!player.level().dimension().equals(level.dimension())) return network.getDimensionalTransceiverCount()>0;
+        if(network.getTransceiverCount()>0) return true;
+        ControllerBlockEntity controller=network.getController();
+        double range=controller.getWirelessTerminalRange();
+        return player.blockPosition().distSqr(pos)<=range*range;
+    }
+
+    /** Vanilla menu buttons already include and validate the current container id. */
+    public boolean switchMode(Player player, int button) {
+        if(button<100 || button>102 || !(player instanceof ServerPlayer serverPlayer) || !valid(player)) return false;
+        ((WirelessTerminalItem)terminal.getItem()).openMode(serverPlayer,terminal,(ServerLevel)level,pos,button-100);
+        return true;
+    }
+}

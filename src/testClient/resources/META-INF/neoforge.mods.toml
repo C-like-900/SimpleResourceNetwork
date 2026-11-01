@@ -1,0 +1,13 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+[[mods]]
+modId="srn_client_smoke"
+version="1.0.0"
+displayName="SRN client API regression fixtures"
+[[dependencies.srn_client_smoke]]
+modId="simple_resource_network"
+type="required"
+versionRange="[2.0.0,)"
+ordering="AFTER"
+side="CLIENT"

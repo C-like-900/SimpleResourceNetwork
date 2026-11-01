@@ -1,0 +1,13 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+[[mods]]
+modId="srn_smoke_test"
+version="1.0.0"
+displayName="SRN automated server regression fixtures"
+[[dependencies.srn_smoke_test]]
+modId="simple_resource_network"
+type="required"
+versionRange="[2.0.0,)"
+ordering="AFTER"
+side="SERVER"

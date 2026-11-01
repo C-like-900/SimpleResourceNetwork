@@ -39,6 +39,8 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
 
     private ItemResource storedResource = ItemResource.EMPTY;
     private int storedCount = 0;
+    private int displayCapacity = 2_048;
+    private int lastSyncedCapacity = -1;
     private boolean locked = false;
     private int priority = 100; // By default high priority so network stores into drawer first
     private ResourceNetwork network = null;
@@ -136,6 +138,7 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
     }
 
     public int getCapacity() {
+        if(level!=null && level.isClientSide()) return displayCapacity;
         if (network != null && network.isActive()) {
             ControllerBlockEntity controller = network.getController();
             if (controller != null) {
@@ -260,8 +263,16 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
 
     private void syncToClient() {
         if (level != null && !level.isClientSide()) {
+            displayCapacity=getCapacity();
+            lastSyncedCapacity=displayCapacity;
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
+    }
+
+    /** Capacity can change without touching the items (development, power, or network rebuild). */
+    public void serverTick() {
+        if(level==null || level.isClientSide() || level.getGameTime()%20!=0) return;
+        if(getCapacity()!=lastSyncedCapacity) syncToClient();
     }
 
     @Override
@@ -327,6 +338,7 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putInt("StoredCount", storedCount);
+        output.putInt("DisplayCapacity",getCapacity());
         output.putBoolean("Locked", locked);
         output.putInt("Priority", priority);
         if (!storedResource.isEmpty()) {
@@ -338,6 +350,7 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
         this.storedCount = input.getIntOr("StoredCount", 0);
+        this.displayCapacity = Math.max(1,input.getIntOr("DisplayCapacity",2_048));
         this.locked = input.getBooleanOr("Locked", false);
         this.priority = input.getIntOr("Priority", 100);
         this.storedResource = input.read("Resource", ItemResource.CODEC).orElse(ItemResource.EMPTY);

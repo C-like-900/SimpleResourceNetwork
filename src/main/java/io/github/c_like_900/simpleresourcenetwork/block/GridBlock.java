@@ -67,7 +67,16 @@ public class GridBlock extends Block implements EntityBlock {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof GridBlockEntity gridBe) {
-                serverPlayer.openMenu(gridBe, pos);
+                if (gridBe.getNetwork() == null) {
+                    io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+                }
+                var controller = gridBe.getNetwork() == null ? null : gridBe.getNetwork().getController();
+                var openedMenu = serverPlayer.openMenu(gridBe, buf -> {
+                    buf.writeBlockPos(pos);
+                    buf.writeBoolean(false);
+                    io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature.writeOpeningData(buf, controller);
+                });
+                io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature.syncOpenedMenu(serverPlayer, openedMenu, controller);
             }
         }
         return InteractionResult.SUCCESS;

@@ -1,0 +1,85 @@
+{
+  "minecraft": "26.2",
+  "data_pack_format": [
+    107,
+    1
+  ],
+  "mod_id": "simple_resource_network",
+  "overworld_bounds": [
+    [
+      16,
+      -57,
+      16
+    ],
+    [
+      60,
+      -51,
+      60
+    ]
+  ],
+  "nether_bounds": [
+    [
+      16,
+      200,
+      16
+    ],
+    [
+      24,
+      203,
+      24
+    ]
+  ],
+  "controller": [
+    22,
+    -55,
+    22
+  ],
+  "overworld_blocks": 2274,
+  "nether_blocks": 119,
+  "pattern_count": 8,
+  "functions": [
+    "arrive_once",
+    "bootstrap",
+    "build_nether",
+    "build_overworld",
+    "load",
+    "power",
+    "preflight_nether",
+    "preflight_overworld",
+    "repair_tag_clear",
+    "repair_tag_finish",
+    "repair_tag_fixture",
+    "start_jobs",
+    "tick",
+    "verify",
+    "visit",
+    "visit_nether"
+  ],
+  "automatic_jobs": [
+    [
+      1,
+      "planks",
+      256
+    ],
+    [
+      2,
+      "iron",
+      36
+    ],
+    [
+      3,
+      "glass",
+      16
+    ],
+    [
+      4,
+      "iron_block",
+      4
+    ]
+  ],
+  "static_validation_only": true,
+  "forceload_chunks": {
+    "overworld": 9,
+    "the_nether": 1
+  }
+}

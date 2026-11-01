@@ -1,341 +1,148 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
-import io.github.c_like_900.simpleresourcenetwork.menu.PatternTerminalMenu;
-import io.github.c_like_900.simpleresourcenetwork.menu.SlotPositioner;
+import io.github.c_like_900.simpleresourcenetwork.menu.*;
+import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
+import java.util.*;
 
-/**
- * Screen for the Pattern Terminal (Стол кодирования шаблонов).
- * Supports:
- * - 81 Input Slots (9x9) with vertical scrollbar (in Processing Mode)
- * - 27 Output Slots (3x9) with vertical scrollbar (in Processing Mode)
- * - 3x3 Ghost Crafting Grid + single output (in Crafting Mode)
- * - Compact, harmonious Pattern Station panel on bottom-right
- * - Symmetrical, clean dark UI with zero overlapping text
- */
+/** Recipe above, player inventory below, physical template operation in a separate card. */
 public class PatternTerminalScreen extends AbstractContainerScreen<PatternTerminalMenu> {
-    private DarkButton modeBtn;
-    private int inputScrollRow = 0;   // 0..6 (9 total rows - 3 visible)
-    private int outputScrollRow = 0;  // 0..6 (9 total rows - 3 visible)
-    private boolean isDraggingInputScroll = false;
-    private boolean isDraggingOutputScroll = false;
-    private boolean lastProcessingMode = false;
-
-    public PatternTerminalScreen(PatternTerminalMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 268, 188);
-        this.inventoryLabelX = 8;
-        this.inventoryLabelY = 87;
+    private int inputRow,outputRow;
+    private boolean lastMode,dragInputs,dragOutputs;
+    private DarkButton craft,process,encode;
+    public PatternTerminalScreen(PatternTerminalMenu menu,Inventory inventory,Component title) {
+        super(menu,inventory,title,PatternTerminalLayout.WIDTH,PatternTerminalLayout.HEIGHT);
     }
-
-    @Override
-    protected void init() {
+    @Override protected void init() {
         super.init();
-        int x = this.leftPos;
-        int y = this.topPos;
-
-        this.lastProcessingMode = this.menu.isProcessingMode();
-
-        // Mode button: toggle between Crafting and Processing (in header bar)
-        modeBtn = this.addRenderableWidget(DarkButton.builder(getModeText(), b -> sendButton(2))
-                .bounds(x + 160, y + 2, 104, 13).build());
-
-        // Button: Encode Pattern (id 0) - directly under pattern slots
-        this.addRenderableWidget(DarkButton.builder(Component.literal("Записать"), b -> sendButton(0))
-                .bounds(x + 182, y + 127, 74, 20).build());
-
-        // Button: Clear Grid (id 1) - directly under encode button
-        this.addRenderableWidget(DarkButton.builder(Component.literal("Очистить"), b -> sendButton(1))
-                .bounds(x + 182, y + 153, 74, 20).build());
-
-
-        updateSlotPositions();
+        if(menu.isWireless()) io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs.add(
+                b->addRenderableWidget(b),menu.containerId,leftPos+imageWidth+2,topPos+4,1);
+        craft=button("Верстак 3×3",8,26,126,()->{if(menu.isProcessingMode()) send(2);});
+        process=button("Обработка",140,26,126,()->{if(!menu.isProcessingMode()) send(2);});
+        button("Сброс",274,26,46,()->send(1)).setTooltip(Tooltip.create(Component.literal("Очистить образцы рецепта. Предметы в инвентаре не расходуются.")));
+        encode=button("Записать шаблон",194,190,118,()->send(0));
+        encode.setTooltip(Tooltip.create(Component.literal("Записать рецепт в одну карточку. Ингредиенты в верхних слотах служат образцами и не расходуются.")));
+        syncLayout();
     }
-
-    private Component getModeText() {
-        return this.menu.isProcessingMode() ? Component.literal("⚙ Обработка") : Component.literal("⚒ Верстак");
+    private DarkButton button(String value,int x,int y,int w,Runnable action) {
+        return addRenderableWidget(DarkButton.builder(Component.literal(value),b->action.run())
+                .bounds(leftPos+x,topPos+y,w,18).build());
     }
-
-    @Override
-    protected void containerTick() {
-        super.containerTick();
-        boolean currentMode = this.menu.isProcessingMode();
-        if (currentMode != lastProcessingMode) {
-            lastProcessingMode = currentMode;
-            if (modeBtn != null) {
-                modeBtn.setMessage(getModeText());
-            }
-            updateSlotPositions();
-        }
+    private void send(int id) {
+        if(minecraft!=null && minecraft.gameMode!=null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId,id);
     }
-
-    private void updateSlotPositions() {
-        boolean isProcessing = this.menu.isProcessingMode();
-        if (isProcessing) {
-            // Inputs: 81 slots (0..80) -> 9 columns x 9 rows
-            for (int i = 0; i < 81; i++) {
-                int row = i / 9;
-                int col = i % 9;
-                if (row >= inputScrollRow && row < inputScrollRow + 3) {
-                    int vRow = row - inputScrollRow;
-                    SlotPositioner.setSlotPosition(this.menu.slots.get(i), 8 + col * 18, 22 + vRow * 18);
-                } else {
-                    SlotPositioner.setSlotPosition(this.menu.slots.get(i), -2000, -2000);
-                }
-            }
-
-            // Outputs: 27 slots (81..107) -> 3 columns x 9 rows
-            for (int i = 0; i < 27; i++) {
-                int row = i / 3;
-                int col = i % 3;
-                if (row >= outputScrollRow && row < outputScrollRow + 3) {
-                    int vRow = row - outputScrollRow;
-                    SlotPositioner.setSlotPosition(this.menu.slots.get(81 + i), 199 + col * 18, 22 + vRow * 18);
-                } else {
-                    SlotPositioner.setSlotPosition(this.menu.slots.get(81 + i), -2000, -2000);
-                }
-            }
-        } else {
-            // Crafting mode: 3x3 matrix (slots 0..8) centered at x=76, y=22
-            for (int i = 0; i < 9; i++) {
-                int row = i / 3;
-                int col = i % 3;
-                SlotPositioner.setSlotPosition(this.menu.slots.get(i), 76 + col * 18, 22 + row * 18);
-            }
-            // Hide remaining input ghost slots
-            for (int i = 9; i < 81; i++) {
-                SlotPositioner.setSlotPosition(this.menu.slots.get(i), -2000, -2000);
-            }
-
-            // Single craft output: slot 81 placed at x=166, y=40
-            SlotPositioner.setSlotPosition(this.menu.slots.get(81), 166, 40);
-            // Hide remaining output ghost slots
-            for (int i = 1; i < 27; i++) {
-                SlotPositioner.setSlotPosition(this.menu.slots.get(81 + i), -2000, -2000);
-            }
+    private void syncLayout() {
+        boolean mode=menu.isProcessingMode();
+        if(lastMode!=mode) { inputRow=0;outputRow=0;dragInputs=false;dragOutputs=false;lastMode=mode; }
+        for(int i=0;i<menu.slots.size();i++) {
+            var p=PatternTerminalLayout.position(i,mode,inputRow,outputRow);
+            SlotPositioner.setSlotPosition(menu.slots.get(i),p.x(),p.y());
         }
+        if(craft!=null) {craft.active=mode;process.active=!mode;encode.active=canWrite();}
     }
-
-    private void sendButton(int buttonId) {
-        if (this.minecraft != null && this.minecraft.gameMode != null) {
-            this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, buttonId);
-        }
+    private boolean hasInput() {
+        for(int i=0;i<(menu.isProcessingMode()?81:9);i++) if(menu.slots.get(i).hasItem()) return true;
+        return false;
     }
-
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (this.menu.isProcessingMode()) {
-            int relX = (int) mouseX - this.leftPos;
-            int relY = (int) mouseY - this.topPos;
-
-            // Over input slots & scrollbar area (x: 8..180, y: 22..76)
-            if (relX >= 8 && relX <= 180 && relY >= 22 && relY <= 76) {
-                if (scrollY > 0 && inputScrollRow > 0) {
-                    inputScrollRow--;
-                    updateSlotPositions();
-                    return true;
-                } else if (scrollY < 0 && inputScrollRow < 6) {
-                    inputScrollRow++;
-                    updateSlotPositions();
-                    return true;
-                }
-            }
-
-            // Over output slots & scrollbar area (x: 199..263, y: 22..76)
-            if (relX >= 199 && relX <= 263 && relY >= 22 && relY <= 76) {
-                if (scrollY > 0 && outputScrollRow > 0) {
-                    outputScrollRow--;
-                    updateSlotPositions();
-                    return true;
-                } else if (scrollY < 0 && outputScrollRow < 6) {
-                    outputScrollRow++;
-                    updateSlotPositions();
-                    return true;
-                }
-            }
-        }
-        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    private boolean hasResult() {
+        for(int i=81;i<(menu.isProcessingMode()?108:82);i++) if(menu.slots.get(i).hasItem()) return true;
+        return false;
     }
-
-    @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() == 0 && this.menu.isProcessingMode()) {
-            double mouseX = event.x();
-            double mouseY = event.y();
-            int relX = (int) mouseX - this.leftPos;
-            int relY = (int) mouseY - this.topPos;
-
-            // Input scrollbar track (x: 172..179, y: 22..76)
-            if (relX >= 172 && relX <= 180 && relY >= 22 && relY <= 76) {
-                this.isDraggingInputScroll = true;
-                float pct = Mth.clamp((float) (relY - 22 - 8) / 38.0f, 0.0f, 1.0f);
-                this.inputScrollRow = Math.round(pct * 6);
-                updateSlotPositions();
-                return true;
-            }
-
-            // Output scrollbar track (x: 255..262, y: 22..76)
-            if (relX >= 254 && relX <= 263 && relY >= 22 && relY <= 76) {
-                this.isDraggingOutputScroll = true;
-                float pct = Mth.clamp((float) (relY - 22 - 8) / 38.0f, 0.0f, 1.0f);
-                this.outputScrollRow = Math.round(pct * 6);
-                updateSlotPositions();
-                return true;
-            }
-        }
-        return super.mouseClicked(event, doubleClick);
+    private boolean canWrite() {return menu.slots.get(108).getItem().is(ModItems.BLANK_PATTERN.get()) && !menu.slots.get(109).hasItem() && hasInput() && hasResult();}
+    private String status() {
+        if(menu.slots.get(109).hasItem()) return "Заберите шаблон";
+        if(!menu.slots.get(108).hasItem()) return "Нужна карточка";
+        if(!menu.slots.get(108).getItem().is(ModItems.BLANK_PATTERN.get())) return "Замените карточку";
+        if(!hasInput()) return "Задайте рецепт";
+        if(!hasResult()) return menu.isProcessingMode()?"Задайте результат":"Рецепт не найден";
+        return "Готово к записи";
     }
-
-    @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        if (this.isDraggingInputScroll) {
-            int relY = (int) event.y() - this.topPos;
-            float pct = Mth.clamp((float) (relY - 22 - 8) / 38.0f, 0.0f, 1.0f);
-            int newRow = Math.round(pct * 6);
-            if (newRow != inputScrollRow) {
-                inputScrollRow = newRow;
-                updateSlotPositions();
-            }
-            return true;
+    @Override protected void containerTick() {super.containerTick();syncLayout();}
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float delta) {
+        syncLayout();
+        g.fillGradient(0,0,width,height,0xC0101010,0xD0101010);
+        box(g,0,0,imageWidth,imageHeight,0xFF25272D,0xFF59616B);
+        g.fill(leftPos+3,topPos+3,leftPos+325,topPos+20,0xFF191C22);
+        box(g,8,50,312,78,0xFF191D24,0xFF39434F);
+        box(g,186,132,134,96,0xFF1A2026,0xFF46535D);
+        boolean mode=menu.isProcessingMode();
+        for(int i=0;i<108;i++) {
+            var p=PatternTerminalLayout.position(i,mode,inputRow,outputRow);
+            if(p.visible()) box(g,p.x()-1,p.y()-1,18,18,0xFF101419,i<81?0xFF455360:0xFF5A8B86);
         }
-        if (this.isDraggingOutputScroll) {
-            int relY = (int) event.y() - this.topPos;
-            float pct = Mth.clamp((float) (relY - 22 - 8) / 38.0f, 0.0f, 1.0f);
-            int newRow = Math.round(pct * 6);
-            if (newRow != outputScrollRow) {
-                outputScrollRow = newRow;
-                updateSlotPositions();
-            }
-            return true;
+        if(mode) {
+            scroll(g,182,inputRow,dragInputs);scroll(g,310,outputRow,dragOutputs);
         }
-        return super.mouseDragged(event, dragX, dragY);
+        for(int i=108;i<146;i++) {
+            var p=PatternTerminalLayout.position(i,mode,inputRow,outputRow);
+            box(g,p.x()-1,p.y()-1,18,18,0xFF15181D,i<110?0xFF75AFA1:0xFF404650);
+        }
+        g.outline(leftPos+(mode?139:7),topPos+25,128,20,0xFF75B8C0);
     }
-
-    @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
-        this.isDraggingInputScroll = false;
-        this.isDraggingOutputScroll = false;
-        return super.mouseReleased(event);
+    private void box(GuiGraphicsExtractor g,int x,int y,int w,int h,int fill,int edge) {
+        g.fill(leftPos+x,topPos+y,leftPos+x+w,topPos+y+h,fill);g.outline(leftPos+x,topPos+y,w,h,edge);
     }
-
-    @Override
-    public void extractBackground(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
-        extractor.fillGradient(0, 0, this.width, this.height, 0xC0101010, 0xD0101010);
-        int x = this.leftPos;
-        int y = this.topPos;
-
-        // Dark industrial background panel
-        extractor.fill(x, y, x + imageWidth, y + imageHeight, 0xFF242220);
-        extractor.outline(x, y, imageWidth, imageHeight, 0xFF886622);
-        extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF181614);
-
-        // Header bar
-        extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 16, 0xFF3D2E14);
-
-        boolean isProcessing = this.menu.isProcessingMode();
-
-        if (isProcessing) {
-            // 81 Inputs: 9 columns x 3 visible rows (x=8, y=22)
-            for (int row = 0; row < 3; row++) {
-                for (int col = 0; col < 9; col++) {
-                    int px = x + 8 + col * 18;
-                    int py = y + 22 + row * 18;
-                    extractor.fill(px, py, px + 18, py + 18, 0xFF181818);
-                    extractor.outline(px, py, 18, 18, 0xFF554422);
-                }
-            }
-
-            // Input scrollbar track (x=172, y=22, w=7, h=54)
-            extractor.fill(x + 172, y + 22, x + 179, y + 76, 0xFF141414);
-            extractor.outline(x + 172, y + 22, 7, 54, 0xFF333333);
-            int inThumbY = y + 22 + (int) ((inputScrollRow / 6.0f) * 38);
-            extractor.fill(x + 173, inThumbY + 1, x + 178, inThumbY + 15, 0xFF886622);
-            extractor.outline(x + 173, inThumbY + 1, 5, 14, 0xFFFFAA00);
-
-            // Crafting / Processing Arrow
-            extractor.text(this.font, Component.literal("➔"), x + 185, y + 44, 0xFFFFAA00, false);
-
-            // 27 Outputs: 3 columns x 3 visible rows (x=199, y=22)
-            for (int row = 0; row < 3; row++) {
-                for (int col = 0; col < 3; col++) {
-                    int px = x + 199 + col * 18;
-                    int py = y + 22 + row * 18;
-                    extractor.fill(px, py, px + 18, py + 18, 0xFF1C1A16);
-                    extractor.outline(px, py, 18, 18, 0xFF00E5FF);
-                }
-            }
-
-            // Output scrollbar track (x=255, y=22, w=7, h=54)
-            extractor.fill(x + 255, y + 22, x + 262, y + 76, 0xFF141414);
-            extractor.outline(x + 255, y + 22, 7, 54, 0xFF333333);
-            int outThumbY = y + 22 + (int) ((outputScrollRow / 6.0f) * 38);
-            extractor.fill(x + 256, outThumbY + 1, x + 261, outThumbY + 15, 0xFF008899);
-            extractor.outline(x + 256, outThumbY + 1, 5, 14, 0xFF00E5FF);
-
-        } else {
-            // Crafting mode: 3x3 Ghost Crafting Grid backdrop centered at x=76, y=22
-            for (int row = 0; row < 3; row++) {
-                for (int col = 0; col < 3; col++) {
-                    int px = x + 76 + col * 18;
-                    int py = y + 22 + row * 18;
-                    extractor.fill(px, py, px + 18, py + 18, 0xFF181818);
-                    extractor.outline(px, py, 18, 18, 0xFF554422);
-                }
-            }
-
-            // Crafting Arrow centered
-            extractor.text(this.font, Component.literal("➔"), x + 142, y + 44, 0xFFFFAA00, false);
-
-            // Single Output Preview Slot (centered at x=166, y=40)
-            extractor.fill(x + 166, y + 40, x + 184, y + 58, 0xFF1C1A16);
-            extractor.outline(x + 166, y + 40, 18, 18, 0xFFFFB300);
-        }
-
-        // Bottom Right: Pattern Station Panel (x=178, y=95, w=82, h=84)
-        extractor.fill(x + 178, y + 95, x + 260, y + 179, 0xFF1D1B19);
-        extractor.outline(x + 178, y + 95, 82, 84, 0xFF3D2E14);
-
-        // Blank Pattern Input Slot (box at x=192, y=101)
-        extractor.fill(x + 192, y + 101, x + 210, y + 119, 0xFF181818);
-        extractor.outline(x + 192, y + 101, 18, 18, 0xFF777777);
-
-        // Arrow between blank and encoded pattern
-        extractor.text(this.font, Component.literal("➔"), x + 214, y + 106, 0xFF888888, false);
-
-        // Encoded Pattern Output Slot (box at x=228, y=101)
-        extractor.fill(x + 228, y + 101, x + 246, y + 119, 0xFF181818);
-        extractor.outline(x + 228, y + 101, 18, 18, 0xFFCC8800);
-
-        // Player Inventory backdrop (3 rows x 9 cols at x=8, y=99)
-        int startX = x + 8;
-        int startY = y + 99;
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                int px = startX + col * 18;
-                int py = startY + row * 18;
-                extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E1E);
-                extractor.outline(px, py, 18, 18, 0xFF444444);
-            }
-        }
-
-        // Hotbar backdrop (1 row x 9 cols at x=8, y=161)
-        int hotbarY = y + 161;
-        for (int col = 0; col < 9; col++) {
-            int px = startX + col * 18;
-            extractor.fill(px, hotbarY, px + 18, hotbarY + 18, 0xFF1E1E1E);
-            extractor.outline(px, hotbarY, 18, 18, 0xFF555555);
-        }
+    private void scroll(GuiGraphicsExtractor g,int x,int value,boolean dragging) {
+        g.fill(leftPos+x,topPos+68,leftPos+x+5,topPos+122,0xFF303A43);
+        int sy=68+value*39/6;g.fill(leftPos+x,topPos+sy,leftPos+x+5,topPos+sy+15,dragging?0xFF9BDDE0:0xFF668A96);
     }
-
-    @Override
-    protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        extractor.text(this.font, this.title, 8, 5, 0xFFFFCC33, false);
-        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
-        extractor.text(this.font, Component.literal("Шаблон"), 180, 87, 0xFFAAAAAA, false);
+    @Override protected void extractLabels(GuiGraphicsExtractor g,int mx,int my) {
+        text(g,"Стол кодирования",8,7,290,0xFFE7BD6A);
+        g.outline(leftPos+304,topPos+4,16,14,0xFF52616C);
+        text(g,"?",309,7,8,0xFF8ACCB9);
+        text(g,menu.isProcessingMode()?"Входы · образцы":"Рецепт · образцы",16,54,174,0xFF9BAAB8);
+        text(g,"Результат",menu.isProcessingMode()?252:151,54,67,0xFF8ACCB9);
+        text(g,"→",menu.isProcessingMode()?217:128,88,20,0xFF82C9BC);
+        text(g,playerInventoryTitle.getString(),8,133,168,0xFF9BA2AD);
+        text(g,"Карточка шаблона",194,137,118,0xFFD1D8E0);
+        text(g,"→",233,159,18,0xFF7C9EAA);
+        text(g,"Вход",204,174,42,0xFF8D9BA6);text(g,"Готовый",254,174,58,0xFF8ACCB9);
+        text(g,status(),194,215,118,canWrite()?0xFF8ACCB9:0xFFABB2BF);
+    }
+    private void text(GuiGraphicsExtractor g,String value,int x,int y,int max,int color) {
+        if(font.width(value)>max) value=font.plainSubstrByWidth(value,Math.max(0,max-font.width("…")))+"…";
+        g.text(font,Component.literal(value),x,y,color,false);
+    }
+    @Override protected void extractTooltip(GuiGraphicsExtractor g,int mx,int my) {
+        if(inside(mx,my,304,4,16,14)) {
+            String info=menu.isProcessingMode()?"Образцы для машины. С предметом на курсоре: ЛКМ — количество стопки, ПКМ — один. Пустой курсор: ЛКМ +1, ПКМ −1; Shift изменяет по 10. Q очищает слот. Колёсико прокручивает входы и выходы отдельно."
+                    :"Возьмите предмет на курсор и нажмите на ячейку рецепта. ПКМ очищает образец. Настоящие предметы остаются у вас.";
+            g.setTooltipForNextFrame(font,font.split(Component.literal(info),Math.min(280,width-24)),mx,my);return;
+        }
+        if(inside(mx,my,194,211,118,15)) {
+            g.setTooltipForNextFrame(font,font.split(Component.literal(status()+". Записанный шаблон загружает рецепт как образец. Для новой записи замените его пустой карточкой."),260),mx,my);return;
+        }
+        super.extractTooltip(g,mx,my);
+    }
+    private boolean inside(double x,double y,int rx,int ry,int w,int h) {return x>=leftPos+rx && x<leftPos+rx+w && y>=topPos+ry && y<topPos+ry+h;}
+    @Override public boolean mouseScrolled(double x,double y,double sx,double sy) {
+        if(menu.isProcessingMode() && inside(x,y,8,65,312,59)) {
+            int d=sy<0?1:-1;if(x<leftPos+205) inputRow=Math.clamp(inputRow+d,0,6);else outputRow=Math.clamp(outputRow+d,0,6);
+            syncLayout();return true;
+        }
+        return super.mouseScrolled(x,y,sx,sy);
+    }
+    @Override public boolean mouseClicked(MouseButtonEvent e,boolean twice) {
+        if(menu.isProcessingMode() && e.button()==0) {
+            dragInputs=inside(e.x(),e.y(),180,66,9,58);dragOutputs=inside(e.x(),e.y(),308,66,9,58);
+            if(dragInputs||dragOutputs) {dragScroll(e.y());return true;}
+        }
+        return super.mouseClicked(e,twice);
+    }
+    private void dragScroll(double y) {
+        int row=Math.clamp((int)Math.round((y-topPos-75.5)/39*6),0,6);
+        if(dragInputs) inputRow=row;if(dragOutputs) outputRow=row;syncLayout();
+    }
+    @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy) {
+        if(dragInputs||dragOutputs) {dragScroll(e.y());return true;}return super.mouseDragged(e,dx,dy);
+    }
+    @Override public boolean mouseReleased(MouseButtonEvent e) {
+        if(dragInputs||dragOutputs) {dragInputs=false;dragOutputs=false;return true;}return super.mouseReleased(e);
     }
 }

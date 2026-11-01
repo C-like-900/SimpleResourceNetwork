@@ -7,6 +7,7 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.filter.*;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.SyncCraftablePayload;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.SyncGridItemsPayload;
 import net.minecraft.core.BlockPos;
@@ -18,7 +19,15 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.world.inventory.ResultContainer;
+import net.minecraft.world.inventory.ResultSlot;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
@@ -30,12 +39,19 @@ import java.util.List;
 /**
  * Container menu for the Storage Grid Terminal (both stationary block and wireless handheld item).
  */
-public class GridMenu extends AbstractContainerMenu {
+public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
+    private final TerminalFilterState filterState = new TerminalFilterState();
+    @Override public TerminalFilterState terminalFilterState() { return filterState; }
     protected final GridBlockEntity blockEntity;
     protected final BlockPos targetPos;
     protected final boolean isWireless;
     protected final ContainerLevelAccess access;
     protected final Player player;
+    private final Level networkLevel;
+    public static final int RESULT_SLOT = 36, CRAFT_START = 37, CRAFT_END = 46;
+    private final TransientCraftingContainer craftSlots = new TransientCraftingContainer(this, 3, 3);
+    private final ResultContainer resultSlots = new ResultContainer();
+    private WirelessTerminalSession wirelessSession;
     private List<ItemStack> clientStoredItems = new ArrayList<>();
     private List<PatternData> clientCraftablePatterns = new ArrayList<>();
     private int syncTicks = 0;
@@ -44,6 +60,7 @@ public class GridMenu extends AbstractContainerMenu {
     public GridMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(ModMenuTypes.GRID_MENU.get(), containerId, playerInventory, null, extraData.readBlockPos(),
                 extraData.readableBytes() > 0 && extraData.readBoolean());
+        FilterFeature.readOpeningData(extraData, filterState);
     }
 
     // Server constructor for Block
@@ -57,20 +74,44 @@ public class GridMenu extends AbstractContainerMenu {
         this(ModMenuTypes.GRID_MENU.get(), containerId, playerInventory, null, controllerPos, isWireless);
     }
 
+    public GridMenu(int containerId, Inventory playerInventory, BlockPos controllerPos,
+                    boolean isWireless, Level networkLevel) {
+        this(ModMenuTypes.GRID_MENU.get(), containerId, playerInventory, null,
+                controllerPos, isWireless, networkLevel);
+    }
+
+    public GridMenu(int containerId, Inventory inventory, BlockPos pos, Level level, WirelessTerminalSession session) {
+        this(containerId,inventory,pos,true,level);
+        this.wirelessSession=session;
+    }
+
     // Master constructor
     protected GridMenu(MenuType<?> menuType, int containerId, Inventory playerInventory,
                        @Nullable GridBlockEntity blockEntity, BlockPos targetPos,
                        boolean isWireless) {
+        this(menuType, containerId, playerInventory, blockEntity, targetPos,
+                isWireless, playerInventory.player.level());
+    }
+
+    private GridMenu(MenuType<?> menuType, int containerId, Inventory playerInventory,
+                     @Nullable GridBlockEntity blockEntity, BlockPos targetPos,
+                     boolean isWireless, Level networkLevel) {
         super(menuType, containerId);
         this.blockEntity = blockEntity;
         this.targetPos = targetPos;
         this.isWireless = isWireless;
         this.player = playerInventory.player;
+        this.networkLevel = networkLevel;
+        this.wirelessSession = isWireless && !player.level().isClientSide()
+                ? WirelessTerminalSession.capture(player, networkLevel, targetPos) : null;
         this.access = !isWireless && blockEntity != null && blockEntity.getLevel() != null
                 ? ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos())
                 : ContainerLevelAccess.NULL;
 
         addInventorySlots(playerInventory);
+        addSlot(new ResultSlot(player, craftSlots, resultSlots, 0, 354, 92));
+        for(int row=0;row<3;row++) for(int col=0;col<3;col++)
+            addSlot(new Slot(craftSlots,col+row*3,292+col*18,56+row*18));
 
         if (!player.level().isClientSide() && player instanceof ServerPlayer serverPlayer) {
             syncToPlayer(serverPlayer);
@@ -98,11 +139,12 @@ public class GridMenu extends AbstractContainerMenu {
         if (this.player.level().isClientSide()) {
             return null;
         }
+        if(isWireless) return wirelessSession != null && wirelessSession.valid(player) ? wirelessSession.network() : null;
         if (blockEntity != null && blockEntity.getNetwork() != null) {
             return blockEntity.getNetwork();
         }
-        if (targetPos != null && player.level() != null) {
-            BlockEntity be = player.level().getBlockEntity(targetPos);
+        if (targetPos != null && networkLevel.isLoaded(targetPos)) {
+            BlockEntity be = networkLevel.getBlockEntity(targetPos);
             if (be instanceof ControllerBlockEntity controller) {
                 return controller.getNetwork();
             } else if (be instanceof GridBlockEntity gridBe) {
@@ -168,6 +210,7 @@ public class GridMenu extends AbstractContainerMenu {
 
     public void syncToPlayer(ServerPlayer serverPlayer) {
         ResourceNetwork net = getNetwork();
+        FilterFeature.sync(serverPlayer, this, this, net == null ? null : net.getController());
         if (net != null) {
             List<ItemStack> items = net.getAllStoredItems();
             List<PatternData> patterns = net.getAllAvailablePatterns();
@@ -177,6 +220,7 @@ public class GridMenu extends AbstractContainerMenu {
     }
 
     public void handleRequestCraft(PatternData pattern, int count, ServerPlayer serverPlayer) {
+        if(serverPlayer!=player || !stillValid(serverPlayer)) return;
         ResourceNetwork net = getNetwork();
         if (net != null) {
             boolean started = net.requestCraft(pattern, count);
@@ -187,6 +231,7 @@ public class GridMenu extends AbstractContainerMenu {
     }
 
     public void insertFromHand(Player player) {
+        if(player!=this.player || !stillValid(player)) return;
         ResourceNetwork net = getNetwork();
         if (net == null) return;
         ItemStack carried = getCarried();
@@ -197,6 +242,7 @@ public class GridMenu extends AbstractContainerMenu {
     }
 
     public void extractToHand(ItemStack target, int amount) {
+        if(!stillValid(player)) return;
         ResourceNetwork net = getNetwork();
         if (net == null) return;
         ItemStack carried = getCarried();
@@ -214,6 +260,20 @@ public class GridMenu extends AbstractContainerMenu {
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
+        if(index<0 || index>=slots.size() || player!=this.player || !stillValid(player)) return ItemStack.EMPTY;
+        if(index>=RESULT_SLOT) {
+            Slot slot=slots.get(index);
+            if(!slot.hasItem()) return ItemStack.EMPTY;
+            ItemStack stack=slot.getItem(), copy=stack.copy();
+            if(index==RESULT_SLOT) stack.getItem().onCraftedBy(stack,player);
+            if(!moveItemStackTo(stack,0,36,true)) return ItemStack.EMPTY;
+            if(index==RESULT_SLOT) slot.onQuickCraft(stack,copy);
+            if(stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY); else slot.setChanged();
+            if(stack.getCount()==copy.getCount()) return ItemStack.EMPTY;
+            slot.onTake(player,stack);
+            if(index==RESULT_SLOT) player.drop(stack,false);
+            return copy;
+        }
         Slot slot = this.slots.get(index);
         if (slot != null && slot.hasItem()) {
             ItemStack stackInSlot = slot.getItem();
@@ -248,10 +308,46 @@ public class GridMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
+        if(player!=this.player) return false;
         if (isWireless) {
-            ResourceNetwork net = getNetwork();
-            return net != null && net.isActive() && isHoldingWirelessTerminal(player);
+            return player.level().isClientSide() || wirelessSession!=null && wirelessSession.valid(player);
         }
         return stillValid(this.access, player, ModBlocks.GRID.get());
+    }
+
+    @Override public void clicked(int slot, int button, ContainerInput input, Player player) {
+        if(!player.level().isClientSide() && !stillValid(player)) return;
+        super.clicked(slot,button,input,player);
+    }
+
+    @Override public void slotsChanged(Container container) {
+        if(!(player.level() instanceof ServerLevel level) || !(player instanceof ServerPlayer serverPlayer)) return;
+        ItemStack result=ItemStack.EMPTY;
+        var input=craftSlots.asCraftInput();
+        var match=level.recipeAccess().getRecipeFor(RecipeType.CRAFTING,input,level);
+        if(match.isPresent() && resultSlots.setRecipeUsed(serverPlayer,match.get())) {
+            ItemStack assembled=match.get().value().assemble(input);
+            if(assembled.isItemEnabled(level.enabledFeatures())) result=assembled;
+        }
+        resultSlots.setItem(0,result);
+        setRemoteSlot(RESULT_SLOT,result);
+        serverPlayer.connection.send(new net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket(
+                containerId,incrementStateId(),RESULT_SLOT,result));
+    }
+
+    @Override public boolean canTakeItemForPickAll(ItemStack carried, Slot slot) {
+        return slot.container!=resultSlots && super.canTakeItemForPickAll(carried,slot);
+    }
+
+    @Override public void removed(Player player) {
+        super.removed(player);
+        if(!player.level().isClientSide()) {
+            clearContainer(player,craftSlots);
+            resultSlots.clearContent();
+        }
+    }
+
+    @Override public boolean clickMenuButton(Player player,int id) {
+        return wirelessSession!=null && wirelessSession.switchMode(player,id);
     }
 }

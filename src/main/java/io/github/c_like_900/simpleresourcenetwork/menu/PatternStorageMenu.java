@@ -22,6 +22,8 @@ public class PatternStorageMenu extends AbstractContainerMenu {
 
     private final PatternStorageBlockEntity blockEntity;
     private int currentPage = 0;
+    private int pageCount = 1;
+    private java.util.List<Integer> slotOrder = java.util.List.of();
 
     // Client constructor
     public PatternStorageMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
@@ -78,21 +80,42 @@ public class PatternStorageMenu extends AbstractContainerMenu {
     }
 
     public int getCurrentPage() {
+        refreshPages();
         return currentPage;
     }
 
-    public void setPage(int page) {
-        if (page < 0 || page >= TOTAL_PAGES) return;
-        this.currentPage = page;
+    public int getPageCount() { refreshPages(); return pageCount; }
 
-        // Relocate slots on client
-        for (int i = 0; i < PatternStorageBlockEntity.TOTAL_SLOTS; i++) {
-            int slotPage = i / SLOTS_PER_PAGE;
-            int rel = i % SLOTS_PER_PAGE;
+    public int getPatternCount() {
+        int count=0;
+        for(int i=0;i<PatternStorageBlockEntity.TOTAL_SLOTS;i++) if(slots.get(i).hasItem()) count++;
+        return count;
+    }
+
+    public void refreshPages() {
+        java.util.List<Integer> occupied=new java.util.ArrayList<>();
+        for(int i=0;i<PatternStorageBlockEntity.TOTAL_SLOTS;i++) if(slots.get(i).hasItem()) occupied.add(i);
+        var layout=PatternStoragePagination.measure(PatternStorageBlockEntity.TOTAL_SLOTS,SLOTS_PER_PAGE,occupied,currentPage);
+        boolean changed=currentPage!=layout.page() || !slotOrder.equals(layout.slotOrder());
+        currentPage=layout.page(); pageCount=layout.pages(); slotOrder=layout.slotOrder();
+        if(changed) positionPatternSlots();
+    }
+
+    public void setPage(int page) {
+        refreshPages();
+        if (page < 0 || page >= pageCount) return;
+        this.currentPage = page;
+        positionPatternSlots();
+    }
+
+    private void positionPatternSlots() {
+        for (int i=0;i<slotOrder.size();i++) {
+            int slotPage=i/SLOTS_PER_PAGE;
+            int rel=i%SLOTS_PER_PAGE;
             int row = rel / 9;
             int col = rel % 9;
 
-            Slot slot = this.slots.get(i);
+            Slot slot = this.slots.get(slotOrder.get(i));
             if (slotPage == this.currentPage) {
                 SlotPositioner.setSlotPosition(slot, 8 + col * 18, 18 + row * 18);
             } else {

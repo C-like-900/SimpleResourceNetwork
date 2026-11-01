@@ -209,6 +209,14 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     }
 
     public List<WirelessTarget> resolveTargets(MinecraftServer server) {
+        return resolveTargets(server, getLinkRange());
+    }
+
+    public int getLinkRange() {
+        return network != null && network.getController() != null ? network.getController().getWirelessRange() : 16;
+    }
+
+    public List<WirelessTarget> resolveTargets(MinecraftServer server, int range) {
         if (level == null || targets.isEmpty()) return Collections.emptyList();
 
         List<WirelessTarget> resolved = new ArrayList<>();
@@ -218,8 +226,8 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
                 continue; // Tier 1 cannot cross dimensions
             }
 
-            if (!isDimensional() && worldPosition.distSqr(target.pos()) > 16.0 * 16.0) {
-                continue; // Tier 1 cannot exceed 16 blocks
+            if (!isDimensional() && worldPosition.distSqr(target.pos()) > (double) range * range) {
+                continue; // Range is developed independently on the controller.
             }
 
             Level targetLevel = sameDim ? level : (server != null ? server.getLevel(target.dimension()) : null);

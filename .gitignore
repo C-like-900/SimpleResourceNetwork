@@ -56,3 +56,7 @@ runs/
 
 # Scratch files
 scratch/
+
+# Local build helpers and world backups
+Temp ChatGPT/
+backups/

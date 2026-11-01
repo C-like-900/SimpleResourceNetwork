@@ -76,24 +76,9 @@ public class UpgradeItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltipAdder, TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltipAdder, flag);
-        tooltipAdder.accept(Component.translatable(tier.getDescriptionKey()));
-        String stackInfo = tier.getStackSize() >= 64
-                ? (tier.getStackSize() / 64) + " стак. (" + tier.getStackSize() + " шт.)"
-                : tier.getStackSize() + " шт.";
-        tooltipAdder.accept(Component.literal("§7• Скорость: §fкаждые " + tier.getTickDelay() + " такта(ов)"));
-        tooltipAdder.accept(Component.literal("§7• Передача: §e" + stackInfo));
-        tooltipAdder.accept(Component.literal("§7• Буфер энергии: §6+" + String.format("%,d", tier.getEnergyBufferBonus()) + " FE"));
-        int drawerCap = switch (tier) {
-            case IRON -> 8_192;
-            case GOLD -> 32_768;
-            case DIAMOND -> 131_072;
-            case NETHERITE -> 524_288;
-            case END -> 2_097_152;
-        };
-        tooltipAdder.accept(Component.literal("§7• Ящик ресурсов: §b" + String.format("%,d", drawerCap) + " шт. §7(" + (drawerCap / 64) + " стак.)"));
-        int discountPct = (int) Math.round(tier.getEnergyDiscount() * 100);
-        if (discountPct > 0) {
-            tooltipAdder.accept(Component.literal("§7• Энергия ретрансляторов: §a-" + discountPct + "%"));
-        }
+        tooltipAdder.accept(Component.literal("§7Старое улучшение уровня " + tier.getLevel()));
+        tooltipAdder.accept(Component.literal("§8Установленные улучшения автоматически"));
+        tooltipAdder.accept(Component.literal("§8переносятся в развитие старого контроллера."));
+        tooltipAdder.accept(Component.literal("§eНовые улучшения покупаются в меню контроллера."));
     }
 }

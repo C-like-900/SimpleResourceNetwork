@@ -84,7 +84,10 @@ public class InterfaceBlockEntity extends BlockEntity implements INetworkNode, M
         if (network == null || !network.isActive()) return;
 
         tickCount++;
-        if (tickCount % 5 != 0) return;
+        ControllerBlockEntity controller = network.getController();
+        int interval = controller != null ? controller.getInterfaceInterval() : 5;
+        if (tickCount % interval != 0) return;
+        int batchSize = controller != null ? controller.getInterfaceBatchSize() : 4;
 
         for (int i = 0; i < 9; i++) {
             ItemStack filter = filterInventory.getItem(i);
@@ -93,21 +96,19 @@ public class InterfaceBlockEntity extends BlockEntity implements INetworkNode, M
             if (filter.isEmpty()) {
                 // No filter configured: push any buffer items into network
                 if (!buffer.isEmpty()) {
-                    ItemStack remainder = network.insertItem(buffer, false);
-                    bufferInventory.setItem(i, remainder);
+                    returnBufferItems(i, buffer.getCount(), batchSize);
                 }
             } else {
                 // Filter configured
                 if (!buffer.isEmpty() && !ItemStack.isSameItemSameComponents(filter, buffer)) {
                     // Buffer has wrong item: push it into network
-                    ItemStack remainder = network.insertItem(buffer, false);
-                    bufferInventory.setItem(i, remainder);
+                    returnBufferItems(i, buffer.getCount(), batchSize);
                 } else {
                     int currentCount = buffer.isEmpty() ? 0 : buffer.getCount();
                     int desiredCount = filter.getCount();
 
                     if (currentCount < desiredCount) {
-                        int needed = desiredCount - currentCount;
+                        int needed = Math.min(desiredCount - currentCount, batchSize);
                         ItemStack extracted = network.extractItem(filter, needed, false);
                         if (!extracted.isEmpty()) {
                             if (buffer.isEmpty()) {
@@ -118,17 +119,23 @@ public class InterfaceBlockEntity extends BlockEntity implements INetworkNode, M
                             }
                         }
                     } else if (currentCount > desiredCount) {
-                        int excess = currentCount - desiredCount;
-                        ItemStack toReturn = buffer.copyWithCount(excess);
-                        ItemStack remainder = network.insertItem(toReturn, false);
-                        int returned = excess - remainder.getCount();
-                        if (returned > 0) {
-                            buffer.shrink(returned);
-                            bufferInventory.setItem(i, buffer);
-                        }
+                        returnBufferItems(i, currentCount - desiredCount, batchSize);
                     }
                 }
             }
+        }
+    }
+
+    private void returnBufferItems(int slot, int requested, int batchSize) {
+        ItemStack buffer = bufferInventory.getItem(slot);
+        int toReturn = Math.min(requested, Math.min(buffer.getCount(), batchSize));
+        if (toReturn <= 0) return;
+        ItemStack remainder = network.insertItem(buffer.copyWithCount(toReturn), false);
+        int returned = toReturn - remainder.getCount();
+        if (returned > 0) {
+            // Keep the untouched part of the stack and any rejected part of this batch in the buffer.
+            buffer.shrink(returned);
+            bufferInventory.setItem(slot, buffer);
         }
     }
 

@@ -1,10 +1,14 @@
 {
+  "gui.simple_resource_network.terminal_crafting": "Crafting",
+  "gui.simple_resource_network.terminal_tab.resources": "Resources and crafting",
+  "gui.simple_resource_network.terminal_tab.patterns": "Pattern encoding",
+  "gui.simple_resource_network.terminal_tab.jobs": "Current orders",
   "block.simple_resource_network.controller": "Network Controller",
   "block.simple_resource_network.cable": "Network Pipe",
   "block.simple_resource_network.storage_bus": "Storage Bus",
   "block.simple_resource_network.import_bus": "Import Bus",
   "block.simple_resource_network.export_bus": "Export Bus",
-  "block.simple_resource_network.grid": "Storage Terminal",
+  "block.simple_resource_network.grid": "Terminal",
   "block.simple_resource_network.pattern_terminal": "Pattern Terminal",
   "block.simple_resource_network.crafter": "Pattern Provider",
   "block.simple_resource_network.autocraft_terminal": "Autocraft Terminal",
@@ -14,11 +18,21 @@
   "block.simple_resource_network.pattern_storage": "Pattern Vault",
   "block.simple_resource_network.storage_drawer": "Resource Drawer",
   "block.simple_resource_network.crafting_cable": "Crafting Pipe",
-
   "itemGroup.simple_resource_network": "Simple Resource Network",
-
   "gui.simple_resource_network.grid": "Terminal",
   "gui.simple_resource_network.controller": "Network Controller",
+  "gui.simple_resource_network.controller.buffer": "Buffer / drawer",
+  "gui.simple_resource_network.controller.import": "Import",
+  "gui.simple_resource_network.controller.export": "Export",
+  "gui.simple_resource_network.controller.crafters": "Crafters",
+  "gui.simple_resource_network.controller.interfaces": "Interfaces",
+  "gui.simple_resource_network.controller.transceivers": "Wireless",
+  "gui.simple_resource_network.controller.active": "Active",
+  "gui.simple_resource_network.controller.no_energy": "No energy",
+  "gui.simple_resource_network.controller.conflict": "Controller conflict",
+  "gui.simple_resource_network.controller.disconnected": "Not connected",
+  "gui.simple_resource_network.controller.device_count": "%s devices",
+  "gui.simple_resource_network.controller.link_summary": "%s · −%s%%",
   "gui.simple_resource_network.storage_bus": "Storage Bus",
   "gui.simple_resource_network.import_bus": "Import Bus",
   "gui.simple_resource_network.export_bus": "Export Bus",
@@ -33,7 +47,6 @@
   "gui.simple_resource_network.crafter.referenced_tab": "Referenced",
   "gui.simple_resource_network.crafter.crafting_cable_connected": "Crafting Pipe: Connected",
   "gui.simple_resource_network.crafter.crafting_cable_disconnected": "Crafting Pipe: Not Connected",
-
   "item.simple_resource_network.upgrade_iron": "Iron Network Upgrade",
   "item.simple_resource_network.upgrade_gold": "Gold Network Upgrade",
   "item.simple_resource_network.upgrade_diamond": "Diamond Network Upgrade",
@@ -44,7 +57,6 @@
   "item.simple_resource_network.upgrade_diamond.desc": "Universal Network Upgrade Tier III",
   "item.simple_resource_network.upgrade_netherite.desc": "Universal Network Upgrade Tier IV",
   "item.simple_resource_network.upgrade_end.desc": "Universal Network Upgrade Tier V (Max)",
-
   "item.simple_resource_network.blank_pattern": "Blank Pattern",
   "item.simple_resource_network.crafting_pattern": "Crafting Pattern",
   "item.simple_resource_network.network_linker": "Network Linker",
@@ -52,5 +64,11 @@
   "tooltip.simple_resource_network.pattern_output": "Output: %s x%d",
   "tooltip.simple_resource_network.pattern_inputs": "Ingredients:",
   "tooltip.simple_resource_network.pattern_clear_hint": "Shift + Right Click to clear pattern",
-  "tooltip.simple_resource_network.pattern_empty": "Empty Pattern"
+  "tooltip.simple_resource_network.pattern_empty": "Empty Pattern",
+  "gui.simple_resource_network.filters.manager": "Network filters",
+  "gui.simple_resource_network.filters.title": "Filters",
+  "gui.simple_resource_network.filters.all": "All items",
+  "gui.simple_resource_network.filters.search": "Search",
+  "gui.simple_resource_network.filters.display_only": "Only changes this window's display",
+  "block.simple_resource_network.monitor": "Network Monitor"
 }

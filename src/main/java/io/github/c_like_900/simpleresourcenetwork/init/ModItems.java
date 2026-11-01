@@ -14,7 +14,8 @@ public class ModItems {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(SimpleResourceNetwork.MODID);
 
     // Block Items
-    public static final DeferredItem<BlockItem> CONTROLLER = ITEMS.registerSimpleBlockItem(ModBlocks.CONTROLLER);
+    public static final DeferredItem<BlockItem> CONTROLLER = ITEMS.registerItem("controller",
+            props -> new io.github.c_like_900.simpleresourcenetwork.item.ControllerBlockItem(ModBlocks.CONTROLLER.get(), props.useBlockDescriptionPrefix()));
     public static final DeferredItem<BlockItem> CABLE = ITEMS.registerSimpleBlockItem(ModBlocks.CABLE);
     public static final DeferredItem<BlockItem> STORAGE_BUS = ITEMS.registerSimpleBlockItem(ModBlocks.STORAGE_BUS);
     public static final DeferredItem<BlockItem> IMPORT_BUS = ITEMS.registerSimpleBlockItem(ModBlocks.IMPORT_BUS);

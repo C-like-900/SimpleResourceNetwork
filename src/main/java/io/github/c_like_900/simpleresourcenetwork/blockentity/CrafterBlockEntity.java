@@ -46,7 +46,7 @@ import java.util.*;
 
 /**
  * Pattern Provider (Поставщик шаблонов / Автокрафтер).
- * Holds up to 9 crafting patterns. Executes automated crafting jobs for the network.
+ * Holds 27 local crafting patterns; the controller unlocks 9, 18 or 27 active slots.
  * Features:
  * - Upfront ingredient reservation into memoryBuffer to eliminate parallel craft race conditions/deadlocks.
  * - Crafting Table recipes: pushes 3x3 items into an adjacent vanilla minecraft:crafter, pulses redstone.
@@ -60,7 +60,12 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     private final ItemStackHandler patternInventory = new ItemStackHandler(27) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            return stack.is(ModItems.CRAFTING_PATTERN.get());
+            return slot >= 0 && slot < getActivePatternSlots() && stack.is(ModItems.CRAFTING_PATTERN.get());
+        }
+
+        @Override
+        public int getSlotLimit(int slot) {
+            return 1;
         }
 
         @Override
@@ -115,6 +120,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 case 2 -> remainingCount;
                 case 3 -> totalCount;
                 case 4 -> getStatusCode();
+                case 5 -> getActivePatternSlots();
                 default -> 0;
             };
         }
@@ -130,7 +136,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
         @Override
         public int getCount() {
-            return 5;
+            return CrafterMenu.DATA_COUNT;
         }
     };
 
@@ -172,6 +178,11 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     public ItemStackHandler getPatternInventory() {
         return patternInventory;
+    }
+
+    public int getActivePatternSlots() {
+        ControllerBlockEntity controller = network != null ? network.getController() : null;
+        return controller != null ? controller.getCraftingPatternSlots() : 9;
     }
 
     public ItemStackHandler getReturnInventory() {
@@ -370,7 +381,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     public List<PatternData> getAvailablePatterns() {
         List<PatternData> list = new ArrayList<>();
         // 1. Local patterns
-        for (int i = 0; i < patternInventory.getSlots(); i++) {
+        for (int i = 0; i < getActivePatternSlots(); i++) {
             ItemStack stack = patternInventory.getStackInSlot(i);
             if (stack.is(ModItems.CRAFTING_PATTERN.get())) {
                 PatternData data = CraftingPatternItem.getPatternData(stack);
@@ -387,30 +398,14 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     public boolean canCraft(PatternData pattern) {
         if (pattern == null || !pattern.isValid()) return false;
         if (!hasConnectedMachineFor(pattern)) return false;
+        return hasAvailablePattern(pattern);
+    }
 
-        // 1. Local patterns
-        for (int i = 0; i < patternInventory.getSlots(); i++) {
-            ItemStack stack = patternInventory.getStackInSlot(i);
-            PatternData data = CraftingPatternItem.getPatternData(stack);
-            if (data.isValid()) {
-                for (ItemStack out : data.outputs()) {
-                    if (ItemStack.isSameItemSameComponents(out, pattern.output()) ||
-                        (pattern.output().isComponentsPatchEmpty() && out.is(pattern.output().getItem()))) {
-                        return true;
-                    }
-                }
-            }
-        }
-        // 2. Referenced patterns
-        for (PatternData ref : getReferencedPatterns()) {
-            if (ref.isValid()) {
-                for (ItemStack out : ref.outputs()) {
-                    if (ItemStack.isSameItemSameComponents(out, pattern.output()) ||
-                        (pattern.output().isComponentsPatchEmpty() && out.is(pattern.output().getItem()))) {
-                        return true;
-                    }
-                }
-            }
+    private boolean hasAvailablePattern(PatternData pattern) {
+        for (PatternData available : getAvailablePatterns()) {
+            if (available.isProcessing() == pattern.isProcessing()
+                    && ItemStack.listMatches(available.inputs(), pattern.inputs())
+                    && ItemStack.listMatches(available.outputs(), pattern.outputs())) return true;
         }
         return false;
     }
@@ -429,6 +424,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     public boolean startCraft(int jobId, PatternData pattern, int count) {
         if (count <= 0 || pattern == null || !pattern.isValid()) return false;
+        if (!hasAvailablePattern(pattern)) return false;
         if (isBusy()) {
             jobQueue.add(new QueuedCraft(jobId, pattern, count));
             setChanged();
@@ -457,6 +453,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     public boolean canExecute(PatternData pattern, int count) {
         if (network == null || !network.isActive() || pattern == null || !pattern.isValid() || count <= 0) return false;
+        if (!hasAvailablePattern(pattern)) return false;
         Map<String, ItemStack> sampleInputs = new LinkedHashMap<>();
         Map<String, Integer> neededCounts = new LinkedHashMap<>();
         for (ItemStack input : pattern.inputs()) {
@@ -489,6 +486,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     public boolean tryReserveUpfront() {
         if (currentJob == null || !currentJob.isValid() || remainingCount <= 0) return false;
         if (network == null || !network.isActive()) return false;
+        if (!hasAvailablePattern(currentJob)) return false;
 
         // 1. If buffer already has enough for at least 1 cycle, we are ready!
         if (hasBufferedIngredientsForOneCycle()) {
@@ -1281,7 +1279,9 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 return;
             }
 
-            if (waitingForResources) {
+            // Processing must keep collecting already submitted work even when no new inputs are available.
+            // Its branch below retries reservation after polling the machine's output.
+            if (waitingForResources && !currentJob.isProcessing()) {
                 if (tryReserveUpfront()) {
                     waitingForResources = false;
                 } else {
@@ -1333,6 +1333,9 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
                 // Phase 1: Ready to load ingredients into vanilla crafter
                 if (!itemsLoadedInCrafter) {
+                    // A closed local slot cannot start another cycle; already submitted output is still collected above.
+                    if (!hasAvailablePattern(currentJob)) return;
+
                     // Wait for redstone pulse to finish so the crafter is cleanly unpowered
                     if (redstonePulseTicks > 0) {
                         return;
@@ -1385,7 +1388,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                 tryExtractFromMachine(targetPos, facing);
 
                 // 2. If the craft is still active, supply next batch of inputs from memoryBuffer to machine
-                if (isBusy() && currentJob != null && currentJob.isProcessing()) {
+                if (isBusy() && currentJob != null && currentJob.isProcessing() && hasAvailablePattern(currentJob)) {
                     if (!hasBufferedIngredientsForOneCycle()) {
                         tryReserveUpfront();
                     }

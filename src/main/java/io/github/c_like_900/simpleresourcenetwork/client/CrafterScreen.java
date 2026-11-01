@@ -1,9 +1,8 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
-import io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem;
-import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.CrafterMenu;
+import io.github.c_like_900.simpleresourcenetwork.client.gui.PatternPresentation;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -11,10 +10,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.Slot;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Screen for the Pattern Provider (Поставщик шаблонов / Автокрафтер).
@@ -29,6 +27,20 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         super(menu, playerInventory, title, 176, 234);
         this.inventoryLabelX = 7;
         this.inventoryLabelY = 139;
+    }
+
+    @Override
+    protected void renderSlotContents(GuiGraphicsExtractor graphics, ItemStack stack, Slot slot, String itemCount) {
+        if (menu.isLocalPatternSlot(slot)) {
+            // Only the icon is replaced. Vanilla click/drag/shift-click still operate on the real template.
+            super.renderSlotContents(graphics, PatternPresentation.icon(stack), slot, null);
+            if (!menu.isLocalPatternSlotOpen(slot)) {
+                graphics.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, 0x66000000);
+                drawLock(graphics, slot.x + 9, slot.y + 8);
+            }
+        } else {
+            super.renderSlotContents(graphics, stack, slot, itemCount);
+        }
     }
 
     @Override
@@ -75,7 +87,7 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         int localBorder = (activeTab == 0) ? 0xFFFFAA00 : 0xFF4A4A52;
         extractor.fill(tabLocalX, tabY, tabLocalX + tabLocalW, tabY + tabH, localBg);
         extractor.outline(tabLocalX, tabY, tabLocalW, tabH, localBorder);
-        Component localTitle = Component.literal("Локальные (27)");
+        Component localTitle = fit(Component.literal("Открыто " + menu.getActivePatternSlots() + "/27"), tabLocalW - 4);
         int localTextX = tabLocalX + (tabLocalW - this.font.width(localTitle)) / 2;
         extractor.text(this.font, localTitle, localTextX, tabY + 2, activeTab == 0 ? 0xFFFFAA00 : 0xFF888888, false);
 
@@ -85,7 +97,7 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         int refBorder = (activeTab == 1) ? 0xFFFF9500 : (refCount > 0 ? 0xFF995511 : 0xFF4A4A52);
         extractor.fill(tabRefX, tabY, tabRefX + tabRefW, tabY + tabH, refBg);
         extractor.outline(tabRefX, tabY, tabRefW, tabH, refBorder);
-        Component refTitle = Component.literal("⚡ Внешние (" + refCount + ")");
+        Component refTitle = fit(Component.literal("Внешние: " + refCount),tabRefW-4);
         int refTextX = tabRefX + (tabRefW - this.font.width(refTitle)) / 2;
         extractor.text(this.font, refTitle, refTextX, tabY + 2, (activeTab == 1 || refCount > 0) ? 0xFFFF9500 : 0xFF888888, false);
 
@@ -96,8 +108,10 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
                 for (int col = 0; col < 9; col++) {
                     int px = x + 7 + col * 18;
                     int py = y + 50 + row * 18;
-                    extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E22);
-                    extractor.outline(px, py, 18, 18, 0xFF3E3E44);
+                    boolean open = col + row * 9 < menu.getActivePatternSlots();
+                    extractor.fill(px, py, px + 18, py + 18, open ? 0xFF1E1E22 : 0xFF121215);
+                    extractor.outline(px, py, 18, 18, open ? 0xFF3E3E44 : 0xFF63513B);
+                    if (!open) drawLock(extractor, px + 10, py + 9);
                 }
             }
         } else {
@@ -119,15 +133,19 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
                     int itemIdx = startIdx + slotIdx;
                     if (itemIdx < refs.size()) {
                         CrafterBlockEntity.ReferencedPatternRecord rec = refs.get(itemIdx);
-                        PatternData pData = CraftingPatternItem.getPatternData(rec.patternStack());
-                        if (pData.isValid()) {
-                            ItemStack out = pData.output();
-                            extractor.item(out, px + 1, py + 1);
-                            extractor.itemDecorations(this.font, out, px + 1, py + 1);
-                        }
+                        ItemStack out = PatternPresentation.icon(rec.patternStack());
+                        extractor.item(out, px + 1, py + 1);
+                        extractor.itemDecorations(this.font, out, px + 1, py + 1);
                     }
                 }
             }
+        }
+
+        if(activeTab==1 && referencedPages()>1) {
+            extractor.text(font,Component.literal("<"),x+113,y+108,menu.getReferencedPage()>0?0xFFFFAA00:0xFF666666,false);
+            Component pages=Component.literal((menu.getReferencedPage()+1)+"/"+referencedPages());
+            extractor.text(font,fit(pages,32),x+125,y+108,0xFFAAAAAA,false);
+            extractor.text(font,Component.literal(">"),x+161,y+108,menu.getReferencedPage()+1<referencedPages()?0xFFFFAA00:0xFF666666,false);
         }
 
         // 9 Return Buffer Slots backdrop (1 row x 9 columns at y=118)
@@ -160,7 +178,7 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
     @Override
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
         // Title: "Поставщик шаблонов"
-        extractor.text(this.font, this.title, 7, 4, 0xFFFFAA00, false);
+        extractor.text(this.font, fit(this.title,162), 7, 4, 0xFFFFAA00, false);
 
         // Active Craft Panel - 2 Clean Lines (x=29)
         ItemStack active = menu.getActiveCraftItem();
@@ -178,7 +196,7 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
             titleLine = Component.literal("Простой");
             titleColor = 0xFF888888;
         }
-        extractor.text(this.font, titleLine, 29, 19, titleColor, false);
+        extractor.text(this.font, fit(titleLine,136), 29, 19, titleColor, false);
 
         // Line 2: Status & Progress Count (y=29)
         Component statusLine;
@@ -200,7 +218,7 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
             statusLine = Component.literal("Нет активных задач");
             statusColor = 0xFF666666;
         }
-        extractor.text(this.font, statusLine, 29, 29, statusColor, false);
+        extractor.text(this.font, fit(statusLine,136), 29, 29, statusColor, false);
 
         // Section labels
         extractor.text(this.font, Component.literal("Возврат / Ввод:"), 7, 108, 0xFFAAAAAA, false);
@@ -211,6 +229,11 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double mouseX = event.x();
         double mouseY = event.y();
+        if(event.button()==0 && menu.getCurrentPatternTab()==1 && referencedPages()>1
+                && mouseY>=topPos+105 && mouseY<topPos+118) {
+            if(mouseX>=leftPos+110 && mouseX<leftPos+123) { menu.setReferencedPage(menu.getReferencedPage()-1);return true; }
+            if(mouseX>=leftPos+157 && mouseX<leftPos+170) { menu.setReferencedPage(menu.getReferencedPage()+1);return true; }
+        }
         if (event.button() == 0) {
             int x = this.leftPos;
             int y = this.topPos;
@@ -251,42 +274,77 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
 
     @Override
     protected void extractTooltip(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        super.extractTooltip(extractor, mouseX, mouseY);
-
-        int x = this.leftPos;
-        int y = this.topPos;
-
-        // Hover tooltip over referenced pattern items on Tab 1
-        if (menu.getCurrentPatternTab() == 1) {
-            List<CrafterBlockEntity.ReferencedPatternRecord> refs = menu.getReferencedPatterns();
-            int page = menu.getReferencedPage();
-            int startIdx = page * 27;
-
-            for (int row = 0; row < 3; row++) {
-                for (int col = 0; col < 9; col++) {
-                    int px = x + 7 + col * 18;
-                    int py = y + 50 + row * 18;
-
-                    if (mouseX >= px && mouseX <= px + 18 && mouseY >= py && mouseY <= py + 18) {
-                        int slotIdx = col + row * 9;
-                        int itemIdx = startIdx + slotIdx;
-                        if (itemIdx < refs.size()) {
-                            CrafterBlockEntity.ReferencedPatternRecord rec = refs.get(itemIdx);
-                            PatternData pData = CraftingPatternItem.getPatternData(rec.patternStack());
-                            if (pData.isValid()) {
-                                List<Component> tooltip = new ArrayList<>();
-                                tooltip.add(pData.output().getHoverName());
-                                tooltip.add(Component.literal("§6⚡ Ссылочный шаблон (Труба крафта)"));
-                                BlockPos src = rec.sourcePos();
-                                tooltip.add(Component.literal(String.format("§7• Хранилище: §fX: %d, Y: %d, Z: %d", src.getX(), src.getY(), src.getZ())));
-                                tooltip.add(Component.literal("§a• Доступен для параллельного автокрафта"));
-                                extractor.setTooltipForNextFrame(this.font, tooltip, Optional.empty(), mouseX, mouseY);
-                                return;
-                            }
-                        }
-                    }
+        if(mouseY>=topPos+37 && mouseY<topPos+49 && mouseX>=leftPos+7 && mouseX<leftPos+169) {
+            patternTooltip(extractor,List.of(Component.literal(mouseX<leftPos+89
+                    ?"Локальные шаблоны: открыто " + menu.getActivePatternSlots() + " из 27. Установлено карточек: " + localCount() + "."
+                    :"Внешние шаблоны: "+menu.getReferencedPatterns().size()+". Колёсико или стрелки переключают страницы.")),mouseX,mouseY);
+            return;
+        }
+        if(mouseY>=topPos+18 && mouseY<topPos+37 && mouseX>=leftPos+29 && mouseX<leftPos+169) {
+            List<Component> lines=new java.util.ArrayList<>();
+            if(!menu.getActiveCraftItem().isEmpty()) lines.add(menu.getActiveCraftItem().getHoverName());
+            lines.add(Component.literal(menu.isWaitingForResources()?"Нет ресурсов в сети":menu.isWaitingForMachine()?"Ожидание сборщика / машины"
+                    :menu.isWaitingForOutput()?"Ожидание выхода":menu.isBusy()?"Крафт выполняется":"Нет активных задач"));
+            if(menu.isBusy()) lines.add(Component.literal("Готово: "+Math.max(0,menu.getTotalCount()-menu.getRemainingCount())+" / "+menu.getTotalCount()));
+            patternTooltip(extractor,lines,mouseX,mouseY);return;
+        }
+        if (menu.getCurrentPatternTab() == 0 && menu.isLocalPatternSlot(this.hoveredSlot)) {
+            boolean open = menu.isLocalPatternSlotOpen(this.hoveredSlot);
+            if (!open || (menu.getCarried().isEmpty() && this.hoveredSlot.hasItem())) {
+                List<Component> lines = this.hoveredSlot.hasItem()
+                        ? PatternPresentation.tooltip(this.hoveredSlot.getItem()) : new java.util.ArrayList<>();
+                if (open) {
+                    lines.add(Component.literal("Локальный шаблон · можно переместить").withStyle(net.minecraft.ChatFormatting.DARK_AQUA));
+                } else {
+                    lines.add(Component.literal("Слот закрыт").withStyle(net.minecraft.ChatFormatting.GOLD));
+                    lines.add(Component.literal("Откройте ветку «Локальные шаблоны» в контроллере.").withStyle(net.minecraft.ChatFormatting.GRAY));
+                    lines.add(Component.literal("Карточку можно забрать. Рецепт недоступен до открытия слота.").withStyle(net.minecraft.ChatFormatting.GRAY));
                 }
+                patternTooltip(extractor, lines, mouseX, mouseY);
+                return;
             }
         }
+        super.extractTooltip(extractor, mouseX, mouseY);
+        if (!menu.getCarried().isEmpty() || menu.getCurrentPatternTab() != 1) return;
+        List<CrafterBlockEntity.ReferencedPatternRecord> refs = menu.getReferencedPatterns();
+        int page = Math.min(menu.getReferencedPage(), Math.max(0, (refs.size() - 1) / CrafterMenu.LOCAL_PATTERN_SLOTS));
+        for (int i = 0; i < CrafterMenu.LOCAL_PATTERN_SLOTS; i++) {
+            int px = this.leftPos + 8 + (i % 9) * 18;
+            int py = this.topPos + 51 + (i / 9) * 18;
+            if (mouseX < px || mouseX >= px + 16 || mouseY < py || mouseY >= py + 16) continue;
+            int index = page * CrafterMenu.LOCAL_PATTERN_SLOTS + i;
+            if (index >= refs.size()) return;
+            CrafterBlockEntity.ReferencedPatternRecord record = refs.get(index);
+            List<Component> lines = PatternPresentation.tooltip(record.patternStack());
+            lines.add(Component.literal("Внешний шаблон · только просмотр").withStyle(net.minecraft.ChatFormatting.GOLD));
+            BlockPos source = record.sourcePos();
+            lines.add(Component.literal("Хранилище: " + source.getX() + ", " + source.getY() + ", " + source.getZ())
+                    .withStyle(net.minecraft.ChatFormatting.GRAY));
+            patternTooltip(extractor, lines, mouseX, mouseY);
+            return;
+        }
+    }
+
+    private void patternTooltip(GuiGraphicsExtractor extractor, List<Component> lines, int mouseX, int mouseY) {
+        var wrapped = lines.stream().flatMap(line -> font.split(line, Math.max(80, Math.min(280, width - 24))).stream()).toList();
+        extractor.setTooltipForNextFrame(font, wrapped, mouseX, mouseY);
+    }
+
+    private void drawLock(GuiGraphicsExtractor extractor, int x, int y) {
+        extractor.outline(x + 1, y, 4, 5, 0xFFE0B56D);
+        extractor.fill(x, y + 3, x + 6, y + 8, 0xFFB58A48);
+        extractor.fill(x + 2, y + 5, x + 3, y + 7, 0xFF332514);
+    }
+
+    private int localCount() {return (int)menu.slots.stream().limit(CrafterMenu.LOCAL_PATTERN_SLOTS).filter(Slot::hasItem).count();}
+    private int referencedPages() {return Math.max(1,(menu.getReferencedPatterns().size()+26)/27);}
+    private Component fit(Component text,int width) {
+        return font.width(text)<=width?text:Component.literal(font.plainSubstrByWidth(text.getString(),Math.max(0,width-font.width("…")))+"…");
+    }
+    @Override public boolean mouseScrolled(double x,double y,double sx,double sy) {
+        if(menu.getCurrentPatternTab()==1 && x>=leftPos+7 && x<leftPos+169 && y>=topPos+50 && y<topPos+104) {
+            menu.setReferencedPage(menu.getReferencedPage()+(sy<0?1:-1));return true;
+        }
+        return super.mouseScrolled(x,y,sx,sy);
     }
 }

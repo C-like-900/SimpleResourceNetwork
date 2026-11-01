@@ -130,30 +130,50 @@ public class WirelessTerminalItem extends Item {
         } else {
             double dist = Math.sqrt(player.blockPosition().distSqr(targetPos));
             boolean hasTransceiver = network.getTransceiverCount() > 0;
-            if (!hasTransceiver && dist > getBaseRange()) {
-                player.sendOverlayMessage(Component.literal(String.format("§cВне зоны действия! Дистанция: %d бл. (макс. %d бл.)", (int) dist, getBaseRange())));
+            int range = controller.getWirelessTerminalRange();
+            if (!hasTransceiver && dist > range) {
+                player.sendOverlayMessage(Component.literal(String.format("§cВне зоны действия! Дистанция: %d бл. (макс. %d бл.)", (int) dist, range)));
                 return;
             }
         }
 
-        openMenuForTerminal(player, stack, targetPos);
+        openMenuForTerminal(player, stack, targetPos, targetLevel);
     }
 
-    protected void openMenuForTerminal(ServerPlayer player, ItemStack stack, BlockPos controllerPos) {
-        player.openMenu(new MenuProvider() {
+    protected void openMenuForTerminal(ServerPlayer player, ItemStack stack, BlockPos controllerPos, ServerLevel networkLevel) {
+        openMode(player,stack,networkLevel,controllerPos,0);
+    }
+
+    public void openMode(ServerPlayer player, ItemStack stack, ServerLevel networkLevel, BlockPos controllerPos, int mode) {
+        var session=io.github.c_like_900.simpleresourcenetwork.menu.WirelessTerminalSession.capture(player,networkLevel,controllerPos,stack);
+        if(mode<0 || mode>2 || session==null || !session.valid(player)) return;
+        var linkedController = networkLevel.getBlockEntity(controllerPos) instanceof ControllerBlockEntity controller ? controller : null;
+        var openedMenu = player.openMenu(new MenuProvider() {
             @Override
             public Component getDisplayName() {
-                return Component.translatable("gui.simple_resource_network.grid");
+                return Component.translatable(mode==1 ? "gui.simple_resource_network.pattern_terminal"
+                        : mode==2 ? "gui.simple_resource_network.autocraft_terminal" : "gui.simple_resource_network.grid");
             }
 
             @Override
             public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
-                return new GridMenu(containerId, inventory, controllerPos, true);
+                if(mode==1) {
+                    var virtual=new io.github.c_like_900.simpleresourcenetwork.blockentity.PatternTerminalBlockEntity(
+                            controllerPos,io.github.c_like_900.simpleresourcenetwork.init.ModBlocks.PATTERN_TERMINAL.get().defaultBlockState());
+                    virtual.setLevel(networkLevel);
+                    virtual.setNetwork(linkedController.getNetwork());
+                    return new io.github.c_like_900.simpleresourcenetwork.menu.PatternTerminalMenu(containerId,inventory,virtual,session);
+                }
+                if(mode==2) return new io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu(
+                        containerId,inventory,controllerPos,networkLevel,session);
+                return new GridMenu(containerId, inventory, controllerPos, networkLevel,session);
             }
         }, buf -> {
             buf.writeBlockPos(controllerPos);
             buf.writeBoolean(true); // isWireless
+            if(mode==0) io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature.writeOpeningData(buf, linkedController);
         });
+        if(mode==0) io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature.syncOpenedMenu(player, openedMenu, linkedController);
     }
 
     @Override
@@ -172,6 +192,7 @@ public class WirelessTerminalItem extends Item {
             tooltipAdder.accept(Component.literal("§8  (Shift+ПКМ по Контроллеру для привязки)"));
         }
 
-        tooltipAdder.accept(Component.literal("§7• Радиус: §e" + getBaseRange() + " бл. §7(§a∞ §7с ретранслятором, §dмежмир §7с межпространственным)"));
+        tooltipAdder.accept(Component.literal("§8  Увеличивается веткой «Дальность терминала»"));
+        tooltipAdder.accept(Component.literal("§7• Базовый радиус: §e" + getBaseRange() + " бл. §7(§a∞ §7с ретранслятором, §dмежмир §7с межпространственным)"));
     }
 }

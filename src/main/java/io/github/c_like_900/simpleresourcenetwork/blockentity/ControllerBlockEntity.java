@@ -22,7 +22,13 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.transfer.energy.SimpleEnergyHandler;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import io.github.c_like_900.simpleresourcenetwork.progression.*;
+import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
+import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
+import net.minecraft.core.component.DataComponentGetter;
+import net.minecraft.core.component.DataComponentMap;
+import java.util.List;
+import java.util.ArrayList;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -121,63 +127,13 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     }
 
     private final ControllerEnergyStorage energy = new ControllerEnergyStorage(this, 50_000, 10_000, 10_000);
-    private final ItemStackHandler upgradeInventory = new ItemStackHandler(6) {
-        @Override
-        protected void onContentsChanged(int slot) {
-            energy.updateCapacity();
-            setChanged();
-        }
-
-        @Override
-        public boolean isItemValid(int slot, ItemStack stack) {
-            return stack.getItem() instanceof UpgradeItem;
-        }
-
-        @Override
-        public int getSlotLimit(int slot) {
-            return 1;
-        }
-    };
+    private ControllerData development = ControllerData.EMPTY;
+    private int filterRevision;
 
     private ResourceNetwork network;
     private int tickCount = 0;
     private boolean hasConflict = false;
     private int lastDrain = 0;
-
-    protected final ContainerData dataAccess = new ContainerData() {
-        @Override
-        public int get(int index) {
-            return switch (index) {
-                case 0 -> energy.getEnergyStored() & 0xFFFF;
-                case 1 -> (energy.getEnergyStored() >> 16) & 0xFFFF;
-                case 2 -> network != null ? network.getFunctionalNodeCount() : 1;
-                case 3 -> (network != null && network.isActive()) ? 1 : 0;
-                case 4 -> hasConflict ? 1 : 0;
-                case 5 -> energy.getMaxEnergyStored() & 0xFFFF;
-                case 6 -> (energy.getMaxEnergyStored() >> 16) & 0xFFFF;
-                case 7 -> getMaxEnergyBonus() & 0xFFFF;
-                case 8 -> lastDrain;
-                case 9 -> network != null ? network.getImportBusCount() : 0;
-                case 10 -> network != null ? network.getExportBusCount() : 0;
-                case 11 -> network != null ? network.getCrafterCount() : 0;
-                case 12 -> network != null ? network.getInterfaceCount() : 0;
-                case 13 -> network != null ? network.getTransceiverCount() : 0;
-                case 14 -> getEffectiveWirelessDrain();
-                case 15 -> (getMaxEnergyBonus() >> 16) & 0xFFFF;
-                default -> 0;
-            };
-        }
-
-        @Override
-        public void set(int index, int value) {
-            // Read-only on client
-        }
-
-        @Override
-        public int getCount() {
-            return 16;
-        }
-    };
 
     public ControllerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.CONTROLLER.get(), pos, state);
@@ -187,66 +143,58 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return energy;
     }
 
-    public ItemStackHandler getUpgradeInventory() {
-        return upgradeInventory;
+    public int getDevelopmentLevel(DevelopmentAttribute branch) { return development.levels().get(branch.ordinal()); }
+    public List<Integer> getDevelopmentLevels() { return development.levels(); }
+    public List<TerminalFilter> getTerminalFilters() { return development.filters(); }
+    public int getFilterRevision() { return filterRevision; }
+    public int getLastDrain() { return lastDrain; }
+
+    public void setTerminalFilters(List<TerminalFilter> filters) {
+        if (level == null || level.isClientSide()) return;
+        development = new ControllerData(development.levels(), filters, 0);
+        filterRevision++;
+        setChanged();
     }
 
-    // Slot 1: Import Bus Upgrades
-    public int getImportInterval() {
-        ItemStack stack = upgradeInventory.getStackInSlot(1);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return upgrade.getTier().getTickDelay();
-        }
-        return 20;
+    public ControllerData getDevelopmentData() {
+        return new ControllerData(development.levels(), development.filters(), energy.getEnergyStored());
     }
 
-    public int getImportStackSize() {
-        ItemStack stack = upgradeInventory.getStackInSlot(1);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return upgrade.getTier().getStackSize();
+    public String purchaseDevelopment(DevelopmentAttribute branch, int expectedLevel) {
+        if (level == null || level.isClientSide() || level.getServer() == null || !level.getServer().isSameThread())
+            return "Действие доступно только на сервере";
+        int current = getDevelopmentLevel(branch);
+        if (current != expectedLevel) return "Уровень уже изменился: обновите данные";
+        if (current >= DevelopmentConfig.maxLevel(branch)) return "Достигнут максимальный уровень";
+        ResourceNetwork net = getNetwork();
+        if (hasConflict || net == null || !net.isActive()) return "Для оплаты нужна работающая сеть";
+        try {
+            List<ItemStack> cost = DevelopmentConfig.cost(branch, current + 1);
+            List<Integer> levels = new ArrayList<>(development.levels());
+            levels.set(branch.ordinal(), current + 1);
+            ControllerData upgraded = new ControllerData(levels, development.filters(), 0);
+            if (!net.consumeUpgradeCost(cost, false)) return "Недостаточно ресурсов: ничего не списано";
+            development = upgraded;
+            energy.updateCapacity();
+            setChanged();
+            return branch.label() + ": уровень " + (current + 1) + " приобретён навсегда";
+        } catch (IllegalArgumentException invalidCost) {
+            return "Ошибка стоимости в серверной конфигурации";
         }
-        return 4;
     }
 
-    // Slot 2: Export Bus Upgrades
-    public int getExportInterval() {
-        ItemStack stack = upgradeInventory.getStackInSlot(2);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return upgrade.getTier().getTickDelay();
-        }
-        return 20;
+    private int effect(DevelopmentAttribute branch, String table) {
+        return DevelopmentConfig.effect(table, getDevelopmentLevel(branch));
     }
-
-    public int getExportStackSize() {
-        ItemStack stack = upgradeInventory.getStackInSlot(2);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return upgrade.getTier().getStackSize();
-        }
-        return 4;
-    }
-
-    // Slot 3: Crafter Upgrades
-    public int getCraftingInterval() {
-        ItemStack stack = upgradeInventory.getStackInSlot(3);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return switch (upgrade.getTier()) {
-                case IRON -> 20;      // 1.0s (x2)
-                case GOLD -> 10;      // 0.5s (x4)
-                case DIAMOND -> 5;    // 0.25s (x8)
-                case NETHERITE -> 2;  // 0.1s (x20)
-                case END -> 1;        // 0.05s (x40)
-            };
-        }
-        return 40; // Base speed: 40 ticks = 2.0s
-    }
-
-    public int getCraftingStackSize() {
-        ItemStack stack = upgradeInventory.getStackInSlot(3);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return upgrade.getTier().getStackSize(); // IRON: 16, GOLD: 32, DIAMOND: 64, NETHERITE: 192, END: 1728
-        }
-        return 4; // Base batch size: 4 items
-    }
+    public int getImportInterval() { return effect(DevelopmentAttribute.IMPORT_SPEED, "transferInterval"); }
+    public int getImportStackSize() { return effect(DevelopmentAttribute.IMPORT_BATCH, "transferBatch"); }
+    public int getExportInterval() { return effect(DevelopmentAttribute.EXPORT_SPEED, "transferInterval"); }
+    public int getExportStackSize() { return effect(DevelopmentAttribute.EXPORT_BATCH, "transferBatch"); }
+    public int getCraftingInterval() { return effect(DevelopmentAttribute.CRAFTING_SPEED, "craftingInterval"); }
+    public int getCraftingStackSize() { return effect(DevelopmentAttribute.CRAFTING_BATCH, "craftingBatch"); }
+    public int getInterfaceInterval() { return effect(DevelopmentAttribute.INTERFACE_SPEED, "interfaceInterval"); }
+    public int getWirelessRange() { return effect(DevelopmentAttribute.LINK_RANGE, "wirelessRange"); }
+    public int getWirelessTerminalRange() { return effect(DevelopmentAttribute.TERMINAL_RANGE, "terminalRange"); }
 
     public boolean hasConflict() {
         return hasConflict;
@@ -256,41 +204,13 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         this.hasConflict = conflict;
     }
 
-    // Slot 0: Energy Buffer & Efficiency Upgrades
-    public int getMaxEnergyBonus() {
-        ItemStack stack = upgradeInventory.getStackInSlot(0);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return upgrade.getTier().getEnergyBufferBonus();
-        }
-        return 0;
-    }
-
-    public int getStorageDrawerCapacity() {
-        ItemStack stack = upgradeInventory.getStackInSlot(0);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return switch (upgrade.getTier()) {
-                case IRON -> 8_192;
-                case GOLD -> 32_768;
-                case DIAMOND -> 131_072;
-                case NETHERITE -> 524_288;
-                case END -> 2_097_152;
-            };
-        }
-        return 2_048;
-    }
-
-    public double getEnergyDiscount() {
-        return 0.0;
-    }
-
-    // Slot 5: Transceiver Upgrades
-    public double getTransceiverDiscount() {
-        ItemStack stack = upgradeInventory.getStackInSlot(5);
-        if (stack.getItem() instanceof UpgradeItem upgrade) {
-            return upgrade.getTier().getEnergyDiscount();
-        }
-        return 0.0;
-    }
+    public int getMaxEnergyBonus() { return effect(DevelopmentAttribute.ENERGY_CAPACITY, "energyCapacity") - 50_000; }
+    public int getStorageDrawerCapacity() { return effect(DevelopmentAttribute.DRAWER_CAPACITY, "drawerCapacity"); }
+    public double getEnergyDiscount() { return effect(DevelopmentAttribute.ENERGY_EFFICIENCY, "energyDiscount") / 100.0; }
+    public double getDrawerEnergyDiscount() { return effect(DevelopmentAttribute.DRAWER_EFFICIENCY, "drawerDiscount") / 100.0; }
+    public int getCraftingPatternSlots() { return effect(DevelopmentAttribute.PATTERN_CAPACITY, "patternCapacity"); }
+    public int getInterfaceBatchSize() { return effect(DevelopmentAttribute.INTERFACE_BATCH, "interfaceBatch"); }
+    public double getTransceiverDiscount() { return effect(DevelopmentAttribute.WIRELESS_EFFICIENCY, "wirelessDiscount") / 100.0; }
 
     public int getEffectiveWirelessDrain() {
         if (network == null) return 0;
@@ -310,7 +230,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     @Nullable
     @Override
     public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
-        return new ControllerMenu(containerId, playerInventory, this, dataAccess);
+        return new ControllerMenu(containerId, playerInventory, this);
     }
 
     @Override
@@ -369,10 +289,10 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             return;
         }
 
-        int functionalNodes = network != null ? network.getFunctionalNodeCount() : 1;
+        double nodeDrain = network != null ? network.getFunctionalEnergyDrain() : 2.0;
         int wirelessDrain = getEffectiveWirelessDrain();
-        int baseDrain = functionalNodes * 2 + wirelessDrain;
-        int finalDrain = Math.max(1, baseDrain);
+        double baseDrain = nodeDrain + wirelessDrain;
+        int finalDrain = DevelopmentEnergy.finalDrain(baseDrain, getEnergyDiscount());
         lastDrain = finalDrain;
 
         boolean hasPower = energy.getEnergyStored() >= finalDrain;
@@ -400,12 +320,8 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         super.saveAdditional(output);
         output.putInt("Energy", energy.getEnergyStored());
         output.putInt("energy", energy.getEnergyStored());
-        for (int i = 0; i < upgradeInventory.getSlots(); i++) {
-            ItemStack stack = upgradeInventory.getStackInSlot(i);
-            if (!stack.isEmpty()) {
-                output.store("Upgrade_" + i, ItemStack.CODEC, stack);
-            }
-        }
+        output.store("ControllerDevelopment", ControllerData.CODEC, getDevelopmentData());
+        output.putInt("FilterRevision", filterRevision);
         if (network != null) {
             output.putInt("NextJobId", network.getNextJobId());
             java.util.Map<Integer, ResourceNetwork.CraftJob> jobs = network.getActiveJobsMap();
@@ -424,15 +340,21 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
-        for (int i = 0; i < upgradeInventory.getSlots(); i++) {
-            ItemStack stack = input.read("Upgrade_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
-            if (!stack.isEmpty() && stack.getCount() > 1) {
-                stack.setCount(1);
+        ControllerData saved = input.read("ControllerDevelopment", ControllerData.CODEC).orElse(null);
+        if (saved != null) {
+            development = new ControllerData(saved.levels(), saved.filters(), 0);
+        } else {
+            // Slot zero used to develop both energy and drawers; preserve both achievements.
+            List<Integer> legacy = new ArrayList<>();
+            for (int i = 0; i < 6; i++) {
+                ItemStack stack = input.read("Upgrade_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
+                legacy.add(stack.getItem() instanceof UpgradeItem up ? up.getTier().getLevel() : 0);
             }
-            upgradeInventory.setStackInSlot(i, stack);
+            development = new ControllerData(ControllerData.migrateLegacyLevels(legacy), List.of(), 0);
         }
+        filterRevision = input.getIntOr("FilterRevision", 0);
         energy.updateCapacity();
-        int savedEnergy = input.getIntOr("Energy", input.getIntOr("energy", 0));
+        int savedEnergy = input.getIntOr("Energy", input.getIntOr("energy", saved != null ? saved.energy() : 0));
         energy.setEnergyDirectly(savedEnergy);
 
         int savedNextJobId = input.getIntOr("NextJobId", 1);
@@ -453,4 +375,20 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             }
         }
     }
+    @Override
+    protected void collectImplicitComponents(DataComponentMap.Builder components) {
+        super.collectImplicitComponents(components);
+        components.set(ModDataComponents.CONTROLLER_DATA.get(), getDevelopmentData());
+    }
+
+    @Override
+    protected void applyImplicitComponents(DataComponentGetter components) {
+        super.applyImplicitComponents(components);
+        ControllerData saved = components.get(ModDataComponents.CONTROLLER_DATA.get());
+        if (saved != null) {
+            development = new ControllerData(saved.levels(), saved.filters(), 0);
+            energy.setEnergyDirectly(saved.energy());
+        }
+    }
+
 }

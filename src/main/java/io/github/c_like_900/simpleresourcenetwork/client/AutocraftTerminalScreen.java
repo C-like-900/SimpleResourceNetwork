@@ -102,6 +102,8 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
     protected void init() {
         ScreenHelper.setImageHeight(this, SCREEN_HEIGHT);
         super.init();
+        if(menu.isWireless()) io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs.add(
+                b->addRenderableWidget(b),menu.containerId,leftPos+imageWidth+2,topPos+4,2);
     }
 
     private List<JobGroup> groupJobs(List<ActiveCraftRecord> records) {
@@ -309,8 +311,8 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         extractor.outline(x + 1, y + 1, this.imageWidth - 2, this.imageHeight - 2, 0xFF18181A);
 
         // Header bar
-        extractor.fill(x + 5, y + 3, x + this.imageWidth - 5, y + 17, 0xFF202024);
-        extractor.outline(x + 5, y + 3, this.imageWidth - 10, 14, 0xFF3E3E44);
+        extractor.fill(x + 5, y + 3, x + 305, y + 17, 0xFF202024);
+        extractor.outline(x + 5, y + 3, 300, 14, 0xFF3E3E44);
 
         // Top Cancel All Button
         int cancelAllX = x + 226;
@@ -586,4 +588,5 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
         extractor.text(this.font, this.title, 8, 6, 0xFFFFAA00, false);
     }
+
 }

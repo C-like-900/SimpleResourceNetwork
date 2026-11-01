@@ -161,9 +161,10 @@ public class NetworkLinkerItem extends Item {
                 }
 
                 double dist = sameDim ? Math.sqrt(firstPos.distSqr(pos)) : -1;
-                if (!dimensional && dist > 16.0) {
+                int linkRange = Math.max(firstTransceiver.getLinkRange(), transceiver.getLinkRange());
+                if (!dimensional && dist > linkRange) {
                     player.sendOverlayMessage(
-                            Component.literal("Слишком далеко! Максимальная дистанция — 16 блоков (текущая: " + (int) Math.round(dist) + " бл.)")
+                            Component.literal("Слишком далеко! Радиус линии — " + linkRange + " блоков (текущая: " + (int) Math.round(dist) + " бл.)")
                                     .withStyle(ChatFormatting.RED)
                     );
                     level.playSound(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
@@ -225,7 +226,7 @@ public class NetworkLinkerItem extends Item {
             tooltipAdder.accept(Component.literal("• ПКМ по 1-му, затем по 2-му ретранслятору для связи").withStyle(ChatFormatting.GRAY));
             tooltipAdder.accept(Component.literal("• Повторный клик связки разрывает соединение").withStyle(ChatFormatting.DARK_GRAY));
             tooltipAdder.accept(Component.literal("• 1 связь на ретранслятор").withStyle(ChatFormatting.GOLD));
-            tooltipAdder.accept(Component.literal("• Лимит обычного ретранслятора: 16 блоков").withStyle(ChatFormatting.DARK_AQUA));
+            tooltipAdder.accept(Component.literal("• Радиус линии: от 16 блоков, развивается в контроллере").withStyle(ChatFormatting.DARK_AQUA));
             tooltipAdder.accept(Component.literal("• Shift + ПКМ по блоку разрывает все его связи").withStyle(ChatFormatting.DARK_GRAY));
         }
     }
