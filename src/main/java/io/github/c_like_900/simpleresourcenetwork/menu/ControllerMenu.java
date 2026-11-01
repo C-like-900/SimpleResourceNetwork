@@ -6,6 +6,7 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnapshotPayload;
 import io.github.c_like_900.simpleresourcenetwork.progression.*;
+
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -14,11 +15,19 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
+
 import java.util.*;
 
 /** Server-bound management menu. Payment uses the network, so it exposes no upgrade or ghost slots. */
 public class ControllerMenu extends AbstractContainerMenu {
-    public static final int UPGRADE_STRIDE=32, FILTERS_BUTTON=1024;
+    private static final int MAX_ATTRIBUTE_LEVEL = 5;
+    private static final int SNAPSHOT_INTERVAL_TICKS = 20;
+    private static final int STATUS_INACTIVE = 0;
+    private static final int STATUS_ACTIVE = 1;
+    private static final int STATUS_CONFLICT = 2;
+
+    public static final int UPGRADE_STRIDE = 32;
+    public static final int FILTERS_BUTTON = 1024;
     private final ControllerBlockEntity blockEntity;
     private final Player player;
     private final ContainerLevelAccess access;
@@ -27,65 +36,138 @@ public class ControllerMenu extends AbstractContainerMenu {
     private int ticks;
 
     public ControllerMenu(int id, Inventory inventory, RegistryFriendlyByteBuf extra) {
-        this(id,inventory,inventory.player.level().getBlockEntity(extra.readBlockPos()) instanceof ControllerBlockEntity c ? c : null);
+        this(
+                id,
+                inventory,
+                inventory.player.level().getBlockEntity(extra.readBlockPos())
+                                instanceof ControllerBlockEntity controller
+                        ? controller
+                        : null);
     }
+
     public ControllerMenu(int id, Inventory inventory, ControllerBlockEntity controller) {
         super(ModMenuTypes.CONTROLLER_MENU.get(), id);
         blockEntity = controller;
         player = inventory.player;
-        access = controller != null && controller.getLevel() != null
-                ? ContainerLevelAccess.create(controller.getLevel(),controller.getBlockPos()) : ContainerLevelAccess.NULL;
+        access =
+                controller != null && controller.getLevel() != null
+                        ? ContainerLevelAccess.create(controller.getLevel(), controller.getBlockPos())
+                        : ContainerLevelAccess.NULL;
     }
-    public ControllerBlockEntity getBlockEntity() { return blockEntity; }
-    public ControllerSnapshotPayload getSnapshot() { return snapshot; }
+
+    public ControllerBlockEntity getBlockEntity() {
+        return blockEntity;
+    }
+
+    public ControllerSnapshotPayload getSnapshot() {
+        return snapshot;
+    }
+
     public void applySnapshot(ControllerSnapshotPayload incoming) {
-        if (incoming.containerId() == containerId) snapshot = incoming;
+        if (incoming.containerId() == containerId) {
+            snapshot = incoming;
+        }
     }
-    @Override public boolean stillValid(Player p) {
-        if (p.level().isClientSide()) return true;
-        return p == player && blockEntity != null && !blockEntity.isRemoved()
-                && p.level().getBlockEntity(blockEntity.getBlockPos()) == blockEntity
-                && stillValid(access,p,ModBlocks.CONTROLLER.get());
+
+    @Override
+    public boolean stillValid(Player requestingPlayer) {
+        if (requestingPlayer.level().isClientSide()) {
+            return true;
+        }
+        return requestingPlayer == player
+                && blockEntity != null
+                && !blockEntity.isRemoved()
+                && requestingPlayer.level().getBlockEntity(blockEntity.getBlockPos()) == blockEntity
+                && stillValid(access, requestingPlayer, ModBlocks.CONTROLLER.get());
     }
-    @Override public boolean clickMenuButton(Player p, int button) {
-        if (!(p instanceof ServerPlayer sp) || !stillValid(p)) return false;
-        if (button == FILTERS_BUTTON) { FilterManagerMenu.open(sp,blockEntity); return true; }
-        if(button<0) return false;
-        int feature = button % UPGRADE_STRIDE, expectedLevel = button / UPGRADE_STRIDE;
-        if (feature >= DevelopmentAttribute.COUNT || expectedLevel > 5) return false;
-        message = blockEntity.purchaseDevelopment(DevelopmentAttribute.values()[feature],expectedLevel);
-        sendSnapshot(sp);
+
+    @Override
+    public boolean clickMenuButton(Player requestingPlayer, int button) {
+        if (!(requestingPlayer instanceof ServerPlayer serverPlayer) || !stillValid(requestingPlayer)) {
+            return false;
+        }
+        if (button == FILTERS_BUTTON) {
+            FilterManagerMenu.open(serverPlayer, blockEntity);
+            return true;
+        }
+        if (button < 0) {
+            return false;
+        }
+        int feature = button % UPGRADE_STRIDE;
+        int expectedLevel = button / UPGRADE_STRIDE;
+        if (feature >= DevelopmentAttribute.COUNT || expectedLevel > MAX_ATTRIBUTE_LEVEL) {
+            return false;
+        }
+        message = blockEntity.purchaseDevelopment(DevelopmentAttribute.values()[feature], expectedLevel);
+        sendSnapshot(serverPlayer);
         return true;
     }
-    @Override public void broadcastChanges() {
+
+    @Override
+    public void broadcastChanges() {
         super.broadcastChanges();
-        if (player instanceof ServerPlayer sp && (++ticks == 1 || ticks % 20 == 0) && stillValid(player)) sendSnapshot(sp);
+        if (player instanceof ServerPlayer serverPlayer
+                && (++ticks == 1 || ticks % SNAPSHOT_INTERVAL_TICKS == 0)
+                && stillValid(player)) {
+            sendSnapshot(serverPlayer);
+        }
     }
+
     private void sendSnapshot(ServerPlayer target) {
         ResourceNetwork net = blockEntity.getNetwork();
         List<DevelopmentView> views = new ArrayList<>();
-        for (DevelopmentAttribute branch:DevelopmentAttribute.values()) {
-            int level=blockEntity.getDevelopmentLevel(branch), maximum=DevelopmentConfig.maxLevel(branch);
-            List<DevelopmentView.Cost> costs=new ArrayList<>();
-            boolean affordable=false;
-            String availability="Достигнут максимум";
-            String next="Максимальный уровень";
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            int level = blockEntity.getDevelopmentLevel(attribute);
+            int maximum = DevelopmentConfig.maxLevel(attribute);
+            List<DevelopmentView.Cost> costs = new ArrayList<>();
+            boolean affordable = false;
+            String availability = "Достигнут максимум";
+            String next = "Максимальный уровень";
             if (level < maximum) {
-                next=DevelopmentConfig.describe(branch,level+1);
+                next = DevelopmentConfig.describe(attribute, level + 1);
                 try {
-                    List<ItemStack> price=DevelopmentConfig.cost(branch,level+1);
-                    for (ItemStack item:price) costs.add(new DevelopmentView.Cost(item,item.getCount(),net != null ? net.getUpgradeResourceCount(item) : 0));
-                    affordable=net != null && !blockEntity.hasConflict() && net.consumeUpgradeCost(price,true);
-                    availability=net == null || !net.isActive() ? "Для оплаты нужна работающая сеть" : affordable ? "Ресурсов хватает" : "Недостаточно ресурсов";
-                } catch (IllegalArgumentException invalidCost) { availability="Ошибка стоимости в конфигурации"; }
+                    List<ItemStack> price = DevelopmentConfig.cost(attribute, level + 1);
+                    for (ItemStack item : price) {
+                        costs.add(
+                                new DevelopmentView.Cost(
+                                        item, item.getCount(), net != null ? net.getUpgradeResourceCount(item) : 0));
+                    }
+                    affordable = net != null && !blockEntity.hasConflict() && net.consumeUpgradeCost(price, true);
+                    availability =
+                            net == null || !net.isActive()
+                                    ? "Для оплаты нужна работающая сеть"
+                                    : affordable ? "Ресурсов хватает" : "Недостаточно ресурсов";
+                } catch (IllegalArgumentException invalidCost) {
+                    availability = "Ошибка стоимости в конфигурации";
+                }
             }
-            views.add(new DevelopmentView(level,Math.max(level,maximum),DevelopmentConfig.describe(branch,level),next,costs,affordable,availability));
+            views.add(
+                    new DevelopmentView(
+                            level,
+                            Math.max(level, maximum),
+                            DevelopmentConfig.describe(attribute, level),
+                            next,
+                            costs,
+                            affordable,
+                            availability));
         }
-        snapshot=new ControllerSnapshotPayload(containerId,blockEntity.getEnergyStorage().getEnergyStored(),
-                blockEntity.getEnergyStorage().getMaxEnergyStored(),blockEntity.getLastDrain(),
-                net != null ? net.getFunctionalNodeCount() : 0, blockEntity.hasConflict() ? 2 : net != null && net.isActive() ? 1 : 0,
-                List.copyOf(views),message);
-        PacketDistributor.sendToPlayer(target,snapshot);
+        snapshot =
+                new ControllerSnapshotPayload(
+                        containerId,
+                        blockEntity.getEnergyStorage().getEnergyStored(),
+                        blockEntity.getEnergyStorage().getMaxEnergyStored(),
+                        blockEntity.getLastDrain(),
+                        net != null ? net.getFunctionalNodeCount() : 0,
+                        blockEntity.hasConflict()
+                                ? STATUS_CONFLICT
+                                : net != null && net.isActive() ? STATUS_ACTIVE : STATUS_INACTIVE,
+                        List.copyOf(views),
+                        message);
+        PacketDistributor.sendToPlayer(target, snapshot);
     }
-    @Override public ItemStack quickMoveStack(Player p,int index) { return ItemStack.EMPTY; }
+
+    @Override
+    public ItemStack quickMoveStack(Player requestingPlayer, int index) {
+        return ItemStack.EMPTY;
+    }
 }

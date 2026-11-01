@@ -2,6 +2,8 @@ package io.github.c_like_900.simpleresourcenetwork.block;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -19,25 +21,25 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
+
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Autocrafter (Автокрафтер) block.
- * Crafted using Minecraft 1.21's vanilla Crafter. Connected to the network to execute automated crafting jobs.
+ * Autocrafter (Автокрафтер) block. Crafted using Minecraft 1.21's vanilla Crafter. Connected to the network to execute
+ * automated crafting jobs.
  */
 public class CrafterBlock extends Block implements EntityBlock {
+    private static final int MAX_REDSTONE_SIGNAL = 15;
+
     public static final EnumProperty<Direction> FACING = DirectionalBlock.FACING;
     public static final BooleanProperty CRAFTING = BooleanProperty.create("crafting");
 
     public CrafterBlock(Properties properties) {
         super(properties);
-        registerDefaultState(this.stateDefinition.any()
-                .setValue(FACING, Direction.NORTH)
-                .setValue(CRAFTING, false));
+        registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(CRAFTING, false));
     }
 
     @Override
@@ -56,7 +58,7 @@ public class CrafterBlock extends Block implements EntityBlock {
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
         super.onPlace(state, level, pos, oldState, isMoving);
-        io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+        NetworkGraph.findControllerAndRebuild(level, pos);
     }
 
     @Override
@@ -65,17 +67,19 @@ public class CrafterBlock extends Block implements EntityBlock {
     }
 
     @Override
-    public int getSignal(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos, Direction direction) {
+    public int getSignal(
+            BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos, Direction direction) {
         if (level.getBlockEntity(pos) instanceof CrafterBlockEntity be) {
             if (be.isEmittingRedstone()) {
-                return 15;
+                return MAX_REDSTONE_SIGNAL;
             }
         }
         return 0;
     }
 
     @Override
-    public int getDirectSignal(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos, Direction direction) {
+    public int getDirectSignal(
+            BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos, Direction direction) {
         return getSignal(state, level, pos, direction);
     }
 
@@ -108,15 +112,23 @@ public class CrafterBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         for (Direction dir : Direction.values()) {
-            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
+            NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
         }
     }
 
     @Override
-    protected InteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hitResult) {
+    protected InteractionResult useItemOn(
+            net.minecraft.world.item.ItemStack stack,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            net.minecraft.world.InteractionHand hand,
+            BlockHitResult hitResult) {
         if (player.isShiftKeyDown()) {
             return InteractionResult.PASS;
         }
@@ -124,27 +136,37 @@ public class CrafterBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+    protected InteractionResult useWithoutItem(
+            BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof CrafterBlockEntity crafterBe) {
                 crafterBe.invalidateCraftingCables();
-                serverPlayer.openMenu(crafterBe, buf -> {
-                    buf.writeBlockPos(pos);
-                    java.util.List<CrafterBlockEntity.ReferencedPatternRecord> refs = crafterBe.getReferencedPatternRecords();
-                    buf.writeVarInt(refs.size());
-                    for (CrafterBlockEntity.ReferencedPatternRecord ref : refs) {
-                        buf.writeBlockPos(ref.sourcePos());
-                        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, ref.patternStack());
-                    }
-                });
+                serverPlayer.openMenu(
+                        crafterBe,
+                        buf -> {
+                            buf.writeBlockPos(pos);
+                            java.util.List<CrafterBlockEntity.ReferencedPatternRecord> refs =
+                                    crafterBe.getReferencedPatternRecords();
+                            buf.writeVarInt(refs.size());
+                            for (CrafterBlockEntity.ReferencedPatternRecord ref : refs) {
+                                buf.writeBlockPos(ref.sourcePos());
+                                ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, ref.patternStack());
+                            }
+                        });
             }
         }
         return InteractionResult.SUCCESS;
     }
 
     @Override
-    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, @Nullable net.minecraft.world.level.redstone.Orientation orientation, boolean isMoving) {
+    protected void neighborChanged(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Block neighborBlock,
+            @Nullable net.minecraft.world.level.redstone.Orientation orientation,
+            boolean isMoving) {
         super.neighborChanged(state, level, pos, neighborBlock, orientation, isMoving);
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof CrafterBlockEntity crafterBe) {
@@ -160,8 +182,11 @@ public class CrafterBlock extends Block implements EntityBlock {
 
     @Nullable
     @Override
-    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> blockEntityType) {
-        if (level.isClientSide()) return null;
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(
+            Level level, BlockState state, BlockEntityType<T> blockEntityType) {
+        if (level.isClientSide()) {
+            return null;
+        }
         return blockEntityType == ModBlockEntities.CRAFTER.get()
                 ? (lvl, pos, st, be) -> ((CrafterBlockEntity) be).serverTick()
                 : null;

@@ -2,6 +2,8 @@ package io.github.c_like_900.simpleresourcenetwork.block;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CableBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
@@ -20,14 +22,13 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
 import java.util.Map;
 
-/**
- * 8x8 chunky industrial resource pipe inspired by Create / Vanilla-Tech aesthetics.
- */
+/** 8x8 chunky industrial resource pipe inspired by Create / Vanilla-Tech aesthetics. */
 public class CableBlock extends Block implements EntityBlock {
     public enum CableType implements net.minecraft.util.StringRepresentable {
         STRAIGHT_X("straight_x"),
@@ -82,14 +83,16 @@ public class CableBlock extends Block implements EntityBlock {
 
     public CableBlock(Properties properties) {
         super(properties);
-        registerDefaultState(this.stateDefinition.any()
-                .setValue(NORTH, false)
-                .setValue(SOUTH, false)
-                .setValue(EAST, false)
-                .setValue(WEST, false)
-                .setValue(UP, false)
-                .setValue(DOWN, false)
-                .setValue(CORE_TYPE, CableType.JUNCTION));
+        registerDefaultState(
+                this.stateDefinition
+                        .any()
+                        .setValue(NORTH, false)
+                        .setValue(SOUTH, false)
+                        .setValue(EAST, false)
+                        .setValue(WEST, false)
+                        .setValue(UP, false)
+                        .setValue(DOWN, false)
+                        .setValue(CORE_TYPE, CableType.JUNCTION));
     }
 
     @Override
@@ -115,7 +118,15 @@ public class CableBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess tickAccess, BlockPos pos, Direction direction, BlockPos neighborPos, BlockState neighborState, RandomSource random) {
+    protected BlockState updateShape(
+            BlockState state,
+            LevelReader level,
+            ScheduledTickAccess tickAccess,
+            BlockPos pos,
+            Direction direction,
+            BlockPos neighborPos,
+            BlockState neighborState,
+            RandomSource random) {
         return makeConnections(level, pos);
     }
 
@@ -127,20 +138,27 @@ public class CableBlock extends Block implements EntityBlock {
             if (!connected.equals(state)) {
                 level.setBlock(pos, connected, 3);
             }
-            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+            NetworkGraph.findControllerAndRebuild(level, pos);
         }
     }
 
     @Override
-    protected void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean movedByPiston) {
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean movedByPiston) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         for (Direction dir : Direction.values()) {
-            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
+            NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
         }
     }
 
     @Override
-    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, @Nullable net.minecraft.world.level.redstone.Orientation orientation, boolean isMoving) {
+    protected void neighborChanged(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Block neighborBlock,
+            @Nullable net.minecraft.world.level.redstone.Orientation orientation,
+            boolean isMoving) {
         super.neighborChanged(state, level, pos, neighborBlock, orientation, isMoving);
         BlockState connected = makeConnections(level, pos);
         if (!connected.equals(state)) {
@@ -199,12 +217,12 @@ public class CableBlock extends Block implements EntityBlock {
         if (neighborState.getBlock() instanceof StorageBusBlock) {
             return neighborState.getValue(StorageBusBlock.FACING).getOpposite() == direction.getOpposite();
         }
-        if (neighborState.getBlock() instanceof ControllerBlock ||
-            neighborState.getBlock() instanceof GridBlock ||
-            neighborState.getBlock() instanceof CrafterBlock ||
-            neighborState.getBlock() instanceof PatternStorageBlock ||
-            neighborState.getBlock() instanceof PatternTerminalBlock ||
-            neighborState.getBlock() instanceof AutocraftTerminalBlock) {
+        if (neighborState.getBlock() instanceof ControllerBlock
+                || neighborState.getBlock() instanceof GridBlock
+                || neighborState.getBlock() instanceof CrafterBlock
+                || neighborState.getBlock() instanceof PatternStorageBlock
+                || neighborState.getBlock() instanceof PatternTerminalBlock
+                || neighborState.getBlock() instanceof AutocraftTerminalBlock) {
             return true;
         }
         return false;

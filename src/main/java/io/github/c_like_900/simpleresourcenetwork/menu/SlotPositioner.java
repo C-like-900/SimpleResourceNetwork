@@ -28,7 +28,9 @@ public class SlotPositioner {
     }
 
     public static void positionInventorySlots(AbstractContainerMenu menu, int startX, int startY, int hotbarY) {
-        if (menu == null || menu.slots == null) return;
+        if (menu == null || menu.slots == null) {
+            return;
+        }
         // Main Inventory: 3 rows x 9 columns (indices 0..26)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {

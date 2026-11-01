@@ -8,8 +8,8 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
- * Custom dark industrial-themed button styled for technical GUIs (AE/RS/Create style).
- * Inherits AbstractWidget to cleanly integrate with MC 26.2 GuiGraphicsExtractor.
+ * Custom dark industrial-themed button styled for technical GUIs (AE/RS/Create style). Inherits AbstractWidget to
+ * cleanly integrate with MC 26.2 GuiGraphicsExtractor.
  */
 public class DarkButton extends AbstractWidget {
 

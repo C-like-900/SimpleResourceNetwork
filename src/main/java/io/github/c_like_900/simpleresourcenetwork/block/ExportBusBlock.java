@@ -2,6 +2,8 @@ package io.github.c_like_900.simpleresourcenetwork.block;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ExportBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -24,26 +26,49 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
 import java.util.Map;
 
-/**
- * Export Bus block: attaches to external inventory and pushes filtered items from network.
- */
+/** Export Bus block: attaches to external inventory and pushes filtered items from network. */
 public class ExportBusBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = DirectionalBlock.FACING;
 
     private static final Map<Direction, VoxelShape> SHAPES = new EnumMap<>(Direction.class);
 
     static {
-        SHAPES.put(Direction.DOWN, Shapes.or(Block.box(2, 0, 2, 14, 3, 14), Block.box(3, 3, 3, 13, 6, 13), Block.box(4, 6, 4, 12, 16, 12)));
-        SHAPES.put(Direction.UP, Shapes.or(Block.box(2, 13, 2, 14, 16, 14), Block.box(3, 10, 3, 13, 13, 13), Block.box(4, 0, 4, 12, 10, 12)));
-        SHAPES.put(Direction.NORTH, Shapes.or(Block.box(2, 2, 0, 14, 14, 3), Block.box(3, 3, 3, 13, 13, 6), Block.box(4, 4, 6, 12, 12, 16)));
-        SHAPES.put(Direction.SOUTH, Shapes.or(Block.box(2, 2, 13, 14, 14, 16), Block.box(3, 3, 10, 13, 13, 13), Block.box(4, 4, 0, 12, 12, 10)));
-        SHAPES.put(Direction.WEST, Shapes.or(Block.box(0, 2, 2, 3, 14, 14), Block.box(3, 3, 3, 6, 13, 13), Block.box(6, 4, 4, 16, 12, 12)));
-        SHAPES.put(Direction.EAST, Shapes.or(Block.box(13, 2, 2, 16, 14, 14), Block.box(10, 3, 3, 13, 13, 13), Block.box(0, 4, 4, 10, 12, 12)));
+        SHAPES.put(
+                Direction.DOWN,
+                Shapes.or(
+                        Block.box(2, 0, 2, 14, 3, 14), Block.box(3, 3, 3, 13, 6, 13), Block.box(4, 6, 4, 12, 16, 12)));
+        SHAPES.put(
+                Direction.UP,
+                Shapes.or(
+                        Block.box(2, 13, 2, 14, 16, 14),
+                        Block.box(3, 10, 3, 13, 13, 13),
+                        Block.box(4, 0, 4, 12, 10, 12)));
+        SHAPES.put(
+                Direction.NORTH,
+                Shapes.or(
+                        Block.box(2, 2, 0, 14, 14, 3), Block.box(3, 3, 3, 13, 13, 6), Block.box(4, 4, 6, 12, 12, 16)));
+        SHAPES.put(
+                Direction.SOUTH,
+                Shapes.or(
+                        Block.box(2, 2, 13, 14, 14, 16),
+                        Block.box(3, 3, 10, 13, 13, 13),
+                        Block.box(4, 4, 0, 12, 12, 10)));
+        SHAPES.put(
+                Direction.WEST,
+                Shapes.or(
+                        Block.box(0, 2, 2, 3, 14, 14), Block.box(3, 3, 3, 6, 13, 13), Block.box(6, 4, 4, 16, 12, 12)));
+        SHAPES.put(
+                Direction.EAST,
+                Shapes.or(
+                        Block.box(13, 2, 2, 16, 14, 14),
+                        Block.box(10, 3, 3, 13, 13, 13),
+                        Block.box(0, 4, 4, 10, 12, 12)));
     }
 
     public ExportBusBlock(Properties properties) {
@@ -65,16 +90,28 @@ public class ExportBusBlock extends Block implements EntityBlock {
         BlockPos clickedBlockPos = pos.relative(clickedFace.getOpposite());
 
         // 1. If clicked directly on an inventory, face towards it
-        if (level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, clickedBlockPos, clickedFace) != null ||
-            level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, clickedBlockPos, null) != null) {
+        if (level.getCapability(
+                                net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
+                                clickedBlockPos,
+                                clickedFace)
+                        != null
+                || level.getCapability(
+                                net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, clickedBlockPos, null)
+                        != null) {
             return defaultBlockState().setValue(FACING, clickedFace.getOpposite());
         }
 
         // 2. Check all neighboring directions for an inventory
         for (Direction dir : Direction.values()) {
             BlockPos neighborPos = pos.relative(dir);
-            if (level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, neighborPos, dir.getOpposite()) != null ||
-                level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, neighborPos, null) != null) {
+            if (level.getCapability(
+                                    net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
+                                    neighborPos,
+                                    dir.getOpposite())
+                            != null
+                    || level.getCapability(
+                                    net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK, neighborPos, null)
+                            != null) {
                 return defaultBlockState().setValue(FACING, dir);
             }
         }
@@ -92,15 +129,16 @@ public class ExportBusBlock extends Block implements EntityBlock {
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
         super.onPlace(state, level, pos, oldState, isMoving);
         notifyNeighbors(level, pos);
-        io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+        NetworkGraph.findControllerAndRebuild(level, pos);
     }
 
     @Override
-    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         notifyNeighbors(level, pos);
         for (Direction dir : Direction.values()) {
-            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
+            NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
         }
     }
 
@@ -115,7 +153,14 @@ public class ExportBusBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected InteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hitResult) {
+    protected InteractionResult useItemOn(
+            net.minecraft.world.item.ItemStack stack,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            net.minecraft.world.InteractionHand hand,
+            BlockHitResult hitResult) {
         if (player.isShiftKeyDown()) {
             return InteractionResult.PASS;
         }
@@ -123,7 +168,8 @@ public class ExportBusBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+    protected InteractionResult useWithoutItem(
+            BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof ExportBusBlockEntity exportBe) {
@@ -141,8 +187,11 @@ public class ExportBusBlock extends Block implements EntityBlock {
 
     @Nullable
     @Override
-    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> blockEntityType) {
-        if (level.isClientSide()) return null;
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(
+            Level level, BlockState state, BlockEntityType<T> blockEntityType) {
+        if (level.isClientSide()) {
+            return null;
+        }
         return blockEntityType == ModBlockEntities.EXPORT_BUS.get()
                 ? (lvl, p, st, be) -> ((ExportBusBlockEntity) be).serverTick()
                 : null;

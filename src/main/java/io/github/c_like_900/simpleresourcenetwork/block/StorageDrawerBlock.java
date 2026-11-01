@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageDrawerBlock
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -23,19 +24,18 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
+
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Deep Storage Drawer (Хранилище ресурсов):
- * High-capacity block for storing massive quantities of a single item type.
- * Front panel displays stored item and count.
- * Scales with network controller upgrades.
+ * Deep Storage Drawer (Хранилище ресурсов): High-capacity block for storing massive quantities of a single item type.
+ * Front panel displays stored item and count. Scales with network controller upgrades.
  */
 public class StorageDrawerBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
@@ -57,7 +57,14 @@ public class StorageDrawerBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+    protected InteractionResult useItemOn(
+            ItemStack stack,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            BlockHitResult hitResult) {
         BlockEntity be = level.getBlockEntity(pos);
         if (!(be instanceof StorageDrawerBlockEntity drawer)) {
             return InteractionResult.PASS;
@@ -67,9 +74,11 @@ public class StorageDrawerBlock extends Block implements EntityBlock {
         if (player.isShiftKeyDown() && stack.isEmpty()) {
             if (!level.isClientSide()) {
                 drawer.toggleLock();
-                Component msg = drawer.isLocked()
-                        ? Component.literal("§6[Хранилище] §aЗаблокировано на: §f").append(drawer.getStoredResource().getHoverName())
-                        : Component.literal("§6[Хранилище] §cРазблокировано");
+                Component msg =
+                        drawer.isLocked()
+                                ? Component.literal("§6[Хранилище] §aЗаблокировано на: §f")
+                                        .append(drawer.getStoredResource().getHoverName())
+                                : Component.literal("§6[Хранилище] §cРазблокировано");
                 player.sendOverlayMessage(msg);
                 level.playSound(null, pos, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.6f, 1.2f);
             }
@@ -98,27 +107,45 @@ public class StorageDrawerBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+    protected InteractionResult useWithoutItem(
+            BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
         if (!level.isClientSide()) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof StorageDrawerBlockEntity drawer) {
                 if (player.isShiftKeyDown()) {
                     drawer.toggleLock();
-                    Component msg = drawer.isLocked()
-                            ? Component.literal("§6[Хранилище] §aЗаблокировано на: §f").append(drawer.getStoredResource().getHoverName())
-                            : Component.literal("§6[Хранилище] §cРазблокировано");
+                    Component msg =
+                            drawer.isLocked()
+                                    ? Component.literal("§6[Хранилище] §aЗаблокировано на: §f")
+                                            .append(drawer.getStoredResource().getHoverName())
+                                    : Component.literal("§6[Хранилище] §cРазблокировано");
                     player.sendOverlayMessage(msg);
                     level.playSound(null, pos, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.6f, 1.2f);
                 } else {
                     if (drawer.getStoredResource().isEmpty()) {
-                        player.sendOverlayMessage(Component.literal("§6[Хранилище] §7Пусто (Вместимость: " + String.format("%,d", drawer.getCapacity()) + ")"));
+                        player.sendOverlayMessage(
+                                Component.literal(
+                                        "§6[Хранилище] §7Пусто (Вместимость: "
+                                                + String.format("%,d", drawer.getCapacity())
+                                                + ")"));
                     } else {
                         String name = drawer.getStoredResource().getHoverName().getString();
                         int count = drawer.getStoredCount();
                         int cap = drawer.getCapacity();
                         int stacks = count / Math.max(1, drawer.getStoredResource().getMaxStackSize());
                         String lockInfo = drawer.isLocked() ? " §6[🔒]" : "";
-                        player.sendOverlayMessage(Component.literal("§6[Хранилище] §f" + name + lockInfo + ": §e" + String.format("%,d", count) + " §7/ §e" + String.format("%,d", cap) + " §7(" + stacks + " стак.)"));
+                        player.sendOverlayMessage(
+                                Component.literal(
+                                        "§6[Хранилище] §f"
+                                                + name
+                                                + lockInfo
+                                                + ": §e"
+                                                + String.format("%,d", count)
+                                                + " §7/ §e"
+                                                + String.format("%,d", cap)
+                                                + " §7("
+                                                + stacks
+                                                + " стак.)"));
                     }
                 }
             }
@@ -128,7 +155,9 @@ public class StorageDrawerBlock extends Block implements EntityBlock {
 
     @Override
     protected void attack(BlockState state, Level level, BlockPos pos, Player player) {
-        if (level.isClientSide()) return;
+        if (level.isClientSide()) {
+            return;
+        }
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof StorageDrawerBlockEntity drawer) {
             if (drawer.getStoredCount() > 0) {
@@ -148,7 +177,9 @@ public class StorageDrawerBlock extends Block implements EntityBlock {
     private void dropInventory(LevelAccessor level, BlockPos pos) {
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof StorageDrawerBlockEntity drawer && level instanceof Level lvl) {
-            if (drawer.isDropped()) return;
+            if (drawer.isDropped()) {
+                return;
+            }
             drawer.setDropped(true);
             ItemStack dropStack = new ItemStack(ModBlocks.STORAGE_DRAWER.get());
             if (!drawer.getStoredResource().isEmpty() && drawer.getStoredCount() > 0) {
@@ -180,7 +211,8 @@ public class StorageDrawerBlock extends Block implements EntityBlock {
     }
 
     @Override
-    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+    public void setPlacedBy(
+            Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof StorageDrawerBlockEntity drawer && !level.isClientSide()) {
@@ -197,7 +229,8 @@ public class StorageDrawerBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         for (Direction dir : Direction.values()) {
             NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
@@ -211,8 +244,10 @@ public class StorageDrawerBlock extends Block implements EntityBlock {
     }
 
     @Override
-    public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(Level level,BlockState state,BlockEntityType<T> type) {
-        return !level.isClientSide() && type==ModBlockEntities.STORAGE_DRAWER.get()
-                ? (world,pos,blockState,entity)->((StorageDrawerBlockEntity)entity).serverTick() : null;
+    public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(
+            Level level, BlockState state, BlockEntityType<T> type) {
+        return !level.isClientSide() && type == ModBlockEntities.STORAGE_DRAWER.get()
+                ? (world, pos, blockState, entity) -> ((StorageDrawerBlockEntity) entity).serverTick()
+                : null;
     }
 }

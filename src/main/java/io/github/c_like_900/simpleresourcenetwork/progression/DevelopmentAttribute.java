@@ -2,35 +2,140 @@ package io.github.c_like_900.simpleresourcenetwork.progression;
 
 /** Stable attribute identifiers; branches are presentation groups, never shared levels. */
 public enum DevelopmentAttribute {
-    ENERGY_CAPACITY("energy_capacity", "Ёмкость буфера", "Максимальный запас энергии контроллера", DevelopmentBranch.ENERGY, "energyCapacity"),
-    ENERGY_EFFICIENCY("energy_efficiency", "Энергоэффективность", "Снижение общего расхода энергии сети", DevelopmentBranch.ENERGY, "energyDiscount"),
-    DRAWER_CAPACITY("drawer_capacity", "Ёмкость ящиков", "Вместимость каждого ресурсного ящика", DevelopmentBranch.DRAWERS, "drawerCapacity"),
-    DRAWER_EFFICIENCY("drawer_efficiency", "Экономичность ящиков", "Снижение расхода только ресурсных ящиков", DevelopmentBranch.DRAWERS, "drawerDiscount"),
-    IMPORT_SPEED("import_speed", "Скорость импорта", "Интервал между операциями импорта", DevelopmentBranch.IMPORT, "transferInterval"),
-    IMPORT_BATCH("import_batch", "Партия импорта", "Предметов за одну операцию импорта", DevelopmentBranch.IMPORT, "transferBatch"),
-    EXPORT_SPEED("export_speed", "Скорость экспорта", "Интервал между операциями экспорта", DevelopmentBranch.EXPORT, "transferInterval"),
-    EXPORT_BATCH("export_batch", "Партия экспорта", "Предметов за одну операцию экспорта", DevelopmentBranch.EXPORT, "transferBatch"),
-    CRAFTING_SPEED("crafting_speed", "Скорость крафта", "Интервал работы автокрафтера", DevelopmentBranch.CRAFTING, "craftingInterval"),
-    CRAFTING_BATCH("crafting_batch", "Партия крафта", "Размер партии автокрафтера", DevelopmentBranch.CRAFTING, "craftingBatch"),
-    PATTERN_CAPACITY("pattern_capacity", "Локальные шаблоны", "Число локальных слотов поставщика. Внешние ссылки из хранилища не занимают эти слоты.", DevelopmentBranch.CRAFTING, "patternCapacity"),
-    INTERFACE_SPEED("interface_speed", "Скорость интерфейса", "Интервал обновления интерфейса", DevelopmentBranch.INTERFACES, "interfaceInterval"),
-    INTERFACE_BATCH("interface_batch", "Партия интерфейса", "Предметов на слот за обновление интерфейса", DevelopmentBranch.INTERFACES, "interfaceBatch"),
-    LINK_RANGE("link_range", "Дальность связи", "Дальность беспроводной линии", DevelopmentBranch.WIRELESS, "wirelessRange"),
-    TERMINAL_RANGE("terminal_range", "Дальность терминала", "Радиус действия беспроводного терминала", DevelopmentBranch.WIRELESS, "terminalRange"),
-    WIRELESS_EFFICIENCY("wireless_efficiency", "Экономичность связи", "Снижение расхода беспроводных линий", DevelopmentBranch.WIRELESS, "wirelessDiscount");
+    ENERGY_CAPACITY(
+            "energy_capacity",
+            "Ёмкость буфера",
+            "Максимальный запас энергии контроллера",
+            DevelopmentBranch.ENERGY,
+            "energyCapacity"),
+    ENERGY_EFFICIENCY(
+            "energy_efficiency",
+            "Энергоэффективность",
+            "Снижение общего расхода энергии сети",
+            DevelopmentBranch.ENERGY,
+            "energyDiscount"),
+    DRAWER_CAPACITY(
+            "drawer_capacity",
+            "Ёмкость ящиков",
+            "Вместимость каждого ресурсного ящика",
+            DevelopmentBranch.DRAWERS,
+            "drawerCapacity"),
+    DRAWER_EFFICIENCY(
+            "drawer_efficiency",
+            "Экономичность ящиков",
+            "Снижение расхода только ресурсных ящиков",
+            DevelopmentBranch.DRAWERS,
+            "drawerDiscount"),
+    IMPORT_SPEED(
+            "import_speed",
+            "Скорость импорта",
+            "Интервал между операциями импорта",
+            DevelopmentBranch.IMPORT,
+            "transferInterval"),
+    IMPORT_BATCH(
+            "import_batch",
+            "Партия импорта",
+            "Предметов за одну операцию импорта",
+            DevelopmentBranch.IMPORT,
+            "transferBatch"),
+    EXPORT_SPEED(
+            "export_speed",
+            "Скорость экспорта",
+            "Интервал между операциями экспорта",
+            DevelopmentBranch.EXPORT,
+            "transferInterval"),
+    EXPORT_BATCH(
+            "export_batch",
+            "Партия экспорта",
+            "Предметов за одну операцию экспорта",
+            DevelopmentBranch.EXPORT,
+            "transferBatch"),
+    CRAFTING_SPEED(
+            "crafting_speed",
+            "Скорость крафта",
+            "Интервал работы автокрафтера",
+            DevelopmentBranch.CRAFTING,
+            "craftingInterval"),
+    CRAFTING_BATCH(
+            "crafting_batch",
+            "Партия крафта",
+            "Размер партии автокрафтера",
+            DevelopmentBranch.CRAFTING,
+            "craftingBatch"),
+    PATTERN_CAPACITY(
+            "pattern_capacity",
+            "Локальные шаблоны",
+            "Число локальных слотов поставщика. Внешние ссылки из хранилища не занимают эти слоты.",
+            DevelopmentBranch.CRAFTING,
+            "patternCapacity"),
+    INTERFACE_SPEED(
+            "interface_speed",
+            "Скорость интерфейса",
+            "Интервал обновления интерфейса",
+            DevelopmentBranch.INTERFACES,
+            "interfaceInterval"),
+    INTERFACE_BATCH(
+            "interface_batch",
+            "Партия интерфейса",
+            "Предметов на слот за обновление интерфейса",
+            DevelopmentBranch.INTERFACES,
+            "interfaceBatch"),
+    LINK_RANGE(
+            "link_range",
+            "Дальность связи",
+            "Дальность беспроводной линии",
+            DevelopmentBranch.WIRELESS,
+            "wirelessRange"),
+    TERMINAL_RANGE(
+            "terminal_range",
+            "Дальность терминала",
+            "Радиус действия беспроводного терминала",
+            DevelopmentBranch.WIRELESS,
+            "terminalRange"),
+    WIRELESS_EFFICIENCY(
+            "wireless_efficiency",
+            "Экономичность связи",
+            "Снижение расхода беспроводных линий",
+            DevelopmentBranch.WIRELESS,
+            "wirelessDiscount");
 
     public static final int COUNT = 16;
     private final String key, label, description, effectTable;
     private final DevelopmentBranch branch;
+
     DevelopmentAttribute(String key, String label, String description, DevelopmentBranch branch, String effectTable) {
-        this.key = key; this.label = label; this.description = description; this.branch = branch; this.effectTable = effectTable;
+        this.key = key;
+        this.label = label;
+        this.description = description;
+        this.branch = branch;
+        this.effectTable = effectTable;
     }
-    public String key() { return key; }
-    public String label() { return label; }
-    public String description() { return description; }
-    public DevelopmentBranch branch() { return branch; }
-    public String effectTable() { return effectTable; }
+
+    public String key() {
+        return key;
+    }
+
+    public String label() {
+        return label;
+    }
+
+    public String description() {
+        return description;
+    }
+
+    public DevelopmentBranch branch() {
+        return branch;
+    }
+
+    public String effectTable() {
+        return effectTable;
+    }
+
     public int defaultMaximum() {
-        return switch (this) { case PATTERN_CAPACITY -> 2; case INTERFACE_SPEED, INTERFACE_BATCH -> 4; default -> 5; };
+        return switch (this) {
+            case PATTERN_CAPACITY -> 2;
+            case INTERFACE_SPEED, INTERFACE_BATCH -> 4;
+            default -> 5;
+        };
     }
 }

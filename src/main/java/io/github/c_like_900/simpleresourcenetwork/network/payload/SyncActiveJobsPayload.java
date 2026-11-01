@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.network.payload;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
+
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -9,10 +10,9 @@ import net.minecraft.resources.Identifier;
 
 import java.util.List;
 
-/**
- * Payload sent to client to synchronize the list of currently active and queued craft jobs.
- */
-public record SyncActiveJobsPayload(List<ActiveCraftRecord> jobs, List<CraftResourceRecord> resources) implements CustomPacketPayload {
+/** Payload sent to client to synchronize the list of currently active and queued craft jobs. */
+public record SyncActiveJobsPayload(List<ActiveCraftRecord> jobs, List<CraftResourceRecord> resources)
+        implements CustomPacketPayload {
     public static final Type<SyncActiveJobsPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "sync_active_jobs"));
 
@@ -22,8 +22,7 @@ public record SyncActiveJobsPayload(List<ActiveCraftRecord> jobs, List<CraftReso
                     SyncActiveJobsPayload::jobs,
                     CraftResourceRecord.STREAM_CODEC.apply(ByteBufCodecs.list()),
                     SyncActiveJobsPayload::resources,
-                    SyncActiveJobsPayload::new
-            );
+                    SyncActiveJobsPayload::new);
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

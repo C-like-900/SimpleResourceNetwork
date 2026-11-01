@@ -2,15 +2,13 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.menu.StorageBusMenu;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
-/**
- * Screen for the Storage Bus.
- * Allows setting storage priority (-10, -1, +1, +10) and configuring filter items.
- */
+/** Screen for the Storage Bus. Allows setting storage priority (-10, -1, +1, +10) and configuring filter items. */
 public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
     private DarkButton listModeButton;
     private DarkButton filterModeButton;
@@ -27,23 +25,36 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
         int y = this.topPos;
 
         // Priority Buttons (total width = 162, aligned with 9-slot inventory from x + 7 to x + 169)
-        this.addRenderableWidget(DarkButton.builder(Component.literal("-10"), b -> sendButton(0))
-                .bounds(x + 7, y + 27, 30, 14).build());
-        this.addRenderableWidget(DarkButton.builder(Component.literal("-1"), b -> sendButton(1))
-                .bounds(x + 39, y + 27, 26, 14).build());
-        this.addRenderableWidget(DarkButton.builder(Component.literal("+1"), b -> sendButton(2))
-                .bounds(x + 111, y + 27, 26, 14).build());
-        this.addRenderableWidget(DarkButton.builder(Component.literal("+10"), b -> sendButton(3))
-                .bounds(x + 139, y + 27, 30, 14).build());
+        this.addRenderableWidget(
+                DarkButton.builder(Component.literal("-10"), b -> sendButton(0)).bounds(x + 7, y + 27, 30, 14).build());
+        this.addRenderableWidget(
+                DarkButton.builder(Component.literal("-1"), b -> sendButton(1)).bounds(x + 39, y + 27, 26, 14).build());
+        this.addRenderableWidget(
+                DarkButton.builder(Component.literal("+1"), b -> sendButton(2))
+                        .bounds(x + 111, y + 27, 26, 14)
+                        .build());
+        this.addRenderableWidget(
+                DarkButton.builder(Component.literal("+10"), b -> sendButton(3))
+                        .bounds(x + 139, y + 27, 30, 14)
+                        .build());
 
         // Mode Buttons (aligned with slots from x + 7 to x + 169)
-        this.listModeButton = this.addRenderableWidget(DarkButton.builder(getListModeText(), b -> sendButton(4))
-                .bounds(x + 7, y + 44, 78, 14).build());
-        this.listModeButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Режим списка: Белый / Чёрный")));
+        this.listModeButton =
+                this.addRenderableWidget(
+                        DarkButton.builder(getListModeText(), b -> sendButton(4))
+                                .bounds(x + 7, y + 44, 78, 14)
+                                .build());
+        this.listModeButton.setTooltip(
+                net.minecraft.client.gui.components.Tooltip.create(Component.literal("Режим списка: Белый / Чёрный")));
 
-        this.filterModeButton = this.addRenderableWidget(DarkButton.builder(getFilterModeText(), b -> sendButton(5))
-                .bounds(x + 89, y + 44, 80, 14).build());
-        this.filterModeButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Фильтрация: Точно / Нечётко / По тегам")));
+        this.filterModeButton =
+                this.addRenderableWidget(
+                        DarkButton.builder(getFilterModeText(), b -> sendButton(5))
+                                .bounds(x + 89, y + 44, 80, 14)
+                                .build());
+        this.filterModeButton.setTooltip(
+                net.minecraft.client.gui.components.Tooltip.create(
+                        Component.literal("Фильтрация: Точно / Нечётко / По тегам")));
     }
 
     @Override
@@ -58,13 +69,15 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
     }
 
     private Component getListModeText() {
-        return menu.isBlacklist()
-                ? Component.literal("Чёрный список")
-                : Component.literal("Белый список");
+        return menu.isBlacklist() ? Component.literal("Чёрный список") : Component.literal("Белый список");
     }
 
     private Component getFilterModeText() {
-        return Component.literal("Режим: " + io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.FilterMode.byId(menu.getFilterMode()).getShortName());
+        return Component.literal(
+                "Режим: "
+                        + io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.FilterMode.byId(
+                                        menu.getFilterMode())
+                                .getShortName());
     }
 
     private void sendButton(int buttonId) {
@@ -134,6 +147,7 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
         int prioLabelX = 7;
         extractor.text(this.font, prioLabel, prioLabelX, 16, 0xFFAAAAAA, false);
 
-        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
+        extractor.text(
+                this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }
 }

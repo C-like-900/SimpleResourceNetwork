@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.menu;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ImportBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
+
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -10,55 +11,78 @@ import net.minecraft.world.inventory.*;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
-/**
- * Menu for the Import Bus (filter slots and player inventory).
- */
+/** Menu for the Import Bus (filter slots and player inventory). */
 public class ImportBusMenu extends AbstractContainerMenu {
+    private static final int DATA_BLACKLIST = 0;
+    private static final int DATA_REDSTONE_MODE = 1;
+    private static final int DATA_FILTER_MODE = 2;
+    private static final int DATA_COUNT = 3;
+    private static final int REDSTONE_MODE_COUNT = 3;
+    private static final int TOGGLE_BLACKLIST_BUTTON = 0;
+    private static final int CYCLE_FILTER_BUTTON = 1;
+    private static final int CYCLE_REDSTONE_BUTTON = 2;
+
+    private static final int FILTER_SLOTS = 9;
+    private static final int INVENTORY_COLUMNS = 9;
+    private static final int INVENTORY_ROWS = 3;
+    private static final int SLOT_SPACING = 18;
+    private static final int FILTER_MODE_COUNT = 3;
+
     private final ImportBusBlockEntity blockEntity;
     private final ContainerLevelAccess access;
     private final ContainerData data;
 
     // Client constructor
     public ImportBusMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
-        this(containerId, playerInventory,
+        this(
+                containerId,
+                playerInventory,
                 (ImportBusBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()),
-                new SimpleContainerData(3));
+                new SimpleContainerData(DATA_COUNT));
     }
 
     // Server constructor
-    public ImportBusMenu(int containerId, Inventory playerInventory, ImportBusBlockEntity blockEntity, ContainerData data) {
+    public ImportBusMenu(
+            int containerId, Inventory playerInventory, ImportBusBlockEntity blockEntity, ContainerData data) {
         super(ModMenuTypes.IMPORT_BUS_MENU.get(), containerId);
         this.blockEntity = blockEntity;
-        this.access = blockEntity != null && blockEntity.getLevel() != null
-                ? ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos())
-                : ContainerLevelAccess.NULL;
+        this.access =
+                blockEntity != null && blockEntity.getLevel() != null
+                        ? ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos())
+                        : ContainerLevelAccess.NULL;
         this.data = data;
 
         // 9 Filter slots (horizontal)
         if (blockEntity != null) {
-            for (int i = 0; i < 9; i++) {
-                this.addSlot(new SlotItemHandler(blockEntity.getFilterInventory(), i, 8 + i * 18, 34) {
-                    @Override
-                    public int getMaxStackSize() {
-                        return 1;
-                    }
-                });
+            for (int i = 0; i < FILTER_SLOTS; i++) {
+                this.addSlot(
+                        new SlotItemHandler(blockEntity.getFilterInventory(), i, 8 + i * SLOT_SPACING, 34) {
+                            @Override
+                            public int getMaxStackSize() {
+                                return 1;
+                            }
+                        });
             }
         }
 
         // Player Inventory (3 rows x 9 cols)
         int startX = 8;
         int startY = 70;
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 9; col++) {
-                this.addSlot(new Slot(playerInventory, col + row * 9 + 9, startX + col * 18, startY + row * 18));
+        for (int row = 0; row < INVENTORY_ROWS; row++) {
+            for (int col = 0; col < INVENTORY_COLUMNS; col++) {
+                this.addSlot(
+                        new Slot(
+                                playerInventory,
+                                col + row * INVENTORY_COLUMNS + INVENTORY_COLUMNS,
+                                startX + col * SLOT_SPACING,
+                                startY + row * SLOT_SPACING));
             }
         }
 
         // Player Hotbar (1 row x 9 cols)
         int hotbarY = startY + 58;
-        for (int col = 0; col < 9; col++) {
-            this.addSlot(new Slot(playerInventory, col, startX + col * 18, hotbarY));
+        for (int col = 0; col < INVENTORY_COLUMNS; col++) {
+            this.addSlot(new Slot(playerInventory, col, startX + col * SLOT_SPACING, hotbarY));
         }
 
         addDataSlots(data);
@@ -69,28 +93,28 @@ public class ImportBusMenu extends AbstractContainerMenu {
     }
 
     public boolean isBlacklist() {
-        return data.get(0) == 1;
+        return data.get(DATA_BLACKLIST) == 1;
     }
 
     public int getRedstoneMode() {
-        return data.get(1);
+        return data.get(DATA_REDSTONE_MODE);
     }
 
     public int getFilterMode() {
-        return data.get(2);
+        return data.get(DATA_FILTER_MODE);
     }
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (blockEntity != null) {
-            if (id == 0) {
+            if (id == TOGGLE_BLACKLIST_BUTTON) {
                 blockEntity.setBlacklist(!blockEntity.isBlacklist());
                 return true;
-            } else if (id == 1) {
-                blockEntity.setFilterMode((blockEntity.getFilterMode() + 1) % 3);
+            } else if (id == CYCLE_FILTER_BUTTON) {
+                blockEntity.setFilterMode((blockEntity.getFilterMode() + 1) % FILTER_MODE_COUNT);
                 return true;
-            } else if (id == 2) {
-                blockEntity.setRedstoneMode((blockEntity.getRedstoneMode() + 1) % 3);
+            } else if (id == CYCLE_REDSTONE_BUTTON) {
+                blockEntity.setRedstoneMode((blockEntity.getRedstoneMode() + 1) % REDSTONE_MODE_COUNT);
                 return true;
             }
         }
@@ -98,10 +122,14 @@ public class ImportBusMenu extends AbstractContainerMenu {
     }
 
     private boolean isAlreadyInFilter(ItemStack stack, int excludeSlotId) {
-        for (int i = 0; i < 9; i++) {
-            if (i == excludeSlotId) continue;
-            Slot s = this.slots.get(i);
-            if (s != null && s.hasItem() && ItemStack.isSameItemSameComponents(s.getItem(), stack)) {
+        for (int i = 0; i < FILTER_SLOTS; i++) {
+            if (i == excludeSlotId) {
+                continue;
+            }
+            Slot filterSlot = this.slots.get(i);
+            if (filterSlot != null
+                    && filterSlot.hasItem()
+                    && ItemStack.isSameItemSameComponents(filterSlot.getItem(), stack)) {
                 return true;
             }
         }
@@ -110,9 +138,11 @@ public class ImportBusMenu extends AbstractContainerMenu {
 
     @Override
     public void clicked(int slotId, int button, ContainerInput input, Player player) {
-        if (slotId >= 0 && slotId < 9) {
+        if (slotId >= 0 && slotId < FILTER_SLOTS) {
             Slot slot = this.slots.get(slotId);
-            if (slot == null) return;
+            if (slot == null) {
+                return;
+            }
 
             if (input == ContainerInput.QUICK_MOVE || input == ContainerInput.THROW) {
                 slot.set(ItemStack.EMPTY);
@@ -156,20 +186,22 @@ public class ImportBusMenu extends AbstractContainerMenu {
             return ItemStack.EMPTY;
         }
 
-        if (index < 9) {
+        if (index < FILTER_SLOTS) {
             // Shift-clicking a filter slot clears it
             slot.set(ItemStack.EMPTY);
             return ItemStack.EMPTY;
         } else {
             // Shift-clicking from player inventory sets ghost copy
             ItemStack stackInSlot = slot.getItem();
-            if (stackInSlot.isEmpty()) return ItemStack.EMPTY;
+            if (stackInSlot.isEmpty()) {
+                return ItemStack.EMPTY;
+            }
 
             if (isAlreadyInFilter(stackInSlot, -1)) {
                 return ItemStack.EMPTY;
             }
 
-            for (int i = 0; i < 9; i++) {
+            for (int i = 0; i < FILTER_SLOTS; i++) {
                 Slot filterSlot = this.slots.get(i);
                 if (filterSlot != null && !filterSlot.hasItem()) {
                     filterSlot.set(stackInSlot.copyWithCount(1));

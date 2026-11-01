@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
@@ -21,6 +22,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -28,12 +30,18 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Block Entity for Wireless &amp; Dimensional Network Transceivers.
- * Supports up to MAX_CONNECTIONS (4) simultaneous links per transceiver.
- * Tier 1 (Wireless): Range &lt;= 16 blocks in same dimension.
- * Tier 2 (Dimensional): Infinite range and cross-dimensional.
+ * Wireless and dimensional links between network nodes. Each transceiver keeps one target; adding another replaces the
+ * old link. Wireless range comes from controller development. Dimensional links ignore range and can cross dimensions.
  */
 public class WirelessTransceiverBlockEntity extends BlockEntity implements INetworkNode {
+    private static final int DEFAULT_WIRELESS_RANGE_BLOCKS = 16;
+    private static final int DIMENSIONAL_LINK_ENERGY_DRAIN = 1000;
+    private static final int WIRELESS_LINK_BASE_ENERGY_DRAIN = 50;
+    private static final int BLOCKS_PER_DISTANCE_ENERGY = 2;
+    private static final int STATUS_UNLINKED = 0;
+    private static final int STATUS_CONNECTED = 1;
+    private static final int STATUS_OUT_OF_RANGE = 3;
+    private static final int STATUS_TARGET_UNAVAILABLE = 4;
 
     public static final int MAX_CONNECTIONS = 1;
 
@@ -80,7 +88,8 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
         boolean nowActive = isNetworkActive();
         if (wasActive != nowActive && level != null && !level.isClientSide()) {
             setChanged();
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+            level.sendBlockUpdated(
+                    worldPosition, getBlockState(), getBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL);
         }
     }
 
@@ -103,50 +112,60 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
         return targets.size() < MAX_CONNECTIONS;
     }
 
-    public boolean hasTarget(ResourceKey<Level> dim, BlockPos pos) {
-        for (TargetLink t : targets) {
-            if (t.dimension().equals(dim) && t.pos().equals(pos)) {
+    public boolean hasTarget(ResourceKey<Level> dimension, BlockPos pos) {
+        for (TargetLink target : targets) {
+            if (target.dimension().equals(dimension) && target.pos().equals(pos)) {
                 return true;
             }
         }
         return false;
     }
 
-    public boolean addConnection(ResourceKey<Level> dim, BlockPos pos) {
-        if (hasTarget(dim, pos)) {
+    public boolean addConnection(ResourceKey<Level> dimension, BlockPos pos) {
+        if (hasTarget(dimension, pos)) {
             return true;
         }
         if (!targets.isEmpty()) {
             unlinkAll();
         }
-        targets.add(new TargetLink(dim, pos));
+        targets.add(new TargetLink(dimension, pos));
         setChanged();
         if (level != null && !level.isClientSide()) {
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+            level.sendBlockUpdated(
+                    worldPosition, getBlockState(), getBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL);
             NetworkGraph.findControllerAndRebuild(level, worldPosition);
         }
         return true;
     }
 
-    public boolean removeConnection(ResourceKey<Level> dim, BlockPos pos) {
-        boolean removed = removeConnectionInternal(dim, pos);
+    public boolean removeConnection(ResourceKey<Level> dimension, BlockPos pos) {
+        boolean removed = removeConnectionInternal(dimension, pos);
         if (removed) {
             setChanged();
             if (level != null && !level.isClientSide()) {
-                level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+                level.sendBlockUpdated(
+                        worldPosition,
+                        getBlockState(),
+                        getBlockState(),
+                        net.minecraft.world.level.block.Block.UPDATE_ALL);
                 NetworkGraph.findControllerAndRebuild(level, worldPosition);
 
                 // Reciprocal removal on target transceiver
                 MinecraftServer server = level.getServer();
-                Level targetLevel = dim.equals(level.dimension())
-                        ? level
-                        : (server != null ? server.getLevel(dim) : null);
+                Level targetLevel =
+                        dimension.equals(level.dimension())
+                                ? level
+                                : (server != null ? server.getLevel(dimension) : null);
                 if (targetLevel != null && targetLevel.isLoaded(pos)) {
-                    BlockEntity be = targetLevel.getBlockEntity(pos);
-                    if (be instanceof WirelessTransceiverBlockEntity other) {
+                    BlockEntity targetEntity = targetLevel.getBlockEntity(pos);
+                    if (targetEntity instanceof WirelessTransceiverBlockEntity other) {
                         if (other.removeConnectionInternal(level.dimension(), worldPosition)) {
                             other.setChanged();
-                            targetLevel.sendBlockUpdated(other.getBlockPos(), other.getBlockState(), other.getBlockState(), 3);
+                            targetLevel.sendBlockUpdated(
+                                    other.getBlockPos(),
+                                    other.getBlockState(),
+                                    other.getBlockState(),
+                                    net.minecraft.world.level.block.Block.UPDATE_ALL);
                             NetworkGraph.findControllerAndRebuild(targetLevel, other.getBlockPos());
                         }
                     }
@@ -156,8 +175,8 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
         return removed;
     }
 
-    private boolean removeConnectionInternal(ResourceKey<Level> dim, BlockPos pos) {
-        return targets.removeIf(t -> t.dimension().equals(dim) && t.pos().equals(pos));
+    private boolean removeConnectionInternal(ResourceKey<Level> dimension, BlockPos pos) {
+        return targets.removeIf(target -> target.dimension().equals(dimension) && target.pos().equals(pos));
     }
 
     public void unlinkAll() {
@@ -166,19 +185,25 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
             List<TargetLink> oldTargets = new ArrayList<>(targets);
             targets.clear();
             setChanged();
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+            level.sendBlockUpdated(
+                    worldPosition, getBlockState(), getBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL);
             NetworkGraph.findControllerAndRebuild(level, worldPosition);
 
             for (TargetLink target : oldTargets) {
-                Level targetLevel = target.dimension().equals(level.dimension())
-                        ? level
-                        : (server != null ? server.getLevel(target.dimension()) : null);
+                Level targetLevel =
+                        target.dimension().equals(level.dimension())
+                                ? level
+                                : (server != null ? server.getLevel(target.dimension()) : null);
                 if (targetLevel != null && targetLevel.isLoaded(target.pos())) {
-                    BlockEntity be = targetLevel.getBlockEntity(target.pos());
-                    if (be instanceof WirelessTransceiverBlockEntity other) {
+                    BlockEntity targetEntity = targetLevel.getBlockEntity(target.pos());
+                    if (targetEntity instanceof WirelessTransceiverBlockEntity other) {
                         if (other.removeConnectionInternal(level.dimension(), worldPosition)) {
                             other.setChanged();
-                            targetLevel.sendBlockUpdated(other.getBlockPos(), other.getBlockState(), other.getBlockState(), 3);
+                            targetLevel.sendBlockUpdated(
+                                    other.getBlockPos(),
+                                    other.getBlockState(),
+                                    other.getBlockState(),
+                                    net.minecraft.world.level.block.Block.UPDATE_ALL);
                             NetworkGraph.findControllerAndRebuild(targetLevel, other.getBlockPos());
                         }
                     }
@@ -190,8 +215,8 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     }
 
     // Backwards-compatible methods
-    public void linkTo(ResourceKey<Level> dim, BlockPos pos) {
-        addConnection(dim, pos);
+    public void linkTo(ResourceKey<Level> dimension, BlockPos pos) {
+        addConnection(dimension, pos);
     }
 
     public void unlink() {
@@ -213,11 +238,15 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     }
 
     public int getLinkRange() {
-        return network != null && network.getController() != null ? network.getController().getWirelessRange() : 16;
+        return network != null && network.getController() != null
+                ? network.getController().getWirelessRange()
+                : DEFAULT_WIRELESS_RANGE_BLOCKS;
     }
 
     public List<WirelessTarget> resolveTargets(MinecraftServer server, int range) {
-        if (level == null || targets.isEmpty()) return Collections.emptyList();
+        if (level == null || targets.isEmpty()) {
+            return Collections.emptyList();
+        }
 
         List<WirelessTarget> resolved = new ArrayList<>();
         for (TargetLink target : targets) {
@@ -231,7 +260,9 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
             }
 
             Level targetLevel = sameDim ? level : (server != null ? server.getLevel(target.dimension()) : null);
-            if (targetLevel == null) continue;
+            if (targetLevel == null) {
+                continue;
+            }
 
             resolved.add(new WirelessTarget(targetLevel, target.pos(), sameDim));
         }
@@ -257,24 +288,32 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
 
     public int getDrainForLink(TargetLink target) {
         if (isDimensional()) {
-            return 1000;
+            return DIMENSIONAL_LINK_ENERGY_DRAIN;
         }
-        int dist = getDistance(target);
-        if (dist < 0) return 0;
-        return 50 + (dist / 2);
+        int distanceBlocks = getDistance(target);
+        if (distanceBlocks < 0) {
+            return 0;
+        }
+        return WIRELESS_LINK_BASE_ENERGY_DRAIN + (distanceBlocks / BLOCKS_PER_DISTANCE_ENERGY);
     }
 
     public int getEnergyDrain() {
         if (level != null && level.isClientSide()) {
-            if (clientEnergyDrain > 0) return clientEnergyDrain;
-            if (!isNetworkActive()) return 0;
+            if (clientEnergyDrain > 0) {
+                return clientEnergyDrain;
+            }
+            if (!isNetworkActive()) {
+                return 0;
+            }
             int total = 0;
             for (TargetLink target : targets) {
                 total += getDrainForLink(target);
             }
             return total;
         }
-        if (!isLinkedAndActive()) return 0;
+        if (!isLinkedAndActive()) {
+            return 0;
+        }
         int total = 0;
         for (TargetLink target : targets) {
             total += getDrainForLink(target);
@@ -289,36 +328,48 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     }
 
     public int getConnectionStatus() {
-        if (targets.isEmpty()) return 0; // Not linked
+        if (targets.isEmpty()) {
+            return STATUS_UNLINKED;
+        } // Not linked
         if (level != null && level.isClientSide()) {
-            if (clientConnectionStatus > 0) return clientConnectionStatus;
-            return isNetworkActive() ? 1 : 0;
+            if (clientConnectionStatus > 0) {
+                return clientConnectionStatus;
+            }
+            return isNetworkActive() ? STATUS_CONNECTED : STATUS_UNLINKED;
         }
-        if (level == null) return 0;
+        if (level == null) {
+            return STATUS_UNLINKED;
+        }
 
         MinecraftServer server = level.getServer();
         List<WirelessTarget> resolved = resolveTargets(server);
         if (resolved.isEmpty()) {
-            return isDimensional() ? 4 : 3;
+            return isDimensional() ? STATUS_TARGET_UNAVAILABLE : STATUS_OUT_OF_RANGE;
         }
 
-        for (WirelessTarget rt : resolved) {
-            if (rt.level().isLoaded(rt.pos()) && rt.level().getBlockEntity(rt.pos()) instanceof WirelessTransceiverBlockEntity) {
-                return 1; // Connected
+        for (WirelessTarget resolvedTarget : resolved) {
+            if (resolvedTarget.level().isLoaded(resolvedTarget.pos())
+                    && resolvedTarget.level().getBlockEntity(resolvedTarget.pos())
+                            instanceof WirelessTransceiverBlockEntity) {
+                return STATUS_CONNECTED; // Connected
             }
         }
-        return 4; // Target unloaded or missing
+        return STATUS_TARGET_UNAVAILABLE; // Target unloaded or missing
     }
 
     public boolean isLinkedAndActive() {
-        if (level == null || targets.isEmpty()) return false;
+        if (level == null || targets.isEmpty()) {
+            return false;
+        }
         if (level.isClientSide()) {
             return true;
         }
         MinecraftServer server = level.getServer();
         List<WirelessTarget> resolved = resolveTargets(server);
-        for (WirelessTarget rt : resolved) {
-            if (rt.level().isLoaded(rt.pos()) && rt.level().getBlockEntity(rt.pos()) instanceof WirelessTransceiverBlockEntity) {
+        for (WirelessTarget resolvedTarget : resolved) {
+            if (resolvedTarget.level().isLoaded(resolvedTarget.pos())
+                    && resolvedTarget.level().getBlockEntity(resolvedTarget.pos())
+                            instanceof WirelessTransceiverBlockEntity) {
                 return true;
             }
         }
@@ -339,11 +390,11 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
         output.putInt("ConnectionStatus", getConnectionStatus());
         output.putInt("TargetCount", targets.size());
         for (int i = 0; i < targets.size(); i++) {
-            TargetLink t = targets.get(i);
-            output.putString("TDim_" + i, t.dimension().identifier().toString());
-            output.putInt("TX_" + i, t.pos().getX());
-            output.putInt("TY_" + i, t.pos().getY());
-            output.putInt("TZ_" + i, t.pos().getZ());
+            TargetLink target = targets.get(i);
+            output.putString("TDim_" + i, target.dimension().identifier().toString());
+            output.putInt("TX_" + i, target.pos().getX());
+            output.putInt("TY_" + i, target.pos().getY());
+            output.putInt("TZ_" + i, target.pos().getZ());
         }
 
         // Backwards compatibility fields for 1st target
@@ -371,11 +422,11 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
                     Identifier loc = Identifier.tryParse(dimStr);
                     if (loc != null) {
                         ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, loc);
-                        BlockPos pos = new BlockPos(
-                                input.getIntOr("TX_" + i, 0),
-                                input.getIntOr("TY_" + i, 0),
-                                input.getIntOr("TZ_" + i, 0)
-                        );
+                        BlockPos pos =
+                                new BlockPos(
+                                        input.getIntOr("TX_" + i, 0),
+                                        input.getIntOr("TY_" + i, 0),
+                                        input.getIntOr("TZ_" + i, 0));
                         targets.add(new TargetLink(key, pos));
                     }
                 }
@@ -387,11 +438,11 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
                 Identifier loc = Identifier.tryParse(tDim);
                 if (loc != null) {
                     ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, loc);
-                    BlockPos pos = new BlockPos(
-                            input.getIntOr("TargetX", 0),
-                            input.getIntOr("TargetY", 0),
-                            input.getIntOr("TargetZ", 0)
-                    );
+                    BlockPos pos =
+                            new BlockPos(
+                                    input.getIntOr("TargetX", 0),
+                                    input.getIntOr("TargetY", 0),
+                                    input.getIntOr("TargetZ", 0));
                     targets.add(new TargetLink(key, pos));
                 }
             }

@@ -6,12 +6,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 
-import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Global Network Upgrade item installed in the Controller.
- * Increases transfer speed (reduces tick delay) and increases stack transfer count.
+ * Global Network Upgrade item installed in the Controller. Increases transfer speed (reduces tick delay) and increases
+ * stack transfer count.
  */
 public class UpgradeItem extends Item {
     public enum Tier {
@@ -28,7 +27,13 @@ public class UpgradeItem extends Item {
         private final int energyBufferBonus;
         private final String descriptionKey;
 
-        Tier(int level, int tickDelay, int stackSize, double energyDiscount, int energyBufferBonus, String descriptionKey) {
+        Tier(
+                int level,
+                int tickDelay,
+                int stackSize,
+                double energyDiscount,
+                int energyBufferBonus,
+                String descriptionKey) {
             this.level = level;
             this.tickDelay = tickDelay;
             this.stackSize = stackSize;
@@ -74,7 +79,12 @@ public class UpgradeItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltipAdder, TooltipFlag flag) {
+    public void appendHoverText(
+            ItemStack stack,
+            TooltipContext context,
+            TooltipDisplay display,
+            Consumer<Component> tooltipAdder,
+            TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltipAdder, flag);
         tooltipAdder.accept(Component.literal("§7Старое улучшение уровня " + tier.getLevel()));
         tooltipAdder.accept(Component.literal("§8Установленные улучшения автоматически"));

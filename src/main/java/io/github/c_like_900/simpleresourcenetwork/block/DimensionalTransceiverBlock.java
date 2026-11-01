@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.block;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.DimensionalTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.client.NetworkLinkerRenderer;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -10,11 +11,12 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Dimensional Transceiver Block (Tier 2).
- * Transmits resource network connectivity across different dimensions (Overworld, Nether, End).
+ * Dimensional Transceiver Block (Tier 2). Transmits resource network connectivity across different dimensions
+ * (Overworld, Nether, End).
  */
 public class DimensionalTransceiverBlock extends WirelessTransceiverBlock {
 
@@ -46,8 +48,14 @@ public class DimensionalTransceiverBlock extends WirelessTransceiverBlock {
                         double px = pos.getX() + 0.5 + (random.nextDouble() - 0.5) * 0.5;
                         double py = pos.getY() + 0.6 + (random.nextDouble() - 0.5) * 0.4;
                         double pz = pos.getZ() + 0.5 + (random.nextDouble() - 0.5) * 0.5;
-                        level.addParticle(ParticleTypes.PORTAL, px, py, pz,
-                                (random.nextDouble() - 0.5) * 0.2, (random.nextDouble() - 0.5) * 0.2, (random.nextDouble() - 0.5) * 0.2);
+                        level.addParticle(
+                                ParticleTypes.PORTAL,
+                                px,
+                                py,
+                                pz,
+                                (random.nextDouble() - 0.5) * 0.2,
+                                (random.nextDouble() - 0.5) * 0.2,
+                                (random.nextDouble() - 0.5) * 0.2);
                     }
                 }
             }

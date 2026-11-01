@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceive
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData;
 import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkerItem;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.gizmos.DrawableGizmoPrimitives;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -23,38 +24,35 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Renders network links and link points when the player holds the Network Linker tool.
- * - Hardware X-ray rendering (alwaysOnTop): Lines and endpoint node points are visible THROUGH solid blocks.
- * - ONE thick solid line for links (single volumetric glowing stroke, no ribs/cage).
- * - Spheres for all connection nodes (3D spherical wireframe orbs with glowing core).
- * - Single 1-to-1 connections per transceiver.
- * - Same dimension &lt;= 16 blocks: Single thick solid cable connecting the two node spheres.
- * - Same dimension &gt; 16 blocks (Dimensional Transceiver): Directional vector arrow pointing towards target block.
- * - Cross-dimensional link: Compact neat antenna with sphere node on top of the block rendered in the target dimension's color.
- * - Atmospheric colored particles rising from the antenna or transceiver top.
+ * Renders network links and link points when the player holds the Network Linker tool. - Hardware X-ray rendering
+ * (alwaysOnTop): Lines and endpoint node points are visible THROUGH solid blocks. - ONE thick solid line for links
+ * (single volumetric glowing stroke, no ribs/cage). - Spheres for all connection nodes (3D spherical wireframe orbs
+ * with glowing core). - Single 1-to-1 connections per transceiver. - Same dimension &lt;= 16 blocks: Single thick solid
+ * cable connecting the two node spheres. - Same dimension &gt; 16 blocks (Dimensional Transceiver): Directional vector
+ * arrow pointing towards target block. - Cross-dimensional link: Compact neat antenna with sphere node on top of the
+ * block rendered in the target dimension's color. - Atmospheric colored particles rising from the antenna or
+ * transceiver top.
  */
 public class NetworkLinkerRenderer {
 
     private static int tickCounter = 0;
 
     public static final int COLOR_ACTIVE_LIGHT_BLUE = 0xFF38A5FF; // Чистый яркий небесно-голубой (Sky Blue, #38A5FF)
-    public static final int COLOR_INACTIVE_BLUE = 0xFF38A5FF;     // Соединения всегда голубые (Sky Blue)
-    public static final int COLOR_SETUP_ORANGE = 0xFFFF9500;      // Яркий оранжевый при связывании
-    public static final int COLOR_SETUP_WARN_RED = 0xFFFF2222;    // Предупреждающий красный при превышении дальности
+    public static final int COLOR_INACTIVE_BLUE = 0xFF38A5FF; // Соединения всегда голубые (Sky Blue)
+    public static final int COLOR_SETUP_ORANGE = 0xFFFF9500; // Яркий оранжевый при связывании
+    public static final int COLOR_SETUP_WARN_RED = 0xFFFF2222; // Предупреждающий красный при превышении дальности
 
     // Backward-compatibility alias
     public static final int COLOR_SCULK_CYAN = COLOR_ACTIVE_LIGHT_BLUE;
 
     /**
-     * Resolves a bright, vibrant glowing highlight for any line/point color.
-     * Prevents washing out to pure white by preserving hue saturation.
+     * Resolves a bright, vibrant glowing highlight for any line/point color. Prevents washing out to pure white by
+     * preserving hue saturation.
      */
     public static int getHighlightColor(int color) {
         if (color == COLOR_ACTIVE_LIGHT_BLUE) {
@@ -63,15 +61,13 @@ public class NetworkLinkerRenderer {
         int r = (color >> 16) & 0xFF;
         int g = (color >> 8) & 0xFF;
         int b = color & 0xFF;
-        int rHi = Math.min(255, (int)(r * 1.2 + 35));
-        int gHi = Math.min(255, (int)(g * 1.2 + 35));
-        int bHi = Math.min(255, (int)(b * 1.2 + 35));
+        int rHi = Math.min(255, (int) (r * 1.2 + 35));
+        int gHi = Math.min(255, (int) (g * 1.2 + 35));
+        int bHi = Math.min(255, (int) (b * 1.2 + 35));
         return 0xFF000000 | (rHi << 16) | (gHi << 8) | bHi;
     }
 
-    /**
-     * Resolves a deeper, dimmer shade for inactive states while preserving color identity.
-     */
+    /** Resolves a deeper, dimmer shade for inactive states while preserving color identity. */
     public static int getDimmerColor(int color) {
         if (color == COLOR_ACTIVE_LIGHT_BLUE) {
             return 0xFF2A84C8;
@@ -79,12 +75,10 @@ public class NetworkLinkerRenderer {
         int r = (color >> 16) & 0xFF;
         int g = (color >> 8) & 0xFF;
         int b = color & 0xFF;
-        return 0xFF000000 | ((int)(r * 0.65) << 16) | ((int)(g * 0.65) << 8) | (int)(b * 0.65);
+        return 0xFF000000 | ((int) (r * 0.65) << 16) | ((int) (g * 0.65) << 8) | (int) (b * 0.65);
     }
 
-    /**
-     * Resolves the canonical theme color for any Minecraft or modded dimension.
-     */
+    /** Resolves the canonical theme color for any Minecraft or modded dimension. */
     public static int getDimensionColor(ResourceKey<Level> dim) {
         if (dim.equals(Level.NETHER)) {
             return 0xFFFF3333; // Nether Crimson Red
@@ -101,9 +95,7 @@ public class NetworkLinkerRenderer {
         }
     }
 
-    /**
-     * Localized name for standard dimensions.
-     */
+    /** Localized name for standard dimensions. */
     public static String getDimensionName(ResourceKey<Level> dim) {
         if (dim.equals(Level.NETHER)) {
             return "Нижний мир";
@@ -117,12 +109,14 @@ public class NetworkLinkerRenderer {
     }
 
     /**
-     * Submits X-Ray lines and endpoint points during level rendering.
-     * With alwaysOnTop = true, depth buffer is cleared, rendering geometry through solid blocks!
+     * Submits X-Ray lines and endpoint points during level rendering. With alwaysOnTop = true, depth buffer is cleared,
+     * rendering geometry through solid blocks!
      */
     public static void onSubmitCustomGeometry(SubmitCustomGeometryEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) return;
+        if (mc.player == null || mc.level == null) {
+            return;
+        }
 
         Player player = mc.player;
         Level level = mc.level;
@@ -136,7 +130,9 @@ public class NetworkLinkerRenderer {
         }
 
         CameraRenderState camera = event.getLevelRenderState().cameraRenderState;
-        if (camera == null) return;
+        if (camera == null) {
+            return;
+        }
 
         DrawableGizmoPrimitives primitives = new DrawableGizmoPrimitives();
 
@@ -155,7 +151,9 @@ public class NetworkLinkerRenderer {
             if (sameDim) {
                 BlockPos sourcePos = pending.pos();
                 double dist = Math.sqrt(sourcePos.distToCenterSqr(targetPoint));
-                boolean isDimensional = level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity be && be.isDimensional();
+                boolean isDimensional =
+                        level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity be
+                                && be.isDimensional();
                 boolean outOfRange = !isDimensional && dist > 16.0;
                 int setupColor = outOfRange ? COLOR_SETUP_WARN_RED : COLOR_SETUP_ORANGE;
 
@@ -166,7 +164,8 @@ public class NetworkLinkerRenderer {
             } else {
                 // Cross-dimensional pending link: render compact antenna at target in source dimension color
                 Identifier srcDimId = Identifier.tryParse(pending.dimension());
-                ResourceKey<Level> srcDimKey = srcDimId != null ? ResourceKey.create(Registries.DIMENSION, srcDimId) : Level.OVERWORLD;
+                ResourceKey<Level> srcDimKey =
+                        srcDimId != null ? ResourceKey.create(Registries.DIMENSION, srcDimId) : Level.OVERWORLD;
                 int setupColor = getDimensionColor(srcDimKey);
 
                 renderCompactAntenna(primitives, targetPoint, setupColor, true);
@@ -202,7 +201,9 @@ public class NetworkLinkerRenderer {
 
         for (int cx = minChunkX; cx <= maxChunkX; cx++) {
             for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
-                if (!level.hasChunk(cx, cz)) continue;
+                if (!level.hasChunk(cx, cz)) {
+                    continue;
+                }
                 LevelChunk chunk = level.getChunk(cx, cz);
                 for (Map.Entry<BlockPos, BlockEntity> entry : chunk.getBlockEntities().entrySet()) {
                     if (entry.getValue() instanceof WirelessTransceiverBlockEntity transceiver) {
@@ -217,7 +218,8 @@ public class NetworkLinkerRenderer {
 
                                 if (dist <= 16.0) {
                                     // Near connection (<= 16 blocks): draw ONE thick line between two solid spheres
-                                    String key = bPos.compareTo(tPos) <= 0 ? (bPos + "<->" + tPos) : (tPos + "<->" + bPos);
+                                    String key =
+                                            bPos.compareTo(tPos) <= 0 ? (bPos + "<->" + tPos) : (tPos + "<->" + bPos);
                                     if (drawnLinks.add(key)) {
                                         Vec3 p2 = Vec3.atCenterOf(tPos);
                                         int linkColor = active ? COLOR_ACTIVE_LIGHT_BLUE : COLOR_INACTIVE_BLUE;
@@ -236,7 +238,8 @@ public class NetworkLinkerRenderer {
                                 }
                             } else {
                                 // Cross-dimensional link: render neat compact antenna with sphere node on top of block
-                                String crossKey = "ANTENNA:" + bPos + "->" + target.dimension().identifier() + "@" + target.pos();
+                                String crossKey =
+                                        "ANTENNA:" + bPos + "->" + target.dimension().identifier() + "@" + target.pos();
                                 if (drawnLinks.add(crossKey)) {
                                     int dimColor = getDimensionColor(target.dimension());
                                     renderCompactAntenna(primitives, p1, dimColor, active);
@@ -251,16 +254,9 @@ public class NetworkLinkerRenderer {
         primitives.submit(event.getSubmitNodeCollector(), camera, true);
     }
 
-    /**
-     * Renders a clean, opaque 3D solid sphere node with flat uniform glowing color (no shadows).
-     */
+    /** Renders a clean, opaque 3D solid sphere node with flat uniform glowing color (no shadows). */
     public static void renderSolidSphere(
-            DrawableGizmoPrimitives primitives,
-            Vec3 center,
-            double radius,
-            int color,
-            boolean active
-    ) {
+            DrawableGizmoPrimitives primitives, Vec3 center, double radius, int color, boolean active) {
         int coreColor = active ? getHighlightColor(color) : color;
 
         // 3D solid sphere surface using filled quads (no shadows, flat uniform bright color)
@@ -291,16 +287,12 @@ public class NetworkLinkerRenderer {
     }
 
     public static void renderSphere(
-            DrawableGizmoPrimitives primitives,
-            Vec3 center,
-            double radius,
-            int color,
-            boolean active
-    ) {
+            DrawableGizmoPrimitives primitives, Vec3 center, double radius, int color, boolean active) {
         renderSolidSphere(primitives, center, radius, color, active);
     }
 
-    private static void renderHorizontalCircle(DrawableGizmoPrimitives primitives, Vec3 center, double radius, int segments, int color, float width) {
+    private static void renderHorizontalCircle(
+            DrawableGizmoPrimitives primitives, Vec3 center, double radius, int segments, int color, float width) {
         Vec3 prev = null;
         for (int i = 0; i <= segments; i++) {
             double theta = i * 2.0 * Math.PI / segments;
@@ -313,20 +305,16 @@ public class NetworkLinkerRenderer {
     }
 
     /**
-     * Renders a real 3D solid volumetric cylindrical cable between two points.
-     * Uses an 8-sided 3D polygonal tube of solid quads.
-     * Shadows are DISABLED: all faces render at uniform full brightness.
+     * Renders a real 3D solid volumetric cylindrical cable between two points. Uses an 8-sided 3D polygonal tube of
+     * solid quads. Shadows are DISABLED: all faces render at uniform full brightness.
      */
     public static void renderThickLine(
-            DrawableGizmoPrimitives primitives,
-            Vec3 p1,
-            Vec3 p2,
-            int color,
-            boolean active
-    ) {
+            DrawableGizmoPrimitives primitives, Vec3 p1, Vec3 p2, int color, boolean active) {
         Vec3 diff = p2.subtract(p1);
         double len = diff.length();
-        if (len < 0.001) return;
+        if (len < 0.001) {
+            return;
+        }
         Vec3 dir = diff.scale(1.0 / len);
 
         // Orthonormal basis perpendicular to the cable direction
@@ -360,19 +348,14 @@ public class NetworkLinkerRenderer {
         }
     }
 
-    /**
-     * Renders a directional vector arrow pointing towards a distant transceiver (> 16 blocks).
-     */
+    /** Renders a directional vector arrow pointing towards a distant transceiver (> 16 blocks). */
     public static void renderDirectionVector(
-            DrawableGizmoPrimitives primitives,
-            Vec3 origin,
-            Vec3 target,
-            int color,
-            boolean active
-    ) {
+            DrawableGizmoPrimitives primitives, Vec3 origin, Vec3 target, int color, boolean active) {
         Vec3 diff = target.subtract(origin);
         double len = diff.length();
-        if (len < 0.001) return;
+        if (len < 0.001) {
+            return;
+        }
         Vec3 dir = diff.scale(1.0 / len);
 
         double arrowLength = 1.60;
@@ -415,15 +398,11 @@ public class NetworkLinkerRenderer {
     }
 
     /**
-     * Renders a neat, compact antenna on top of the block when linked across dimensions.
-     * Features a sphere at the block center, vertical mast, crossbars, dish, and a glowing node sphere at the top.
+     * Renders a neat, compact antenna on top of the block when linked across dimensions. Features a sphere at the block
+     * center, vertical mast, crossbars, dish, and a glowing node sphere at the top.
      */
     public static void renderCompactAntenna(
-            DrawableGizmoPrimitives primitives,
-            Vec3 blockCenter,
-            int color,
-            boolean active
-    ) {
+            DrawableGizmoPrimitives primitives, Vec3 blockCenter, int color, boolean active) {
         // Node sphere at the block center
         renderSolidSphere(primitives, blockCenter, 0.08, color, active);
 
@@ -455,12 +434,14 @@ public class NetworkLinkerRenderer {
     }
 
     /**
-     * Spawns atmospheric particles when holding the Network Linker.
-     * Spawns subtle rising particles on top of transceiver blocks matching the connected dimension color!
+     * Spawns atmospheric particles when holding the Network Linker. Spawns subtle rising particles on top of
+     * transceiver blocks matching the connected dimension color!
      */
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null || mc.isPaused()) return;
+        if (mc.player == null || mc.level == null || mc.isPaused()) {
+            return;
+        }
 
         Player player = mc.player;
         Level level = mc.level;
@@ -474,7 +455,9 @@ public class NetworkLinkerRenderer {
         }
 
         tickCounter++;
-        if (tickCounter % 3 != 0) return;
+        if (tickCounter % 3 != 0) {
+            return;
+        }
 
         BlockPos playerPos = player.blockPosition();
         int searchRadius = 24;
@@ -487,7 +470,9 @@ public class NetworkLinkerRenderer {
 
         for (int cx = minChunkX; cx <= maxChunkX; cx++) {
             for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
-                if (!level.hasChunk(cx, cz)) continue;
+                if (!level.hasChunk(cx, cz)) {
+                    continue;
+                }
                 LevelChunk chunk = level.getChunk(cx, cz);
                 for (Map.Entry<BlockPos, BlockEntity> entry : chunk.getBlockEntities().entrySet()) {
                     if (entry.getValue() instanceof WirelessTransceiverBlockEntity transceiver) {
@@ -513,8 +498,9 @@ public class NetworkLinkerRenderer {
                                         bPos.getX() + 0.5 + (level.getRandom().nextDouble() - 0.5) * 0.25,
                                         bPos.getY() + 1.48,
                                         bPos.getZ() + 0.5 + (level.getRandom().nextDouble() - 0.5) * 0.25,
-                                        0.0, 0.03, 0.0
-                                );
+                                        0.0,
+                                        0.03,
+                                        0.0);
                             } else if (sameDim) {
                                 // Default sculk cyan particles
                                 level.addParticle(
@@ -522,8 +508,9 @@ public class NetworkLinkerRenderer {
                                         bPos.getX() + 0.5 + (level.getRandom().nextDouble() - 0.5) * 0.4,
                                         bPos.getY() + 1.05,
                                         bPos.getZ() + 0.5 + (level.getRandom().nextDouble() - 0.5) * 0.4,
-                                        0.0, 0.03, 0.0
-                                );
+                                        0.0,
+                                        0.03,
+                                        0.0);
                             }
                         }
                     }

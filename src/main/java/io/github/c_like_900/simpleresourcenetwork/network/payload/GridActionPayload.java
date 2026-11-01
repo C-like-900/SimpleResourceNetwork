@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.network.payload;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
+
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -9,9 +10,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Sent from client to server when player clicks in the Grid Terminal.
- * isExtract = true -> player clicked an item to extract
- * isExtract = false -> player clicked the empty storage area to insert carried item
+ * Sent from client to server when player clicks in the Grid Terminal. isExtract = true -> player clicked an item to
+ * extract isExtract = false -> player clicked the empty storage area to insert carried item
  */
 public record GridActionPayload(ItemStack stack, int amount, boolean isExtract) implements CustomPacketPayload {
     public static final Type<GridActionPayload> TYPE =
@@ -25,8 +25,7 @@ public record GridActionPayload(ItemStack stack, int amount, boolean isExtract) 
                     GridActionPayload::amount,
                     ByteBufCodecs.BOOL,
                     GridActionPayload::isExtract,
-                    GridActionPayload::new
-            );
+                    GridActionPayload::new);
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

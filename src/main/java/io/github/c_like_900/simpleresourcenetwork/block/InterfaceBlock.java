@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.block;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -18,12 +19,10 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Interface Block:
- * Bridges the network with external automation by holding filtered item buffers.
- */
+/** Interface Block: Bridges the network with external automation by holding filtered item buffers. */
 public class InterfaceBlock extends Block implements EntityBlock {
 
     public InterfaceBlock(Properties properties) {
@@ -73,7 +72,8 @@ public class InterfaceBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         for (Direction dir : Direction.values()) {
             NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
@@ -81,7 +81,14 @@ public class InterfaceBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected InteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hitResult) {
+    protected InteractionResult useItemOn(
+            net.minecraft.world.item.ItemStack stack,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            net.minecraft.world.InteractionHand hand,
+            BlockHitResult hitResult) {
         if (player.isShiftKeyDown()) {
             return InteractionResult.PASS;
         }
@@ -89,7 +96,8 @@ public class InterfaceBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+    protected InteractionResult useWithoutItem(
+            BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof InterfaceBlockEntity interfaceBe) {
@@ -107,8 +115,11 @@ public class InterfaceBlock extends Block implements EntityBlock {
 
     @Nullable
     @Override
-    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> blockEntityType) {
-        if (level.isClientSide()) return null;
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(
+            Level level, BlockState state, BlockEntityType<T> blockEntityType) {
+        if (level.isClientSide()) {
+            return null;
+        }
         return blockEntityType == ModBlockEntities.INTERFACE.get()
                 ? (lvl, p, st, be) -> ((InterfaceBlockEntity) be).serverTick()
                 : null;

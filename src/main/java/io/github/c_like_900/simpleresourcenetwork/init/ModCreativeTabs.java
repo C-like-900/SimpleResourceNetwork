@@ -1,6 +1,8 @@
 package io.github.c_like_900.simpleresourcenetwork.init;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
+
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
@@ -8,45 +10,47 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-/**
- * Creative tab registry for Simple Resource Network.
- */
+/** Creative tab registry for Simple Resource Network. */
 public class ModCreativeTabs {
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, SimpleResourceNetwork.MODID);
 
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAIN_TAB =
-            CREATIVE_MODE_TABS.register("main", () -> CreativeModeTab.builder()
-                    .title(Component.translatable("itemGroup." + SimpleResourceNetwork.MODID))
-                    .icon(() -> new ItemStack(ModBlocks.CONTROLLER.get()))
-                    .displayItems((params, output) -> {
-                        // Network Infrastructure Blocks
-                        output.accept(ModBlocks.CONTROLLER.get());
-                        output.accept(ModBlocks.CABLE.get());
-                        output.accept(ModBlocks.STORAGE_BUS.get());
-                        output.accept(ModBlocks.IMPORT_BUS.get());
-                        output.accept(ModBlocks.EXPORT_BUS.get());
-                        output.accept(ModBlocks.GRID.get());
-                        output.accept(ModBlocks.PATTERN_TERMINAL.get());
-                        output.accept(ModBlocks.CRAFTER.get());
-                        output.accept(ModBlocks.AUTOCRAFT_TERMINAL.get());
-                        output.accept(ModBlocks.INTERFACE.get());
-                        output.accept(ModBlocks.WIRELESS_TRANSCEIVER.get());
-                        output.accept(ModBlocks.DIMENSIONAL_TRANSCEIVER.get());
-                        output.accept(ModBlocks.PATTERN_STORAGE.get());
-                        output.accept(ModBlocks.STORAGE_DRAWER.get());
-                        output.accept(ModBlocks.CRAFTING_CABLE.get());
-                        output.accept(io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature.ITEM.get());
+            CREATIVE_MODE_TABS.register(
+                    "main",
+                    () ->
+                            CreativeModeTab.builder()
+                                    .title(Component.translatable("itemGroup." + SimpleResourceNetwork.MODID))
+                                    .icon(() -> new ItemStack(ModBlocks.CONTROLLER.get()))
+                                    .displayItems(
+                                            (params, output) -> {
+                                                // Network Infrastructure Blocks
+                                                output.accept(ModBlocks.CONTROLLER.get());
+                                                output.accept(ModBlocks.CABLE.get());
+                                                output.accept(ModBlocks.STORAGE_BUS.get());
+                                                output.accept(ModBlocks.IMPORT_BUS.get());
+                                                output.accept(ModBlocks.EXPORT_BUS.get());
+                                                output.accept(ModBlocks.GRID.get());
+                                                output.accept(ModBlocks.PATTERN_TERMINAL.get());
+                                                output.accept(ModBlocks.CRAFTER.get());
+                                                output.accept(ModBlocks.AUTOCRAFT_TERMINAL.get());
+                                                output.accept(ModBlocks.INTERFACE.get());
+                                                output.accept(ModBlocks.WIRELESS_TRANSCEIVER.get());
+                                                output.accept(ModBlocks.DIMENSIONAL_TRANSCEIVER.get());
+                                                output.accept(ModBlocks.PATTERN_STORAGE.get());
+                                                output.accept(ModBlocks.STORAGE_DRAWER.get());
+                                                output.accept(ModBlocks.CRAFTING_CABLE.get());
+                                                output.accept(MonitorFeature.ITEM.get());
 
-                        // Legacy upgrade IDs remain registered solely for old-save migration.
+                                                // Legacy upgrade IDs remain registered solely for old-save migration.
 
-                        // Patterns & Tools
-                        output.accept(ModItems.BLANK_PATTERN.get());
-                        output.accept(ModItems.CRAFTING_PATTERN.get());
-                        output.accept(ModItems.NETWORK_LINKER.get());
+                                                // Patterns & Tools
+                                                output.accept(ModItems.BLANK_PATTERN.get());
+                                                output.accept(ModItems.CRAFTING_PATTERN.get());
+                                                output.accept(ModItems.NETWORK_LINKER.get());
 
-                        // Wireless Terminal
-                        output.accept(ModItems.WIRELESS_TERMINAL.get());
-                    })
-                    .build());
+                                                // Wireless Terminal
+                                                output.accept(ModItems.WIRELESS_TERMINAL.get());
+                                            })
+                                    .build());
 }

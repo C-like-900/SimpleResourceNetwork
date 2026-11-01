@@ -19,42 +19,94 @@ public class MonitorMenu extends AbstractContainerMenu {
     private String message = "";
     private int replySerial;
 
-    public MonitorMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buf) {
+    public MonitorMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         super(MonitorFeature.MENU.get(), id);
         player = inventory.player;
-        clickedPos = buf.readBlockPos(); anchorPos = buf.readBlockPos();
-        revision = buf.readVarInt(); settings = MonitorSettings.read(buf);
+        clickedPos = buffer.readBlockPos();
+        anchorPos = buffer.readBlockPos();
+        revision = buffer.readVarInt();
+        settings = MonitorSettings.read(buffer);
     }
+
     public MonitorMenu(int id, Inventory inventory, MonitorBlockEntity entity) {
         super(MonitorFeature.MENU.get(), id);
-        player = inventory.player; clickedPos = entity.getBlockPos();
+        player = inventory.player;
+        clickedPos = entity.getBlockPos();
         MonitorBlockEntity anchor = entity.resolveAnchor();
-        anchorPos = anchor.getBlockPos(); settings = anchor.getSettings(); revision = anchor.getSettingsRevision();
+        anchorPos = anchor.getBlockPos();
+        settings = anchor.getSettings();
+        revision = anchor.getSettingsRevision();
     }
-    public BlockPos getAnchorPos() { return anchorPos; }
-    public MonitorSettings getSettings() { return settings; }
-    public int getRevision() { return revision; }
-    public int getReplySerial() { return replySerial; }
-    public String getMessage() { return message; }
+
+    public BlockPos getAnchorPos() {
+        return anchorPos;
+    }
+
+    public MonitorSettings getSettings() {
+        return settings;
+    }
+
+    public int getRevision() {
+        return revision;
+    }
+
+    public int getReplySerial() {
+        return replySerial;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+
     public MonitorBlockEntity getAnchor() {
-        return player.level().isLoaded(anchorPos) && player.level().getBlockEntity(anchorPos) instanceof MonitorBlockEntity monitor ? monitor : null;
+        return player.level().isLoaded(anchorPos)
+                        && player.level().getBlockEntity(anchorPos) instanceof MonitorBlockEntity monitor
+                ? monitor
+                : null;
     }
-    @Override public ItemStack quickMoveStack(Player player, int index) { return ItemStack.EMPTY; }
-    @Override public boolean stillValid(Player player) {
-        if (player.level().isClientSide()) return true;
-        return player.level().isLoaded(clickedPos) && player.level().getBlockEntity(clickedPos) instanceof MonitorBlockEntity monitor
+
+    @Override
+    public ItemStack quickMoveStack(Player player, int index) {
+        return ItemStack.EMPTY;
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        if (player.level().isClientSide()) {
+            return true;
+        }
+        return player.level().isLoaded(clickedPos)
+                && player.level().getBlockEntity(clickedPos) instanceof MonitorBlockEntity monitor
                 && monitor.resolveAnchor().getBlockPos().equals(anchorPos)
                 && player.distanceToSqr(clickedPos.getX() + .5, clickedPos.getY() + .5, clickedPos.getZ() + .5) <= 64;
     }
+
     public void apply(MonitorSettingsPayload payload, Player sender) {
-        if (!(sender instanceof ServerPlayer serverPlayer) || !stillValid(sender) || !payload.anchor().equals(anchorPos)) return;
+        if (!(sender instanceof ServerPlayer serverPlayer)
+                || !stillValid(sender)
+                || !payload.anchor().equals(anchorPos)) {
+            return;
+        }
         MonitorBlockEntity anchor = getAnchor();
-        if (anchor == null) return;
+        if (anchor == null) {
+            return;
+        }
         boolean saved = anchor.updateSettings(payload.settings(), payload.revision());
-        PacketDistributor.sendToPlayer(serverPlayer, new MonitorMenuStatePayload(containerId, anchor.getSettingsRevision(),
-                anchor.getSettings(), saved ? "Настройки сохранены для всей панели" : "Панель изменилась. Настройки обновлены; повторите правку"));
+        PacketDistributor.sendToPlayer(
+                serverPlayer,
+                new MonitorMenuStatePayload(
+                        containerId,
+                        anchor.getSettingsRevision(),
+                        anchor.getSettings(),
+                        saved
+                                ? "Настройки сохранены для всей панели"
+                                : "Панель изменилась. Настройки обновлены; повторите правку"));
     }
+
     public void receive(MonitorMenuStatePayload payload) {
-        settings = payload.settings(); revision = payload.revision(); message = payload.message(); replySerial++;
+        settings = payload.settings();
+        revision = payload.revision();
+        message = payload.message();
+        replySerial++;
     }
 }

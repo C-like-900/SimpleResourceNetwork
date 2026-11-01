@@ -1,7 +1,8 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
-import io.github.c_like_900.simpleresourcenetwork.menu.PatternStorageMenu;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.PatternPresentation;
+import io.github.c_like_900.simpleresourcenetwork.menu.PatternStorageMenu;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -14,8 +15,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Screen for Pattern Vault / Pattern Storage (Хранилище шаблонов).
- * Industrial 176x220 dark panel with orange accentuation and 2-page navigation (108 slots).
+ * Screen for Pattern Vault / Pattern Storage (Хранилище шаблонов). Industrial 176x220 dark panel with orange
+ * accentuation and 2-page navigation (108 slots).
  */
 public class PatternStorageScreen extends AbstractContainerScreen<PatternStorageMenu> {
 
@@ -43,29 +44,51 @@ public class PatternStorageScreen extends AbstractContainerScreen<PatternStorage
         extractor.fill(x + 2, y + 2, x + 174, y + 15, 0xFF202024);
         extractor.outline(x + 2, y + 2, 172, 13, 0xFF3E3E44);
 
-        int pageCount=menu.getPageCount();
-        if(pageCount>1) {
-        // Navigation exists only when the first page is full or a further page has items.
-        int curPage = menu.getCurrentPage() + 1;
-        int prevBtnX = x + 120;
-        int nextBtnX = x + 160;
-        int btnY = y + 3;
+        int pageCount = menu.getPageCount();
+        if (pageCount > 1) {
+            // Navigation exists only when the first page is full or a further page has items.
+            int curPage = menu.getCurrentPage() + 1;
+            int prevBtnX = x + 120;
+            int nextBtnX = x + 160;
+            int btnY = y + 3;
 
-        // Prev Button [<]
-        boolean prevHover = curPage>1 && mouseX >= prevBtnX && mouseX <= prevBtnX + 11 && mouseY >= btnY && mouseY <= btnY + 11;
-        extractor.fill(prevBtnX, btnY, prevBtnX + 11, btnY + 11, prevHover ? 0xFF3E3E44 : 0xFF28282C);
-        extractor.outline(prevBtnX, btnY, 11, 11, prevHover ? 0xFFFF9500 : 0xFF4A4A52);
-        extractor.text(this.font, Component.literal("<"), prevBtnX + 3, btnY + 2, curPage<=1?0xFF55555F:prevHover ? 0xFFFFAA00 : 0xFFCCCCCC, false);
+            // Prev Button [<]
+            boolean prevHover =
+                    curPage > 1
+                            && mouseX >= prevBtnX
+                            && mouseX <= prevBtnX + 11
+                            && mouseY >= btnY
+                            && mouseY <= btnY + 11;
+            extractor.fill(prevBtnX, btnY, prevBtnX + 11, btnY + 11, prevHover ? 0xFF3E3E44 : 0xFF28282C);
+            extractor.outline(prevBtnX, btnY, 11, 11, prevHover ? 0xFFFF9500 : 0xFF4A4A52);
+            extractor.text(
+                    this.font,
+                    Component.literal("<"),
+                    prevBtnX + 3,
+                    btnY + 2,
+                    curPage <= 1 ? 0xFF55555F : prevHover ? 0xFFFFAA00 : 0xFFCCCCCC,
+                    false);
 
-        // Page text "1/2"
-        String pageText = curPage + "/" + pageCount;
-        extractor.text(this.font, Component.literal(pageText), x + 135, btnY + 2, 0xFFFF9500, false);
+            // Page text "1/2"
+            String pageText = curPage + "/" + pageCount;
+            extractor.text(this.font, Component.literal(pageText), x + 135, btnY + 2, 0xFFFF9500, false);
 
-        // Next Button [>]
-        boolean nextHover = curPage<pageCount && mouseX >= nextBtnX && mouseX <= nextBtnX + 11 && mouseY >= btnY && mouseY <= btnY + 11;
-        extractor.fill(nextBtnX, btnY, nextBtnX + 11, btnY + 11, nextHover ? 0xFF3E3E44 : 0xFF28282C);
-        extractor.outline(nextBtnX, btnY, 11, 11, nextHover ? 0xFFFF9500 : 0xFF4A4A52);
-        extractor.text(this.font, Component.literal(">"), nextBtnX + 3, btnY + 2, curPage>=pageCount?0xFF55555F:nextHover ? 0xFFFFAA00 : 0xFFCCCCCC, false);
+            // Next Button [>]
+            boolean nextHover =
+                    curPage < pageCount
+                            && mouseX >= nextBtnX
+                            && mouseX <= nextBtnX + 11
+                            && mouseY >= btnY
+                            && mouseY <= btnY + 11;
+            extractor.fill(nextBtnX, btnY, nextBtnX + 11, btnY + 11, nextHover ? 0xFF3E3E44 : 0xFF28282C);
+            extractor.outline(nextBtnX, btnY, 11, 11, nextHover ? 0xFFFF9500 : 0xFF4A4A52);
+            extractor.text(
+                    this.font,
+                    Component.literal(">"),
+                    nextBtnX + 3,
+                    btnY + 2,
+                    curPage >= pageCount ? 0xFF55555F : nextHover ? 0xFFFFAA00 : 0xFFCCCCCC,
+                    false);
         }
 
         // 54 Pattern Slots (6 rows x 9 columns at y=17)
@@ -103,15 +126,20 @@ public class PatternStorageScreen extends AbstractContainerScreen<PatternStorage
     @Override
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
         String header = title.getString();
-        int headerWidth=menu.getPageCount()>1?105:160;
-        if (font.width(header) > headerWidth) header = font.plainSubstrByWidth(header, headerWidth - font.width("…")) + "…";
+        int headerWidth = menu.getPageCount() > 1 ? 105 : 160;
+        if (font.width(header) > headerWidth) {
+            header = font.plainSubstrByWidth(header, headerWidth - font.width("…")) + "…";
+        }
         extractor.text(this.font, Component.literal(header), this.titleLabelX, this.titleLabelY, 0xFFFFAA00, false);
-        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
+        extractor.text(
+                this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if(menu.getPageCount()<=1) return super.mouseClicked(event,doubleClick);
+        if (menu.getPageCount() <= 1) {
+            return super.mouseClicked(event, doubleClick);
+        }
         double mouseX = event.x();
         double mouseY = event.y();
         if (event.button() == 0) {
@@ -121,7 +149,11 @@ public class PatternStorageScreen extends AbstractContainerScreen<PatternStorage
             int nextBtnX = x + 160;
             int btnY = y + 3;
 
-            if (menu.getCurrentPage()>0 && mouseX >= prevBtnX && mouseX <= prevBtnX + 11 && mouseY >= btnY && mouseY <= btnY + 11) {
+            if (menu.getCurrentPage() > 0
+                    && mouseX >= prevBtnX
+                    && mouseX <= prevBtnX + 11
+                    && mouseY >= btnY
+                    && mouseY <= btnY + 11) {
                 int newPage = menu.getCurrentPage() - 1;
                 menu.setPage(newPage);
                 if (minecraft != null && minecraft.player != null) {
@@ -130,7 +162,11 @@ public class PatternStorageScreen extends AbstractContainerScreen<PatternStorage
                 return true;
             }
 
-            if (menu.getCurrentPage()+1<menu.getPageCount() && mouseX >= nextBtnX && mouseX <= nextBtnX + 11 && mouseY >= btnY && mouseY <= btnY + 11) {
+            if (menu.getCurrentPage() + 1 < menu.getPageCount()
+                    && mouseX >= nextBtnX
+                    && mouseX <= nextBtnX + 11
+                    && mouseY >= btnY
+                    && mouseY <= btnY + 11) {
                 int newPage = menu.getCurrentPage() + 1;
                 menu.setPage(newPage);
                 if (minecraft != null && minecraft.player != null) {
@@ -144,13 +180,21 @@ public class PatternStorageScreen extends AbstractContainerScreen<PatternStorage
 
     @Override
     protected void extractTooltip(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        if(menu.getCarried().isEmpty() && hoveredSlot!=null && hoveredSlot.index>=0
-                && hoveredSlot.index<io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity.TOTAL_SLOTS
+        if (menu.getCarried().isEmpty()
+                && hoveredSlot != null
+                && hoveredSlot.index >= 0
+                && hoveredSlot.index
+                        < io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity.TOTAL_SLOTS
                 && hoveredSlot.hasItem()) {
-            var lines=PatternPresentation.tooltip(hoveredSlot.getItem());
+            var lines = PatternPresentation.tooltip(hoveredSlot.getItem());
             lines.add(Component.literal("Хранится шаблон рецепта, а не готовый предмет."));
-            extractor.setTooltipForNextFrame(font,lines.stream()
-                    .flatMap(line->font.split(line,Math.max(80,Math.min(280,width-24))).stream()).toList(),mouseX,mouseY);
+            extractor.setTooltipForNextFrame(
+                    font,
+                    lines.stream()
+                            .flatMap(line -> font.split(line, Math.max(80, Math.min(280, width - 24))).stream())
+                            .toList(),
+                    mouseX,
+                    mouseY);
             return;
         }
         super.extractTooltip(extractor, mouseX, mouseY);
@@ -161,22 +205,42 @@ public class PatternStorageScreen extends AbstractContainerScreen<PatternStorage
         int nextBtnX = x + 160;
         int btnY = y + 3;
 
-        if (menu.getPageCount()>1 && mouseX >= prevBtnX && mouseX <= nextBtnX + 11 && mouseY >= btnY && mouseY <= btnY + 11) {
-            extractor.setTooltipForNextFrame(this.font, List.of(
-                    Component.literal("§6Страницы хранилища"),
-                    Component.literal("§7Стр. " + (menu.getCurrentPage() + 1) + " из " + menu.getPageCount()),
-                    Component.literal("§8Всего слотов: 108 (по 54 на страницу)")
-            ), Optional.empty(), mouseX, mouseY);
-        } else if(mouseX>=x+8 && mouseX<x+(menu.getPageCount()>1?113:168) && mouseY>=y+3 && mouseY<y+15) {
-            extractor.setTooltipForNextFrame(font,List.of(title,
-                    Component.literal("Шаблонов: "+menu.getPatternCount()+" / 108")),Optional.empty(),mouseX,mouseY);
+        if (menu.getPageCount() > 1
+                && mouseX >= prevBtnX
+                && mouseX <= nextBtnX + 11
+                && mouseY >= btnY
+                && mouseY <= btnY + 11) {
+            extractor.setTooltipForNextFrame(
+                    this.font,
+                    List.of(
+                            Component.literal("§6Страницы хранилища"),
+                            Component.literal("§7Стр. " + (menu.getCurrentPage() + 1) + " из " + menu.getPageCount()),
+                            Component.literal("§8Всего слотов: 108 (по 54 на страницу)")),
+                    Optional.empty(),
+                    mouseX,
+                    mouseY);
+        } else if (mouseX >= x + 8
+                && mouseX < x + (menu.getPageCount() > 1 ? 113 : 168)
+                && mouseY >= y + 3
+                && mouseY < y + 15) {
+            extractor.setTooltipForNextFrame(
+                    font,
+                    List.of(title, Component.literal("Шаблонов: " + menu.getPatternCount() + " / 108")),
+                    Optional.empty(),
+                    mouseX,
+                    mouseY);
         }
     }
 
-    @Override protected void renderSlotContents(GuiGraphicsExtractor graphics,ItemStack stack,Slot slot,String count) {
-        if(slot.index>=0 && slot.index<io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity.TOTAL_SLOTS)
-            super.renderSlotContents(graphics,PatternPresentation.icon(stack),slot,null);
-        else super.renderSlotContents(graphics,stack,slot,count);
+    @Override
+    protected void renderSlotContents(GuiGraphicsExtractor graphics, ItemStack stack, Slot slot, String count) {
+        if (slot.index >= 0
+                && slot.index
+                        < io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity
+                                .TOTAL_SLOTS) {
+            super.renderSlotContents(graphics, PatternPresentation.icon(stack), slot, null);
+        } else {
+            super.renderSlotContents(graphics, stack, slot, count);
+        }
     }
-
 }

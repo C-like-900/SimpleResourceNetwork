@@ -1,5 +1,8 @@
 package io.github.c_like_900.simpleresourcenetwork.block;
 
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
@@ -16,15 +19,15 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Vibrant orange Crafting Pipe (Труба для крафта).
- * Connects Crafters (Поставщики шаблонов) and Pattern Storages (Хранилища шаблонов)
- * to distribute pattern references across the autocrafting cluster.
+ * Vibrant orange Crafting Pipe (Труба для крафта). Connects Crafters (Поставщики шаблонов) and Pattern Storages
+ * (Хранилища шаблонов) to distribute pattern references across the autocrafting cluster.
  */
 public class CraftingCableBlock extends Block {
 
@@ -80,14 +83,16 @@ public class CraftingCableBlock extends Block {
 
     public CraftingCableBlock(Properties properties) {
         super(properties);
-        registerDefaultState(this.stateDefinition.any()
-                .setValue(NORTH, false)
-                .setValue(SOUTH, false)
-                .setValue(EAST, false)
-                .setValue(WEST, false)
-                .setValue(UP, false)
-                .setValue(DOWN, false)
-                .setValue(CORE_TYPE, CableType.JUNCTION));
+        registerDefaultState(
+                this.stateDefinition
+                        .any()
+                        .setValue(NORTH, false)
+                        .setValue(SOUTH, false)
+                        .setValue(EAST, false)
+                        .setValue(WEST, false)
+                        .setValue(UP, false)
+                        .setValue(DOWN, false)
+                        .setValue(CORE_TYPE, CableType.JUNCTION));
     }
 
     @Override
@@ -113,7 +118,15 @@ public class CraftingCableBlock extends Block {
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess tickAccess, BlockPos pos, Direction direction, BlockPos neighborPos, BlockState neighborState, RandomSource random) {
+    protected BlockState updateShape(
+            BlockState state,
+            LevelReader level,
+            ScheduledTickAccess tickAccess,
+            BlockPos pos,
+            Direction direction,
+            BlockPos neighborPos,
+            BlockState neighborState,
+            RandomSource random) {
         return makeConnections(level, pos);
     }
 
@@ -127,23 +140,30 @@ public class CraftingCableBlock extends Block {
             }
             notifyNeighbors(level, pos);
             if (!level.isClientSide()) {
-                io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+                NetworkGraph.findControllerAndRebuild(level, pos);
             }
         }
     }
 
     @Override
-    protected void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean movedByPiston) {
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean movedByPiston) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         notifyNeighbors(level, pos);
-        io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+        NetworkGraph.findControllerAndRebuild(level, pos);
         for (Direction dir : Direction.values()) {
-            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
+            NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
         }
     }
 
     @Override
-    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, @Nullable net.minecraft.world.level.redstone.Orientation orientation, boolean isMoving) {
+    protected void neighborChanged(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Block neighborBlock,
+            @Nullable net.minecraft.world.level.redstone.Orientation orientation,
+            boolean isMoving) {
         super.neighborChanged(state, level, pos, neighborBlock, orientation, isMoving);
         BlockState connected = makeConnections(level, pos);
         if (!connected.equals(state)) {
@@ -155,7 +175,7 @@ public class CraftingCableBlock extends Block {
         for (Direction dir : Direction.values()) {
             BlockPos neighborPos = pos.relative(dir);
             net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(neighborPos);
-            if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter) {
+            if (be instanceof CrafterBlockEntity crafter) {
                 crafter.invalidateCraftingCables();
             }
         }

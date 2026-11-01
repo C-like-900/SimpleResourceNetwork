@@ -2,9 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.network;
 
 import net.minecraft.world.item.ItemStack;
 
-/**
- * Filter and Redstone control modes for Import, Export, and Storage buses.
- */
+/** Filter and Redstone control modes for Import, Export, and Storage buses. */
 public class FilterMatching {
 
     public enum FilterMode {
@@ -80,12 +78,15 @@ public class FilterMatching {
     }
 
     public static boolean matches(ItemStack filter, ItemStack candidate, FilterMode mode) {
-        if (filter.isEmpty() || candidate.isEmpty()) return false;
+        if (filter.isEmpty() || candidate.isEmpty()) {
+            return false;
+        }
         return switch (mode) {
             case FUZZY -> candidate.is(filter.getItem());
             case TAG -> candidate.is(filter.getItem()) || filter.typeHolder().tags().anyMatch(candidate::is);
-            default -> ItemStack.isSameItemSameComponents(filter, candidate) ||
-                    (filter.isComponentsPatchEmpty() && candidate.is(filter.getItem()));
+            default ->
+                    ItemStack.isSameItemSameComponents(filter, candidate)
+                            || (filter.isComponentsPatchEmpty() && candidate.is(filter.getItem()));
         };
     }
 }

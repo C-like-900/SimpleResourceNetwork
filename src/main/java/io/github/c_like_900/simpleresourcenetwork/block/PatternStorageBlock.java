@@ -1,6 +1,9 @@
 package io.github.c_like_900.simpleresourcenetwork.block;
 
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,12 +22,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
+
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Pattern Vault / Pattern Storage (Хранилище шаблонов).
- * Houses a massive repository of crafting patterns (108 slots) that can be
- * shared across any connected Crafters via bright orange Crafting Pipes.
+ * Pattern Vault / Pattern Storage (Хранилище шаблонов). Houses a massive repository of crafting patterns (108 slots)
+ * that can be shared across any connected Crafters via bright orange Crafting Pipes.
  */
 public class PatternStorageBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
@@ -46,7 +49,14 @@ public class PatternStorageBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+    protected InteractionResult useItemOn(
+            ItemStack stack,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            BlockHitResult hitResult) {
         if (player.isShiftKeyDown()) {
             return InteractionResult.PASS;
         }
@@ -54,7 +64,8 @@ public class PatternStorageBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+    protected InteractionResult useWithoutItem(
+            BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof PatternStorageBlockEntity storageBe) {
@@ -103,17 +114,18 @@ public class PatternStorageBlock extends Block implements EntityBlock {
         super.onPlace(state, level, pos, oldState, isMoving);
         notifyConnectedCrafters(level, pos);
         if (!level.isClientSide()) {
-            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+            NetworkGraph.findControllerAndRebuild(level, pos);
         }
     }
 
     @Override
-    protected void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean movedByPiston) {
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean movedByPiston) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         notifyConnectedCrafters(level, pos);
-        io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+        NetworkGraph.findControllerAndRebuild(level, pos);
         for (Direction dir : Direction.values()) {
-            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
+            NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
         }
     }
 
@@ -121,7 +133,7 @@ public class PatternStorageBlock extends Block implements EntityBlock {
         for (Direction dir : Direction.values()) {
             BlockPos neighborPos = pos.relative(dir);
             BlockEntity be = level.getBlockEntity(neighborPos);
-            if (be instanceof io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity crafter) {
+            if (be instanceof CrafterBlockEntity crafter) {
                 crafter.invalidateCraftingCables();
             }
         }

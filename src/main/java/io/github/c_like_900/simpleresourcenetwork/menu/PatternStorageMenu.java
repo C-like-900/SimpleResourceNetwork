@@ -3,7 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.menu;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
-import net.minecraft.core.BlockPos;
+
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -13,8 +13,8 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 /**
- * Menu for the Pattern Vault / Pattern Storage (Хранилище шаблонов).
- * Supports 108 pattern slots (2 pages of 54 slots each) with seamless pagination.
+ * Menu for the Pattern Vault / Pattern Storage (Хранилище шаблонов). Supports 108 pattern slots (2 pages of 54 slots
+ * each) with seamless pagination.
  */
 public class PatternStorageMenu extends AbstractContainerMenu {
     public static final int SLOTS_PER_PAGE = 54;
@@ -27,7 +27,9 @@ public class PatternStorageMenu extends AbstractContainerMenu {
 
     // Client constructor
     public PatternStorageMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
-        this(containerId, playerInventory,
+        this(
+                containerId,
+                playerInventory,
                 (PatternStorageBlockEntity) playerInventory.player.level().getBlockEntity(extraData.readBlockPos()));
     }
 
@@ -49,17 +51,18 @@ public class PatternStorageMenu extends AbstractContainerMenu {
             int initialX = (page == 0) ? (8 + col * 18) : -2000;
             int initialY = (page == 0) ? (18 + row * 18) : -2000;
 
-            this.addSlot(new SlotItemHandler(blockEntity.getInventory(), slotIndex, initialX, initialY) {
-                @Override
-                public boolean mayPlace(ItemStack stack) {
-                    return stack.is(ModItems.CRAFTING_PATTERN.get());
-                }
+            this.addSlot(
+                    new SlotItemHandler(blockEntity.getInventory(), slotIndex, initialX, initialY) {
+                        @Override
+                        public boolean mayPlace(ItemStack stack) {
+                            return stack.is(ModItems.CRAFTING_PATTERN.get());
+                        }
 
-                @Override
-                public int getMaxStackSize() {
-                    return 1;
-                }
-            });
+                        @Override
+                        public int getMaxStackSize() {
+                            return 1;
+                        }
+                    });
         }
 
         // Player Inventory (3 rows x 9 columns at y=138)
@@ -84,34 +87,53 @@ public class PatternStorageMenu extends AbstractContainerMenu {
         return currentPage;
     }
 
-    public int getPageCount() { refreshPages(); return pageCount; }
+    public int getPageCount() {
+        refreshPages();
+        return pageCount;
+    }
 
     public int getPatternCount() {
-        int count=0;
-        for(int i=0;i<PatternStorageBlockEntity.TOTAL_SLOTS;i++) if(slots.get(i).hasItem()) count++;
+        int count = 0;
+        for (int i = 0; i < PatternStorageBlockEntity.TOTAL_SLOTS; i++) {
+            if (slots.get(i).hasItem()) {
+                count++;
+            }
+        }
         return count;
     }
 
     public void refreshPages() {
-        java.util.List<Integer> occupied=new java.util.ArrayList<>();
-        for(int i=0;i<PatternStorageBlockEntity.TOTAL_SLOTS;i++) if(slots.get(i).hasItem()) occupied.add(i);
-        var layout=PatternStoragePagination.measure(PatternStorageBlockEntity.TOTAL_SLOTS,SLOTS_PER_PAGE,occupied,currentPage);
-        boolean changed=currentPage!=layout.page() || !slotOrder.equals(layout.slotOrder());
-        currentPage=layout.page(); pageCount=layout.pages(); slotOrder=layout.slotOrder();
-        if(changed) positionPatternSlots();
+        java.util.List<Integer> occupied = new java.util.ArrayList<>();
+        for (int i = 0; i < PatternStorageBlockEntity.TOTAL_SLOTS; i++) {
+            if (slots.get(i).hasItem()) {
+                occupied.add(i);
+            }
+        }
+        var layout =
+                PatternStoragePagination.measure(
+                        PatternStorageBlockEntity.TOTAL_SLOTS, SLOTS_PER_PAGE, occupied, currentPage);
+        boolean changed = currentPage != layout.page() || !slotOrder.equals(layout.slotOrder());
+        currentPage = layout.page();
+        pageCount = layout.pages();
+        slotOrder = layout.slotOrder();
+        if (changed) {
+            positionPatternSlots();
+        }
     }
 
     public void setPage(int page) {
         refreshPages();
-        if (page < 0 || page >= pageCount) return;
+        if (page < 0 || page >= pageCount) {
+            return;
+        }
         this.currentPage = page;
         positionPatternSlots();
     }
 
     private void positionPatternSlots() {
-        for (int i=0;i<slotOrder.size();i++) {
-            int slotPage=i/SLOTS_PER_PAGE;
-            int rel=i%SLOTS_PER_PAGE;
+        for (int i = 0; i < slotOrder.size(); i++) {
+            int slotPage = i / SLOTS_PER_PAGE;
+            int rel = i % SLOTS_PER_PAGE;
             int row = rel / 9;
             int col = rel % 9;
 
@@ -165,9 +187,12 @@ public class PatternStorageMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return blockEntity != null && !blockEntity.isRemoved() &&
-                player.distanceToSqr(blockEntity.getBlockPos().getX() + 0.5,
-                        blockEntity.getBlockPos().getY() + 0.5,
-                        blockEntity.getBlockPos().getZ() + 0.5) <= 64.0;
+        return blockEntity != null
+                && !blockEntity.isRemoved()
+                && player.distanceToSqr(
+                                blockEntity.getBlockPos().getX() + 0.5,
+                                blockEntity.getBlockPos().getY() + 0.5,
+                                blockEntity.getBlockPos().getZ() + 0.5)
+                        <= 64.0;
     }
 }

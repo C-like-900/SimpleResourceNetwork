@@ -3,7 +3,9 @@ package io.github.c_like_900.simpleresourcenetwork.blockentity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.MenuProvider;
@@ -13,11 +15,10 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Tile entity for the Grid Terminal opening the inventory viewing menu.
- */
+/** Tile entity for the Grid Terminal opening the inventory viewing menu. */
 public class GridBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
     private ResourceNetwork network;
 
@@ -34,7 +35,7 @@ public class GridBlockEntity extends BlockEntity implements INetworkNode, MenuPr
     @Override
     public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
         if (network == null && level != null && !level.isClientSide()) {
-            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, worldPosition);
+            NetworkGraph.findControllerAndRebuild(level, worldPosition);
         }
         return new GridMenu(containerId, playerInventory, this);
     }

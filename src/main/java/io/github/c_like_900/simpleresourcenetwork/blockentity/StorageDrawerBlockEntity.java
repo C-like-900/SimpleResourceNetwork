@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.IStorageNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -22,130 +23,149 @@ import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
 /**
- * Deep Storage Drawer (Хранилище ресурсов):
- * Stores a massive quantity of a single item type.
- * Connected capacity scales globally across the network via Controller upgrades (Slot 0).
- * If the Controller upgrade is removed or downgraded while full, stored items are never lost or dropped;
- * the drawer enters over-capacity mode allowing extractions but preventing insertions.
+ * Deep Storage Drawer (Хранилище ресурсов): Stores a massive quantity of a single item type. Connected capacity scales
+ * globally with the controller's drawer development. If available capacity falls below the stored amount, the drawer
+ * keeps every item and allows extraction while rejecting new insertions.
  */
 public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNode, INetworkNode {
+    private static final int BASE_CAPACITY = 2_048;
+    private static final int DEFAULT_PRIORITY = 100;
+    private static final int DOUBLE_CLICK_WINDOW_TICKS = 10;
+    private static final int CAPACITY_SYNC_INTERVAL_TICKS = 20;
 
     private record DrawerSnapshot(ItemResource resource, int count) {}
 
     private ItemResource storedResource = ItemResource.EMPTY;
     private int storedCount = 0;
-    private int displayCapacity = 2_048;
+    private int displayCapacity = BASE_CAPACITY;
     private int lastSyncedCapacity = -1;
     private boolean locked = false;
-    private int priority = 100; // By default high priority so network stores into drawer first
+    private int priority = DEFAULT_PRIORITY; // By default high priority so network stores into drawer first
     private ResourceNetwork network = null;
     private boolean isDropped = false;
 
     private UUID lastClickPlayer = null;
     private long lastClickTime = 0;
 
-    private final SnapshotJournal<DrawerSnapshot> journal = new SnapshotJournal<DrawerSnapshot>() {
-        @Override
-        protected DrawerSnapshot createSnapshot() {
-            return new DrawerSnapshot(storedResource, storedCount);
-        }
-
-        @Override
-        protected void revertToSnapshot(DrawerSnapshot snapshot) {
-            storedResource = snapshot.resource();
-            storedCount = snapshot.count();
-        }
-
-        @Override
-        protected void onRootCommit(DrawerSnapshot snapshot) {
-            setChanged();
-            syncToClient();
-        }
-    };
-
-    private final ResourceHandler<ItemResource> itemHandler = new ResourceHandler<ItemResource>() {
-        @Override
-        public int size() {
-            return 1;
-        }
-
-        @Override
-        public ItemResource getResource(int slot) {
-            return storedResource;
-        }
-
-        @Override
-        public long getAmountAsLong(int slot) {
-            return storedCount;
-        }
-
-        @Override
-        public long getCapacityAsLong(int slot, ItemResource resource) {
-            return getCapacity();
-        }
-
-        @Override
-        public boolean isValid(int slot, ItemResource resource) {
-            if (resource == null || resource.isEmpty()) return false;
-            if (storedResource.isEmpty()) return true;
-            return storedResource.equals(resource);
-        }
-
-        @Override
-        public int insert(int slot, ItemResource resource, int amount, TransactionContext transaction) {
-            if (resource == null || resource.isEmpty() || amount <= 0) return 0;
-            if (!storedResource.isEmpty() && !storedResource.equals(resource)) return 0;
-
-            int capacity = getCapacity();
-            int space = Math.max(0, capacity - storedCount);
-            int toInsert = Math.min(space, amount);
-            if (toInsert > 0) {
-                journal.updateSnapshots(transaction);
-                if (storedResource.isEmpty()) {
-                    storedResource = resource;
+    private final SnapshotJournal<DrawerSnapshot> journal =
+            new SnapshotJournal<DrawerSnapshot>() {
+                @Override
+                protected DrawerSnapshot createSnapshot() {
+                    return new DrawerSnapshot(storedResource, storedCount);
                 }
-                storedCount += toInsert;
-                return toInsert;
-            }
-            return 0;
-        }
 
-        @Override
-        public int extract(int slot, ItemResource resource, int amount, TransactionContext transaction) {
-            if (storedResource.isEmpty() || storedCount <= 0 || amount <= 0) return 0;
-            if (resource != null && !resource.isEmpty() && !storedResource.equals(resource)) return 0;
-
-            int toExtract = Math.min(storedCount, amount);
-            if (toExtract > 0) {
-                journal.updateSnapshots(transaction);
-                storedCount -= toExtract;
-                if (storedCount == 0 && !locked) {
-                    storedResource = ItemResource.EMPTY;
+                @Override
+                protected void revertToSnapshot(DrawerSnapshot snapshot) {
+                    storedResource = snapshot.resource();
+                    storedCount = snapshot.count();
                 }
-                return toExtract;
-            }
-            return 0;
-        }
-    };
+
+                @Override
+                protected void onRootCommit(DrawerSnapshot snapshot) {
+                    setChanged();
+                    syncToClient();
+                }
+            };
+
+    private final ResourceHandler<ItemResource> itemHandler =
+            new ResourceHandler<ItemResource>() {
+                @Override
+                public int size() {
+                    return 1;
+                }
+
+                @Override
+                public ItemResource getResource(int slot) {
+                    return storedResource;
+                }
+
+                @Override
+                public long getAmountAsLong(int slot) {
+                    return storedCount;
+                }
+
+                @Override
+                public long getCapacityAsLong(int slot, ItemResource resource) {
+                    return getCapacity();
+                }
+
+                @Override
+                public boolean isValid(int slot, ItemResource resource) {
+                    if (resource == null || resource.isEmpty()) {
+                        return false;
+                    }
+                    if (storedResource.isEmpty()) {
+                        return true;
+                    }
+                    return storedResource.equals(resource);
+                }
+
+                @Override
+                public int insert(int slot, ItemResource resource, int amount, TransactionContext transaction) {
+                    if (resource == null || resource.isEmpty() || amount <= 0) {
+                        return 0;
+                    }
+                    if (!storedResource.isEmpty() && !storedResource.equals(resource)) {
+                        return 0;
+                    }
+
+                    int capacity = getCapacity();
+                    int space = Math.max(0, capacity - storedCount);
+                    int toInsert = Math.min(space, amount);
+                    if (toInsert > 0) {
+                        journal.updateSnapshots(transaction);
+                        if (storedResource.isEmpty()) {
+                            storedResource = resource;
+                        }
+                        storedCount += toInsert;
+                        return toInsert;
+                    }
+                    return 0;
+                }
+
+                @Override
+                public int extract(int slot, ItemResource resource, int amount, TransactionContext transaction) {
+                    if (storedResource.isEmpty() || storedCount <= 0 || amount <= 0) {
+                        return 0;
+                    }
+                    if (resource != null && !resource.isEmpty() && !storedResource.equals(resource)) {
+                        return 0;
+                    }
+
+                    int toExtract = Math.min(storedCount, amount);
+                    if (toExtract > 0) {
+                        journal.updateSnapshots(transaction);
+                        storedCount -= toExtract;
+                        if (storedCount == 0 && !locked) {
+                            storedResource = ItemResource.EMPTY;
+                        }
+                        return toExtract;
+                    }
+                    return 0;
+                }
+            };
 
     public StorageDrawerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.STORAGE_DRAWER.get(), pos, state);
     }
 
     public int getCapacity() {
-        if(level!=null && level.isClientSide()) return displayCapacity;
+        if (level != null && level.isClientSide()) {
+            return displayCapacity;
+        }
         if (network != null && network.isActive()) {
             ControllerBlockEntity controller = network.getController();
             if (controller != null) {
                 return controller.getStorageDrawerCapacity();
             }
         }
-        return 2_048; // Base capacity
+        return BASE_CAPACITY;
     }
 
     public ItemResource getStoredResource() {
@@ -194,7 +214,7 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
     }
 
     public boolean checkDoubleClick(UUID playerUuid, long gameTime) {
-        if (playerUuid.equals(lastClickPlayer) && (gameTime - lastClickTime) <= 10) {
+        if (playerUuid.equals(lastClickPlayer) && (gameTime - lastClickTime) <= DOUBLE_CLICK_WINDOW_TICKS) {
             lastClickPlayer = null;
             lastClickTime = 0;
             return true;
@@ -205,9 +225,13 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
     }
 
     public int depositStack(ItemStack stack) {
-        if (stack.isEmpty()) return 0;
+        if (stack.isEmpty()) {
+            return 0;
+        }
         ItemResource candidate = ItemResource.of(stack);
-        if (!storedResource.isEmpty() && !storedResource.equals(candidate)) return 0;
+        if (!storedResource.isEmpty() && !storedResource.equals(candidate)) {
+            return 0;
+        }
 
         int space = Math.max(0, getCapacity() - storedCount);
         int toInsert = Math.min(space, stack.getCount());
@@ -225,18 +249,24 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
     }
 
     public void depositAllMatchingFromInventory(Player player) {
-        if (storedResource.isEmpty()) return;
+        if (storedResource.isEmpty()) {
+            return;
+        }
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack stack = player.getInventory().getItem(i);
             if (!stack.isEmpty() && storedResource.matches(stack)) {
                 depositStack(stack);
-                if (storedCount >= getCapacity()) break;
+                if (storedCount >= getCapacity()) {
+                    break;
+                }
             }
         }
     }
 
     public ItemStack extractDirect(int amount) {
-        if (storedResource.isEmpty() || storedCount <= 0 || amount <= 0) return ItemStack.EMPTY;
+        if (storedResource.isEmpty() || storedCount <= 0 || amount <= 0) {
+            return ItemStack.EMPTY;
+        }
         int toExtract = Math.min(storedCount, amount);
         ItemStack result = storedResource.toStack(toExtract);
         storedCount -= toExtract;
@@ -263,16 +293,21 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
 
     private void syncToClient() {
         if (level != null && !level.isClientSide()) {
-            displayCapacity=getCapacity();
-            lastSyncedCapacity=displayCapacity;
-            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+            displayCapacity = getCapacity();
+            lastSyncedCapacity = displayCapacity;
+            level.sendBlockUpdated(
+                    worldPosition, getBlockState(), getBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL);
         }
     }
 
     /** Capacity can change without touching the items (development, power, or network rebuild). */
     public void serverTick() {
-        if(level==null || level.isClientSide() || level.getGameTime()%20!=0) return;
-        if(getCapacity()!=lastSyncedCapacity) syncToClient();
+        if (level == null || level.isClientSide() || level.getGameTime() % CAPACITY_SYNC_INTERVAL_TICKS != 0) {
+            return;
+        }
+        if (getCapacity() != lastSyncedCapacity) {
+            syncToClient();
+        }
     }
 
     @Override
@@ -296,15 +331,21 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
 
     @Override
     public boolean canInsert(ItemStack stack) {
-        if (stack.isEmpty()) return false;
+        if (stack.isEmpty()) {
+            return false;
+        }
         ItemResource res = ItemResource.of(stack);
-        if (storedResource.isEmpty()) return true;
+        if (storedResource.isEmpty()) {
+            return true;
+        }
         return storedResource.equals(res) && storedCount < getCapacity();
     }
 
     @Override
     public boolean canExtract(ItemStack stack) {
-        if (stack.isEmpty() || storedCount <= 0) return false;
+        if (stack.isEmpty() || storedCount <= 0) {
+            return false;
+        }
         return storedResource.matches(stack);
     }
 
@@ -338,7 +379,7 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putInt("StoredCount", storedCount);
-        output.putInt("DisplayCapacity",getCapacity());
+        output.putInt("DisplayCapacity", getCapacity());
         output.putBoolean("Locked", locked);
         output.putInt("Priority", priority);
         if (!storedResource.isEmpty()) {
@@ -350,9 +391,9 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
         this.storedCount = input.getIntOr("StoredCount", 0);
-        this.displayCapacity = Math.max(1,input.getIntOr("DisplayCapacity",2_048));
+        this.displayCapacity = Math.max(1, input.getIntOr("DisplayCapacity", 2_048));
         this.locked = input.getBooleanOr("Locked", false);
-        this.priority = input.getIntOr("Priority", 100);
+        this.priority = input.getIntOr("Priority", DEFAULT_PRIORITY);
         this.storedResource = input.read("Resource", ItemResource.CODEC).orElse(ItemResource.EMPTY);
     }
 
@@ -367,7 +408,8 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
     public void saveToItem(ItemStack stack, HolderLookup.Provider registries) {
         CompoundTag tag = saveCustomOnly(registries);
         if (!tag.isEmpty()) {
-            stack.set(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA,
+            stack.set(
+                    net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA,
                     net.minecraft.world.item.component.TypedEntityData.of(getType(), tag));
         }
     }

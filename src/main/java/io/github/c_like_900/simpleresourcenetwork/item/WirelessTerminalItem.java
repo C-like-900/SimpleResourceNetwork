@@ -1,11 +1,18 @@
 package io.github.c_like_900.simpleresourcenetwork.item;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternTerminalBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.client.NetworkLinkerRenderer;
+import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
+import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
+import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
+import io.github.c_like_900.simpleresourcenetwork.menu.PatternTerminalMenu;
+import io.github.c_like_900.simpleresourcenetwork.menu.WirelessTerminalSession;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -32,17 +39,19 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import java.util.function.Consumer;
 
-/**
- * Wireless Terminal: Handheld wireless access to the Network Storage Grid.
- */
+/** Wireless Terminal: Handheld wireless access to the Network Storage Grid. */
 public class WirelessTerminalItem extends Item {
+    private static final int BASE_RANGE_BLOCKS = 64;
+    private static final int GRID_MODE = 0;
+    private static final int PATTERN_MODE = 1;
+    private static final int AUTOCRAFT_MODE = 2;
 
     public WirelessTerminalItem(Properties properties) {
         super(properties.stacksTo(1));
     }
 
     public int getBaseRange() {
-        return 64;
+        return BASE_RANGE_BLOCKS;
     }
 
     @Override
@@ -52,22 +61,32 @@ public class WirelessTerminalItem extends Item {
         BlockPos pos = context.getClickedPos();
 
         if (player != null && player.isShiftKeyDown()) {
-            BlockEntity be = level.getBlockEntity(pos);
+            BlockEntity targetEntity = level.getBlockEntity(pos);
             BlockPos controllerPos = null;
 
-            if (be instanceof ControllerBlockEntity) {
+            if (targetEntity instanceof ControllerBlockEntity) {
                 controllerPos = pos;
-            } else if (be instanceof INetworkNode node && node.getNetwork() != null) {
+            } else if (targetEntity instanceof INetworkNode node && node.getNetwork() != null) {
                 controllerPos = node.getNetwork().getControllerPos();
             }
 
             if (controllerPos != null) {
                 if (!level.isClientSide()) {
                     ItemStack stack = context.getItemInHand();
-                    String dim = level.dimension().identifier().toString();
-                    stack.set(ModDataComponents.NETWORK_LINK.get(), new NetworkLinkData(controllerPos, dim));
-                    level.playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6F, 1.2F);
-                    player.sendOverlayMessage(Component.literal("§a[Сеть] Терминал успешно привязан к сети (" + controllerPos.toShortString() + ")"));
+                    String dimensionId = level.dimension().identifier().toString();
+                    stack.set(ModDataComponents.NETWORK_LINK.get(), new NetworkLinkData(controllerPos, dimensionId));
+                    level.playSound(
+                            null,
+                            player.blockPosition(),
+                            SoundEvents.EXPERIENCE_ORB_PICKUP,
+                            SoundSource.PLAYERS,
+                            0.6F,
+                            1.2F);
+                    player.sendOverlayMessage(
+                            Component.literal(
+                                    "§a[Сеть] Терминал успешно привязан к сети ("
+                                            + controllerPos.toShortString()
+                                            + ")"));
                 }
                 return InteractionResult.SUCCESS;
             }
@@ -87,17 +106,22 @@ public class WirelessTerminalItem extends Item {
     public void openTerminal(ServerPlayer player, ItemStack stack, InteractionHand hand) {
         NetworkLinkData link = stack.get(ModDataComponents.NETWORK_LINK.get());
         if (link == null) {
-            player.sendOverlayMessage(Component.literal("§cТерминал не привязан к сети! Нажмите Shift+ПКМ по Контроллеру."));
+            player.sendOverlayMessage(
+                    Component.literal("§cТерминал не привязан к сети! Нажмите Shift+ПКМ по Контроллеру."));
             return;
         }
 
         MinecraftServer server = player.level().getServer();
-        if (server == null) return;
+        if (server == null) {
+            return;
+        }
 
-        Identifier dimId = Identifier.tryParse(link.dimension());
-        if (dimId == null) return;
-        ResourceKey<Level> targetDim = ResourceKey.create(Registries.DIMENSION, dimId);
-        ServerLevel targetLevel = server.getLevel(targetDim);
+        Identifier dimensionId = Identifier.tryParse(link.dimension());
+        if (dimensionId == null) {
+            return;
+        }
+        ResourceKey<Level> targetDimension = ResourceKey.create(Registries.DIMENSION, dimensionId);
+        ServerLevel targetLevel = server.getLevel(targetDimension);
         if (targetLevel == null) {
             player.sendOverlayMessage(Component.literal("§cМир сети недоступен!"));
             return;
@@ -109,8 +133,8 @@ public class WirelessTerminalItem extends Item {
             return;
         }
 
-        BlockEntity be = targetLevel.getBlockEntity(targetPos);
-        if (!(be instanceof ControllerBlockEntity controller)) {
+        BlockEntity targetEntity = targetLevel.getBlockEntity(targetPos);
+        if (!(targetEntity instanceof ControllerBlockEntity controller)) {
             player.sendOverlayMessage(Component.literal("§cКонтроллер сети не найден по привязанным координатам!"));
             return;
         }
@@ -121,18 +145,24 @@ public class WirelessTerminalItem extends Item {
             return;
         }
 
-        boolean sameDim = player.level().dimension().equals(targetDim);
-        if (!sameDim) {
+        boolean sameDimension = player.level().dimension().equals(targetDimension);
+        if (!sameDimension) {
             if (network.getDimensionalTransceiverCount() == 0) {
-                player.sendOverlayMessage(Component.literal("§cДля межпространственной связи в сети нужен Межпространственный ретранслятор!"));
+                player.sendOverlayMessage(
+                        Component.literal(
+                                "§cДля межпространственной связи в сети нужен Межпространственный ретранслятор!"));
                 return;
             }
         } else {
-            double dist = Math.sqrt(player.blockPosition().distSqr(targetPos));
+            double distanceBlocks = Math.sqrt(player.blockPosition().distSqr(targetPos));
             boolean hasTransceiver = network.getTransceiverCount() > 0;
             int range = controller.getWirelessTerminalRange();
-            if (!hasTransceiver && dist > range) {
-                player.sendOverlayMessage(Component.literal(String.format("§cВне зоны действия! Дистанция: %d бл. (макс. %d бл.)", (int) dist, range)));
+            if (!hasTransceiver && distanceBlocks > range) {
+                player.sendOverlayMessage(
+                        Component.literal(
+                                String.format(
+                                        "§cВне зоны действия! Дистанция: %d бл. (макс. %d бл.)",
+                                        (int) distanceBlocks, range)));
                 return;
             }
         }
@@ -140,59 +170,96 @@ public class WirelessTerminalItem extends Item {
         openMenuForTerminal(player, stack, targetPos, targetLevel);
     }
 
-    protected void openMenuForTerminal(ServerPlayer player, ItemStack stack, BlockPos controllerPos, ServerLevel networkLevel) {
-        openMode(player,stack,networkLevel,controllerPos,0);
+    protected void openMenuForTerminal(
+            ServerPlayer player, ItemStack stack, BlockPos controllerPos, ServerLevel networkLevel) {
+        openMode(player, stack, networkLevel, controllerPos, GRID_MODE);
     }
 
-    public void openMode(ServerPlayer player, ItemStack stack, ServerLevel networkLevel, BlockPos controllerPos, int mode) {
-        var session=io.github.c_like_900.simpleresourcenetwork.menu.WirelessTerminalSession.capture(player,networkLevel,controllerPos,stack);
-        if(mode<0 || mode>2 || session==null || !session.valid(player)) return;
-        var linkedController = networkLevel.getBlockEntity(controllerPos) instanceof ControllerBlockEntity controller ? controller : null;
-        var openedMenu = player.openMenu(new MenuProvider() {
-            @Override
-            public Component getDisplayName() {
-                return Component.translatable(mode==1 ? "gui.simple_resource_network.pattern_terminal"
-                        : mode==2 ? "gui.simple_resource_network.autocraft_terminal" : "gui.simple_resource_network.grid");
-            }
+    public void openMode(
+            ServerPlayer player, ItemStack stack, ServerLevel networkLevel, BlockPos controllerPos, int mode) {
+        var session = WirelessTerminalSession.capture(player, networkLevel, controllerPos, stack);
+        if (mode < GRID_MODE || mode > AUTOCRAFT_MODE || session == null || !session.valid(player)) {
+            return;
+        }
+        var linkedController =
+                networkLevel.getBlockEntity(controllerPos) instanceof ControllerBlockEntity controller
+                        ? controller
+                        : null;
+        var openedMenu =
+                player.openMenu(
+                        new MenuProvider() {
+                            @Override
+                            public Component getDisplayName() {
+                                return Component.translatable(
+                                        mode == PATTERN_MODE
+                                                ? "gui.simple_resource_network.pattern_terminal"
+                                                : mode == AUTOCRAFT_MODE
+                                                        ? "gui.simple_resource_network.autocraft_terminal"
+                                                        : "gui.simple_resource_network.grid");
+                            }
 
-            @Override
-            public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
-                if(mode==1) {
-                    var virtual=new io.github.c_like_900.simpleresourcenetwork.blockentity.PatternTerminalBlockEntity(
-                            controllerPos,io.github.c_like_900.simpleresourcenetwork.init.ModBlocks.PATTERN_TERMINAL.get().defaultBlockState());
-                    virtual.setLevel(networkLevel);
-                    virtual.setNetwork(linkedController.getNetwork());
-                    return new io.github.c_like_900.simpleresourcenetwork.menu.PatternTerminalMenu(containerId,inventory,virtual,session);
-                }
-                if(mode==2) return new io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu(
-                        containerId,inventory,controllerPos,networkLevel,session);
-                return new GridMenu(containerId, inventory, controllerPos, networkLevel,session);
-            }
-        }, buf -> {
-            buf.writeBlockPos(controllerPos);
-            buf.writeBoolean(true); // isWireless
-            if(mode==0) io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature.writeOpeningData(buf, linkedController);
-        });
-        if(mode==0) io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature.syncOpenedMenu(player, openedMenu, linkedController);
+                            @Override
+                            public AbstractContainerMenu createMenu(
+                                    int containerId, Inventory inventory, Player player) {
+                                if (mode == PATTERN_MODE) {
+                                    var virtual =
+                                            new PatternTerminalBlockEntity(
+                                                    controllerPos,
+                                                    ModBlocks.PATTERN_TERMINAL.get().defaultBlockState());
+                                    virtual.setLevel(networkLevel);
+                                    virtual.setNetwork(linkedController.getNetwork());
+                                    return new PatternTerminalMenu(containerId, inventory, virtual, session);
+                                }
+                                if (mode == AUTOCRAFT_MODE) {
+                                    return new AutocraftTerminalMenu(
+                                            containerId, inventory, controllerPos, networkLevel, session);
+                                }
+                                return new GridMenu(containerId, inventory, controllerPos, networkLevel, session);
+                            }
+                        },
+                        buffer -> {
+                            buffer.writeBlockPos(controllerPos);
+                            buffer.writeBoolean(true); // isWireless
+                            if (mode == GRID_MODE) {
+                                FilterFeature.writeOpeningData(buffer, linkedController);
+                            }
+                        });
+        if (mode == GRID_MODE) {
+            FilterFeature.syncOpenedMenu(player, openedMenu, linkedController);
+        }
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltipAdder, TooltipFlag flag) {
+    public void appendHoverText(
+            ItemStack stack,
+            TooltipContext context,
+            TooltipDisplay display,
+            Consumer<Component> tooltipAdder,
+            TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltipAdder, flag);
         NetworkLinkData link = stack.get(ModDataComponents.NETWORK_LINK.get());
         if (link != null) {
-            Identifier dimId = Identifier.tryParse(link.dimension());
-            ResourceKey<Level> dimKey = dimId != null ? ResourceKey.create(Registries.DIMENSION, dimId) : Level.OVERWORLD;
-            String dimName = NetworkLinkerRenderer.getDimensionName(dimKey);
+            Identifier dimensionId = Identifier.tryParse(link.dimension());
+            ResourceKey<Level> dimensionKey =
+                    dimensionId != null ? ResourceKey.create(Registries.DIMENSION, dimensionId) : Level.OVERWORLD;
+            String dimensionName = NetworkLinkerRenderer.getDimensionName(dimensionKey);
             tooltipAdder.accept(Component.literal("§7• Сеть: §aПривязана"));
-            tooltipAdder.accept(Component.literal(String.format("§7• Координаты: §fX: %d, Y: %d, Z: %d", link.pos().getX(), link.pos().getY(), link.pos().getZ())));
-            tooltipAdder.accept(Component.literal("§7• Мир: §b" + dimName));
+            tooltipAdder.accept(
+                    Component.literal(
+                            String.format(
+                                    "§7• Координаты: §fX: %d, Y: %d, Z: %d",
+                                    link.pos().getX(), link.pos().getY(), link.pos().getZ())));
+            tooltipAdder.accept(Component.literal("§7• Мир: §b" + dimensionName));
         } else {
             tooltipAdder.accept(Component.literal("§c• Не привязан к сети"));
             tooltipAdder.accept(Component.literal("§8  (Shift+ПКМ по Контроллеру для привязки)"));
         }
 
         tooltipAdder.accept(Component.literal("§8  Увеличивается веткой «Дальность терминала»"));
-        tooltipAdder.accept(Component.literal("§7• Базовый радиус: §e" + getBaseRange() + " бл. §7(§a∞ §7с ретранслятором, §dмежмир §7с межпространственным)"));
+        tooltipAdder.accept(
+                Component.literal(
+                        "§7• Базовый радиус: §e"
+                                + getBaseRange()
+                                + " бл. §7(§a∞ §7с ретранслятором, §dмежмир §7с межпространственным)"));
     }
 }

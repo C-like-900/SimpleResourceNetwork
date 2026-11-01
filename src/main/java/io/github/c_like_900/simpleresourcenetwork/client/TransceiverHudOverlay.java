@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceive
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -19,8 +20,8 @@ import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import java.util.List;
 
 /**
- * Renders a Create-style HUD overlay near the crosshair when the player
- * holds the Network Linker and looks at a Wireless or Dimensional Transceiver.
+ * Renders a Create-style HUD overlay near the crosshair when the player holds the Network Linker and looks at a
+ * Wireless or Dimensional Transceiver.
  */
 public class TransceiverHudOverlay {
 
@@ -53,11 +54,18 @@ public class TransceiverHudOverlay {
         renderOverlay(event.getGuiGraphics(), mc, held, transceiver, pos);
     }
 
-    private static void renderOverlay(GuiGraphicsExtractor extractor, Minecraft mc, ItemStack held, WirelessTransceiverBlockEntity transceiver, BlockPos pos) {
+    private static void renderOverlay(
+            GuiGraphicsExtractor extractor,
+            Minecraft mc,
+            ItemStack held,
+            WirelessTransceiverBlockEntity transceiver,
+            BlockPos pos) {
         boolean isDimensional = transceiver.isDimensional();
         int accentColor = isDimensional ? 0xFFBA38FF : 0xFF38A5FF;
 
-        ItemStack iconStack = new ItemStack(isDimensional ? ModItems.DIMENSIONAL_TRANSCEIVER.get() : ModItems.WIRELESS_TRANSCEIVER.get());
+        ItemStack iconStack =
+                new ItemStack(
+                        isDimensional ? ModItems.DIMENSIONAL_TRANSCEIVER.get() : ModItems.WIRELESS_TRANSCEIVER.get());
         Component title = transceiver.getDisplayName();
 
         List<WirelessTransceiverBlockEntity.TargetLink> targets = transceiver.getTargets();
@@ -80,7 +88,9 @@ public class TransceiverHudOverlay {
             switch (status) {
                 case 1 -> {
                     statusColor = active ? 0xFF55FF55 : 0xFF88CCEE;
-                    statusText = Component.literal(active ? "Связь активна" : "Ожидание сети").withStyle(active ? ChatFormatting.GREEN : ChatFormatting.AQUA);
+                    statusText =
+                            Component.literal(active ? "Связь активна" : "Ожидание сети")
+                                    .withStyle(active ? ChatFormatting.GREEN : ChatFormatting.AQUA);
                 }
                 case 2 -> {
                     statusColor = 0xFFFFAA00;
@@ -104,8 +114,12 @@ public class TransceiverHudOverlay {
         // 2. Target coordinates row
         Component coordText;
         if (hasTarget && target != null) {
-            coordText = Component.literal(String.format("Цель: [%d, %d, %d]", target.pos().getX(), target.pos().getY(), target.pos().getZ()))
-                    .withStyle(ChatFormatting.WHITE);
+            coordText =
+                    Component.literal(
+                                    String.format(
+                                            "Цель: [%d, %d, %d]",
+                                            target.pos().getX(), target.pos().getY(), target.pos().getZ()))
+                            .withStyle(ChatFormatting.WHITE);
         } else {
             coordText = Component.literal("Цель: Не привязано").withStyle(ChatFormatting.DARK_GRAY);
         }

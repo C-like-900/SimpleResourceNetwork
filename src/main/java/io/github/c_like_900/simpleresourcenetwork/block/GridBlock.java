@@ -1,6 +1,9 @@
 package io.github.c_like_900.simpleresourcenetwork.block;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.GridBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,11 +19,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
+
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Storage Grid (Terminal) block for viewing and interacting with the entire network inventory.
- */
+/** Storage Grid (Terminal) block for viewing and interacting with the entire network inventory. */
 public class GridBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
 
@@ -43,19 +45,27 @@ public class GridBlock extends Block implements EntityBlock {
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
         super.onPlace(state, level, pos, oldState, isMoving);
-        io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+        NetworkGraph.findControllerAndRebuild(level, pos);
     }
 
     @Override
-    protected void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean movedByPiston) {
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean movedByPiston) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
         for (Direction dir : Direction.values()) {
-            io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
+            NetworkGraph.findControllerAndRebuild(level, pos.relative(dir));
         }
     }
 
     @Override
-    protected InteractionResult useItemOn(net.minecraft.world.item.ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hitResult) {
+    protected InteractionResult useItemOn(
+            net.minecraft.world.item.ItemStack stack,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            net.minecraft.world.InteractionHand hand,
+            BlockHitResult hitResult) {
         if (player.isShiftKeyDown()) {
             return InteractionResult.PASS;
         }
@@ -63,20 +73,24 @@ public class GridBlock extends Block implements EntityBlock {
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+    protected InteractionResult useWithoutItem(
+            BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof GridBlockEntity gridBe) {
                 if (gridBe.getNetwork() == null) {
-                    io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph.findControllerAndRebuild(level, pos);
+                    NetworkGraph.findControllerAndRebuild(level, pos);
                 }
                 var controller = gridBe.getNetwork() == null ? null : gridBe.getNetwork().getController();
-                var openedMenu = serverPlayer.openMenu(gridBe, buf -> {
-                    buf.writeBlockPos(pos);
-                    buf.writeBoolean(false);
-                    io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature.writeOpeningData(buf, controller);
-                });
-                io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature.syncOpenedMenu(serverPlayer, openedMenu, controller);
+                var openedMenu =
+                        serverPlayer.openMenu(
+                                gridBe,
+                                buf -> {
+                                    buf.writeBlockPos(pos);
+                                    buf.writeBoolean(false);
+                                    FilterFeature.writeOpeningData(buf, controller);
+                                });
+                FilterFeature.syncOpenedMenu(serverPlayer, openedMenu, controller);
             }
         }
         return InteractionResult.SUCCESS;

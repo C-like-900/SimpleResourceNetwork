@@ -2,14 +2,13 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.menu.ImportBusMenu;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
-/**
- * Screen for the Import Bus.
- */
+/** Screen for the Import Bus. */
 public class ImportBusScreen extends AbstractContainerScreen<ImportBusMenu> {
     private DarkButton listModeButton;
     private DarkButton filterModeButton;
@@ -27,19 +26,33 @@ public class ImportBusScreen extends AbstractContainerScreen<ImportBusMenu> {
         int y = this.topPos;
 
         // 1. Whitelist / Blacklist Mode Button
-        this.listModeButton = this.addRenderableWidget(DarkButton.builder(getListModeText(), b -> sendButton(0))
-                .bounds(x + 46, y + 17, 36, 14).build());
-        this.listModeButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Режим списка: Белый / Чёрный")));
+        this.listModeButton =
+                this.addRenderableWidget(
+                        DarkButton.builder(getListModeText(), b -> sendButton(0))
+                                .bounds(x + 46, y + 17, 36, 14)
+                                .build());
+        this.listModeButton.setTooltip(
+                net.minecraft.client.gui.components.Tooltip.create(Component.literal("Режим списка: Белый / Чёрный")));
 
         // 2. Filter Matching Mode Button (Exact / Fuzzy / Tag)
-        this.filterModeButton = this.addRenderableWidget(DarkButton.builder(getFilterModeText(), b -> sendButton(1))
-                .bounds(x + 84, y + 17, 40, 14).build());
-        this.filterModeButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Фильтрация: Точно / Нечётко / По тегам")));
+        this.filterModeButton =
+                this.addRenderableWidget(
+                        DarkButton.builder(getFilterModeText(), b -> sendButton(1))
+                                .bounds(x + 84, y + 17, 40, 14)
+                                .build());
+        this.filterModeButton.setTooltip(
+                net.minecraft.client.gui.components.Tooltip.create(
+                        Component.literal("Фильтрация: Точно / Нечётко / По тегам")));
 
         // 3. Redstone Mode Button (Ignore / Signal / No Signal)
-        this.redstoneModeButton = this.addRenderableWidget(DarkButton.builder(getRedstoneModeText(), b -> sendButton(2))
-                .bounds(x + 126, y + 17, 44, 14).build());
-        this.redstoneModeButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Редстоун: Игнор / При сигнале / Без сигнала")));
+        this.redstoneModeButton =
+                this.addRenderableWidget(
+                        DarkButton.builder(getRedstoneModeText(), b -> sendButton(2))
+                                .bounds(x + 126, y + 17, 44, 14)
+                                .build());
+        this.redstoneModeButton.setTooltip(
+                net.minecraft.client.gui.components.Tooltip.create(
+                        Component.literal("Редстоун: Игнор / При сигнале / Без сигнала")));
     }
 
     @Override
@@ -57,17 +70,20 @@ public class ImportBusScreen extends AbstractContainerScreen<ImportBusMenu> {
     }
 
     private Component getListModeText() {
-        return menu.isBlacklist()
-                ? Component.literal("Чёрный")
-                : Component.literal("Белый");
+        return menu.isBlacklist() ? Component.literal("Чёрный") : Component.literal("Белый");
     }
 
     private Component getFilterModeText() {
-        return Component.literal(io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.FilterMode.byId(menu.getFilterMode()).getShortName());
+        return Component.literal(
+                io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.FilterMode.byId(menu.getFilterMode())
+                        .getShortName());
     }
 
     private Component getRedstoneModeText() {
-        return Component.literal(io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.RedstoneMode.byId(menu.getRedstoneMode()).getShortName());
+        return Component.literal(
+                io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.RedstoneMode.byId(
+                                menu.getRedstoneMode())
+                        .getShortName());
     }
 
     private void sendButton(int buttonId) {
@@ -123,6 +139,7 @@ public class ImportBusScreen extends AbstractContainerScreen<ImportBusMenu> {
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
         extractor.text(this.font, this.title, 8, 5, 0xFF70C0E0, false);
         extractor.text(this.font, Component.literal("Фильтр:"), 8, 20, 0xFFAAAAAA, false);
-        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
+        extractor.text(
+                this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
     }
 }

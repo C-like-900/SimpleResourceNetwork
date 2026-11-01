@@ -15,25 +15,43 @@ public final class MonitorSettingsTest {
             MonitorSettings restored = MonitorSettings.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
             check(original.equals(restored), "preset " + preset + " persistence");
         }
-        var old = JsonParser.parseString("[{\"source\":2,\"style\":3,\"item\":\"minecraft:iron_ingot\",\"label\":\"Железо\"}]");
-        check(MonitorSettings.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow().widgets().getFirst().target() == 64,
+        var old =
+                JsonParser.parseString(
+                        "[{\"source\":2,\"style\":3,\"item\":\"minecraft:iron_ingot\",\"label\":\"Железо\"}]");
+        check(
+                MonitorSettings.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow().widgets().getFirst().target() == 64,
                 "missing target has safe default");
         var source = new ArrayList<>(MonitorSettings.preset(0).widgets());
         var immutable = new MonitorSettings(source);
         source.clear();
         check(immutable.widgets().size() == 4, "settings copy external lists");
         fails(() -> new MonitorSettings(List.of()), "empty settings");
-        fails(() -> new MonitorSettings(java.util.Collections.nCopies(9, MonitorSettings.widget(0, 0))), "oversize widget list");
+        fails(
+                () -> new MonitorSettings(java.util.Collections.nCopies(9, MonitorSettings.widget(0, 0))),
+                "oversize widget list");
         fails(() -> new MonitorSettings.Widget(9, 0, "minecraft:stone", ""), "source bound");
         fails(() -> new MonitorSettings.Widget(0, 4, "minecraft:stone", ""), "style bound");
         fails(() -> new MonitorSettings.Widget(0, 0, "minecraft:stone", "\n"), "multiline label");
         fails(() -> new MonitorSettings.Widget(0, 0, "minecraft:stone", "", 0), "zero target");
-        check(MonitorSettings.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("[]")).error().isPresent(), "codec rejects empty settings");
-        System.out.println("Monitor settings: four preset round-trips, legacy target default, immutability and bounds passed.");
+        check(
+                MonitorSettings.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("[]")).error().isPresent(),
+                "codec rejects empty settings");
+        System.out.println(
+                "Monitor settings: four preset round-trips, legacy target default, immutability and bounds passed.");
     }
+
     private static void fails(Runnable action, String name) {
-        try { action.run(); } catch (IllegalArgumentException expected) { return; }
+        try {
+            action.run();
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
         throw new AssertionError("Accepted invalid " + name);
     }
-    private static void check(boolean value, String name) { if (!value) throw new AssertionError(name); }
+
+    private static void check(boolean value, String name) {
+        if (!value) {
+            throw new AssertionError(name);
+        }
+    }
 }

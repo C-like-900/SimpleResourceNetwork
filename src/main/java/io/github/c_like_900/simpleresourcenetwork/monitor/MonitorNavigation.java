@@ -2,7 +2,14 @@ package io.github.c_like_900.simpleresourcenetwork.monitor;
 
 /** Page transitions shared by the screen and its regression checks. */
 public final class MonitorNavigation {
-    public enum Page { OVERVIEW, EDITOR, SOURCE, STYLE, ITEM, PREVIEW }
+    public enum Page {
+        OVERVIEW,
+        EDITOR,
+        SOURCE,
+        STYLE,
+        ITEM,
+        PREVIEW
+    }
 
     private MonitorNavigation() {}
 

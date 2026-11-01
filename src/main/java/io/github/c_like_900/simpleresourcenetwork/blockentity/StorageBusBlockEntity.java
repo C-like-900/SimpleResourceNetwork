@@ -3,8 +3,10 @@ package io.github.c_like_900.simpleresourcenetwork.blockentity;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.menu.StorageBusMenu;
+import io.github.c_like_900.simpleresourcenetwork.network.FilterMatching;
 import io.github.c_like_900.simpleresourcenetwork.network.IStorageNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -23,50 +25,62 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
+
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Tile entity for Storage Bus reading connected inventories via NeoForge Capabilities.
- * Supports priority sorting, item filtering, and GUI.
+ * Tile entity for Storage Bus reading connected inventories via NeoForge Capabilities. Supports priority sorting, item
+ * filtering, and GUI.
  */
 public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, MenuProvider {
+    private static final int FILTER_SLOTS = 9;
+    private static final int DATA_PRIORITY_LOW = 0;
+    private static final int DATA_PRIORITY_HIGH = 1;
+    private static final int DATA_BLACKLIST = 2;
+    private static final int DATA_FILTER_MODE = 3;
+    private static final int DATA_COUNT = 4;
+    private static final int DATA_WORD_BITS = 16;
+    private static final int DATA_WORD_MASK = 0xFFFF;
 
-    private final ItemStackHandler filterInventory = new ItemStackHandler(9) {
-        @Override
-        protected void onContentsChanged(int slot) {
-            setChanged();
-        }
-    };
+    private final ItemStackHandler filterInventory =
+            new ItemStackHandler(FILTER_SLOTS) {
+                @Override
+                protected void onContentsChanged(int slot) {
+                    setChanged();
+                }
+            };
 
     private ResourceNetwork network;
     private int priority = 0;
     private boolean isBlacklist = false;
     private int filterMode = 0;
 
-    protected final ContainerData priorityData = new ContainerData() {
-        @Override
-        public int get(int index) {
-            return switch (index) {
-                case 0 -> priority & 0xFFFF;
-                case 1 -> (priority >> 16) & 0xFFFF;
-                case 2 -> isBlacklist ? 1 : 0;
-                case 3 -> filterMode;
-                default -> 0;
+    // Vanilla menu data uses 16-bit words; preserve both halves of a signed int priority.
+    protected final ContainerData priorityData =
+            new ContainerData() {
+                @Override
+                public int get(int index) {
+                    return switch (index) {
+                        case DATA_PRIORITY_LOW -> priority & DATA_WORD_MASK;
+                        case DATA_PRIORITY_HIGH -> (priority >> DATA_WORD_BITS) & DATA_WORD_MASK;
+                        case DATA_BLACKLIST -> isBlacklist ? 1 : 0;
+                        case DATA_FILTER_MODE -> filterMode;
+                        default -> 0;
+                    };
+                }
+
+                @Override
+                public void set(int index, int value) {
+                    if (index == DATA_FILTER_MODE) {
+                        filterMode = value;
+                    }
+                }
+
+                @Override
+                public int getCount() {
+                    return DATA_COUNT;
+                }
             };
-        }
-
-        @Override
-        public void set(int index, int value) {
-            if (index == 3) {
-                filterMode = value;
-            }
-        }
-
-        @Override
-        public int getCount() {
-            return 4;
-        }
-    };
 
     public StorageBusBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.STORAGE_BUS.get(), pos, state);
@@ -125,17 +139,17 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
             ItemStack filter = filterInventory.getStackInSlot(i);
             if (!filter.isEmpty()) {
                 hasAnyFilter = true;
-                if (io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.matches(
-                        filter, stack, io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.FilterMode.byId(filterMode))) {
+                if (FilterMatching.matches(filter, stack, FilterMatching.FilterMode.byId(filterMode))) {
                     matched = true;
                     break;
                 }
             }
         }
-        if (!hasAnyFilter) return true;
+        if (!hasAnyFilter) {
+            return true;
+        }
         return isBlacklist ? !matched : matched;
     }
-
 
     @Override
     public boolean canConnectOnSide(Direction side) {
@@ -146,12 +160,15 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
     @Nullable
     @Override
     public ResourceHandler<ItemResource> getItemHandler() {
-        if (level == null || level.isClientSide()) return null;
+        if (level == null || level.isClientSide()) {
+            return null;
+        }
 
         Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
         BlockPos targetPos = worldPosition.relative(facing);
 
-        ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
+        ResourceHandler<ItemResource> handler =
+                level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
         if (handler == null) {
             handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, null);
         }
@@ -160,11 +177,13 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
 
     @Nullable
     public BlockPos getTargetInventoryPos() {
-        if (level == null) return null;
+        if (level == null) {
+            return null;
+        }
         Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
         BlockPos targetPos = worldPosition.relative(facing);
-        if (level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite()) != null ||
-            level.getCapability(Capabilities.Item.BLOCK, targetPos, null) != null) {
+        if (level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite()) != null
+                || level.getCapability(Capabilities.Item.BLOCK, targetPos, null) != null) {
             return targetPos;
         }
         return null;
@@ -174,12 +193,15 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
     @Override
     public BlockPos getCanonicalTargetPos() {
         BlockPos pos = getTargetInventoryPos();
-        if (pos == null || level == null) return null;
+        if (pos == null || level == null) {
+            return null;
+        }
 
         BlockState state = level.getBlockState(pos);
         if (state.getBlock() instanceof net.minecraft.world.level.block.ChestBlock) {
             if (state.hasProperty(net.minecraft.world.level.block.ChestBlock.TYPE)) {
-                net.minecraft.world.level.block.state.properties.ChestType type = state.getValue(net.minecraft.world.level.block.ChestBlock.TYPE);
+                net.minecraft.world.level.block.state.properties.ChestType type =
+                        state.getValue(net.minecraft.world.level.block.ChestBlock.TYPE);
                 if (type != net.minecraft.world.level.block.state.properties.ChestType.SINGLE) {
                     Direction connectedDir = net.minecraft.world.level.block.ChestBlock.getConnectedDirection(state);
                     BlockPos otherPos = pos.relative(connectedDir);

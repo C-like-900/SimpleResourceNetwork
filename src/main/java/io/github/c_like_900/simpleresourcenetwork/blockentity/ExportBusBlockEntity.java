@@ -3,8 +3,10 @@ package io.github.c_like_900.simpleresourcenetwork.blockentity;
 import io.github.c_like_900.simpleresourcenetwork.block.ExportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.menu.ExportBusMenu;
+import io.github.c_like_900.simpleresourcenetwork.network.FilterMatching;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -23,20 +25,33 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.ItemUtil;
-import java.util.List;
+
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
- * Export Bus: pushes filtered items from the network into attached container.
- * Speed and stack size scale with network Controller upgrades.
+ * Export Bus: pushes filtered items from the network into attached container. Speed and stack size scale with network
+ * Controller upgrades.
  */
 public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
-    private final ItemStackHandler filterInventory = new ItemStackHandler(9) {
-        @Override
-        protected void onContentsChanged(int slot) {
-            setChanged();
-        }
-    };
+    private static final int FILTER_SLOTS = 9;
+    private static final int DEFAULT_TRANSFER_INTERVAL_TICKS = 20;
+    private static final int DEFAULT_TRANSFER_BATCH = 4;
+    private static final int DATA_BLACKLIST = 0;
+    private static final int DATA_REDSTONE_MODE = 1;
+    private static final int DATA_FILTER_MODE = 2;
+    private static final int DATA_COUNT = 3;
+    private static final int REDSTONE_REQUIRES_SIGNAL = 1;
+    private static final int REDSTONE_REQUIRES_NO_SIGNAL = 2;
+
+    private final ItemStackHandler filterInventory =
+            new ItemStackHandler(FILTER_SLOTS) {
+                @Override
+                protected void onContentsChanged(int slot) {
+                    setChanged();
+                }
+            };
 
     private ResourceNetwork network;
     private int tickCount = 0;
@@ -44,31 +59,32 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
     private int redstoneMode = 0;
     private int filterMode = 0;
 
-    protected final net.minecraft.world.inventory.ContainerData dataAccess = new net.minecraft.world.inventory.ContainerData() {
-        @Override
-        public int get(int index) {
-            return switch (index) {
-                case 0 -> isBlacklist ? 1 : 0;
-                case 1 -> redstoneMode;
-                case 2 -> filterMode;
-                default -> 0;
+    protected final net.minecraft.world.inventory.ContainerData dataAccess =
+            new net.minecraft.world.inventory.ContainerData() {
+                @Override
+                public int get(int index) {
+                    return switch (index) {
+                        case DATA_BLACKLIST -> isBlacklist ? 1 : 0;
+                        case DATA_REDSTONE_MODE -> redstoneMode;
+                        case DATA_FILTER_MODE -> filterMode;
+                        default -> 0;
+                    };
+                }
+
+                @Override
+                public void set(int index, int value) {
+                    switch (index) {
+                        case DATA_BLACKLIST -> isBlacklist = (value != 0);
+                        case DATA_REDSTONE_MODE -> redstoneMode = value;
+                        case DATA_FILTER_MODE -> filterMode = value;
+                    }
+                }
+
+                @Override
+                public int getCount() {
+                    return DATA_COUNT;
+                }
             };
-        }
-
-        @Override
-        public void set(int index, int value) {
-            switch (index) {
-                case 0 -> isBlacklist = (value != 0);
-                case 1 -> redstoneMode = value;
-                case 2 -> filterMode = value;
-            }
-        }
-
-        @Override
-        public int getCount() {
-            return 3;
-        }
-    };
 
     public ExportBusBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.EXPORT_BUS.get(), pos, state);
@@ -106,11 +122,13 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
     }
 
     public boolean isRedstoneActive() {
-        if (level == null) return false;
+        if (level == null) {
+            return false;
+        }
         boolean signal = level.hasNeighborSignal(worldPosition);
         return switch (redstoneMode) {
-            case 1 -> signal;
-            case 2 -> !signal;
+            case REDSTONE_REQUIRES_SIGNAL -> signal;
+            case REDSTONE_REQUIRES_NO_SIGNAL -> !signal;
             default -> true;
         };
     }
@@ -122,32 +140,45 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
     }
 
     public void serverTick() {
-        if (level == null || level.isClientSide()) return;
-        if (getNetwork() == null || !getNetwork().isActive()) return;
-        if (!isRedstoneActive()) return;
+        if (level == null || level.isClientSide()) {
+            return;
+        }
+        if (getNetwork() == null || !getNetwork().isActive()) {
+            return;
+        }
+        if (!isRedstoneActive()) {
+            return;
+        }
 
         ControllerBlockEntity controller = network.getController();
-        int interval = controller != null ? controller.getExportInterval() : 20;
-        int stackLimit = controller != null ? controller.getExportStackSize() : 4;
+        int interval = controller != null ? controller.getExportInterval() : DEFAULT_TRANSFER_INTERVAL_TICKS;
+        int stackLimit = controller != null ? controller.getExportStackSize() : DEFAULT_TRANSFER_BATCH;
 
         tickCount++;
-        if (tickCount % interval != 0) return;
+        if (tickCount % interval != 0) {
+            return;
+        }
 
         Direction facing = getBlockState().getValue(ExportBusBlock.FACING);
         BlockPos targetPos = worldPosition.relative(facing);
 
-        ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
+        ResourceHandler<ItemResource> handler =
+                level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
         if (handler == null) {
             handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, null);
         }
-        if (handler == null) return;
+        if (handler == null) {
+            return;
+        }
 
         int remainingLimit = stackLimit;
         if (!isBlacklist) {
             if (filterMode == 0) {
                 for (int i = 0; i < filterInventory.getSlots() && remainingLimit > 0; i++) {
                     ItemStack filter = filterInventory.getStackInSlot(i);
-                    if (filter.isEmpty()) continue;
+                    if (filter.isEmpty()) {
+                        continue;
+                    }
 
                     int exported = exportStack(handler, filter, remainingLimit);
                     remainingLimit -= exported;
@@ -155,8 +186,12 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
             } else {
                 List<ItemStack> storedItems = network.getAllStoredItems();
                 for (ItemStack stored : storedItems) {
-                    if (remainingLimit <= 0) break;
-                    if (stored.isEmpty()) continue;
+                    if (remainingLimit <= 0) {
+                        break;
+                    }
+                    if (stored.isEmpty()) {
+                        continue;
+                    }
                     if (isInFilter(stored)) {
                         int exported = exportStack(handler, stored, remainingLimit);
                         remainingLimit -= exported;
@@ -166,8 +201,12 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
         } else {
             List<ItemStack> storedItems = network.getAllStoredItems();
             for (ItemStack stored : storedItems) {
-                if (remainingLimit <= 0) break;
-                if (stored.isEmpty()) continue;
+                if (remainingLimit <= 0) {
+                    break;
+                }
+                if (stored.isEmpty()) {
+                    continue;
+                }
                 if (!isInFilter(stored)) {
                     int exported = exportStack(handler, stored, remainingLimit);
                     remainingLimit -= exported;
@@ -179,8 +218,8 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
     private boolean isInFilter(ItemStack stack) {
         for (int i = 0; i < filterInventory.getSlots(); i++) {
             ItemStack filter = filterInventory.getStackInSlot(i);
-            if (!filter.isEmpty() && io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.matches(
-                    filter, stack, io.github.c_like_900.simpleresourcenetwork.network.FilterMatching.FilterMode.byId(filterMode))) {
+            if (!filter.isEmpty()
+                    && FilterMatching.matches(filter, stack, FilterMatching.FilterMode.byId(filterMode))) {
                 return true;
             }
         }
@@ -189,7 +228,9 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
 
     private int exportStack(ResourceHandler<ItemResource> handler, ItemStack target, int stackLimit) {
         ItemStack simulatedExtract = network.extractItem(target, stackLimit, true);
-        if (simulatedExtract.isEmpty()) return 0;
+        if (simulatedExtract.isEmpty()) {
+            return 0;
+        }
 
         ItemStack remainder = ItemUtil.insertItemReturnRemaining(handler, simulatedExtract, true, null);
         int accepted = simulatedExtract.getCount() - remainder.getCount();
@@ -200,7 +241,12 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
                 if (!uninserted.isEmpty()) {
                     ItemStack reinserted = network.insertItem(uninserted, false);
                     if (!reinserted.isEmpty() && level != null) {
-                        net.minecraft.world.Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, reinserted);
+                        net.minecraft.world.Containers.dropItemStack(
+                                level,
+                                worldPosition.getX() + 0.5,
+                                worldPosition.getY() + 0.5,
+                                worldPosition.getZ() + 0.5,
+                                reinserted);
                     }
                 }
                 return actualExtract.getCount() - uninserted.getCount();

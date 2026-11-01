@@ -1,19 +1,24 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
 import io.github.c_like_900.simpleresourcenetwork.block.ControllerBlock;
+import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
+import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.item.UpgradeItem;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.progression.*;
+
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponentGetter;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -22,19 +27,23 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.transfer.energy.SimpleEnergyHandler;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
-import io.github.c_like_900.simpleresourcenetwork.progression.*;
-import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
-import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
-import net.minecraft.core.component.DataComponentGetter;
-import net.minecraft.core.component.DataComponentMap;
-import java.util.List;
-import java.util.ArrayList;
+
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Master Controller tile entity managing network state, FE power, and global upgrades.
- */
+import java.util.ArrayList;
+import java.util.List;
+
+/** Master Controller tile entity managing network state, FE power, and global upgrades. */
 public class ControllerBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
+    private static final int BASE_ENERGY_CAPACITY = 50_000;
+    private static final int INITIAL_ENERGY_TRANSFER_LIMIT = 10_000;
+    private static final int MIN_ENERGY_TRANSFER_LIMIT = 1_000_000;
+    private static final int NETWORK_REBUILD_INTERVAL_TICKS = 40;
+    private static final int ENERGY_SAVE_INTERVAL_TICKS = 100;
+    private static final int LEGACY_UPGRADE_SLOTS = 6;
+    private static final double PERCENT_SCALE = 100.0;
+    private static final double CONTROLLER_ONLY_ENERGY_DRAIN = 2.0;
+
     public static class ControllerEnergyStorage extends SimpleEnergyHandler {
         private final ControllerBlockEntity controller;
 
@@ -44,12 +53,12 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         }
 
         public void updateCapacity() {
-            int cap = 50_000 + controller.getMaxEnergyBonus();
-            this.capacity = cap;
-            this.maxInsert = Math.max(1_000_000, cap);
-            this.maxExtract = Math.max(1_000_000, cap);
-            if (getAmountAsInt() > cap) {
-                set(cap);
+            int updatedCapacity = BASE_ENERGY_CAPACITY + controller.getMaxEnergyBonus();
+            this.capacity = updatedCapacity;
+            this.maxInsert = Math.max(MIN_ENERGY_TRANSFER_LIMIT, updatedCapacity);
+            this.maxExtract = Math.max(MIN_ENERGY_TRANSFER_LIMIT, updatedCapacity);
+            if (getAmountAsInt() > updatedCapacity) {
+                set(updatedCapacity);
             }
         }
 
@@ -80,10 +89,10 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
                 int space = Math.max(0, this.capacity - getAmountAsInt());
                 return Math.min(space, maxReceive);
             }
-            try (Transaction tx = Transaction.openRoot()) {
-                int inserted = insert(maxReceive, tx);
+            try (Transaction transaction = Transaction.openRoot()) {
+                int inserted = insert(maxReceive, transaction);
                 if (inserted > 0) {
-                    tx.commit();
+                    transaction.commit();
                 }
                 return inserted;
             }
@@ -94,10 +103,10 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             if (simulate) {
                 return Math.min(getAmountAsInt(), Math.min(this.maxExtract, maxExtract));
             }
-            try (Transaction tx = Transaction.openRoot()) {
-                int extracted = extract(maxExtract, tx);
+            try (Transaction transaction = Transaction.openRoot()) {
+                int extracted = extract(maxExtract, transaction);
                 if (extracted > 0) {
-                    tx.commit();
+                    transaction.commit();
                 }
                 return extracted;
             }
@@ -115,9 +124,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             return super.extract(amount, transaction);
         }
 
-        public void setEnergyDirectly(int val) {
+        public void setEnergyDirectly(int amount) {
             updateCapacity();
-            set(Math.max(0, Math.min(val, this.capacity)));
+            set(Math.max(0, Math.min(amount, this.capacity)));
         }
 
         @Override
@@ -126,7 +135,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         }
     }
 
-    private final ControllerEnergyStorage energy = new ControllerEnergyStorage(this, 50_000, 10_000, 10_000);
+    private final ControllerEnergyStorage energy =
+            new ControllerEnergyStorage(
+                    this, BASE_ENERGY_CAPACITY, INITIAL_ENERGY_TRANSFER_LIMIT, INITIAL_ENERGY_TRANSFER_LIMIT);
     private ControllerData development = ControllerData.EMPTY;
     private int filterRevision;
 
@@ -143,14 +154,30 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return energy;
     }
 
-    public int getDevelopmentLevel(DevelopmentAttribute branch) { return development.levels().get(branch.ordinal()); }
-    public List<Integer> getDevelopmentLevels() { return development.levels(); }
-    public List<TerminalFilter> getTerminalFilters() { return development.filters(); }
-    public int getFilterRevision() { return filterRevision; }
-    public int getLastDrain() { return lastDrain; }
+    public int getDevelopmentLevel(DevelopmentAttribute branch) {
+        return development.levels().get(branch.ordinal());
+    }
+
+    public List<Integer> getDevelopmentLevels() {
+        return development.levels();
+    }
+
+    public List<TerminalFilter> getTerminalFilters() {
+        return development.filters();
+    }
+
+    public int getFilterRevision() {
+        return filterRevision;
+    }
+
+    public int getLastDrain() {
+        return lastDrain;
+    }
 
     public void setTerminalFilters(List<TerminalFilter> filters) {
-        if (level == null || level.isClientSide()) return;
+        if (level == null || level.isClientSide()) {
+            return;
+        }
         development = new ControllerData(development.levels(), filters, 0);
         filterRevision++;
         setChanged();
@@ -161,19 +188,28 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     }
 
     public String purchaseDevelopment(DevelopmentAttribute branch, int expectedLevel) {
-        if (level == null || level.isClientSide() || level.getServer() == null || !level.getServer().isSameThread())
+        if (level == null || level.isClientSide() || level.getServer() == null || !level.getServer().isSameThread()) {
             return "Действие доступно только на сервере";
+        }
         int current = getDevelopmentLevel(branch);
-        if (current != expectedLevel) return "Уровень уже изменился: обновите данные";
-        if (current >= DevelopmentConfig.maxLevel(branch)) return "Достигнут максимальный уровень";
+        if (current != expectedLevel) {
+            return "Уровень уже изменился: обновите данные";
+        }
+        if (current >= DevelopmentConfig.maxLevel(branch)) {
+            return "Достигнут максимальный уровень";
+        }
         ResourceNetwork net = getNetwork();
-        if (hasConflict || net == null || !net.isActive()) return "Для оплаты нужна работающая сеть";
+        if (hasConflict || net == null || !net.isActive()) {
+            return "Для оплаты нужна работающая сеть";
+        }
         try {
             List<ItemStack> cost = DevelopmentConfig.cost(branch, current + 1);
             List<Integer> levels = new ArrayList<>(development.levels());
             levels.set(branch.ordinal(), current + 1);
             ControllerData upgraded = new ControllerData(levels, development.filters(), 0);
-            if (!net.consumeUpgradeCost(cost, false)) return "Недостаточно ресурсов: ничего не списано";
+            if (!net.consumeUpgradeCost(cost, false)) {
+                return "Недостаточно ресурсов: ничего не списано";
+            }
             development = upgraded;
             energy.updateCapacity();
             setChanged();
@@ -186,15 +222,42 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     private int effect(DevelopmentAttribute branch, String table) {
         return DevelopmentConfig.effect(table, getDevelopmentLevel(branch));
     }
-    public int getImportInterval() { return effect(DevelopmentAttribute.IMPORT_SPEED, "transferInterval"); }
-    public int getImportStackSize() { return effect(DevelopmentAttribute.IMPORT_BATCH, "transferBatch"); }
-    public int getExportInterval() { return effect(DevelopmentAttribute.EXPORT_SPEED, "transferInterval"); }
-    public int getExportStackSize() { return effect(DevelopmentAttribute.EXPORT_BATCH, "transferBatch"); }
-    public int getCraftingInterval() { return effect(DevelopmentAttribute.CRAFTING_SPEED, "craftingInterval"); }
-    public int getCraftingStackSize() { return effect(DevelopmentAttribute.CRAFTING_BATCH, "craftingBatch"); }
-    public int getInterfaceInterval() { return effect(DevelopmentAttribute.INTERFACE_SPEED, "interfaceInterval"); }
-    public int getWirelessRange() { return effect(DevelopmentAttribute.LINK_RANGE, "wirelessRange"); }
-    public int getWirelessTerminalRange() { return effect(DevelopmentAttribute.TERMINAL_RANGE, "terminalRange"); }
+
+    public int getImportInterval() {
+        return effect(DevelopmentAttribute.IMPORT_SPEED, "transferInterval");
+    }
+
+    public int getImportStackSize() {
+        return effect(DevelopmentAttribute.IMPORT_BATCH, "transferBatch");
+    }
+
+    public int getExportInterval() {
+        return effect(DevelopmentAttribute.EXPORT_SPEED, "transferInterval");
+    }
+
+    public int getExportStackSize() {
+        return effect(DevelopmentAttribute.EXPORT_BATCH, "transferBatch");
+    }
+
+    public int getCraftingInterval() {
+        return effect(DevelopmentAttribute.CRAFTING_SPEED, "craftingInterval");
+    }
+
+    public int getCraftingStackSize() {
+        return effect(DevelopmentAttribute.CRAFTING_BATCH, "craftingBatch");
+    }
+
+    public int getInterfaceInterval() {
+        return effect(DevelopmentAttribute.INTERFACE_SPEED, "interfaceInterval");
+    }
+
+    public int getWirelessRange() {
+        return effect(DevelopmentAttribute.LINK_RANGE, "wirelessRange");
+    }
+
+    public int getWirelessTerminalRange() {
+        return effect(DevelopmentAttribute.TERMINAL_RANGE, "terminalRange");
+    }
 
     public boolean hasConflict() {
         return hasConflict;
@@ -204,16 +267,38 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         this.hasConflict = conflict;
     }
 
-    public int getMaxEnergyBonus() { return effect(DevelopmentAttribute.ENERGY_CAPACITY, "energyCapacity") - 50_000; }
-    public int getStorageDrawerCapacity() { return effect(DevelopmentAttribute.DRAWER_CAPACITY, "drawerCapacity"); }
-    public double getEnergyDiscount() { return effect(DevelopmentAttribute.ENERGY_EFFICIENCY, "energyDiscount") / 100.0; }
-    public double getDrawerEnergyDiscount() { return effect(DevelopmentAttribute.DRAWER_EFFICIENCY, "drawerDiscount") / 100.0; }
-    public int getCraftingPatternSlots() { return effect(DevelopmentAttribute.PATTERN_CAPACITY, "patternCapacity"); }
-    public int getInterfaceBatchSize() { return effect(DevelopmentAttribute.INTERFACE_BATCH, "interfaceBatch"); }
-    public double getTransceiverDiscount() { return effect(DevelopmentAttribute.WIRELESS_EFFICIENCY, "wirelessDiscount") / 100.0; }
+    public int getMaxEnergyBonus() {
+        return effect(DevelopmentAttribute.ENERGY_CAPACITY, "energyCapacity") - BASE_ENERGY_CAPACITY;
+    }
+
+    public int getStorageDrawerCapacity() {
+        return effect(DevelopmentAttribute.DRAWER_CAPACITY, "drawerCapacity");
+    }
+
+    public double getEnergyDiscount() {
+        return effect(DevelopmentAttribute.ENERGY_EFFICIENCY, "energyDiscount") / PERCENT_SCALE;
+    }
+
+    public double getDrawerEnergyDiscount() {
+        return effect(DevelopmentAttribute.DRAWER_EFFICIENCY, "drawerDiscount") / PERCENT_SCALE;
+    }
+
+    public int getCraftingPatternSlots() {
+        return effect(DevelopmentAttribute.PATTERN_CAPACITY, "patternCapacity");
+    }
+
+    public int getInterfaceBatchSize() {
+        return effect(DevelopmentAttribute.INTERFACE_BATCH, "interfaceBatch");
+    }
+
+    public double getTransceiverDiscount() {
+        return effect(DevelopmentAttribute.WIRELESS_EFFICIENCY, "wirelessDiscount") / PERCENT_SCALE;
+    }
 
     public int getEffectiveWirelessDrain() {
-        if (network == null) return 0;
+        if (network == null) {
+            return 0;
+        }
         int rawDrain = network.getWirelessDrain();
         double discount = getTransceiverDiscount();
         if (discount > 0.0) {
@@ -267,11 +352,13 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     }
 
     public void serverTick() {
-        if (level == null || level.isClientSide()) return;
+        if (level == null || level.isClientSide()) {
+            return;
+        }
 
         tickCount++;
 
-        if (network == null || tickCount % 40 == 0) {
+        if (network == null || tickCount % NETWORK_REBUILD_INTERVAL_TICKS == 0) {
             if (network == null) {
                 network = new ResourceNetwork(level, worldPosition);
             }
@@ -284,12 +371,15 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             }
             lastDrain = 0;
             if (getBlockState().getValue(ControllerBlock.LIT)) {
-                level.setBlock(worldPosition, getBlockState().setValue(ControllerBlock.LIT, false), 3);
+                level.setBlock(
+                        worldPosition,
+                        getBlockState().setValue(ControllerBlock.LIT, false),
+                        net.minecraft.world.level.block.Block.UPDATE_ALL);
             }
             return;
         }
 
-        double nodeDrain = network != null ? network.getFunctionalEnergyDrain() : 2.0;
+        double nodeDrain = network != null ? network.getFunctionalEnergyDrain() : CONTROLLER_ONLY_ENERGY_DRAIN;
         int wirelessDrain = getEffectiveWirelessDrain();
         double baseDrain = nodeDrain + wirelessDrain;
         int finalDrain = DevelopmentEnergy.finalDrain(baseDrain, getEnergyDiscount());
@@ -298,7 +388,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         boolean hasPower = energy.getEnergyStored() >= finalDrain;
         if (hasPower) {
             energy.extractEnergy(finalDrain, false);
-            if (tickCount % 100 == 0) {
+            if (tickCount % ENERGY_SAVE_INTERVAL_TICKS == 0) {
                 setChanged();
             }
         }
@@ -310,7 +400,10 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
 
         boolean currentLit = getBlockState().getValue(ControllerBlock.LIT);
         if (currentLit != isActive) {
-            level.setBlock(worldPosition, getBlockState().setValue(ControllerBlock.LIT, isActive), 3);
+            level.setBlock(
+                    worldPosition,
+                    getBlockState().setValue(ControllerBlock.LIT, isActive),
+                    net.minecraft.world.level.block.Block.UPDATE_ALL);
             setChanged();
         }
     }
@@ -326,13 +419,13 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             output.putInt("NextJobId", network.getNextJobId());
             java.util.Map<Integer, ResourceNetwork.CraftJob> jobs = network.getActiveJobsMap();
             output.putInt("ActiveJobsCount", jobs.size());
-            int jIdx = 0;
-            for (ResourceNetwork.CraftJob j : jobs.values()) {
-                output.putInt("JobId_" + jIdx, j.jobId);
-                output.putInt("JobTotal_" + jIdx, j.rootTotal);
-                output.putInt("JobRem_" + jIdx, j.rootRemaining);
-                output.store("JobOutput_" + jIdx, ItemStack.CODEC, j.rootOutput);
-                jIdx++;
+            int jobIndex = 0;
+            for (ResourceNetwork.CraftJob job : jobs.values()) {
+                output.putInt("JobId_" + jobIndex, job.jobId);
+                output.putInt("JobTotal_" + jobIndex, job.rootTotal);
+                output.putInt("JobRem_" + jobIndex, job.rootRemaining);
+                output.store("JobOutput_" + jobIndex, ItemStack.CODEC, job.rootOutput);
+                jobIndex++;
             }
         }
     }
@@ -346,9 +439,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         } else {
             // Slot zero used to develop both energy and drawers; preserve both achievements.
             List<Integer> legacy = new ArrayList<>();
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < LEGACY_UPGRADE_SLOTS; i++) {
                 ItemStack stack = input.read("Upgrade_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
-                legacy.add(stack.getItem() instanceof UpgradeItem up ? up.getTier().getLevel() : 0);
+                legacy.add(stack.getItem() instanceof UpgradeItem upgrade ? upgrade.getTier().getLevel() : 0);
             }
             development = new ControllerData(ControllerData.migrateLegacyLevels(legacy), List.of(), 0);
         }
@@ -363,18 +456,19 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         if (net != null) {
             net.setNextJobId(savedNextJobId);
             for (int i = 0; i < jobsCount; i++) {
-                int jId = input.getIntOr("JobId_" + i, 0);
-                int jTotal = input.getIntOr("JobTotal_" + i, 0);
-                int jRem = input.getIntOr("JobRem_" + i, jTotal);
-                java.util.Optional<ItemStack> outOpt = input.read("JobOutput_" + i, ItemStack.CODEC);
-                if (jId > 0 && outOpt.isPresent() && !outOpt.get().isEmpty()) {
-                    ResourceNetwork.CraftJob job = new ResourceNetwork.CraftJob(jId, outOpt.get(), jTotal);
-                    job.rootRemaining = jRem;
-                    net.getActiveJobsMap().put(jId, job);
+                int jobId = input.getIntOr("JobId_" + i, 0);
+                int totalCount = input.getIntOr("JobTotal_" + i, 0);
+                int remainingCount = input.getIntOr("JobRem_" + i, totalCount);
+                java.util.Optional<ItemStack> savedOutput = input.read("JobOutput_" + i, ItemStack.CODEC);
+                if (jobId > 0 && savedOutput.isPresent() && !savedOutput.get().isEmpty()) {
+                    ResourceNetwork.CraftJob job = new ResourceNetwork.CraftJob(jobId, savedOutput.get(), totalCount);
+                    job.rootRemaining = remainingCount;
+                    net.getActiveJobsMap().put(jobId, job);
                 }
             }
         }
     }
+
     @Override
     protected void collectImplicitComponents(DataComponentMap.Builder components) {
         super.collectImplicitComponents(components);
@@ -390,5 +484,4 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             energy.setEnergyDirectly(saved.energy());
         }
     }
-
 }

@@ -1,10 +1,14 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
+import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.PatternStorageMenu;
+import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
+import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -17,46 +21,44 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
-import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
-import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.items.ItemStackHandler;
+
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 
 /**
- * BlockEntity for Pattern Vault / Pattern Storage (Хранилище шаблонов).
- * Houses 108 pattern slots (2 pages of 54) that distribute pattern references
- * across connected Crafter blocks via Crafting Pipes.
+ * BlockEntity for Pattern Vault / Pattern Storage (Хранилище шаблонов). Houses 108 pattern slots (2 pages of 54) that
+ * distribute pattern references across connected Crafter blocks via Crafting Pipes.
  */
 public class PatternStorageBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
     public static final int TOTAL_SLOTS = 108;
 
     private ResourceNetwork network;
 
-    private final ItemStackHandler inventory = new ItemStackHandler(TOTAL_SLOTS) {
-        @Override
-        public boolean isItemValid(int slot, ItemStack stack) {
-            return stack.is(ModItems.CRAFTING_PATTERN.get());
-        }
+    private final ItemStackHandler inventory =
+            new ItemStackHandler(TOTAL_SLOTS) {
+                @Override
+                public boolean isItemValid(int slot, ItemStack stack) {
+                    return stack.is(ModItems.CRAFTING_PATTERN.get());
+                }
 
-        @Override
-        public int getSlotLimit(int slot) {
-            return 1;
-        }
+                @Override
+                public int getSlotLimit(int slot) {
+                    return 1;
+                }
 
-        @Override
-        protected void onContentsChanged(int slot) {
-            setChanged();
-            notifyConnectedCrafters();
-        }
-    };
+                @Override
+                protected void onContentsChanged(int slot) {
+                    setChanged();
+                    notifyConnectedCrafters();
+                }
+            };
 
     public PatternStorageBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.PATTERN_STORAGE.get(), pos, state);
@@ -92,7 +94,9 @@ public class PatternStorageBlockEntity extends BlockEntity implements INetworkNo
     }
 
     public void notifyConnectedCrafters() {
-        if (level == null || level.isClientSide()) return;
+        if (level == null || level.isClientSide()) {
+            return;
+        }
         Queue<BlockPos> queue = new ArrayDeque<>();
         Set<BlockPos> visited = new HashSet<>();
         queue.add(worldPosition);
@@ -102,7 +106,9 @@ public class PatternStorageBlockEntity extends BlockEntity implements INetworkNo
             BlockPos current = queue.poll();
             for (Direction dir : Direction.values()) {
                 BlockPos next = current.relative(dir);
-                if (visited.contains(next)) continue;
+                if (visited.contains(next)) {
+                    continue;
+                }
 
                 BlockState state = level.getBlockState(next);
                 if (state.getBlock() instanceof CraftingCableBlock) {

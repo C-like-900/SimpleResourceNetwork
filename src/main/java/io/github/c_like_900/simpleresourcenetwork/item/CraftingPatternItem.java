@@ -2,6 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.item;
 
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -18,8 +19,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Encoded crafting pattern containing 3x3 recipe inputs and the output stack.
- * Right-clicking while sneaking clears it back to a blank pattern.
+ * Encoded crafting pattern containing 3x3 recipe inputs and the output stack. Right-clicking while sneaking clears it
+ * back to a blank pattern.
  */
 public class CraftingPatternItem extends Item {
     public CraftingPatternItem(Properties properties) {
@@ -27,7 +28,9 @@ public class CraftingPatternItem extends Item {
     }
 
     public static PatternData getPatternData(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return PatternData.EMPTY;
+        if (stack == null || stack.isEmpty()) {
+            return PatternData.EMPTY;
+        }
         PatternData data = stack.get(ModDataComponents.PATTERN_DATA.get());
         return data != null ? data : PatternData.EMPTY;
     }
@@ -37,7 +40,12 @@ public class CraftingPatternItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> tooltipAdder, TooltipFlag flag) {
+    public void appendHoverText(
+            ItemStack stack,
+            TooltipContext context,
+            net.minecraft.world.item.component.TooltipDisplay display,
+            java.util.function.Consumer<Component> tooltipAdder,
+            TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltipAdder, flag);
 
         PatternData data = getPatternData(stack);
@@ -52,16 +60,24 @@ public class CraftingPatternItem extends Item {
                 tooltipAdder.accept(Component.literal("Выходы:").withStyle(ChatFormatting.GOLD));
                 for (ItemStack out : outputs) {
                     if (out != null && !out.isEmpty()) {
-                        tooltipAdder.accept(Component.literal("  + " + out.getHoverName().getString() + " x" + out.getCount()).withStyle(ChatFormatting.YELLOW));
+                        tooltipAdder.accept(
+                                Component.literal("  + " + out.getHoverName().getString() + " x" + out.getCount())
+                                        .withStyle(ChatFormatting.YELLOW));
                     }
                 }
             } else {
                 ItemStack output = data.output();
-                tooltipAdder.accept(Component.translatable("tooltip.simple_resource_network.pattern_output",
-                        output.getHoverName(), output.getCount()).withStyle(ChatFormatting.GOLD));
+                tooltipAdder.accept(
+                        Component.translatable(
+                                        "tooltip.simple_resource_network.pattern_output",
+                                        output.getHoverName(),
+                                        output.getCount())
+                                .withStyle(ChatFormatting.GOLD));
             }
 
-            tooltipAdder.accept(Component.translatable("tooltip.simple_resource_network.pattern_inputs").withStyle(ChatFormatting.GRAY));
+            tooltipAdder.accept(
+                    Component.translatable("tooltip.simple_resource_network.pattern_inputs")
+                            .withStyle(ChatFormatting.GRAY));
 
             Map<String, Integer> counts = new LinkedHashMap<>();
             for (ItemStack in : data.inputs()) {
@@ -72,12 +88,18 @@ public class CraftingPatternItem extends Item {
             }
 
             for (Map.Entry<String, Integer> entry : counts.entrySet()) {
-                tooltipAdder.accept(Component.literal("  - " + entry.getKey() + " x" + entry.getValue()).withStyle(ChatFormatting.DARK_GRAY));
+                tooltipAdder.accept(
+                        Component.literal("  - " + entry.getKey() + " x" + entry.getValue())
+                                .withStyle(ChatFormatting.DARK_GRAY));
             }
 
-            tooltipAdder.accept(Component.translatable("tooltip.simple_resource_network.pattern_clear_hint").withStyle(ChatFormatting.DARK_AQUA));
+            tooltipAdder.accept(
+                    Component.translatable("tooltip.simple_resource_network.pattern_clear_hint")
+                            .withStyle(ChatFormatting.DARK_AQUA));
         } else {
-            tooltipAdder.accept(Component.translatable("tooltip.simple_resource_network.pattern_empty").withStyle(ChatFormatting.RED));
+            tooltipAdder.accept(
+                    Component.translatable("tooltip.simple_resource_network.pattern_empty")
+                            .withStyle(ChatFormatting.RED));
         }
     }
 
@@ -92,8 +114,15 @@ public class CraftingPatternItem extends Item {
                     player.drop(blank, false);
                 }
             }
-            level.playSound(player, player.getX(), player.getY(), player.getZ(),
-                    SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.5f, 1.2f);
+            level.playSound(
+                    player,
+                    player.getX(),
+                    player.getY(),
+                    player.getZ(),
+                    SoundEvents.EXPERIENCE_ORB_PICKUP,
+                    SoundSource.PLAYERS,
+                    0.5f,
+                    1.2f);
             return net.minecraft.world.InteractionResult.SUCCESS;
         }
         return super.use(level, player, hand);

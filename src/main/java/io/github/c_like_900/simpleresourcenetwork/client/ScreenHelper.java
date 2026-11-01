@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+
 import java.lang.reflect.Field;
 
 public class ScreenHelper {
@@ -12,7 +13,8 @@ public class ScreenHelper {
             Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
             f.setAccessible(true);
             UNSAFE = (sun.misc.Unsafe) f.get(null);
-            SCREEN_IMAGE_HEIGHT_OFFSET = UNSAFE.objectFieldOffset(AbstractContainerScreen.class.getDeclaredField("imageHeight"));
+            SCREEN_IMAGE_HEIGHT_OFFSET =
+                    UNSAFE.objectFieldOffset(AbstractContainerScreen.class.getDeclaredField("imageHeight"));
         } catch (Exception e) {
             throw new RuntimeException("Failed to initialize ScreenHelper", e);
         }

@@ -9,6 +9,65 @@ repositories {
     mavenCentral()
 }
 
+// Build tooling stays separate from the mod's compile/runtime classpaths and released JAR.
+configurations {
+    javaFormatter {
+        canBeConsumed = false
+        canBeResolved = true
+        visible = false
+    }
+}
+
+dependencies {
+    javaFormatter('com.google.googlejavaformat:google-java-format:1.37.0:all-deps') {
+        transitive = false
+    }
+}
+
+// Include opt-in smoke-test sources even when their source sets are not enabled for this build.
+def formattedJavaSources = fileTree('src') {
+    include '**/*.java'
+    exclude 'generated/**'
+}
+def formatterOptions = ['--aosp', '--max-line-length', '120']
+// JavaExec runs the main class directly, so it does not apply the JAR's Add-Exports manifest.
+def formatterJvmArgs = ['api', 'code', 'file', 'parser', 'tree', 'util'].collect { compilerPackage ->
+    "--add-exports=jdk.compiler/com.sun.tools.javac.${compilerPackage}=ALL-UNNAMED"
+}
+tasks.register('formatJava', JavaExec) {
+    group = 'formatting'
+    description = 'Formats all handwritten Java sources using the project style.'
+    classpath = configurations.javaFormatter
+    mainClass = 'com.google.googlejavaformat.java.Main'
+    jvmArgs formatterJvmArgs
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    inputs.files(formattedJavaSources)
+    doFirst {
+        formattedJavaSources.files.each { source ->
+            source.setText(source.getText('UTF-8').replace('\r\n', '\n').replace('\r', '\n'), 'UTF-8')
+        }
+        setArgs(formatterOptions + ['--replace'] + formattedJavaSources.files.sort().collect { it.absolutePath })
+    }
+}
+tasks.register('checkJavaFormat', JavaExec) {
+    group = 'verification'
+    description = 'Fails if handwritten Java sources need formatting; does not modify files.'
+    classpath = configurations.javaFormatter
+    mainClass = 'com.google.googlejavaformat.java.Main'
+    jvmArgs formatterJvmArgs
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    inputs.files(formattedJavaSources)
+    doFirst {
+        def nonLfSource = formattedJavaSources.files.find { source -> source.getText('UTF-8').contains('\r') }
+        if (nonLfSource != null) {
+            throw new GradleException("Use LF line endings: ${relativePath(nonLfSource)}; run formatJava")
+        }
+        setArgs(formatterOptions + ['--dry-run', '--set-exit-if-changed']
+                + formattedJavaSources.files.sort().collect { it.absolutePath })
+    }
+}
+tasks.named('check') { dependsOn tasks.named('checkJavaFormat') }
+
 base {
     archivesName = mod_id
 }
@@ -40,7 +99,11 @@ neoForge {
         }
         data {
             data()
-            programArguments.addAll '--mod', mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+            programArguments.addAll(
+                    '--mod', mod_id,
+                    '--all',
+                    '--output', file('src/generated/resources/').getAbsolutePath(),
+                    '--existing', file('src/main/resources/').getAbsolutePath())
         }
     }
 
@@ -71,7 +134,7 @@ tasks.withType(ProcessResources).configureEach {
     }
 }
 
-// Executable regression suites use the actual NeoForge transaction/codec implementation, without a test-engine dependency.
+// Regression suites use actual NeoForge transactions/codecs without a separate test-engine dependency.
 tasks.named('test') { failOnNoDiscoveredTests = false }
 def regressionMains = [
         'network.AtomicResourcePaymentTest',
@@ -118,7 +181,8 @@ if (providers.gradleProperty('srnIntegration').isPresent()) {
         doLast {
             def result = file('Temp ChatGPT/server-smoke/integration-result.txt')
             if (!result.isFile() || !result.getText('UTF-8').startsWith('PASS:')) {
-                throw new GradleException('Server integration checks failed; inspect Temp ChatGPT/server-smoke/integration-result.txt')
+                throw new GradleException(
+                        'Server integration checks failed; inspect Temp ChatGPT/server-smoke/integration-result.txt')
             }
         }
     }
@@ -135,7 +199,8 @@ if (providers.gradleProperty('srnClientIntegration').isPresent()) {
     def clientTestMod = neoForge.mods.create('srn_client_smoke') { sourceSet clientIntegration }
     neoForge.runs.client.gameDirectory.set(layout.projectDirectory.dir('Temp ChatGPT/client-smoke'))
     neoForge.runs.client.loadedMods.set([neoForge.mods.getByName(mod_id), clientTestMod])
-    neoForge.runs.client.programArguments.addAll('--quickPlaySingleplayer', 'SRN GUI Smoke', '--width', '1280', '--height', '900')
+    neoForge.runs.client.programArguments.addAll(
+            '--quickPlaySingleplayer', 'SRN GUI Smoke', '--width', '1280', '--height', '900')
     tasks.named('runClient', JavaExec) {
         dependsOn tasks.named('clientTestModClasses')
         maxHeapSize = '3G'
@@ -143,7 +208,8 @@ if (providers.gradleProperty('srnClientIntegration').isPresent()) {
         doLast {
             def result = file('Temp ChatGPT/client-smoke/client-result.txt')
             if (!result.isFile() || !result.getText('UTF-8').startsWith('PASS:')) {
-                throw new GradleException('Client checks failed; inspect Temp ChatGPT/client-smoke/client-result.txt and logs')
+                throw new GradleException(
+                        'Client checks failed; inspect Temp ChatGPT/client-smoke/client-result.txt and logs')
             }
         }
     }

@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.menu.InterfaceMenu;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -10,11 +11,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Screen for the Network Interface block.
- * Sleek industrial dark-steel design matching the rest of the mod:
- * - Row 1 (y=30): 9 Filter slots (network request configuration)
- * - Row 2 (y=63): 9 Buffer storage slots (physical items supplied by network)
- * - Player inventory & hotbar (y=96, y=154)
+ * Screen for the Network Interface block. Sleek industrial dark-steel design matching the rest of the mod: - Row 1
+ * (y=30): 9 Filter slots (network request configuration) - Row 2 (y=63): 9 Buffer storage slots (physical items
+ * supplied by network) - Player inventory & hotbar (y=96, y=154)
  */
 public class InterfaceScreen extends AbstractContainerScreen<InterfaceMenu> {
 
@@ -88,7 +87,8 @@ public class InterfaceScreen extends AbstractContainerScreen<InterfaceMenu> {
         extractor.text(this.font, Component.literal("Буфер (физический склад):"), 8, 51, 0xFFA0A0A0, false);
 
         // Inventory title
-        extractor.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFFA0A0A0, false);
+        extractor.text(
+                this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFFA0A0A0, false);
     }
 
     @Override
@@ -96,17 +96,25 @@ public class InterfaceScreen extends AbstractContainerScreen<InterfaceMenu> {
         super.extractTooltip(extractor, mouseX, mouseY);
         if (this.menu.getCarried().isEmpty() && this.hoveredSlot != null && !this.hoveredSlot.hasItem()) {
             if (this.hoveredSlot.index < 9) {
-                extractor.setTooltipForNextFrame(this.font, List.of(
-                        Component.literal("§6Слот фильтра (Заказ из сети)"),
-                        Component.literal("§7Кликните предметом из руки для задания фильтра"),
-                        Component.literal("§8ЛКМ - очистить, ПКМ - уменьшить кол-во")
-                ), Optional.empty(), mouseX, mouseY);
+                extractor.setTooltipForNextFrame(
+                        this.font,
+                        List.of(
+                                Component.literal("§6Слот фильтра (Заказ из сети)"),
+                                Component.literal("§7Кликните предметом из руки для задания фильтра"),
+                                Component.literal("§8ЛКМ - очистить, ПКМ - уменьшить кол-во")),
+                        Optional.empty(),
+                        mouseX,
+                        mouseY);
             } else if (this.hoveredSlot.index < 18) {
-                extractor.setTooltipForNextFrame(this.font, List.of(
-                        Component.literal("§bБуфер интерфейса (Физический склад)"),
-                        Component.literal("§7Сюда сеть поставляет заказанные предметы"),
-                        Component.literal("§8Внешние трубы и механизмы могут забирать отсюда")
-                ), Optional.empty(), mouseX, mouseY);
+                extractor.setTooltipForNextFrame(
+                        this.font,
+                        List.of(
+                                Component.literal("§bБуфер интерфейса (Физический склад)"),
+                                Component.literal("§7Сюда сеть поставляет заказанные предметы"),
+                                Component.literal("§8Внешние трубы и механизмы могут забирать отсюда")),
+                        Optional.empty(),
+                        mouseX,
+                        mouseY);
             }
         }
     }
