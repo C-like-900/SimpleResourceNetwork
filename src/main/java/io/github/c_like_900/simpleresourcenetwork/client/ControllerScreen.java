@@ -171,9 +171,15 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             return "Ветка завершена";
         }
         if (attributeView.affordable()) {
-            return "Улучшить до уровня " + (attributeView.level() + 1);
+            return "Улучшить до уровня "
+                    + (attributeView.level() + 1)
+                    + (isFreeUpgrade(attributeView) ? " · бесплатно" : "");
         }
         return "Не хватает ресурсов";
+    }
+
+    private boolean isFreeUpgrade(DevelopmentView view) {
+        return view != null && view.affordable() && view.costs().isEmpty() && view.level() < view.maximum();
     }
 
     @Override
@@ -521,6 +527,17 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                     NEXT_EFFECT_COLOR);
             return;
         }
+        if (isFreeUpgrade(attributeView)) {
+            drawLabel(
+                    graphics,
+                    "Творческий режим · бесплатно",
+                    CONTENT_X,
+                    COST_HEADING_Y,
+                    CONTENT_WIDTH,
+                    NEXT_EFFECT_COLOR);
+            drawLabel(graphics, "Ресурсы сети не требуются.", CONTENT_X, COST_Y, CONTENT_WIDTH, PAYMENT_HINT_COLOR);
+            return;
+        }
         drawLabel(
                 graphics,
                 "Стоимость · уровень " + (attributeView.level() + 1),
@@ -708,8 +725,10 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 lines.add(Component.literal(attributeView.availability()));
                 lines.add(
                         Component.literal(
-                                "Сервер проверит и спишет всю стоимость одной операцией. Остальные характеристики не"
-                                        + " изменятся."));
+                                isFreeUpgrade(attributeView)
+                                        ? "Сервер проверит творческий режим. Ресурсы не расходуются."
+                                        : "Сервер проверит и спишет всю стоимость одной операцией. Остальные"
+                                                + " характеристики не изменятся."));
             }
         }
         if (isInside(x, y, OUTER_PADDING, NETWORK_TOOLTIP_Y, WIDTH - 2 * OUTER_PADDING, NETWORK_TOOLTIP_HEIGHT)) {

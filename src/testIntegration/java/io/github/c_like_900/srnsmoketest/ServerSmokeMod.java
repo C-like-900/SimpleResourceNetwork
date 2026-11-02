@@ -406,6 +406,7 @@ public final class ServerSmokeMod {
         checks += TerminalDevelopmentChecks.run(level);
         checks += QuantumLinkChecks.run(level);
         checks += TerminalSettingsChecks.run(level);
+        checks += ControllerCreativeChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

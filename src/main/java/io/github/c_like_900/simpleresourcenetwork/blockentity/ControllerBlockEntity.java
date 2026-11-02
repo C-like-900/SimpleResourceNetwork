@@ -17,6 +17,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -190,9 +191,22 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     }
 
     public String purchaseDevelopment(DevelopmentAttribute branch, int expectedLevel) {
+        return purchaseDevelopment(branch, expectedLevel, null);
+    }
+
+    public String purchaseDevelopment(
+            DevelopmentAttribute branch, int expectedLevel, @Nullable ServerPlayer requester) {
         if (level == null || level.isClientSide() || level.getServer() == null || !level.getServer().isSameThread()) {
             return "Действие доступно только на сервере";
         }
+        if (requester != null
+                && (!(requester.containerMenu instanceof ControllerMenu menu)
+                        || menu.getBlockEntity() != this
+                        || !menu.stillValid(requester))) {
+            return "Откройте этот контроллер рядом с блоком";
+        }
+        // No packet flag grants free levels: only the current authoritative player mode can bypass payment.
+        boolean creative = requester != null && requester.isCreative();
         int current = getDevelopmentLevel(branch);
         if (current != expectedLevel) {
             return "Уровень уже изменился: обновите данные";
@@ -201,21 +215,23 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             return "Достигнут максимальный уровень";
         }
         ResourceNetwork net = getNetwork();
-        if (hasConflict || net == null || !net.isActive()) {
+        if (!creative && (hasConflict || net == null || !net.isActive())) {
             return "Для оплаты нужна работающая сеть";
         }
         try {
-            List<ItemStack> cost = DevelopmentConfig.cost(branch, current + 1);
             List<Integer> levels = new ArrayList<>(development.levels());
             levels.set(branch.ordinal(), current + 1);
             ControllerData upgraded = new ControllerData(levels, development.filters(), 0);
-            if (!net.consumeUpgradeCost(cost, false)) {
+            if (!creative && !net.consumeUpgradeCost(DevelopmentConfig.cost(branch, current + 1), false)) {
                 return "Недостаточно ресурсов: ничего не списано";
             }
             development = upgraded;
             energy.updateCapacity();
             setChanged();
-            return branch.label() + ": уровень " + (current + 1) + " приобретён навсегда";
+            return branch.label()
+                    + ": уровень "
+                    + (current + 1)
+                    + (creative ? " открыт бесплатно в творческом режиме" : " приобретён навсегда");
         } catch (IllegalArgumentException invalidCost) {
             return "Ошибка стоимости в серверной конфигурации";
         }

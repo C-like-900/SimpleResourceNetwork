@@ -18,7 +18,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.*;
 
-/** Server-bound management menu. Payment uses the network, so it exposes no upgrade or ghost slots. */
+/** Server-bound management menu. Survival pays from the network; creative upgrades require no resources. */
 public class ControllerMenu extends AbstractContainerMenu {
     private static final int MAX_ATTRIBUTE_LEVEL = 5;
     private static final int SNAPSHOT_INTERVAL_TICKS = 20;
@@ -75,6 +75,8 @@ public class ControllerMenu extends AbstractContainerMenu {
             return true;
         }
         return requestingPlayer == player
+                && requestingPlayer.isAlive()
+                && !requestingPlayer.isSpectator()
                 && blockEntity != null
                 && !blockEntity.isRemoved()
                 && requestingPlayer.level().getBlockEntity(blockEntity.getBlockPos()) == blockEntity
@@ -83,7 +85,9 @@ public class ControllerMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player requestingPlayer, int button) {
-        if (!(requestingPlayer instanceof ServerPlayer serverPlayer) || !stillValid(requestingPlayer)) {
+        if (!(requestingPlayer instanceof ServerPlayer serverPlayer)
+                || requestingPlayer.containerMenu != this
+                || !stillValid(requestingPlayer)) {
             return false;
         }
         if (button == FILTERS_BUTTON) {
@@ -98,7 +102,7 @@ public class ControllerMenu extends AbstractContainerMenu {
         if (feature >= DevelopmentAttribute.COUNT || expectedLevel > MAX_ATTRIBUTE_LEVEL) {
             return false;
         }
-        message = blockEntity.purchaseDevelopment(DevelopmentAttribute.values()[feature], expectedLevel);
+        message = blockEntity.purchaseDevelopment(DevelopmentAttribute.values()[feature], expectedLevel, serverPlayer);
         sendSnapshot(serverPlayer);
         return true;
     }
@@ -125,20 +129,27 @@ public class ControllerMenu extends AbstractContainerMenu {
             String next = "Максимальный уровень";
             if (level < maximum) {
                 next = DevelopmentConfig.describe(attribute, level + 1);
-                try {
-                    List<ItemStack> price = DevelopmentConfig.cost(attribute, level + 1);
-                    for (ItemStack item : price) {
-                        costs.add(
-                                new DevelopmentView.Cost(
-                                        item, item.getCount(), net != null ? net.getUpgradeResourceCount(item) : 0));
+                if (target.isCreative()) {
+                    affordable = true;
+                    availability = "Творческий режим: ресурсы не расходуются";
+                } else {
+                    try {
+                        List<ItemStack> price = DevelopmentConfig.cost(attribute, level + 1);
+                        for (ItemStack item : price) {
+                            costs.add(
+                                    new DevelopmentView.Cost(
+                                            item,
+                                            item.getCount(),
+                                            net != null ? net.getUpgradeResourceCount(item) : 0));
+                        }
+                        affordable = net != null && !blockEntity.hasConflict() && net.consumeUpgradeCost(price, true);
+                        availability =
+                                net == null || !net.isActive()
+                                        ? "Для оплаты нужна работающая сеть"
+                                        : affordable ? "Ресурсов хватает" : "Недостаточно ресурсов";
+                    } catch (IllegalArgumentException invalidCost) {
+                        availability = "Ошибка стоимости в конфигурации";
                     }
-                    affordable = net != null && !blockEntity.hasConflict() && net.consumeUpgradeCost(price, true);
-                    availability =
-                            net == null || !net.isActive()
-                                    ? "Для оплаты нужна работающая сеть"
-                                    : affordable ? "Ресурсов хватает" : "Недостаточно ресурсов";
-                } catch (IllegalArgumentException invalidCost) {
-                    availability = "Ошибка стоимости в конфигурации";
                 }
             }
             views.add(
