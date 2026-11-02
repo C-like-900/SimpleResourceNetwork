@@ -13,17 +13,23 @@ import io.github.c_like_900.simpleresourcenetwork.terminal.QuantumRule;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalConfig;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalFeature;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalItemOwnership;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalUpgrade;
+import io.github.c_like_900.simpleresourcenetwork.terminal.menu.TerminalSettingsMenu;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
@@ -31,6 +37,7 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /** Real player/network transfers verify item conservation, ordinary stack sizes, ownership and shared transactions. */
 final class QuantumLinkChecks {
@@ -50,6 +57,8 @@ final class QuantumLinkChecks {
         suite.authorizationAndCarriers();
         suite.transferAndConflicts();
         suite.atomicRollback();
+        suite.actualPlayerTickLifecycle();
+        suite.diagnostics();
         return suite.checks;
     }
 
@@ -334,6 +343,206 @@ final class QuantumLinkChecks {
                 "later destination failure restores the earlier accepted item and leaves the player's source"
                         + " untouched");
         network.removeNode(broken);
+    }
+
+    private void actualPlayerTickLifecycle() {
+        ItemStack terminal = install(new QuantumRule(3, iron(), QuantumRule.SUPPLY, 8, true));
+        fixture.stock(List.of(new ItemStack(Items.IRON_INGOT, 32)));
+        int interval = TerminalConfig.intervalTicks();
+        int energy = fixture.controller.getEnergyStorage().getEnergyStored();
+        int[] posted = {0, -1};
+        Consumer<PlayerTickEvent.Post> probe =
+                event -> {
+                    if (event.getEntity() == fixture.player) {
+                        posted[0]++;
+                        posted[1] = fixture.player.tickCount;
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(probe);
+        try {
+            // Level entity ticks advance tickCount; ServerPlayer.doTick does not. Exercise both real phases.
+            // FakePlayer.tick is empty, but its inherited doTick calls Player.tick and posts PlayerTickEvent.Post.
+            if (interval > 1) {
+                fixture.player.tickCount = interval - 2;
+                tickPlayer();
+                check(
+                        posted[0] == 1
+                                && posted[1] == interval - 1
+                                && target(3).isEmpty()
+                                && fixture.controller.getEnergyStorage().getEnergyStored() == energy,
+                        "a real player post-tick is dispatched, but a tick before the configured interval moves"
+                                + " nothing");
+            }
+            fixture.player.tickCount = interval - 1;
+            int previousPosts = posted[0];
+            tickPlayer();
+            check(
+                    posted[0] == previousPosts + 1
+                            && posted[1] == interval
+                            && target(3).getCount() == 8
+                            && fixture.storage.getTotalStored() == 24,
+                    "real ServerLevel/ServerPlayer phases dispatch the registered listener and supply at the interval: "
+                            + tickDiagnostic(posted, terminal));
+            check(
+                    fixture.controller.getEnergyStorage().getEnergyStored()
+                            == energy - TerminalConfig.operationEnergy(),
+                    "the actual player tick path charges one controller operation, without a direct runPass call");
+
+            fixture.player.getInventory().setItem(TERMINAL_SLOT, ItemStack.EMPTY);
+            fixture.player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
+            fixture.player.getInventory().setItem(3, ItemStack.EMPTY);
+            var menu =
+                    new TerminalSettingsMenu(
+                            174, fixture.player.getInventory(), terminal, InteractionHand.MAIN_HAND, true);
+            fixture.player.containerMenu = menu;
+            fixture.player.tickCount = interval - 1;
+            tickPlayer();
+            check(
+                    target(3).isEmpty()
+                            && fixture.storage.getTotalStored() == 24
+                            && fixture.player.containerMenu == menu,
+                    "a real player tick pauses automation while its exact terminal settings menu remains open");
+            fixture.player.containerMenu = fixture.player.inventoryMenu;
+            fixture.player.tickCount = interval - 1;
+            tickPlayer();
+            check(
+                    target(3).getCount() == 8 && fixture.storage.getTotalStored() == 16,
+                    "closing settings resumes the same portable rule through the next real player tick");
+
+            // Exercise the active tick path after the item itself is serialized and reconstructed, not just its codec.
+            var ops = RegistryOps.create(NbtOps.INSTANCE, fixture.level.registryAccess());
+            var saved = ItemStack.CODEC.encodeStart(ops, terminal).getOrThrow();
+            ItemStack restored = ItemStack.CODEC.parse(ops, saved).getOrThrow();
+            fixture.player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            fixture.player.setItemInHand(InteractionHand.OFF_HAND, restored);
+            fixture.player.getInventory().setItem(3, ItemStack.EMPTY);
+            fixture.player.tickCount = interval - 1;
+            tickPlayer();
+            check(
+                    restored != terminal
+                            && TerminalData.get(restored).equals(TerminalData.get(terminal))
+                            && target(3).getCount() == 8
+                            && fixture.storage.getTotalStored() == 8,
+                    "a saved/reloaded terminal carried in offhand executes its persisted rules on a real post-tick");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(probe);
+        }
+    }
+
+    private void tickPlayer() {
+        fixture.level.tickNonPassenger(fixture.player);
+        fixture.player.doTick();
+    }
+
+    private String tickDiagnostic(int[] posted, ItemStack terminal) {
+        return "posts="
+                + posted[0]
+                + ", eventTick="
+                + posted[1]
+                + ", playerTick="
+                + fixture.player.tickCount
+                + ", interval="
+                + TerminalConfig.intervalTicks()
+                + ", menu="
+                + fixture.player.containerMenu.getClass().getSimpleName()
+                + ", carrier="
+                + TerminalItemOwnership.slotOf(fixture.player, terminal)
+                + ", target="
+                + target(3)
+                + ", storage="
+                + fixture.storage.getTotalStored()
+                + ", FE="
+                + fixture.controller.getEnergyStorage().getEnergyStored()
+                + ", status="
+                + QuantumLink.describe(fixture.player, terminal);
+    }
+
+    private void diagnostics() {
+        fixture.reset();
+        ItemStack terminal = fixture.terminal(TerminalData.FRESH);
+        fixture.player.getInventory().setItem(TERMINAL_SLOT, terminal);
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("откройте"),
+                "a fresh terminal explains the locked quantum level before any generic menu pause");
+        terminal.set(TerminalFeature.DATA.get(), TerminalData.FRESH.withLevel(TerminalUpgrade.QUANTUM, 1));
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("выключена"),
+                "an unlocked terminal explains its disabled master switch");
+        terminal.set(TerminalFeature.DATA.get(), TerminalData.get(terminal).withEnabled(true));
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("правило"),
+                "an enabled terminal with no rules explains that it needs a saved rule");
+
+        terminal = install(new QuantumRule(0, iron(), QuantumRule.SUPPLY, 8, true));
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("точного образца"),
+                "empty storage explains missing exact supply stock");
+        ItemStack named = new ItemStack(Items.IRON_INGOT, 16);
+        named.set(DataComponents.CUSTOM_NAME, Component.literal("Not the plain sample"));
+        fixture.stock(List.of(named));
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("точного образца"),
+                "diagnostics do not misreport a different named component variant as available plain stock");
+        fixture.stock(List.of(new ItemStack(Items.IRON_INGOT, 32)));
+        fixture.player.getInventory().setItem(0, new ItemStack(Items.DIRT));
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("не совпадает"),
+                "a mismatching destination item explains why supply does not replace the slot");
+        fixture.player.getInventory().setItem(0, ItemStack.EMPTY);
+        fixture.controller.getEnergyStorage().setEnergyDirectly(Math.max(0, TerminalConfig.operationEnergy() - 1));
+        if (TerminalConfig.operationEnergy() > 0) {
+            check(
+                    QuantumLink.describe(fixture.player, terminal).contains("энергии контроллера"),
+                    "the FE failure identifies controller energy rather than terminal item energy");
+        }
+        fixture.controller.getEnergyStorage().setEnergyDirectly(50_000);
+        fixture.player.inventoryMenu.setCarried(new ItemStack(Items.DIRT));
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("курсоре"),
+                "a cursor stack explains the pause without a speculative transfer");
+        fixture.player.inventoryMenu.setCarried(ItemStack.EMPTY);
+        fixture.player.containerMenu =
+                new net.minecraft.world.inventory.ChestMenu(
+                        net.minecraft.world.inventory.MenuType.GENERIC_9x3,
+                        175,
+                        fixture.player.getInventory(),
+                        new net.minecraft.world.SimpleContainer(27),
+                        3);
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("закройте меню"),
+                "an open menu explicitly explains when automatic transfers resume");
+        fixture.player.containerMenu = fixture.player.inventoryMenu;
+
+        var originalData = TerminalData.get(terminal);
+        int energy = fixture.controller.getEnergyStorage().getEnergyStored();
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("Готово")
+                        && TerminalData.get(terminal) == originalData
+                        && target(0).isEmpty()
+                        && fixture.storage.getTotalStored() == 32
+                        && fixture.controller.getEnergyStorage().getEnergyStored() == energy,
+                "a ready status is read-only: exact data identity, items and controller FE remain unchanged");
+        fixture.player.setPos(fixture.pos.getX() + 1_000, fixture.pos.getY(), fixture.pos.getZ());
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("радиуса"),
+                "out-of-range automation explains wireless distance");
+        fixture.player.setPos(fixture.pos.getX(), fixture.pos.getY(), fixture.pos.getZ());
+        fixture.controller.getNetwork().setActive(false);
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("неактивна"),
+                "an inactive network gives its own reason");
+        fixture.controller.getNetwork().setActive(true);
+        terminal.remove(ModDataComponents.NETWORK_LINK.get());
+        check(
+                QuantumLink.describe(fixture.player, terminal).contains("привяжите"),
+                "an unbound terminal explains the missing controller binding");
+
+        ItemStack legacy = new ItemStack(ModItems.WIRELESS_TERMINAL.get());
+        fixture.player.getInventory().setItem(5, legacy);
+        QuantumLink.describe(fixture.player, legacy);
+        check(
+                !legacy.has(TerminalFeature.DATA.get()),
+                "reading status never writes the compatibility component onto an owned legacy terminal");
     }
 
     private final class FaultNode implements IStorageNode {

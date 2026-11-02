@@ -53,6 +53,7 @@ final class TerminalSettingsChecks {
         suite.snapshotCodec();
         suite.exhaustedRevision();
         suite.payloadBudgets();
+        suite.configureAndRunFromMenu();
         suite.fixture.player.containerMenu = suite.fixture.player.inventoryMenu;
         return suite.checks;
     }
@@ -341,8 +342,10 @@ final class TerminalSettingsChecks {
                             && restored.bound()
                             && restored.accessible()
                             && restored.request() == 17
-                            && restored.quotes().size() == 4,
-                    "opening snapshot includes immediate item state, binding and four bounded" + " server quotes");
+                            && restored.quotes().size() == 6
+                            && !restored.quantumStatus().isEmpty()
+                            && restored.freeUpgrades() == state.freeUpgrades(),
+                    "opening snapshot includes item state, diagnostic status and all six branch stage quotes");
             var crafting = restored.quotes().getFirst();
             check(
                     crafting.costs().size() == 2 && crafting.costs().get(1).available() == 8,
@@ -350,6 +353,23 @@ final class TerminalSettingsChecks {
         } finally {
             buffer.release();
         }
+        reset(false, 1);
+        fixture.player.getInventory().setItem(12, new ItemStack(Items.CRAFTING_TABLE));
+        fixture.player.getInventory().setItem(13, new ItemStack(Items.IRON_INGOT, 8));
+        var offline = TerminalSettingsMenu.snapshot(fixture.player, terminal, menu.containerId, 0, true, "");
+        check(
+                !offline.accessible()
+                        && offline.quotes().getFirst().costs().stream()
+                                .allMatch(cost -> cost.available() >= cost.needed()),
+                "offline settings quote includes server inventory materials without requiring a network");
+        check(
+                offline.quotes().stream()
+                        .anyMatch(
+                                quote ->
+                                        quote.upgrade() == TerminalUpgrade.QUANTUM.ordinal()
+                                                && quote.nextLevel() == 3
+                                                && !quote.costs().isEmpty()),
+                "future quantum stages expose their actual configured cost before they are unlocked");
     }
 
     private void exhaustedRevision() {
@@ -411,6 +431,43 @@ final class TerminalSettingsChecks {
                         && TerminalData.get(terminal) == oversized
                         && oversized.rules().size() == 1,
                 "oversized legacy/admin settings fail the opening budget without truncating stored rules");
+    }
+
+    private void configureAndRunFromMenu() {
+        reset(true, 0);
+        fixture.player.getInventory().setItem(12, new ItemStack(Items.COBBLESTONE));
+        int paymentSlot = 13;
+        for (ItemStack cost : TerminalConfig.cost(TerminalUpgrade.QUANTUM, 1)) {
+            fixture.player.getInventory().setItem(paymentSlot++, cost.copy());
+        }
+        fixture.stock(List.of(new ItemStack(Items.COBBLESTONE, 64)));
+        apply(TerminalActionPayload.BUY, TerminalUpgrade.QUANTUM.ordinal(), 0, 0, 0, 0, false);
+        check(
+                menu.getState().accepted() && menu.getData().ruleCapacity() == 1,
+                "fresh terminal opens its first quantum level through a real menu purchase paid from inventory");
+        apply(TerminalActionPayload.SAVE_RULE, 0, 4, QuantumRule.SUPPLY, 16, 12, true);
+        apply(TerminalActionPayload.GLOBAL, 0, 0, 0, 0, 0, true);
+        check(
+                menu.getData().quantumEnabled()
+                        && menu.getData().rules().size() == 1
+                        && menu.getState().quantumStatus().contains("закройте"),
+                "configured menu reports the exact remaining pause instead of silently doing nothing");
+        fixture.player.containerMenu = fixture.player.inventoryMenu;
+        fixture.player.tickCount = TerminalConfig.intervalTicks() - 1;
+        int energy = fixture.controller.getEnergyStorage().getEnergyStored();
+        fixture.level.tickNonPassenger(fixture.player);
+        fixture.player.doTick();
+        check(
+                fixture.player.getInventory().getItem(4).is(Items.COBBLESTONE)
+                        && fixture.player.getInventory().getItem(4).getCount() == 16
+                        && fixture.storage.getTotalStored() == 48
+                        && fixture.controller.getEnergyStorage().getEnergyStored()
+                                == energy - TerminalConfig.operationEnergy(),
+                "menu purchase, rule save, enable and close lead to a real event-driven quantum delivery");
+        check(
+                fixture.player.getInventory().getItem(12).getCount() == 1
+                        && fixture.player.getMainHandItem() == terminal,
+                "the sample and upgraded terminal remain intact after the full configuration workflow");
     }
 
     private static final class TestMenu extends TerminalSettingsMenu {

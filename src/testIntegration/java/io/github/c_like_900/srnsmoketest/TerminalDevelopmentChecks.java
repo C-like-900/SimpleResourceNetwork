@@ -10,6 +10,7 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+import io.github.c_like_900.simpleresourcenetwork.network.UpgradeResourcePayment;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageData;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
@@ -55,6 +56,8 @@ final class TerminalDevelopmentChecks {
         suite.legacyAndFresh();
         suite.codecsAndValidation();
         suite.purchases();
+        suite.inventoryPayments();
+        suite.creativePurchases();
         suite.purchaseAuthorization();
         return suite.checks;
     }
@@ -225,6 +228,120 @@ final class TerminalDevelopmentChecks {
                         && fixture.storage.getTotalStored() == 9
                         && TerminalData.get(terminal).equals(TerminalData.FRESH),
                 "offline network does not consume or unlock anything");
+    }
+
+    private void inventoryPayments() {
+        fixture.reset();
+        ItemStack terminal = fixture.terminal(TerminalData.FRESH);
+        terminal.remove(ModDataComponents.NETWORK_LINK.get());
+        fixture.player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
+        fixture.controller.getNetwork().setActive(false);
+        fixture.player.getInventory().setItem(9, new ItemStack(Items.CRAFTING_TABLE));
+        fixture.player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.IRON_INGOT, 8));
+        check(
+                UpgradeResourcePayment.countInventory(fixture.player, ItemResource.of(Items.IRON_INGOT)) == 8
+                        && UpgradeResourcePayment.canAfford(
+                                TerminalConfig.cost(TerminalUpgrade.CRAFTING, 1), null, fixture.player)
+                        && fixture.player.getOffhandItem().getCount() == 8,
+                "inventory quote includes offhand and simulation retains every resource");
+        check(
+                TerminalDevelopment.purchase(fixture.player, terminal, TerminalUpgrade.CRAFTING, 0, 0).success()
+                        && TerminalData.get(terminal).canCraft()
+                        && fixture.player.getInventory().getItem(9).isEmpty()
+                        && fixture.player.getOffhandItem().isEmpty()
+                        && fixture.player.getMainHandItem() == terminal,
+                "unbound offline terminal pays from main inventory and offhand without replacing its carrier");
+
+        fixture.reset();
+        terminal = fixture.terminal(TerminalData.FRESH);
+        fixture.player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
+        fixture.stock(List.of(new ItemStack(Items.CRAFTING_TABLE), new ItemStack(Items.IRON_INGOT, 3)));
+        fixture.player.getInventory().setItem(9, new ItemStack(Items.CRAFTING_TABLE));
+        fixture.player.getInventory().setItem(10, new ItemStack(Items.IRON_INGOT, 8));
+        check(
+                UpgradeResourcePayment.countAvailable(
+                                fixture.controller.getNetwork(), fixture.player, ItemResource.of(Items.IRON_INGOT))
+                        == 11,
+                "combined quote includes exact network and inventory amounts");
+        check(
+                TerminalDevelopment.purchase(fixture.player, terminal, TerminalUpgrade.CRAFTING, 0, 0).success()
+                        && fixture.storage.getTotalStored() == 0
+                        && fixture.player.getInventory().getItem(9).getCount() == 1
+                        && fixture.player.getInventory().getItem(10).getCount() == 3,
+                "mixed payment drains network first and only the remaining inventory cost");
+
+        fixture.reset();
+        terminal = fixture.terminal(TerminalData.FRESH);
+        fixture.player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
+        fixture.stock(List.of(new ItemStack(Items.CRAFTING_TABLE), new ItemStack(Items.IRON_INGOT, 3)));
+        fixture.player.getInventory().setItem(9, new ItemStack(Items.IRON_INGOT, 4));
+        check(
+                !TerminalDevelopment.purchase(fixture.player, terminal, TerminalUpgrade.CRAFTING, 0, 0).success()
+                        && fixture.storage.getTotalStored() == 4
+                        && fixture.player.getInventory().getItem(9).getCount() == 4
+                        && TerminalData.get(terminal).equals(TerminalData.FRESH),
+                "late shortage restores both network and inventory after tentative debits");
+        ItemStack named = new ItemStack(Items.IRON_INGOT);
+        named.set(DataComponents.CUSTOM_NAME, Component.literal("Keep my named material"));
+        fixture.player.getInventory().setItem(10, named);
+        check(
+                !TerminalDevelopment.purchase(fixture.player, terminal, TerminalUpgrade.CRAFTING, 0, 0).success()
+                        && fixture.player.getInventory().getItem(10) == named
+                        && fixture.storage.getTotalStored() == 4,
+                "different inventory components cannot silently satisfy the missing plain ingredient");
+        check(
+                UpgradeResourcePayment.countInventory(fixture.player, ItemResource.of(terminal)) == 0,
+                "wireless carriers are excluded from all upgrade material inventory sources");
+    }
+
+    private void creativePurchases() {
+        fixture.reset();
+        ItemStack terminal = fixture.terminal(TerminalData.FRESH);
+        terminal.remove(ModDataComponents.NETWORK_LINK.get());
+        fixture.player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
+        fixture.player.setGameMode(GameType.CREATIVE);
+        fixture.controller.getNetwork().setActive(false);
+        fixture.player.getInventory().setItem(9, new ItemStack(Items.DIAMOND, 5));
+        check(
+                TerminalDevelopment.purchase(fixture.player, terminal, TerminalUpgrade.CRAFTING, 0, 0).success()
+                        && fixture.player.getInventory().getItem(9).getCount() == 5,
+                "actual server creative mode unlocks an offline terminal without materials");
+        check(
+                !TerminalDevelopment.purchase(fixture.player, terminal, TerminalUpgrade.CRAFTING, 0, 0).success(),
+                "creative requests still reject stale levels");
+        int maximum = TerminalConfig.maxLevel(TerminalUpgrade.CRAFTING);
+        for (int current = 1; current < maximum; current++) {
+            check(
+                    TerminalDevelopment.purchase(
+                                    fixture.player,
+                                    terminal,
+                                    TerminalUpgrade.CRAFTING,
+                                    current,
+                                    TerminalData.get(terminal).revision())
+                            .success(),
+                    "creative mode may reach every configured level");
+        }
+        check(
+                !TerminalDevelopment.purchase(
+                                fixture.player,
+                                terminal,
+                                TerminalUpgrade.CRAFTING,
+                                maximum,
+                                TerminalData.get(terminal).revision())
+                        .success(),
+                "creative mode still respects the configured maximum");
+        fixture.player.setGameMode(GameType.SURVIVAL);
+        check(
+                !TerminalDevelopment.purchase(
+                                        fixture.player,
+                                        terminal,
+                                        TerminalUpgrade.PATTERNS,
+                                        0,
+                                        TerminalData.get(terminal).revision())
+                                .success()
+                        && !TerminalData.get(terminal).canPatterns()
+                        && fixture.player.getInventory().getItem(9).getCount() == 5,
+                "switching to survival removes free purchase authority and retains unrelated inventory");
     }
 }
 

@@ -11,6 +11,7 @@ import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.network.UpgradeResourcePayment;
 import io.github.c_like_900.simpleresourcenetwork.progression.*;
 
 import net.minecraft.core.BlockPos;
@@ -29,6 +30,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.transfer.energy.SimpleEnergyHandler;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 import org.jetbrains.annotations.Nullable;
@@ -196,13 +198,15 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
 
     public String purchaseDevelopment(
             DevelopmentAttribute branch, int expectedLevel, @Nullable ServerPlayer requester) {
-        if (level == null || level.isClientSide() || level.getServer() == null || !level.getServer().isSameThread()) {
+        if (level == null
+                || level.isClientSide()
+                || level.getServer() == null
+                || !level.getServer().isSameThread()
+                || branch == null
+                || Transaction.getLifecycle() != Transaction.Lifecycle.NONE) {
             return "Действие доступно только на сервере";
         }
-        if (requester != null
-                && (!(requester.containerMenu instanceof ControllerMenu menu)
-                        || menu.getBlockEntity() != this
-                        || !menu.stillValid(requester))) {
+        if (!purchaseAuthorized(requester)) {
             return "Откройте этот контроллер рядом с блоком";
         }
         // No packet flag grants free levels: only the current authoritative player mode can bypass payment.
@@ -215,25 +219,82 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             return "Достигнут максимальный уровень";
         }
         ResourceNetwork net = getNetwork();
-        if (!creative && (hasConflict || net == null || !net.isActive())) {
+        ResourceNetwork paymentNetwork = hasConflict || net == null || !net.isActive() ? null : net;
+        if (requester == null && paymentNetwork == null) {
             return "Для оплаты нужна работающая сеть";
         }
+        ControllerData previous = development;
+        final ControllerData upgraded;
+        final List<ItemStack> costs;
         try {
             List<Integer> levels = new ArrayList<>(development.levels());
             levels.set(branch.ordinal(), current + 1);
-            ControllerData upgraded = new ControllerData(levels, development.filters(), 0);
-            if (!creative && !net.consumeUpgradeCost(DevelopmentConfig.cost(branch, current + 1), false)) {
-                return "Недостаточно ресурсов: ничего не списано";
-            }
-            development = upgraded;
-            energy.updateCapacity();
-            setChanged();
-            return branch.label()
-                    + ": уровень "
-                    + (current + 1)
-                    + (creative ? " открыт бесплатно в творческом режиме" : " приобретён навсегда");
-        } catch (IllegalArgumentException invalidCost) {
+            upgraded = new ControllerData(levels, development.filters(), 0);
+            costs = creative ? List.of() : DevelopmentConfig.cost(branch, current + 1);
+        } catch (IllegalArgumentException | ArithmeticException invalidCost) {
             return "Ошибка стоимости в серверной конфигурации";
+        }
+        try (Transaction transaction = Transaction.openRoot()) {
+            try {
+                if (!creative && !UpgradeResourcePayment.consume(costs, paymentNetwork, requester, transaction)) {
+                    return "В инвентаре и доступной сети недостаточно ресурсов: ничего не списано";
+                }
+                if (!purchaseAuthorized(requester)
+                        || development != previous
+                        || requester != null && requester.isCreative() != creative
+                        || getPaymentNetwork() != paymentNetwork) {
+                    return "Контроллер или доступ изменились: ничего не списано";
+                }
+                var journal = new DevelopmentSnapshotJournal();
+                journal.updateSnapshots(transaction);
+                development = upgraded;
+                if (!purchaseAuthorized(requester)
+                        || development != upgraded
+                        || requester != null && requester.isCreative() != creative
+                        || getPaymentNetwork() != paymentNetwork) {
+                    return "Контроллер или доступ изменились: ничего не списано";
+                }
+            } catch (RuntimeException unavailable) {
+                return "Ресурсы инвентаря или сети сейчас недоступны: ничего не списано";
+            }
+            // Commit callbacks cannot be reclassified as a normal unpaid failure after the debit committed.
+            transaction.commit();
+        }
+        energy.updateCapacity();
+        setChanged();
+        if (requester != null) {
+            requester.getInventory().setChanged();
+            requester.containerMenu.broadcastChanges();
+        }
+        return branch.label()
+                + ": уровень "
+                + (current + 1)
+                + (creative ? " открыт бесплатно в творческом режиме" : " приобретён навсегда");
+    }
+
+    private boolean purchaseAuthorized(@Nullable ServerPlayer requester) {
+        return !isRemoved()
+                && (requester == null
+                        || requester.containerMenu instanceof ControllerMenu menu
+                                && menu.getBlockEntity() == this
+                                && menu.stillValid(requester));
+    }
+
+    @Nullable
+    private ResourceNetwork getPaymentNetwork() {
+        ResourceNetwork net = getNetwork();
+        return hasConflict || net == null || !net.isActive() ? null : net;
+    }
+
+    private final class DevelopmentSnapshotJournal extends SnapshotJournal<ControllerData> {
+        @Override
+        protected ControllerData createSnapshot() {
+            return development;
+        }
+
+        @Override
+        protected void revertToSnapshot(ControllerData previous) {
+            development = previous;
         }
     }
 

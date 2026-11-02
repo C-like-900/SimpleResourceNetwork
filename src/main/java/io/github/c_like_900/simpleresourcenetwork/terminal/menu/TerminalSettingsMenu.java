@@ -4,7 +4,9 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData;
 import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.network.UpgradeResourcePayment;
 import io.github.c_like_900.simpleresourcenetwork.network.WirelessBlockPick;
+import io.github.c_like_900.simpleresourcenetwork.terminal.QuantumLink;
 import io.github.c_like_900.simpleresourcenetwork.terminal.QuantumRule;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalConfig;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
@@ -14,6 +16,7 @@ import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalItemOwnership
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalUpgrade;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
@@ -95,29 +98,30 @@ public class TerminalSettingsMenu extends AbstractContainerMenu {
         ResourceNetwork network = WirelessBlockPick.accessibleNetwork(player, terminal);
         List<TerminalSnapshotPayload.Quote> quotes = new ArrayList<>();
         for (TerminalUpgrade upgrade : TerminalUpgrade.values()) {
-            int nextLevel = data.level(upgrade) + 1;
-            if (nextLevel > upgrade.maxLevel()) {
-                continue;
-            }
-            List<TerminalSnapshotPayload.Cost> costs = new ArrayList<>();
-            try {
-                Map<ItemResource, Integer> requirements = new LinkedHashMap<>();
-                for (ItemStack cost : TerminalConfig.cost(upgrade, nextLevel)) {
-                    requirements.merge(ItemResource.of(cost), cost.getCount(), Math::addExact);
+            for (int targetLevel = 1; targetLevel <= upgrade.maxLevel(); targetLevel++) {
+                List<TerminalSnapshotPayload.Cost> costs = new ArrayList<>();
+                if (!player.isCreative()) {
+                    try {
+                        Map<ItemResource, Integer> requirements = new LinkedHashMap<>();
+                        for (ItemStack cost : TerminalConfig.cost(upgrade, targetLevel)) {
+                            requirements.merge(ItemResource.of(cost), cost.getCount(), Math::addExact);
+                        }
+                        for (var requirement : requirements.entrySet()) {
+                            ItemStack sample = requirement.getKey().toStack();
+                            costs.add(
+                                    new TerminalSnapshotPayload.Cost(
+                                            sample,
+                                            requirement.getValue(),
+                                            UpgradeResourcePayment.countAvailable(
+                                                    network, player, requirement.getKey())));
+                        }
+                    } catch (IllegalArgumentException invalidConfig) {
+                        // A broken server quote disables its button while offline settings remain usable.
+                        costs.clear();
+                    }
                 }
-                for (var requirement : requirements.entrySet()) {
-                    ItemStack sample = requirement.getKey().toStack();
-                    costs.add(
-                            new TerminalSnapshotPayload.Cost(
-                                    sample,
-                                    requirement.getValue(),
-                                    network == null ? 0 : network.getUpgradeResourceCount(sample)));
-                }
-            } catch (IllegalArgumentException invalidConfig) {
-                // A broken server quote disables its button while offline settings remain usable.
-                costs.clear();
+                quotes.add(new TerminalSnapshotPayload.Quote(upgrade.ordinal(), targetLevel, List.copyOf(costs)));
             }
-            quotes.add(new TerminalSnapshotPayload.Quote(upgrade.ordinal(), nextLevel, List.copyOf(costs)));
         }
         return new TerminalSnapshotPayload(
                 containerId,
@@ -126,8 +130,10 @@ public class TerminalSettingsMenu extends AbstractContainerMenu {
                 data,
                 terminal.has(ModDataComponents.NETWORK_LINK.get()),
                 network != null,
+                player.isCreative(),
                 List.copyOf(quotes),
-                message);
+                message,
+                QuantumLink.describe(player, terminal));
     }
 
     @Override
@@ -156,14 +162,29 @@ public class TerminalSettingsMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int button) {
-        if (button != RESOURCES_BUTTON
-                || !(player instanceof ServerPlayer serverPlayer)
-                || player.containerMenu != this
-                || !stillValid(player)
-                || WirelessBlockPick.accessibleNetwork(serverPlayer, terminal) == null) {
+        if (!(player instanceof ServerPlayer serverPlayer) || player.containerMenu != this || !stillValid(player)) {
             return false;
         }
-        ((WirelessTerminalItem) terminal.getItem()).openTerminal(serverPlayer, terminal, hand);
+        int mode = button == RESOURCES_BUTTON ? 0 : button - 100;
+        if (mode < 0 || mode > 4 || (mode == 1 && !getData().canPatterns()) || (mode == 2 && !getData().canJobs())) {
+            return false;
+        }
+        if (mode >= 3) {
+            TerminalMenus.open(serverPlayer, terminal, hand, mode == 4);
+            return true;
+        }
+        var item = (WirelessTerminalItem) terminal.getItem();
+        if (mode == 0) {
+            item.openTerminal(serverPlayer, terminal, hand);
+            return true;
+        }
+        var network = WirelessBlockPick.accessibleNetwork(serverPlayer, terminal);
+        if (network == null
+                || network.getController() == null
+                || !(network.getController().getLevel() instanceof ServerLevel level)) {
+            return false;
+        }
+        item.openMode(serverPlayer, terminal, level, network.getControllerPos(), mode);
         return true;
     }
 
@@ -184,6 +205,8 @@ public class TerminalSettingsMenu extends AbstractContainerMenu {
         if (!first.data().equals(second.data())
                 || first.bound() != second.bound()
                 || first.accessible() != second.accessible()
+                || first.freeUpgrades() != second.freeUpgrades()
+                || !first.quantumStatus().equals(second.quantumStatus())
                 || first.quotes().size() != second.quotes().size()) {
             return false;
         }

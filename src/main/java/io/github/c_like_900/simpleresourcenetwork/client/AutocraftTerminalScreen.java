@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
+import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CancelCraftPayload;
@@ -120,19 +121,24 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
     }
 
     public AutocraftTerminalScreen(AutocraftTerminalMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, Component.literal("Монитор автокрафта"), SCREEN_WIDTH, SCREEN_HEIGHT);
+        super(
+                menu,
+                playerInventory,
+                Component.literal("Монитор автокрафта"),
+                SCREEN_WIDTH,
+                SCREEN_HEIGHT + (menu.isWireless() ? WirelessTerminalTabs.FOOTER_HEIGHT : 0));
     }
 
     @Override
     protected void init() {
-        ScreenHelper.setImageHeight(this, SCREEN_HEIGHT);
+        ScreenHelper.setImageHeight(this, SCREEN_HEIGHT + (menu.isWireless() ? WirelessTerminalTabs.FOOTER_HEIGHT : 0));
         super.init();
         if (menu.isWireless()) {
-            io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs.add(
+            WirelessTerminalTabs.add(
                     b -> addRenderableWidget(b),
                     menu.containerId,
-                    leftPos + imageWidth + 2,
-                    topPos + 4,
+                    leftPos + 8,
+                    topPos + SCREEN_HEIGHT + 1,
                     2,
                     menu.getTerminalData());
         }

@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEnt
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.network.UpgradeResourcePayment;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnapshotPayload;
 import io.github.c_like_900.simpleresourcenetwork.progression.*;
 
@@ -15,10 +16,11 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 import java.util.*;
 
-/** Server-bound management menu. Survival pays from the network; creative upgrades require no resources. */
+/** Survival pays from available network storage and player inventory; creative requires no resources. */
 public class ControllerMenu extends AbstractContainerMenu {
     private static final int MAX_ATTRIBUTE_LEVEL = 5;
     private static final int SNAPSHOT_INTERVAL_TICKS = 20;
@@ -119,6 +121,7 @@ public class ControllerMenu extends AbstractContainerMenu {
 
     private void sendSnapshot(ServerPlayer target) {
         ResourceNetwork net = blockEntity.getNetwork();
+        ResourceNetwork paymentNetwork = blockEntity.hasConflict() || net == null || !net.isActive() ? null : net;
         List<DevelopmentView> views = new ArrayList<>();
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
             int level = blockEntity.getDevelopmentLevel(attribute);
@@ -140,13 +143,16 @@ public class ControllerMenu extends AbstractContainerMenu {
                                     new DevelopmentView.Cost(
                                             item,
                                             item.getCount(),
-                                            net != null ? net.getUpgradeResourceCount(item) : 0));
+                                            UpgradeResourcePayment.countAvailable(
+                                                    paymentNetwork, target, ItemResource.of(item))));
                         }
-                        affordable = net != null && !blockEntity.hasConflict() && net.consumeUpgradeCost(price, true);
+                        affordable = UpgradeResourcePayment.canAfford(price, paymentNetwork, target);
                         availability =
-                                net == null || !net.isActive()
-                                        ? "Для оплаты нужна работающая сеть"
-                                        : affordable ? "Ресурсов хватает" : "Недостаточно ресурсов";
+                                affordable
+                                        ? paymentNetwork == null
+                                                ? "Ресурсов инвентаря хватает"
+                                                : "Ресурсов сети и инвентаря хватает"
+                                        : "Недостаточно ресурсов в инвентаре и доступной сети";
                     } catch (IllegalArgumentException invalidCost) {
                         availability = "Ошибка стоимости в конфигурации";
                     }

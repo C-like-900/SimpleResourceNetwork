@@ -14,6 +14,8 @@ import java.util.function.Consumer;
 
 /** The server owns mode transitions; opening data makes locked modes visible immediately. */
 public final class WirelessTerminalTabs {
+    public static final int FOOTER_HEIGHT = 24;
+
     private WirelessTerminalTabs() {}
 
     public static void add(
@@ -31,8 +33,8 @@ public final class WirelessTerminalTabs {
             final int mode = i;
             var button =
                     new DarkButton(
-                            x,
-                            y + i * 23,
+                            x + i * 23,
+                            y,
                             20,
                             21,
                             Component.empty(),

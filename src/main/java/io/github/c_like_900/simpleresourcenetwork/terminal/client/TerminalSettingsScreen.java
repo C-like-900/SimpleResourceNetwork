@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.terminal.client;
 
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
+import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
 import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
 import io.github.c_like_900.simpleresourcenetwork.terminal.QuantumRule;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
@@ -37,6 +38,16 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
     private static final int GRID_X = 14;
     private static final int GRID_Y = 84;
     private static final int SLOT_SIZE = 18;
+    private static final int BRANCH_X = 8;
+    private static final int BRANCH_Y = 64;
+    private static final int BRANCH_WIDTH = 112;
+    private static final int BRANCH_HEIGHT = 31;
+    private static final int BRANCH_STEP = 34;
+    private static final int PATH_X = 126;
+    private static final int PATH_WIDTH = 250;
+    private static final int NODE_Y = 87;
+    private static final int NODE_WIDTH = 36;
+    private static final int NODE_HEIGHT = 23;
     private static final String[] MODES = {
         "Поддерживать N из сети", "В сеть: всё", "Оставлять N", "В сеть: по N за цикл"
     };
@@ -45,12 +56,6 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
         "Отправлять в сеть всё содержимое слота, которое подходит под образец.",
         "Оставлять в слоте N предметов; весь избыток отправлять в сеть.",
         "Каждый цикл отправлять в сеть до N предметов из выбранного слота."
-    };
-    private static final String[] UPGRADE_HELP = {
-        "Верстак 3×3 во вкладке ресурсов",
-        "Запись и редактирование шаблонов",
-        "Запуск и контроль автокрафта",
-        "Автообмен: 1 / 4 / 9 правил"
     };
 
     private enum Page {
@@ -62,6 +67,8 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
 
     private final Inventory inventory;
     private Page page;
+    private TerminalUpgrade selectedUpgrade = TerminalUpgrade.CRAFTING;
+    private int selectedLevel = -1;
     private int replySerial;
     private int requestSerial;
     private int awaitingRequest;
@@ -97,19 +104,14 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
         clearWidgets();
         amountBox = null;
         if (page == Page.DEVELOPMENT || page == Page.QUANTUM) {
-            button("Развитие", 8, 23, 122, () -> show(Page.DEVELOPMENT)).active = page != Page.DEVELOPMENT;
-            button("Квантовая связь", 134, 23, 156, () -> show(Page.QUANTUM)).active = page != Page.QUANTUM;
             button("Обновить", 294, 23, 82, this::refresh).active = !waiting();
-            button(
-                                    "Ресурсы",
-                                    8,
-                                    218,
-                                    96,
-                                    () ->
-                                            minecraft.gameMode.handleInventoryButtonClick(
-                                                    menu.containerId, TerminalSettingsMenu.RESOURCES_BUTTON))
-                            .active =
-                    menu.getState().accessible();
+            WirelessTerminalTabs.add(
+                    this::addRenderableWidget,
+                    menu.containerId,
+                    leftPos + 8,
+                    topPos + 218,
+                    page == Page.QUANTUM ? 4 : 3,
+                    menu.getData());
             button("Закрыть", 296, 218, 80, this::onClose);
         }
         if (page == Page.DEVELOPMENT) {
@@ -142,39 +144,98 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
 
     private void developmentWidgets() {
         TerminalData data = menu.getData();
-        for (TerminalUpgrade upgrade : TerminalUpgrade.values()) {
-            int current = data.level(upgrade);
-            var quote = quote(upgrade);
-            DarkButton buy =
-                    button(
-                            current == upgrade.maxLevel() ? "Открыто" : "Купить " + (current + 1),
-                            294,
-                            72 + upgrade.ordinal() * 34,
-                            78,
-                            () ->
-                                    send(
-                                            TerminalActionPayload.BUY,
-                                            upgrade.ordinal(),
-                                            current,
-                                            0,
-                                            0,
-                                            0,
-                                            0,
-                                            false,
-                                            data.revision()));
-            buy.active =
-                    !waiting()
-                            && menu.getState().accessible()
-                            && current < upgrade.maxLevel()
-                            && quote != null
-                            && !quote.costs().isEmpty()
-                            && quote.costs().stream().allMatch(cost -> cost.available() >= cost.needed());
-            tip(
-                    buy,
-                    current == upgrade.maxLevel()
-                            ? "Улучшение уже установлено в этом терминале."
-                            : "Постоянное улучшение только этого терминала. Оплата из привязанной" + " сети.");
+        int current = data.level(selectedUpgrade);
+        if (selectedLevel < 0) {
+            selectedLevel = Math.min(current + 1, selectedUpgrade.maxLevel());
         }
+        for (TerminalUpgrade upgrade : TerminalUpgrade.values()) {
+            int y = BRANCH_Y + upgrade.ordinal() * BRANCH_STEP;
+            addRenderableWidget(
+                    new DarkButton(
+                            leftPos + BRANCH_X,
+                            topPos + y,
+                            BRANCH_WIDTH,
+                            BRANCH_HEIGHT,
+                            Component.literal(
+                                    upgrade.title() + ", уровень " + data.level(upgrade) + " из " + upgrade.maxLevel()),
+                            ignored -> {
+                                selectedUpgrade = upgrade;
+                                selectedLevel = Math.min(data.level(upgrade) + 1, upgrade.maxLevel());
+                                rebuild();
+                            }) {
+                        @Override
+                        protected void extractWidgetRenderState(
+                                GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+                            drawBranch(graphics, upgrade, y, isHoveredOrFocused());
+                        }
+                    });
+        }
+        for (int level = 0; level <= selectedUpgrade.maxLevel(); level++) {
+            int targetLevel = level;
+            int x = nodeX(level);
+            addRenderableWidget(
+                    new DarkButton(
+                            leftPos + x,
+                            topPos + NODE_Y,
+                            NODE_WIDTH,
+                            NODE_HEIGHT,
+                            Component.literal(
+                                    selectedUpgrade.title() + ", уровень " + level + ", " + stageState(level, current)),
+                            ignored -> {
+                                selectedLevel = targetLevel;
+                                rebuild();
+                            }) {
+                        @Override
+                        protected void extractWidgetRenderState(
+                                GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+                            drawStage(graphics, targetLevel, current, isHoveredOrFocused());
+                        }
+                    });
+        }
+        var quote = quote(selectedUpgrade, selectedLevel);
+        String buyLabel =
+                selectedLevel == 0
+                        ? "Базовый"
+                        : selectedLevel <= current
+                                ? "Открыто"
+                                : selectedLevel == current + 1
+                                        ? "Открыть " + selectedLevel
+                                        : "Сначала " + (current + 1);
+        DarkButton buy =
+                button(
+                        buyLabel,
+                        270,
+                        179,
+                        98,
+                        () ->
+                                send(
+                                        TerminalActionPayload.BUY,
+                                        selectedUpgrade.ordinal(),
+                                        current,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        false,
+                                        data.revision()));
+        buy.active =
+                !waiting()
+                        && selectedLevel == current + 1
+                        && current < selectedUpgrade.maxLevel()
+                        && quote != null
+                        && (menu.getState().freeUpgrades()
+                                || (!quote.costs().isEmpty()
+                                        && quote.costs().stream().allMatch(cost -> cost.available() >= cost.needed())));
+        tip(
+                buy,
+                selectedLevel <= current
+                        ? "Этот уровень уже открыт в данном терминале."
+                        : selectedLevel > current + 1
+                                ? "Сначала откройте уровень " + (current + 1) + " этой ветки."
+                                : menu.getState().freeUpgrades()
+                                        ? "В творческом режиме улучшение открывается бесплатно."
+                                        : "Постоянное улучшение этого терминала. Оплата из инвентаря и привязанной"
+                                                + " сети.");
     }
 
     private void quantumWidgets() {
@@ -436,6 +497,8 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
                                 || pendingAction == TerminalActionPayload.DELETE_RULE
                                 || pendingAction == TerminalActionPayload.TOGGLE_RULE)) {
                     page = Page.QUANTUM;
+                } else if (state.accepted() && pendingAction == TerminalActionPayload.BUY) {
+                    selectedLevel = Math.min(state.data().level(selectedUpgrade) + 1, selectedUpgrade.maxLevel());
                 } else if (!state.accepted()
                         && (page == Page.EDITOR || page == Page.MODE)
                         && draftRevision != state.data().revision()) {
@@ -453,9 +516,9 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
         }
     }
 
-    private TerminalSnapshotPayload.Quote quote(TerminalUpgrade upgrade) {
+    private TerminalSnapshotPayload.Quote quote(TerminalUpgrade upgrade, int targetLevel) {
         return menu.getState().quotes().stream()
-                .filter(quote -> quote.upgrade() == upgrade.ordinal())
+                .filter(quote -> quote.upgrade() == upgrade.ordinal() && quote.nextLevel() == targetLevel)
                 .findFirst()
                 .orElse(null);
     }
@@ -476,15 +539,16 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
                 368,
                 ACCENT);
         if (page == Page.DEVELOPMENT || page == Page.QUANTUM) {
+            text(graphics, page == Page.DEVELOPMENT ? "Ветки терминала" : "Квантовые правила", 10, 29, 276, TEXT);
             String status =
                     menu.getState().accessible()
-                            ? "Сеть доступна · улучшения этого предмета"
+                            ? "Улучшения этого предмета · сеть доступна"
                             : menu.getState().bound()
-                                    ? "Сеть недоступна · настройки сохраняются в предмете"
-                                    : "Нет привязки · Shift+ПКМ по контроллеру";
+                                    ? "Сеть недоступна · оплата из инвентаря"
+                                    : "Оплата из инвентаря · Shift+ПКМ: привязать сеть";
             text(
                     graphics,
-                    page == Page.QUANTUM ? "Автообмен работает после закрытия окна" : status,
+                    page == Page.QUANTUM ? menu.getState().quantumStatus() : status,
                     10,
                     page == Page.DEVELOPMENT ? 49 : 68,
                     364,
@@ -493,7 +557,9 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
                 tooltip(
                         graphics,
                         List.of(
+                                Component.literal(menu.getState().quantumStatus()),
                                 Component.literal(status),
+                                Component.literal("Автообмен работает после закрытия окна."),
                                 Component.literal("При открытом контейнере или занятом курсоре переноса нет.")),
                         mouseX,
                         mouseY);
@@ -514,7 +580,7 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
             String footer =
                     message.isEmpty()
                             ? page == Page.DEVELOPMENT
-                                    ? "Стоимость: нужно / доступно в сети"
+                                    ? "Выберите ветку и уровень. Есть = инвентарь + сеть."
                                     : page == Page.QUANTUM
                                             ? menu.getState().accessible()
                                                     ? "Сеть доступна"
@@ -535,55 +601,192 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
 
     private void drawDevelopment(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         TerminalData data = menu.getData();
-        for (TerminalUpgrade upgrade : TerminalUpgrade.values()) {
-            int y = 64 + upgrade.ordinal() * 34;
-            int level = data.level(upgrade);
-            rect(graphics, 8, y, 368, 32, level > 0 ? 0xFF25353C : 0xFF191F27);
-            rect(graphics, 8, y, 2, 32, level > 0 ? GOOD : 0xFF647486);
-            text(graphics, upgrade.title() + "  " + level + "/" + upgrade.maxLevel(), 14, y + 4, 142, TEXT);
-            text(graphics, UPGRADE_HELP[upgrade.ordinal()], 14, y + 19, 142, MUTED);
-            var quote = quote(upgrade);
-            if (quote == null) {
-                text(graphics, "Установлено", 174, y + 12, 114, GOOD);
-            } else {
-                for (int j = 0; j < Math.min(2, quote.costs().size()); j++) {
-                    var cost = quote.costs().get(j);
-                    int x = 164 + j * 62;
-                    graphics.item(cost.item(), leftPos + x, topPos + y + 3);
-                    text(
-                            graphics,
-                            cost.needed() + "/" + cost.available(),
-                            x,
-                            y + 21,
-                            58,
-                            cost.available() >= cost.needed() ? GOOD : WARN);
-                }
-                if (quote.costs().size() > 2) {
-                    text(graphics, "+" + (quote.costs().size() - 2), 267, y + 6, 24, ACCENT);
-                }
-                if (quote.costs().isEmpty()) {
-                    text(graphics, "Цена недоступна", 164, y + 12, 124, WARN);
-                }
-            }
-            if (inside(mouseX, mouseY, 12, y, 276, 32)) {
-                List<Component> lines = new ArrayList<>();
-                lines.add(Component.literal(upgrade.title() + ": " + UPGRADE_HELP[upgrade.ordinal()]));
-                if (upgrade == TerminalUpgrade.QUANTUM) {
-                    lines.add(Component.literal("Уровень 1: 1 правило; уровень 2: 4; уровень 3: 9."));
-                }
-                if (quote != null) {
-                    lines.add(Component.literal("Стоимость следующего уровня: нужно / доступно"));
-                    for (var cost : quote.costs()) {
-                        lines.add(
-                                cost.item()
-                                        .getHoverName()
-                                        .copy()
-                                        .append(": " + cost.needed() + " / " + cost.available()));
-                    }
-                }
-                tooltip(graphics, lines, mouseX, mouseY);
+        int current = data.level(selectedUpgrade);
+        rect(graphics, PATH_X, 64, PATH_WIDTH, 136, 0xFF19212A);
+        text(
+                graphics,
+                selectedUpgrade.title() + " · " + current + "/" + selectedUpgrade.maxLevel(),
+                134,
+                69,
+                234,
+                TEXT);
+        for (int level = 1; level <= selectedUpgrade.maxLevel(); level++) {
+            int previousEnd = nodeX(level - 1) + NODE_WIDTH;
+            int nextStart = nodeX(level);
+            int color = level <= current ? GOOD : 0xFF4B5B68;
+            rect(graphics, previousEnd + 1, NODE_Y + 11, nextStart - previousEnd - 2, 2, color);
+            text(graphics, ">", nextStart - 10, NODE_Y + 8, 8, color);
+        }
+        for (int level = 0; level <= selectedUpgrade.maxLevel(); level++) {
+            int x = nodeX(level);
+            text(graphics, stageState(level, current), x - 9, 114, 56, stageColor(level, current));
+            if (inside(mouseX, mouseY, x, NODE_Y, NODE_WIDTH, NODE_HEIGHT)) {
+                tooltip(
+                        graphics,
+                        List.of(
+                                Component.literal(selectedUpgrade.title() + ": уровень " + level),
+                                Component.literal(stageState(level, current)),
+                                Component.literal(stageEffect(selectedUpgrade, level)),
+                                Component.literal(stageHelp(selectedUpgrade, level))),
+                        mouseX,
+                        mouseY);
             }
         }
+        text(graphics, "Уровень " + selectedLevel + " · " + stageState(selectedLevel, current), 134, 129, 234, ACCENT);
+        text(graphics, stageEffect(selectedUpgrade, selectedLevel), 134, 143, 234, TEXT);
+        text(graphics, stageHelp(selectedUpgrade, selectedLevel), 134, 155, 234, MUTED);
+        if (inside(mouseX, mouseY, 134, 127, 234, 37)) {
+            tooltip(
+                    graphics,
+                    List.of(
+                            Component.literal(stageEffect(selectedUpgrade, selectedLevel)),
+                            Component.literal(stageHelp(selectedUpgrade, selectedLevel))),
+                    mouseX,
+                    mouseY);
+        }
+        drawStageCost(graphics, mouseX, mouseY, current);
+    }
+
+    private void drawBranch(GuiGraphicsExtractor graphics, TerminalUpgrade upgrade, int y, boolean hovered) {
+        int level = menu.getData().level(upgrade);
+        boolean selected = selectedUpgrade == upgrade;
+        rect(
+                graphics,
+                BRANCH_X,
+                y,
+                BRANCH_WIDTH,
+                BRANCH_HEIGHT,
+                selected ? 0xFF2A434D : hovered ? 0xFF29343E : 0xFF191F27);
+        graphics.outline(
+                leftPos + BRANCH_X,
+                topPos + y,
+                BRANCH_WIDTH,
+                BRANCH_HEIGHT,
+                selected ? ACCENT : hovered ? 0xFF8195A5 : 0xFF455360);
+        rect(graphics, BRANCH_X, y, 2, BRANCH_HEIGHT, selected ? ACCENT : level > 0 ? GOOD : 0xFF647486);
+        text(graphics, upgrade.title(), BRANCH_X + 6, y + 5, BRANCH_WIDTH - 12, selected ? TEXT : MUTED);
+        String progress =
+                level + " / " + upgrade.maxLevel() + (level == upgrade.maxLevel() ? " · готово" : " · развитие");
+        text(graphics, progress, BRANCH_X + 6, y + 18, BRANCH_WIDTH - 12, level == upgrade.maxLevel() ? GOOD : MUTED);
+    }
+
+    private void drawStage(GuiGraphicsExtractor graphics, int level, int current, boolean hovered) {
+        int x = nodeX(level);
+        boolean selected = selectedLevel == level;
+        int color = stageColor(level, current);
+        int background = level < current ? 0xFF284438 : level == current ? 0xFF28535B : 0xFF111923;
+        rect(graphics, x, NODE_Y, NODE_WIDTH, NODE_HEIGHT, hovered ? 0xFF344753 : background);
+        graphics.outline(leftPos + x, topPos + NODE_Y, NODE_WIDTH, NODE_HEIGHT, selected ? 0xFFFFFFFF : color);
+        if (selected) {
+            rect(graphics, x + 2, NODE_Y + NODE_HEIGHT - 3, NODE_WIDTH - 4, 1, ACCENT);
+        }
+        graphics.centeredText(
+                font,
+                Component.literal(Integer.toString(level)),
+                leftPos + x + NODE_WIDTH / 2,
+                topPos + NODE_Y + 8,
+                color);
+    }
+
+    private void drawStageCost(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int current) {
+        var quote = quote(selectedUpgrade, selectedLevel);
+        if (selectedLevel <= current) {
+            text(
+                    graphics,
+                    current == selectedUpgrade.maxLevel() && selectedLevel == current
+                            ? "Ветка завершена"
+                            : "Уровень уже открыт",
+                    134,
+                    178,
+                    132,
+                    GOOD);
+            return;
+        }
+        if (menu.getState().freeUpgrades()) {
+            text(graphics, "Бесплатно", 134, 178, 132, GOOD);
+            if (inside(mouseX, mouseY, 134, 169, 132, 28)) {
+                tooltip(
+                        graphics,
+                        List.of(Component.literal("В творческом режиме ресурсы не расходуются.")),
+                        mouseX,
+                        mouseY);
+            }
+            return;
+        }
+        if (quote == null || quote.costs().isEmpty()) {
+            text(graphics, "Цена недоступна", 134, 178, 132, WARN);
+            return;
+        }
+        text(graphics, "Есть / нужно", 134, 169, 100, MUTED);
+        for (int i = 0; i < Math.min(2, quote.costs().size()); i++) {
+            var cost = quote.costs().get(i);
+            int x = 134 + i * 66;
+            graphics.item(cost.item(), leftPos + x, topPos + 181);
+            text(
+                    graphics,
+                    compactCount(cost.available()) + "/" + compactCount(cost.needed()),
+                    x + 18,
+                    185,
+                    46,
+                    cost.available() >= cost.needed() ? GOOD : WARN);
+        }
+        if (quote.costs().size() > 2) {
+            text(graphics, "+" + (quote.costs().size() - 2), 238, 169, 26, ACCENT);
+        }
+        if (inside(mouseX, mouseY, 130, 165, 136, 34)) {
+            List<Component> lines = new ArrayList<>();
+            lines.add(Component.literal("Цена уровня " + selectedLevel + ": есть / нужно"));
+            lines.add(Component.literal("Доступно суммарно в инвентаре и сети."));
+            for (var cost : quote.costs()) {
+                lines.add(cost.item().getHoverName().copy().append(": " + cost.available() + " / " + cost.needed()));
+            }
+            if (selectedLevel > current + 1) {
+                lines.add(Component.literal("Покупка после открытия уровня " + (selectedLevel - 1) + "."));
+            }
+            tooltip(graphics, lines, mouseX, mouseY);
+        }
+    }
+
+    private int nodeX(int level) {
+        return selectedUpgrade.maxLevel() == 1 ? 158 + level * 140 : 139 + level * 62;
+    }
+
+    private static int stageColor(int level, int current) {
+        return level < current ? GOOD : level == current ? ACCENT : level == current + 1 ? WARN : MUTED;
+    }
+
+    private static String stageState(int level, int current) {
+        return level < current ? "Пройден" : level == current ? "Текущий" : level == current + 1 ? "След." : "Закрыт";
+    }
+
+    private static String stageEffect(TerminalUpgrade upgrade, int level) {
+        if (level == 0) {
+            return upgrade == TerminalUpgrade.QUANTUM ? "Автообмен закрыт" : "Базовый терминал";
+        }
+        return switch (upgrade) {
+            case CRAFTING -> "Верстак 3×3";
+            case PATTERNS -> "Создание и изменение шаблонов";
+            case JOBS -> "Запуск и контроль автокрафта";
+            case QUANTUM -> (level == 1 ? "1 правило" : level == 2 ? "4 правила" : "9 правил") + " автообмена";
+        };
+    }
+
+    private static String stageHelp(TerminalUpgrade upgrade, int level) {
+        if (level == 0) {
+            return upgrade == TerminalUpgrade.QUANTUM ? "Откройте уровень 1 этой ветки" : "Хранение и поиск ресурсов";
+        }
+        return switch (upgrade) {
+            case CRAFTING -> "Во вкладке «Ресурсы»";
+            case PATTERNS -> "Во вкладке «Шаблоны»";
+            case JOBS -> "Во вкладке «Заказы автокрафта»";
+            case QUANTUM -> "Выбор слота, образца и режима";
+        };
+    }
+
+    private static String compactCount(int count) {
+        return count < 1_000
+                ? Integer.toString(count)
+                : count < 1_000_000 ? (count / 1_000) + "k" : (count / 1_000_000) + "M";
     }
 
     private void drawQuantum(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {

@@ -26,6 +26,7 @@ final class ControllerCreativeChecks {
     static int run(ServerLevel level) {
         var suite = new ControllerCreativeChecks(level);
         suite.freeDevelopment();
+        suite.inventoryPayments();
         suite.modeChangesAndAuthority();
         return suite.checks;
     }
@@ -141,6 +142,65 @@ final class ControllerCreativeChecks {
         check(
                 !menu.clickMenuButton(fixture.player, -1) && !menu.clickMenuButton(fixture.player, Integer.MAX_VALUE),
                 "malformed creative button ids are rejected");
+        fixture.player.containerMenu = fixture.player.inventoryMenu;
+    }
+
+    private void inventoryPayments() {
+        var attribute = DevelopmentAttribute.ENERGY_EFFICIENCY;
+        List<ItemStack> cost = DevelopmentConfig.cost(attribute, 1);
+        var fixture = fixture();
+        fixture.controller.getNetwork().setActive(false);
+        fixture.player.getInventory().setItem(9, cost.get(0).copy());
+        fixture.player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, cost.get(1).copy());
+        var menu = open(fixture, GameType.SURVIVAL);
+        var quote = menu.getSnapshot().attributes().get(attribute.ordinal());
+        check(
+                quote.affordable() && quote.costs().stream().allMatch(item -> item.available() == item.required()),
+                "offline survival quote sees actual inventory and offhand, without consuming them");
+        fixture.controller.purchaseDevelopment(attribute, 0);
+        check(
+                fixture.controller.getDevelopmentLevel(attribute) == 0
+                        && !fixture.player.getInventory().getItem(9).isEmpty(),
+                "legacy player-free overload cannot spend a nearby player's inventory");
+        menu.clickMenuButton(fixture.player, button(attribute, 0));
+        check(
+                fixture.controller.getDevelopmentLevel(attribute) == 1
+                        && fixture.player.getInventory().getItem(9).isEmpty()
+                        && fixture.player.getOffhandItem().isEmpty(),
+                "offline survival controller purchase commits all actual inventory ingredients");
+        fixture.player.containerMenu = fixture.player.inventoryMenu;
+
+        fixture = fixture();
+        fixture.stock(List.of(cost.get(0).copy(), cost.get(1).copyWithCount(1)));
+        fixture.player.getInventory().setItem(9, cost.get(0).copy());
+        fixture.player.getInventory().setItem(10, cost.get(1).copy());
+        menu = open(fixture, GameType.SURVIVAL);
+        check(
+                menu.getSnapshot().attributes().get(attribute.ordinal()).costs().get(1).available()
+                        == cost.get(1).getCount() + 1,
+                "controller quote combines matching resources in both sources");
+        menu.clickMenuButton(fixture.player, button(attribute, 0));
+        check(
+                fixture.controller.getDevelopmentLevel(attribute) == 1
+                        && fixture.storage.getTotalStored() == 0
+                        && fixture.player.getInventory().getItem(9).getCount() == cost.get(0).getCount()
+                        && fixture.player.getInventory().getItem(10).getCount() == 1,
+                "controller spends network first and the exact inventory remainder");
+        fixture.player.containerMenu = fixture.player.inventoryMenu;
+
+        fixture = fixture();
+        fixture.stock(List.of(cost.get(0).copy()));
+        fixture.player.getInventory().setItem(9, cost.get(1).copyWithCount(cost.get(1).getCount() - 1));
+        menu = open(fixture, GameType.SURVIVAL);
+        check(
+                !menu.getSnapshot().attributes().get(attribute.ordinal()).affordable(),
+                "partial resources cannot make a controller quote affordable");
+        menu.clickMenuButton(fixture.player, button(attribute, 0));
+        check(
+                fixture.controller.getDevelopmentLevel(attribute) == 0
+                        && fixture.storage.getTotalStored() == cost.get(0).getCount()
+                        && fixture.player.getInventory().getItem(9).getCount() == cost.get(1).getCount() - 1,
+                "controller shortage restores tentative network and inventory debits together");
         fixture.player.containerMenu = fixture.player.inventoryMenu;
     }
 }

@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.GridViewport;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.TerminalFilterSidebar;
+import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.SlotPositioner;
@@ -144,10 +145,15 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private int orderCount = 1;
 
     public static int calculateDesiredHeight(int windowHeight) {
+        return calculateDesiredHeight(windowHeight, false);
+    }
+
+    private static int calculateDesiredHeight(int windowHeight, boolean wireless) {
+        int footer = wireless ? WirelessTerminalTabs.FOOTER_HEIGHT : 0;
         int availableHeight = windowHeight - WINDOW_VERTICAL_MARGIN;
-        int calculatedRows = (availableHeight - INVENTORY_AND_TOOLBAR_HEIGHT) / SLOT_PITCH;
+        int calculatedRows = (availableHeight - INVENTORY_AND_TOOLBAR_HEIGHT - footer) / SLOT_PITCH;
         int rows = Math.max(MIN_VISIBLE_ROWS, Math.min(MAX_VISIBLE_ROWS, calculatedRows));
-        return INVENTORY_AND_TOOLBAR_HEIGHT + rows * SLOT_PITCH;
+        return INVENTORY_AND_TOOLBAR_HEIGHT + rows * SLOT_PITCH + footer;
     }
 
     public GridScreen(GridMenu menu, Inventory playerInventory, Component title) {
@@ -159,11 +165,14 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 calculateDesiredHeight(
                         Minecraft.getInstance() != null && Minecraft.getInstance().getWindow() != null
                                 ? Minecraft.getInstance().getWindow().getGuiScaledHeight()
-                                : 256));
+                                : 256,
+                        menu.isWireless()));
         this.visibleRows =
                 Math.max(
                         MIN_VISIBLE_ROWS,
-                        Math.min(MAX_VISIBLE_ROWS, (this.imageHeight - INVENTORY_AND_TOOLBAR_HEIGHT) / SLOT_PITCH));
+                        Math.min(
+                                MAX_VISIBLE_ROWS,
+                                (this.imageHeight - INVENTORY_AND_TOOLBAR_HEIGHT - footerHeight()) / SLOT_PITCH));
     }
 
     @Override
@@ -173,17 +182,18 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                         MIN_VISIBLE_ROWS,
                         Math.min(
                                 MAX_VISIBLE_ROWS,
-                                (this.height - WINDOW_VERTICAL_MARGIN - INVENTORY_AND_TOOLBAR_HEIGHT) / SLOT_PITCH));
-        int targetImageHeight = INVENTORY_AND_TOOLBAR_HEIGHT + this.visibleRows * SLOT_PITCH;
+                                (this.height - WINDOW_VERTICAL_MARGIN - INVENTORY_AND_TOOLBAR_HEIGHT - footerHeight())
+                                        / SLOT_PITCH));
+        int targetImageHeight = INVENTORY_AND_TOOLBAR_HEIGHT + this.visibleRows * SLOT_PITCH + footerHeight();
         ScreenHelper.setImageHeight(this, targetImageHeight);
 
         super.init();
         if (menu.isWireless()) {
-            io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs.add(
+            WirelessTerminalTabs.add(
                     b -> addRenderableWidget(b),
                     menu.containerId,
-                    leftPos + imageWidth + 2,
-                    topPos + 4,
+                    leftPos + CONTENT_X + 7,
+                    topPos + imageHeight - WirelessTerminalTabs.FOOTER_HEIGHT + 1,
                     0,
                     menu.getTerminalData());
         }
@@ -260,6 +270,10 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                                         })
                                 .bounds(contentLeft() + 131, this.topPos + 18, 48, 13)
                                 .build());
+    }
+
+    private int footerHeight() {
+        return menu.isWireless() ? WirelessTerminalTabs.FOOTER_HEIGHT : 0;
     }
 
     @Override

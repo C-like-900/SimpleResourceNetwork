@@ -12,7 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Small authoritative upgrade quotes; each branch carries only its next level. */
+/** Bounded server quotes expose every branch stage and a readable reason when quantum exchange cannot run. */
 public record TerminalSnapshotPayload(
         int containerId,
         int request,
@@ -20,8 +20,10 @@ public record TerminalSnapshotPayload(
         TerminalData data,
         boolean bound,
         boolean accessible,
+        boolean freeUpgrades,
         List<Quote> quotes,
-        String message)
+        String message,
+        String quantumStatus)
         implements CustomPacketPayload {
     public record Cost(ItemStack item, int needed, int available) {}
 
@@ -39,6 +41,7 @@ public record TerminalSnapshotPayload(
         TerminalData.STREAM_CODEC.encode(buffer, payload.data());
         buffer.writeBoolean(payload.bound());
         buffer.writeBoolean(payload.accessible());
+        buffer.writeBoolean(payload.freeUpgrades());
         buffer.writeVarInt(payload.quotes().size());
         for (Quote quote : payload.quotes()) {
             buffer.writeVarInt(quote.upgrade());
@@ -51,6 +54,7 @@ public record TerminalSnapshotPayload(
             }
         }
         buffer.writeUtf(payload.message(), 256);
+        buffer.writeUtf(payload.quantumStatus(), 256);
     }
 
     public static TerminalSnapshotPayload read(RegistryFriendlyByteBuf buffer) {
@@ -60,12 +64,13 @@ public record TerminalSnapshotPayload(
         TerminalData data = TerminalData.STREAM_CODEC.decode(buffer);
         boolean bound = buffer.readBoolean();
         boolean accessible = buffer.readBoolean();
-        int quoteCount = boundedCount(buffer.readVarInt(), 4);
+        boolean freeUpgrades = buffer.readBoolean();
+        int quoteCount = boundedCount(buffer.readVarInt(), 6);
         List<Quote> quotes = new ArrayList<>();
         for (int i = 0; i < quoteCount; i++) {
             int upgrade = boundedCount(buffer.readVarInt(), 3);
             int nextLevel = boundedCount(buffer.readVarInt(), 3);
-            int costCount = boundedCount(buffer.readVarInt(), 128);
+            int costCount = boundedCount(buffer.readVarInt(), 16);
             List<Cost> costs = new ArrayList<>();
             for (int j = 0; j < costCount; j++) {
                 ItemStack item = ItemStack.STREAM_CODEC.decode(buffer);
@@ -76,7 +81,16 @@ public record TerminalSnapshotPayload(
             quotes.add(new Quote(upgrade, nextLevel, List.copyOf(costs)));
         }
         return new TerminalSnapshotPayload(
-                id, request, accepted, data, bound, accessible, List.copyOf(quotes), buffer.readUtf(256));
+                id,
+                request,
+                accepted,
+                data,
+                bound,
+                accessible,
+                freeUpgrades,
+                List.copyOf(quotes),
+                buffer.readUtf(256),
+                buffer.readUtf(256));
     }
 
     private static int boundedCount(int value, int maximum) {

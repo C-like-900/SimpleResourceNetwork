@@ -1,23 +1,17 @@
 package io.github.c_like_900.simpleresourcenetwork.terminal;
 
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
-import io.github.c_like_900.simpleresourcenetwork.network.AtomicResourcePayment;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.network.UpgradeResourcePayment;
 import io.github.c_like_900.simpleresourcenetwork.network.WirelessBlockPick;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.transfer.ResourceHandler;
-import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
 
 /** Server authority for purchases: the exact held item receives its level in the resource payment transaction. */
 public final class TerminalDevelopment {
@@ -40,9 +34,7 @@ public final class TerminalDevelopment {
         ResourceNetwork network = WirelessBlockPick.accessibleNetwork(player, terminal);
         var binding = terminal.get(ModDataComponents.NETWORK_LINK.get());
         TerminalData previous = TerminalData.get(terminal);
-        if (network == null || binding == null) {
-            return failure("Нет связи с доступной сетью.");
-        }
+        boolean creative = player.isCreative();
         if (previous.level(upgrade) != expectedLevel || previous.revision() != expectedRevision) {
             return failure("Данные терминала изменились. Обновите страницу.");
         }
@@ -50,28 +42,24 @@ public final class TerminalDevelopment {
             return failure("Достигнут максимальный уровень.");
         }
         final TerminalData upgraded;
-        final Map<ItemResource, Integer> requirements = new LinkedHashMap<>();
+        final List<ItemStack> costs;
         try {
             upgraded = previous.withLevel(upgrade, expectedLevel + 1);
-            for (ItemStack stack : TerminalConfig.cost(upgrade, expectedLevel + 1)) {
-                requirements.merge(ItemResource.of(stack), stack.getCount(), Math::addExact);
-            }
+            costs = creative ? List.of() : TerminalConfig.cost(upgrade, expectedLevel + 1);
         } catch (IllegalArgumentException | ArithmeticException invalid) {
             return failure("Покупка отключена: неверная стоимость или версия данных.");
         }
         try (Transaction transaction = Transaction.openRoot()) {
             try {
-                var sources = network.getContributionSources();
-                for (var requirement : requirements.entrySet()) {
-                    if (!consume(sources, requirement.getKey(), requirement.getValue(), transaction)) {
-                        return failure("В сети недостаточно ресурсов.");
-                    }
+                if (!creative && !UpgradeResourcePayment.consume(costs, network, player, transaction)) {
+                    return failure("В инвентаре и доступной сети недостаточно ресурсов. Ничего не списано.");
                 }
                 if (!player.isAlive()
                         || player.isSpectator()
+                        || player.isCreative() != creative
                         || !TerminalItemOwnership.held(player, terminal)
                         || TerminalData.get(terminal) != previous
-                        || !binding.equals(terminal.get(ModDataComponents.NETWORK_LINK.get()))
+                        || !Objects.equals(binding, terminal.get(ModDataComponents.NETWORK_LINK.get()))
                         || WirelessBlockPick.accessibleNetwork(player, terminal) != network) {
                     return failure("Терминал или связь изменились.");
                 }
@@ -80,14 +68,15 @@ public final class TerminalDevelopment {
                 terminal.set(TerminalFeature.DATA.get(), upgraded);
                 if (!player.isAlive()
                         || player.isSpectator()
+                        || player.isCreative() != creative
                         || !TerminalItemOwnership.held(player, terminal)
-                        || !binding.equals(terminal.get(ModDataComponents.NETWORK_LINK.get()))
+                        || !Objects.equals(binding, terminal.get(ModDataComponents.NETWORK_LINK.get()))
                         || WirelessBlockPick.accessibleNetwork(player, terminal) != network
                         || TerminalData.get(terminal) != upgraded) {
                     return failure("Терминал или связь изменились.");
                 }
             } catch (RuntimeException unavailable) {
-                return failure("Ресурсы сети сейчас недоступны.");
+                return failure("Ресурсы инвентаря или сети сейчас недоступны. Ничего не списано.");
             }
             // Commit callbacks are outside the ordinary failure catch: a callback cannot turn a paid upgrade into
             // retry.
@@ -95,36 +84,13 @@ public final class TerminalDevelopment {
         }
         player.getInventory().setChanged();
         player.containerMenu.broadcastChanges();
-        return new Result(true, Component.literal(upgrade.title() + ": уровень " + (expectedLevel + 1)));
-    }
-
-    private static boolean consume(
-            List<AtomicResourcePayment.Source<ItemResource>> sources,
-            ItemResource resource,
-            int wanted,
-            Transaction transaction) {
-        int remaining = wanted;
-        Set<ResourceHandler<ItemResource>> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (var source : sources) {
-            if (!source.permitsExtraction().test(resource) || !visited.add(source.handler())) {
-                continue;
-            }
-            var handler = source.handler();
-            for (int slot = 0; slot < handler.size() && remaining > 0; slot++) {
-                if (!resource.equals(handler.getResource(slot))) {
-                    continue;
-                }
-                int extracted = handler.extract(slot, resource, remaining, transaction);
-                if (extracted < 0 || extracted > remaining) {
-                    throw new IllegalStateException("Invalid terminal payment extraction");
-                }
-                remaining -= extracted;
-            }
-            if (remaining == 0) {
-                return true;
-            }
-        }
-        return remaining == 0;
+        return new Result(
+                true,
+                Component.literal(
+                        upgrade.title()
+                                + ": уровень "
+                                + (expectedLevel + 1)
+                                + (creative ? " открыт бесплатно в творческом режиме" : "")));
     }
 
     private static Result failure(String message) {

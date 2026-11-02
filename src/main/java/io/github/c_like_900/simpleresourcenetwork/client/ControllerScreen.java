@@ -573,7 +573,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         if (attributeView.costs().size() < MAX_COST_ROWS) {
             drawLabel(
                     graphics,
-                    "Оплата из сети один раз. Другие ветки независимы.",
+                    "Оплата из сети и инвентаря. Ветки независимы.",
                     CONTENT_X,
                     Math.max(PAYMENT_HINT_MIN_Y, costY(attributeView.costs().size()) + COST_TEXT_Y_PADDING),
                     CONTENT_WIDTH,
@@ -705,7 +705,8 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                     lines.add(cost.item().getHoverName());
                     lines.add(
                             Component.literal(
-                                    String.format("В сети: %,d · нужно: %,d", cost.available(), cost.required())));
+                                    String.format(
+                                            "Сеть + инвентарь: %,d · нужно: %,d", cost.available(), cost.required())));
                 }
             } else if (isInside(
                     x,

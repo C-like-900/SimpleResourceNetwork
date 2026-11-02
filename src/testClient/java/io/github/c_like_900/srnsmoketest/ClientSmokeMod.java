@@ -839,7 +839,31 @@ public final class ClientSmokeMod {
 
     private void selectWirelessTab(int buttonId) {
         var minecraft = Minecraft.getInstance();
-        minecraft.gameMode.handleInventoryButtonClick(minecraft.player.containerMenu.containerId, buttonId);
+        var screen = minecraft.gui.screen();
+        var tabs =
+                screen.children().stream()
+                        .filter(DarkButton.class::isInstance)
+                        .map(DarkButton.class::cast)
+                        .filter(button -> button.getWidth() == 20 && button.getHeight() == 21)
+                        .toList();
+        check(tabs.size() == 5, "wireless menu has five mode buttons");
+        int y = tabs.getFirst().getY();
+        check(
+                y > screen.height / 2
+                        && tabs.stream()
+                                .allMatch(
+                                        button ->
+                                                button.getY() == y
+                                                        && button.getY() + button.getHeight() <= screen.height),
+                "wireless modes share a visible horizontal bottom row");
+        for (int index = 1; index < tabs.size(); index++) {
+            check(
+                    tabs.get(index).getX() - tabs.get(index - 1).getX() == 23,
+                    "bottom mode buttons are spaced horizontally");
+        }
+        var tab = tabs.get(buttonId - WIRELESS_GRID_TAB_BUTTON);
+        check(tab.active, "the requested unlocked bottom tab is clickable");
+        screen.mouseClicked(new MouseButtonEvent(tab.getX() + 10, tab.getY() + 10, new MouseButtonInfo(0, 0)), false);
     }
 
     private void openFirstMonitorRow() {

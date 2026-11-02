@@ -64,7 +64,7 @@ public final class FilterFeature {
     }
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("7");
+        var registrar = event.registrar("8");
         registrar.playToClient(
                 FilterPackets.Snapshot.TYPE,
                 FilterPackets.Snapshot.STREAM_CODEC,

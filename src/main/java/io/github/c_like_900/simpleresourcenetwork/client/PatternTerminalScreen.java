@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
+import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.menu.*;
 
@@ -38,6 +39,7 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
     private static final int SCROLL_TRACK_Y = 68;
     private static final int SCROLL_THUMB_TRAVEL = 39;
     private static final int SCROLL_THUMB_HEIGHT = 15;
+    private static final int WIRELESS_CONTENT_HEIGHT = 230;
 
     private int inputRowOffset;
     private int outputRowOffset;
@@ -49,18 +51,25 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
     private DarkButton encodeButton;
 
     public PatternTerminalScreen(PatternTerminalMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, PatternTerminalLayout.WIDTH, PatternTerminalLayout.HEIGHT);
+        super(
+                menu,
+                inventory,
+                title,
+                PatternTerminalLayout.WIDTH,
+                menu.isWireless()
+                        ? WIRELESS_CONTENT_HEIGHT + WirelessTerminalTabs.FOOTER_HEIGHT
+                        : PatternTerminalLayout.HEIGHT);
     }
 
     @Override
     protected void init() {
         super.init();
         if (menu.isWireless()) {
-            io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs.add(
+            WirelessTerminalTabs.add(
                     button -> addRenderableWidget(button),
                     menu.containerId,
-                    leftPos + imageWidth + 2,
-                    topPos + 4,
+                    leftPos + 8,
+                    topPos + WIRELESS_CONTENT_HEIGHT + 1,
                     1,
                     menu.getTerminalData());
         }

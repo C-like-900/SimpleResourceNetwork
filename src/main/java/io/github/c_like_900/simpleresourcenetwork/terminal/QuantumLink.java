@@ -21,6 +21,11 @@ import java.util.Set;
 public final class QuantumLink {
     private QuantumLink() {}
 
+    /** Read-only, server-owned explanation for the terminal settings page. */
+    public static String describe(ServerPlayer player, ItemStack terminal) {
+        return QuantumLinkStatus.describe(player, terminal);
+    }
+
     public static void tick(PlayerTickEvent.Post event) {
         if (event.getEntity() instanceof ServerPlayer player
                 && player.tickCount % TerminalConfig.intervalTicks() == 0) {
