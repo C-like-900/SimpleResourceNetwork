@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "E": "minecraft:ender_pearl",
+    "D": "minecraft:diamond",
+    "C": "simple_resource_network:cable",
+    "I": "minecraft:iron_block"
+  },
+  "pattern": [
+    "AEA",
+    "DCD",
+    "ICI"
+  ],
+  "result": {
+    "id": "simple_resource_network:matter_synthesizer"
+  }
+}

@@ -5,6 +5,8 @@ import com.mojang.logging.LogUtils;
 import io.github.c_like_900.simpleresourcenetwork.client.ClientModEvents;
 import io.github.c_like_900.simpleresourcenetwork.client.DisplayRenderTypes;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
+import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorConfig;
+import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModCreativeTabs;
@@ -31,6 +33,10 @@ public class SimpleResourceNetwork {
                 net.neoforged.fml.config.ModConfig.Type.SERVER,
                 DevelopmentConfig.SPEC,
                 "simple_resource_network-development.toml");
+        modContainer.registerConfig(
+                net.neoforged.fml.config.ModConfig.Type.SERVER,
+                GeneratorConfig.SPEC,
+                "simple_resource_network-synthesis.toml");
         ModBlocks.BLOCKS.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         ModDataComponents.DATA_COMPONENTS.register(modEventBus);
@@ -39,6 +45,7 @@ public class SimpleResourceNetwork {
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modEventBus);
         FilterFeature.register(modEventBus);
         MonitorFeature.register(modEventBus);
+        GeneratorFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -72,6 +79,7 @@ public class SimpleResourceNetwork {
                 net.neoforged.neoforge.capabilities.Capabilities.Energy.BLOCK,
                 ModBlockEntities.CONTROLLER.get(),
                 (controllerBe, side) -> controllerBe.getEnergyStorage());
+        GeneratorFeature.registerCapabilities(event);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

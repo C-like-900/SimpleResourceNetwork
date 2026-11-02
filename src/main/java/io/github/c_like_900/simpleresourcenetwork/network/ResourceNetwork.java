@@ -22,6 +22,7 @@ import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.ItemUtil;
 import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 import java.util.*;
 
@@ -834,6 +835,11 @@ public class ResourceNetwork {
 
     private record InventoryLocation(Level level, BlockPos canonicalPos) {}
 
+    /** Loaded, extraction-policy-aware handler views; only available on the owning server thread. */
+    public List<AtomicResourcePayment.Source<ItemResource>> getContributionSources() {
+        return canAccessUpgradeResources() ? upgradePaymentSources() : List.of();
+    }
+
     private List<AtomicResourcePayment.Source<ItemResource>> upgradePaymentSources() {
         Map<InventoryLocation, List<AtomicResourcePayment.Source<ItemResource>>> inventories = new LinkedHashMap<>();
         for (IStorageNode node : storageNodes) {
@@ -950,6 +956,45 @@ public class ResourceNetwork {
         }
 
         return remaining;
+    }
+
+    /** Inserts under the caller's transaction so a machine can atomically withdraw its finite output buffer. */
+    public ItemStack insertItem(ItemStack stack, TransactionContext transaction) {
+        if (!canAccessUpgradeResources() || stack.isEmpty()) {
+            return stack.copy();
+        }
+        ItemResource resource = ItemResource.of(stack);
+        int remaining = stack.getCount();
+        Set<ResourceHandler<ItemResource>> visitedHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (IStorageNode node : storageNodes) {
+            if (node.getNetwork() != this
+                    || node.getLevel() == null
+                    || !node.getLevel().isLoaded(node.getBlockPos())
+                    || !node.canInsert(resource.toStack(remaining))) {
+                continue;
+            }
+            BlockPos canonical = node.getCanonicalTargetPos();
+            if (canonical != null && !node.getLevel().isLoaded(canonical)) {
+                continue;
+            }
+            ResourceHandler<ItemResource> handler = node.getItemHandler();
+            if (handler == null || !visitedHandlers.add(handler)) {
+                continue;
+            }
+            // Faces may expose different slots. The shared transaction sees prior insertions
+            // through aliases, so retaining those views cannot overfill the inventory.
+            for (int slot = 0, size = handler.size(); slot < size && remaining > 0; slot++) {
+                int inserted = handler.insert(slot, resource, remaining, transaction);
+                if (inserted < 0 || inserted > remaining) {
+                    throw new IllegalStateException("Storage handler returned an invalid insertion amount");
+                }
+                remaining -= inserted;
+            }
+            if (remaining == 0) {
+                break;
+            }
+        }
+        return remaining == 0 ? ItemStack.EMPTY : resource.toStack(remaining);
     }
 
     /**

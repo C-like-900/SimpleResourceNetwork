@@ -1,0 +1,6 @@
+{
+  "parent": "simple_resource_network:block/matter_synthesizer",
+  "textures": {
+    "energy": "minecraft:block/sea_lantern"
+  }
+}

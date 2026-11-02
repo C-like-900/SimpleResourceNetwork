@@ -70,5 +70,7 @@
   "gui.simple_resource_network.filters.all": "All items",
   "gui.simple_resource_network.filters.search": "Search",
   "gui.simple_resource_network.filters.display_only": "Only changes this window's display",
-  "block.simple_resource_network.monitor": "Network Monitor"
+  "block.simple_resource_network.monitor": "Network Monitor",
+  "block.simple_resource_network.matter_synthesizer": "Matter Synthesizer",
+  "gui.simple_resource_network.matter_synthesizer": "Matter Synthesizer"
 }

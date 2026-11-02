@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
+import io.github.c_like_900.simpleresourcenetwork.generator.client.GeneratorClient;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
@@ -9,6 +10,7 @@ public class ClientModEvents {
     public static void registerScreens(RegisterMenuScreensEvent event) {
         io.github.c_like_900.simpleresourcenetwork.filter.FilterClientFeature.registerScreens(event);
         io.github.c_like_900.simpleresourcenetwork.monitor.MonitorClient.registerScreens(event);
+        GeneratorClient.registerScreens(event);
         event.register(ModMenuTypes.GRID_MENU.get(), GridScreen::new);
         event.register(ModMenuTypes.CONTROLLER_MENU.get(), ControllerScreen::new);
         event.register(ModMenuTypes.STORAGE_BUS_MENU.get(), StorageBusScreen::new);
@@ -28,6 +30,7 @@ public class ClientModEvents {
     public static void registerRenderers(
             net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         io.github.c_like_900.simpleresourcenetwork.monitor.MonitorClient.registerRenderers(event);
+        GeneratorClient.registerRenderers(event);
         event.registerBlockEntityRenderer(
                 io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities.STORAGE_DRAWER.get(),
                 StorageDrawerRenderer::new);

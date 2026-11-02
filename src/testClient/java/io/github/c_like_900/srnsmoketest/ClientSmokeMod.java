@@ -139,7 +139,17 @@ public final class ClientSmokeMod {
         WAIT_FOR_WIRELESS_RETURN,
         REPLACE_HELD_WIRELESS_TERMINAL,
         WAIT_FOR_WIRELESS_CLOSE,
-        VERIFY_WIRELESS_CLOSE_AND_FINISH;
+        VERIFY_WIRELESS_CLOSE_AND_OPEN_SYNTHESIZER,
+        VERIFY_EMPTY_SYNTHESIZER,
+        VERIFY_LARGE_SYNTHESIZER_CONTRIBUTION,
+        WAIT_FOR_SYNTHESIZER_CYCLE,
+        WAIT_FOR_SYNTHESIZER_CHUNK_TICKING,
+        WAIT_FOR_SYNTHESIZER_ENERGY_PACKET,
+        VERIFY_UNLOCKED_SYNTHESIZER,
+        VERIFY_PAUSED_SYNTHESIZER,
+        WAIT_FOR_SYNTHESIZER_WORLD_RENDER,
+        CAPTURE_SYNTHESIZER_IN_WORLD,
+        VERIFY_SYNTHESIZER_ANIMATION_AND_FINISH;
 
         static SmokeStep at(int index) {
             SmokeStep[] steps = values();
@@ -156,6 +166,7 @@ public final class ClientSmokeMod {
     private boolean finished;
     private MonitorScreen monitor;
     private MonitorMenu monitorMenu;
+    private final SynthesizerClientChecks synthesizerChecks = new SynthesizerClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -452,8 +463,46 @@ public final class ClientSmokeMod {
                                                             net.minecraft.world.InteractionHand.MAIN_HAND,
                                                             new ItemStack(Items.STICK)));
                 }
-                case VERIFY_WIRELESS_CLOSE_AND_FINISH -> {
+                case VERIFY_WIRELESS_CLOSE_AND_OPEN_SYNTHESIZER -> {
                     check(minecraft.gui.screen() == null, "wireless closes when its exact held terminal is replaced");
+                    synthesizerChecks.createEmptyFixture();
+                }
+                case VERIFY_EMPTY_SYNTHESIZER -> {
+                    synthesizerChecks.verifyEmptyMenu();
+                    captureScreenshot("synthesizer-empty");
+                    synthesizerChecks.openLargeContribution();
+                }
+                case VERIFY_LARGE_SYNTHESIZER_CONTRIBUTION -> {
+                    synthesizerChecks.verifyLargeContribution();
+                    captureScreenshot("synthesizer-contribution");
+                    synthesizerChecks.openUnlocked();
+                }
+                case WAIT_FOR_SYNTHESIZER_CYCLE,
+                        WAIT_FOR_SYNTHESIZER_CHUNK_TICKING,
+                        WAIT_FOR_SYNTHESIZER_ENERGY_PACKET -> {
+                    // A newly watched chunk must start ticking, finish a cycle and send the resulting FE update.
+                }
+                case VERIFY_UNLOCKED_SYNTHESIZER -> {
+                    synthesizerChecks.verifyUnlocked();
+                    captureScreenshot("synthesizer-unlocked");
+                    synthesizerChecks.togglePause();
+                }
+                case VERIFY_PAUSED_SYNTHESIZER -> {
+                    synthesizerChecks.verifyPaused();
+                    captureScreenshot("synthesizer-paused");
+                    synthesizerChecks.showInWorld();
+                }
+                case WAIT_FOR_SYNTHESIZER_WORLD_RENDER -> {
+                    // Chunk/block updates and spectator camera reach the client through normal packets.
+                }
+                case CAPTURE_SYNTHESIZER_IN_WORLD -> {
+                    synthesizerChecks.rememberAnimation();
+                    captureScreenshot("synthesizer-in-world");
+                }
+                case VERIFY_SYNTHESIZER_ANIMATION_AND_FINISH -> {
+                    synthesizerChecks.verifyAnimation();
+                    captureScreenshot("synthesizer-in-world-rotated");
+                    checks += synthesizerChecks.getCheckCount();
                     finish(minecraft, null);
                 }
                 default -> throw new AssertionError("Unexpected smoke step");

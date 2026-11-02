@@ -399,6 +399,7 @@ public final class ServerSmokeMod {
         liveEnergyChecks(level);
         checks += DeviceAttributeChecks.run(level);
         checks += UnifiedTerminalChecks.run(level);
+        checks += MatterSynthesizerChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {
