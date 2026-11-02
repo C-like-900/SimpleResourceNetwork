@@ -4,7 +4,9 @@ import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.menu.StorageBusMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.FilterMatching;
+import io.github.c_like_900.simpleresourcenetwork.network.INetworkStorageEndpoint;
 import io.github.c_like_900.simpleresourcenetwork.network.IStorageNode;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 
 import net.minecraft.core.BlockPos;
@@ -84,6 +86,14 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
 
     public StorageBusBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.STORAGE_BUS.get(), pos, state);
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && !level.isClientSide()) {
+            NetworkGraph.findControllerAndRebuild(level, worldPosition);
+        }
     }
 
     public ItemStackHandler getFilterInventory() {
@@ -167,6 +177,13 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
         BlockPos targetPos = worldPosition.relative(facing);
 
+        if (!level.isLoaded(targetPos)) {
+            return null;
+        }
+        if (level.getBlockEntity(targetPos) instanceof INetworkStorageEndpoint endpoint) {
+            return endpoint.getItemHandler();
+        }
+
         ResourceHandler<ItemResource> handler =
                 level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
         if (handler == null) {
@@ -182,6 +199,12 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         }
         Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
         BlockPos targetPos = worldPosition.relative(facing);
+        if (!level.isLoaded(targetPos)) {
+            return null;
+        }
+        if (level.getBlockEntity(targetPos) instanceof INetworkStorageEndpoint) {
+            return targetPos;
+        }
         if (level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite()) != null
                 || level.getCapability(Capabilities.Item.BLOCK, targetPos, null) != null) {
             return targetPos;

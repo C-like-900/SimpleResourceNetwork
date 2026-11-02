@@ -35,7 +35,10 @@ public final class DevelopmentConfig {
             MAX_LEVELS.put(
                     attribute,
                     builder.defineInRange(
-                            attribute.key() + ".maxLevel", attribute.defaultMaximum(), 0, MAX_ATTRIBUTE_LEVEL));
+                            attribute.key() + ".maxLevel",
+                            attribute.defaultMaximum(),
+                            0,
+                            attribute == DevelopmentAttribute.STORAGE_SLOTS ? 3 : MAX_ATTRIBUTE_LEVEL));
             for (int level = 1; level <= MAX_ATTRIBUTE_LEVEL; level++) {
                 COSTS.put(
                         attribute.key() + "." + level,
@@ -72,6 +75,8 @@ public final class DevelopmentConfig {
         table(builder, "wirelessDiscount", new int[] {0, 20, 40, 60, 75, 90}, 0, 95);
         table(builder, "wirelessRange", new int[] {16, 24, 32, 48, 64, 96}, 16, 256);
         table(builder, "terminalRange", new int[] {64, 80, 96, 128, 192, 256}, 64, 1024);
+        table(builder, "storageSlots", new int[] {27, 36, 45, 54, 54, 54}, 27, 54);
+        table(builder, "storageCellCapacity", new int[] {64, 256, 512, 1024, 2048, 4096}, 64, 4096);
         builder.pop();
         SPEC = builder.build();
     }
@@ -180,8 +185,10 @@ public final class DevelopmentConfig {
         return switch (attribute) {
             case ENERGY_CAPACITY -> String.format("%,d FE", value);
             case DRAWER_CAPACITY -> String.format("%,d предметов на ящик", value);
+            case STORAGE_SLOTS -> value + " ячеек";
+            case STORAGE_CELL_CAPACITY -> value + " предметов на ячейку";
             case ENERGY_EFFICIENCY -> "Общий расход −" + value + "%";
-            case DRAWER_EFFICIENCY -> "Расход ящиков −" + value + "%";
+            case DRAWER_EFFICIENCY -> "Расход хранения −" + value + "%";
             case WIRELESS_EFFICIENCY -> "Расход связи −" + value + "%";
             case IMPORT_SPEED, EXPORT_SPEED, CRAFTING_SPEED, INTERFACE_SPEED -> "Операция раз в " + value + " т.";
             case IMPORT_BATCH, EXPORT_BATCH, CRAFTING_BATCH, INTERFACE_BATCH ->

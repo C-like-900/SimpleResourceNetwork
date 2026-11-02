@@ -72,5 +72,7 @@
   "gui.simple_resource_network.filters.display_only": "Only changes this window's display",
   "block.simple_resource_network.monitor": "Network Monitor",
   "block.simple_resource_network.matter_synthesizer": "Matter Synthesizer",
-  "gui.simple_resource_network.matter_synthesizer": "Matter Synthesizer"
+  "gui.simple_resource_network.matter_synthesizer": "Matter Synthesizer",
+  "block.simple_resource_network.bulk_storage": "Bulk Storage",
+  "gui.simple_resource_network.bulk_storage": "Bulk Storage"
 }

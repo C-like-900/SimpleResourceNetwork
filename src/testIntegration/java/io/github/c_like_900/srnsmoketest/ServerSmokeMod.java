@@ -152,7 +152,7 @@ public final class ServerSmokeMod {
         NetworkGraph.rebuildNetwork(level, controller.getBlockPos(), controller.getNetwork());
         check(controller.getNetwork().isActive(), "fixture network active");
         check(
-                controller.getDevelopmentLevels().equals(Collections.nCopies(16, 0)),
+                controller.getDevelopmentLevels().equals(Collections.nCopies(DevelopmentAttribute.COUNT, 0)),
                 "new controller starts undeveloped");
         controller.purchaseDevelopment(DevelopmentAttribute.IMPORT_SPEED, 0);
         check(
@@ -233,7 +233,7 @@ public final class ServerSmokeMod {
         legacy.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), old));
         check(
                 legacy.getDevelopmentLevels().equals(ControllerData.migrateLegacyLevels(List.of(5, 1, 2, 3, 4, 5))),
-                "actual legacy block data migrates six slots to sixteen independent attributes");
+                "actual legacy block data migrates six slots to eighteen independent attributes");
         check(
                 legacy.getStorageDrawerCapacity() == 2_097_152
                         && legacy.getEnergyStorage().getMaxEnergyStored() == 1_050_000,
@@ -399,7 +399,9 @@ public final class ServerSmokeMod {
         liveEnergyChecks(level);
         checks += DeviceAttributeChecks.run(level);
         checks += UnifiedTerminalChecks.run(level);
+        checks += NativeStorageNetworkChecks.run(level);
         checks += MatterSynthesizerChecks.run(level);
+        checks += BulkStorageChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {
@@ -459,7 +461,7 @@ public final class ServerSmokeMod {
         }
         place(level, 29, 100, 0, ModBlocks.CABLE.get().defaultBlockState());
         place(level, 30, 100, 0, ModBlocks.INTERFACE.get().defaultBlockState());
-        List<Integer> levels = new ArrayList<>(Collections.nCopies(16, 0));
+        List<Integer> levels = new ArrayList<>(Collections.nCopies(DevelopmentAttribute.COUNT, 0));
         levels.set(DevelopmentAttribute.DRAWER_EFFICIENCY.ordinal(), 5);
         levels.set(DevelopmentAttribute.ENERGY_EFFICIENCY.ordinal(), 5);
         ItemStack configured = new ItemStack(ModItems.CONTROLLER.get());

@@ -1,9 +1,11 @@
 package io.github.c_like_900.simpleresourcenetwork.network;
 
 import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
+import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTarget;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 
@@ -79,10 +81,6 @@ public class NetworkGraph {
                 if (currentNode != null || isCraftingCable) {
                     // 1. Traverse 6 physical neighbors
                     for (Direction direction : Direction.values()) {
-                        if (currentNode != null && !isCraftingCable && !currentNode.canConnectOnSide(direction)) {
-                            continue;
-                        }
-
                         BlockPos neighborPos = currentLocation.pos().relative(direction);
                         NodeLocation neighborLocation = new NodeLocation(currentLocation.dimension(), neighborPos);
                         if (visited.contains(neighborLocation)) {
@@ -112,7 +110,7 @@ public class NetworkGraph {
                                 queue.add(neighborLocation);
                             }
                         } else if (blockEntity instanceof INetworkNode neighborNode) {
-                            if (!neighborNode.canConnectOnSide(direction.getOpposite())) {
+                            if (!canConnect(currentNode, neighborNode, direction)) {
                                 continue;
                             }
 
@@ -201,10 +199,6 @@ public class NetworkGraph {
             if (currentNode != null || isCraftingCable) {
                 // 1. Traverse 6 physical neighbors
                 for (Direction direction : Direction.values()) {
-                    if (currentNode != null && !isCraftingCable && !currentNode.canConnectOnSide(direction)) {
-                        continue;
-                    }
-
                     BlockPos neighbor = currentLocation.pos().relative(direction);
                     NodeLocation neighborLocation = new NodeLocation(currentLocation.dimension(), neighbor);
                     if (visited.contains(neighborLocation)) {
@@ -230,7 +224,7 @@ public class NetworkGraph {
                             queue.add(neighborLocation);
                         }
                     } else if (neighborEntity instanceof INetworkNode neighborNode) {
-                        if (!neighborNode.canConnectOnSide(direction.getOpposite())) {
+                        if (!canConnect(currentNode, neighborNode, direction)) {
                             continue;
                         }
                         visited.add(neighborLocation);
@@ -256,6 +250,25 @@ public class NetworkGraph {
             }
         }
         return null;
+    }
+
+    private static boolean canConnect(INetworkNode first, INetworkNode second, Direction direction) {
+        if (first == null) {
+            return false;
+        }
+        if (first.canConnectOnSide(direction) && second.canConnectOnSide(direction.getOpposite())) {
+            return true;
+        }
+        // A storage bus grants native storage controller membership on its inventory face too.
+        // Only native endpoints conduct this bridge; a vanilla inventory never carries a network.
+        return (isFrontEndpoint(first, second, direction) && second.canConnectOnSide(direction.getOpposite()))
+                || (isFrontEndpoint(second, first, direction.getOpposite()) && first.canConnectOnSide(direction));
+    }
+
+    private static boolean isFrontEndpoint(INetworkNode bus, INetworkNode endpoint, Direction direction) {
+        return bus instanceof StorageBusBlockEntity storageBus
+                && endpoint instanceof INetworkStorageEndpoint
+                && storageBus.getBlockState().getValue(StorageBusBlock.FACING) == direction;
     }
 
     public static void findControllerAndRebuild(Level level, BlockPos startPos) {

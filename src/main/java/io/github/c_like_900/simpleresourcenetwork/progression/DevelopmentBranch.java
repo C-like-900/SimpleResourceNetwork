@@ -3,7 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.progression;
 /** Seven display groups; this order is retained only for migration of old branch levels. */
 public enum DevelopmentBranch {
     ENERGY("energy", "Энергобуфер"),
-    DRAWERS("drawers", "Ящики"),
+    DRAWERS("drawers", "Хранение"),
     IMPORT("import", "Импорт"),
     EXPORT("export", "Экспорт"),
     CRAFTING("crafting", "Автокрафт"),

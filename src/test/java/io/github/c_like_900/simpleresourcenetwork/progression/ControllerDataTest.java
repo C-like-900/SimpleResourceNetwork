@@ -60,7 +60,7 @@ public final class ControllerDataTest {
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
             int expected =
                     switch (attribute) {
-                        case ENERGY_EFFICIENCY, DRAWER_EFFICIENCY -> 0;
+                        case ENERGY_EFFICIENCY, DRAWER_EFFICIENCY, STORAGE_SLOTS, STORAGE_CELL_CAPACITY -> 0;
                         case PATTERN_CAPACITY -> 2;
                         case INTERFACE_BATCH -> 4;
                         default -> List.of(5, 5, 1, 2, 3, 4, 5).get(attribute.branch().ordinal());
@@ -92,9 +92,9 @@ public final class ControllerDataTest {
                 "actual block NBT codec retains all fields");
         JsonObject encoded = encode(source);
         check(
-                encoded.get("schema").getAsInt() == 2 && !encoded.has("levels"),
-                "new saves exclusively use keyed schema 2");
-        check(encoded.getAsJsonObject("attributes").size() == 16, "all sixteen attributes are persisted");
+                encoded.get("schema").getAsInt() == 3 && !encoded.has("levels"),
+                "new saves exclusively use keyed schema 3");
+        check(encoded.getAsJsonObject("attributes").size() == 18, "all eighteen attributes are persisted");
         // Key order is deliberately reversed: decoding must never depend on map iteration order.
         JsonObject reversed = new JsonObject();
         List<DevelopmentAttribute> attributes = new ArrayList<>(List.of(DevelopmentAttribute.values()));
@@ -104,9 +104,7 @@ public final class ControllerDataTest {
         }
         encoded.add("attributes", reversed);
         check(decode(encoded).equals(source), "stable keys remain independent of field order");
-        check(
-                decode(legacy(levels)).levels().equals(levels),
-                "intermediate sixteen-level list remains readable without migration");
+        check(decode(legacy(levels)).levels().equals(levels), "current positional attribute list remains readable");
         JsonObject oldWithFilter = encode(source);
         oldWithFilter.remove("schema");
         oldWithFilter.remove("attributes");
@@ -115,7 +113,31 @@ public final class ControllerDataTest {
         check(
                 migrated.filters().equals(source.filters()) && migrated.energy() == source.energy(),
                 "old seven-level codec retains filters and energy");
-        ControllerData maximumLevels = new ControllerData(Collections.nCopies(16, 5), List.of(), Integer.MAX_VALUE);
+        List<Integer> legacyAttributes = List.of(5, 4, 3, 2, 1, 0, 1, 2, 3, 4, 2, 3, 4, 5, 4, 3);
+        ControllerData positional = decode(legacy(legacyAttributes));
+        check(
+                positional.levels().subList(0, 16).equals(legacyAttributes),
+                "legacy sixteen ordinals retain every level");
+        check(
+                positional.level(DevelopmentAttribute.STORAGE_SLOTS) == 0
+                        && positional.level(DevelopmentAttribute.STORAGE_CELL_CAPACITY) == 0,
+                "positional migration never grants new storage levels");
+        JsonObject schemaTwo = encode(positional);
+        schemaTwo.addProperty("schema", 2);
+        schemaTwo.getAsJsonObject("attributes").remove("storage_slots");
+        schemaTwo.getAsJsonObject("attributes").remove("storage_cell_capacity");
+        check(decode(schemaTwo).equals(positional), "schema two keyed data migrates sixteen exact keys");
+        schemaTwo.getAsJsonObject("attributes").remove("wireless_efficiency");
+        schemaTwo.getAsJsonObject("attributes").addProperty("unknown_storage", 5);
+        rejects(schemaTwo, "schema two unknown keys cannot replace a known legacy key");
+        check(
+                decode(legacy(Collections.nCopies(6, 3)))
+                        .equals(
+                                new ControllerData(
+                                        ControllerData.migrateLegacyLevels(Collections.nCopies(6, 3)), List.of(), 0)),
+                "six-slot positional saves preserve the legacy capability baseline");
+        ControllerData maximumLevels =
+                new ControllerData(Collections.nCopies(DevelopmentAttribute.COUNT, 5), List.of(), Integer.MAX_VALUE);
         check(
                 roundTrip(maximumLevels).equals(maximumLevels),
                 "levels above default purchase maxima are never downgraded");
@@ -138,7 +160,7 @@ public final class ControllerDataTest {
         invalidSchema.getAsJsonObject("attributes").addProperty("unknown", 1);
         rejects(invalidSchema, "unknown key rejected");
         invalidSchema = encode(ControllerData.EMPTY);
-        invalidSchema.addProperty("schema", 3);
+        invalidSchema.addProperty("schema", 4);
         rejects(invalidSchema, "future schema rejected instead of losing levels");
         invalidSchema = encode(ControllerData.EMPTY);
         invalidSchema.addProperty("energy", -1);
@@ -146,7 +168,7 @@ public final class ControllerDataTest {
         invalidSchema = encode(ControllerData.EMPTY);
         invalidSchema.add("levels", legacy(Collections.nCopies(7, 5)).get("levels"));
         rejects(invalidSchema, "ambiguous dual schema rejected");
-        for (int size : List.of(0, 6, 8, 15, 17)) {
+        for (int size : List.of(0, 5, 8, 15, 17, 19)) {
             rejects(legacy(Collections.nCopies(size, 0)), "unexpected list size rejected " + size);
         }
         rejects(new JsonObject(), "missing progress rejected");
@@ -154,20 +176,24 @@ public final class ControllerDataTest {
                 () -> new ControllerData(Collections.nCopies(7, 0), List.of(), 0),
                 "constructor requires normalized attributes");
         expectIllegal(
-                () -> new ControllerData(Collections.nCopies(16, 6), List.of(), 0),
+                () -> new ControllerData(Collections.nCopies(DevelopmentAttribute.COUNT, 6), List.of(), 0),
                 "constructor rejects excessive levels");
         ControllerData duplicated =
-                new ControllerData(Collections.nCopies(16, 0), List.of(sampleFilter(), sampleFilter()), 0);
+                new ControllerData(
+                        Collections.nCopies(DevelopmentAttribute.COUNT, 0), List.of(sampleFilter(), sampleFilter()), 0);
         check(
                 ControllerData.CODEC.encodeStart(JsonOps.INSTANCE, duplicated).error().isPresent(),
                 "duplicate filter identifiers rejected");
-        invalidSchema = encode(new ControllerData(Collections.nCopies(16, 0), List.of(sampleFilter()), 0));
+        invalidSchema =
+                encode(
+                        new ControllerData(
+                                Collections.nCopies(DevelopmentAttribute.COUNT, 0), List.of(sampleFilter()), 0));
         invalidSchema.getAsJsonArray("filters").get(0).getAsJsonObject().addProperty("name", "bad\nname");
         rejects(invalidSchema, "malformed filter names rejected");
     }
 
     private static void snapshotsAreImmutable() {
-        List<Integer> levels = new ArrayList<>(Collections.nCopies(16, 0));
+        List<Integer> levels = new ArrayList<>(Collections.nCopies(DevelopmentAttribute.COUNT, 0));
         List<TerminalFilter> filters = new ArrayList<>(List.of(sampleFilter()));
         ControllerData data = new ControllerData(levels, filters, 0);
         levels.set(0, 5);
@@ -183,10 +209,10 @@ public final class ControllerDataTest {
 
     private static void independentAttributes() {
         check(
-                DevelopmentBranch.COUNT == 7 && DevelopmentAttribute.values().length == 16,
-                "seven groups contain sixteen attributes");
+                DevelopmentBranch.COUNT == 7 && DevelopmentAttribute.values().length == 18,
+                "seven groups contain eighteen attributes");
         check(
-                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 16,
+                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 18,
                 "stable attribute keys are unique");
         for (DevelopmentAttribute changed : DevelopmentAttribute.values()) {
             List<Integer> levels = new ArrayList<>(ControllerData.EMPTY.levels());
@@ -232,6 +258,17 @@ public final class ControllerDataTest {
                             "changing " + changed + " leaves actual effect of " + other + " unchanged");
                 }
             }
+        }
+        check(DevelopmentAttribute.STORAGE_SLOTS.defaultMaximum() == 3, "storage slots has three purchase steps");
+        int[] slotEffects = {27, 36, 45, 54, 54, 54};
+        int[] cellEffects = {64, 256, 512, 1024, 2048, 4096};
+        for (int level = 0; level <= 5; level++) {
+            check(
+                    DevelopmentConfig.effect(DevelopmentAttribute.STORAGE_SLOTS, level) == slotEffects[level],
+                    "bulk storage slots at level " + level);
+            check(
+                    DevelopmentConfig.effect(DevelopmentAttribute.STORAGE_CELL_CAPACITY, level) == cellEffects[level],
+                    "bulk storage cell capacity at level " + level);
         }
         check(
                 DevelopmentConfig.effect(DevelopmentAttribute.PATTERN_CAPACITY, 0) == 9

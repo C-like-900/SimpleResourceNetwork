@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.init;
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
+import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -43,6 +44,7 @@ public class ModCreativeTabs {
                                                 output.accept(ModBlocks.CRAFTING_CABLE.get());
                                                 output.accept(MonitorFeature.ITEM.get());
                                                 output.accept(GeneratorFeature.ITEM.get());
+                                                output.accept(BulkStorageFeature.ITEM.get());
 
                                                 // Legacy upgrade IDs remain registered solely for old-save migration.
 

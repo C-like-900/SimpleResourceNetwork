@@ -40,7 +40,7 @@ public final class MonitorFeature {
     }
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("5");
+        var registrar = event.registrar("6");
         registrar.playToServer(
                 MonitorSettingsPayload.TYPE,
                 MonitorSettingsPayload.STREAM_CODEC,

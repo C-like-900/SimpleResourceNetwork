@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "simple_resource_network:block/bulk_storage"
+    },
+    "facing=east": {
+      "model": "simple_resource_network:block/bulk_storage",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "simple_resource_network:block/bulk_storage",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "simple_resource_network:block/bulk_storage",
+      "y": 270
+    }
+  }
+}

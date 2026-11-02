@@ -265,20 +265,25 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         for (int i = 0; i < visibleAttributes.size(); i++) {
             var attribute = visibleAttributes.get(i);
             var attributeView = getAttributeView(attribute);
-            int y = trackY(i);
-            boolean hover = isInside(mouseX - leftPos, mouseY - topPos, CONTENT_X, y, CONTENT_WIDTH, TRACK_HEIGHT);
-            fillPanel(
-                    graphics,
-                    CONTENT_X,
-                    y,
-                    CONTENT_WIDTH,
-                    TRACK_HEIGHT,
-                    hover ? TRACK_HOVER_BACKGROUND : TRACK_BACKGROUND);
-            drawOutline(graphics, CONTENT_X, y, CONTENT_WIDTH, TRACK_HEIGHT, hover ? TRACK_HOVER_BORDER : TRACK_BORDER);
+            var bounds = track(i, visibleAttributes.size());
+            int x = bounds.x(), y = bounds.y(), trackWidth = bounds.width();
+            boolean hover = isInside(mouseX - leftPos, mouseY - topPos, x, y, trackWidth, bounds.height());
+            fillPanel(graphics, x, y, trackWidth, bounds.height(), hover ? TRACK_HOVER_BACKGROUND : TRACK_BACKGROUND);
+            drawOutline(graphics, x, y, trackWidth, bounds.height(), hover ? TRACK_HOVER_BORDER : TRACK_BORDER);
+            String label =
+                    bounds.compact() && attribute == DevelopmentAttribute.DRAWER_EFFICIENCY
+                            ? "Расход хранения"
+                            : attribute.label();
             graphics.text(
                     font,
-                    Component.literal(truncateText(attribute.label(), CONTENT_WIDTH - TRACK_NAME_RESERVED_WIDTH)),
-                    leftPos + CONTENT_X + TRACK_TEXT_X_PADDING,
+                    Component.literal(
+                            truncateText(
+                                    label,
+                                    trackWidth
+                                            - (bounds.compact()
+                                                    ? 2 * TRACK_TEXT_X_PADDING
+                                                    : TRACK_NAME_RESERVED_WIDTH))),
+                    leftPos + x + TRACK_TEXT_X_PADDING,
                     topPos + y + TRACK_NAME_Y_PADDING,
                     TRACK_NAME_COLOR,
                     false);
@@ -286,26 +291,27 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             graphics.text(
                     font,
                     Component.literal(counter),
-                    leftPos + CONTENT_X + CONTENT_WIDTH - TRACK_TEXT_X_PADDING - font.width(counter),
-                    topPos + y + TRACK_NAME_Y_PADDING,
+                    leftPos + x + trackWidth - TRACK_TEXT_X_PADDING - font.width(counter),
+                    topPos + y + (bounds.compact() ? 33 : TRACK_NAME_Y_PADDING),
                     TRACK_LEVEL_COLOR,
                     false);
+            String effect = bounds.compact() ? compactStorageEffect(attribute) : attributeView.currentEffect();
             graphics.text(
                     font,
-                    Component.literal(
-                            truncateText(attributeView.currentEffect(), CONTENT_WIDTH - 2 * TRACK_TEXT_X_PADDING)),
-                    leftPos + CONTENT_X + TRACK_TEXT_X_PADDING,
-                    topPos + y + TRACK_EFFECT_Y_PADDING,
+                    Component.literal(truncateText(effect, trackWidth - 2 * TRACK_TEXT_X_PADDING)),
+                    leftPos + x + TRACK_TEXT_X_PADDING,
+                    topPos + y + (bounds.compact() ? 20 : TRACK_EFFECT_Y_PADDING),
                     TRACK_EFFECT_COLOR,
                     false);
-            int span = CONTENT_WIDTH - LEVEL_LINE_MARGIN, steps = Math.max(1, attributeView.maximum());
+            int span = trackWidth - LEVEL_LINE_MARGIN, steps = Math.max(1, attributeView.maximum());
+            int levelY = bounds.compact() ? 48 : LEVEL_NODE_Y_PADDING;
             for (int n = 0; n <= attributeView.maximum(); n++) {
-                int nx = CONTENT_X + LEVEL_FIRST_NODE_X_PADDING + n * span / steps;
+                int nx = x + LEVEL_FIRST_NODE_X_PADDING + n * span / steps;
                 if (n < steps) {
                     fillPanel(
                             graphics,
                             nx + LEVEL_CONNECTOR_X_PADDING,
-                            y + LEVEL_CONNECTOR_Y_PADDING,
+                            y + levelY + 3,
                             span / steps - LEVEL_CONNECTOR_X_PADDING,
                             1,
                             LOCKED_LEVEL_COLOR);
@@ -313,12 +319,20 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 fillPanel(
                         graphics,
                         nx,
-                        y + LEVEL_NODE_Y_PADDING,
+                        y + levelY,
                         LEVEL_NODE_SIZE,
                         LEVEL_NODE_SIZE,
                         n <= attributeView.level() ? UNLOCKED_LEVEL_COLOR : LOCKED_LEVEL_COLOR);
             }
         }
+    }
+
+    private String compactStorageEffect(DevelopmentAttribute attribute) {
+        // The full authoritative server effect remains available in the tooltip and purchase page.
+        String effect = getAttributeView(attribute).currentEffect();
+        return effect.replace("предметов на ящик", "на ящик")
+                .replace("предметов на ячейку", "на ячейку")
+                .replace("Расход хранения", "Расход");
     }
 
     private void drawCostRows(GuiGraphicsExtractor graphics) {
@@ -496,7 +510,8 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         if (event.button() == GLFW_MOUSE_BUTTON_LEFT && selected == null && menu.getSnapshot() != null) {
             var list = getVisibleAttributes();
             for (int i = 0; i < list.size(); i++) {
-                if (isInside(x, y, CONTENT_X, trackY(i), CONTENT_WIDTH, TRACK_HEIGHT)) {
+                var bounds = track(i, list.size());
+                if (isInside(x, y, bounds.x(), bounds.y(), bounds.width(), bounds.height())) {
                     selected = list.get(i);
                     updateButtons();
                     return true;
@@ -544,7 +559,8 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         } else if (selected == null) {
             var list = getVisibleAttributes();
             for (int i = 0; i < list.size(); i++) {
-                if (isInside(x, y, CONTENT_X, trackY(i), CONTENT_WIDTH, TRACK_HEIGHT)) {
+                var bounds = track(i, list.size());
+                if (isInside(x, y, bounds.x(), bounds.y(), bounds.width(), bounds.height())) {
                     var attribute = list.get(i);
                     var attributeView = getAttributeView(attribute);
                     lines.add(

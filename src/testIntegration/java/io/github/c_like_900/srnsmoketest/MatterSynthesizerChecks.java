@@ -2,7 +2,9 @@ package io.github.c_like_900.srnsmoketest;
 
 import com.mojang.authlib.GameProfile;
 
+import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageDrawerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorConfig;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
@@ -481,6 +483,11 @@ final class MatterSynthesizerChecks {
         var drawer = (StorageDrawerBlockEntity) level.getBlockEntity(drawerPos);
         ResourceNetwork network = new ResourceNetwork(level, controllerPos);
         network.addNode(drawer);
+        level.setBlock(
+                controllerPos.east(),
+                ModBlocks.STORAGE_BUS.get().defaultBlockState().setValue(StorageBusBlock.FACING, Direction.EAST),
+                3);
+        network.addNode((StorageBusBlockEntity) level.getBlockEntity(controllerPos.east()));
         network.setActive(true);
         machine.setNetwork(network);
         ItemResource iron = ItemResource.of(new ItemStack(Items.IRON_INGOT));
@@ -553,10 +560,10 @@ final class MatterSynthesizerChecks {
                 "mixed energy payment still creates exactly one output resource");
     }
 
-    private StorageDrawerBlockEntity endpoint(BlockPos pos, ResourceHandler<ItemResource> handler) {
+    private StorageBusBlockEntity endpoint(BlockPos pos, ResourceHandler<ItemResource> handler) {
         level.getChunkAt(pos);
         var node =
-                new StorageDrawerBlockEntity(pos, ModBlocks.STORAGE_DRAWER.get().defaultBlockState()) {
+                new StorageBusBlockEntity(pos, ModBlocks.STORAGE_BUS.get().defaultBlockState()) {
                     @Override
                     public ResourceHandler<ItemResource> getItemHandler() {
                         return handler;

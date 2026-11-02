@@ -149,7 +149,15 @@ public final class ClientSmokeMod {
         VERIFY_PAUSED_SYNTHESIZER,
         WAIT_FOR_SYNTHESIZER_WORLD_RENDER,
         CAPTURE_SYNTHESIZER_IN_WORLD,
-        VERIFY_SYNTHESIZER_ANIMATION_AND_FINISH;
+        VERIFY_SYNTHESIZER_ANIMATION_AND_OPEN_STORAGE_BRANCHES,
+        CAPTURE_STORAGE_BRANCHES_AND_OPEN_BULK_STORAGE,
+        VERIFY_BULK_STORAGE_BASE,
+        VERIFY_BULK_STORAGE_UPGRADED,
+        VERIFY_BULK_STORAGE_WITHDRAWAL,
+        VERIFY_BULK_STORAGE_REDEPOSIT,
+        VERIFY_BULK_STORAGE_BUS_ACCESS,
+        VERIFY_BULK_STORAGE_DOWNGRADE,
+        VERIFY_BULK_STORAGE_CLOSED_RECOVERY_AND_FINISH;
 
         static SmokeStep at(int index) {
             SmokeStep[] steps = values();
@@ -167,6 +175,7 @@ public final class ClientSmokeMod {
     private MonitorScreen monitor;
     private MonitorMenu monitorMenu;
     private final SynthesizerClientChecks synthesizerChecks = new SynthesizerClientChecks();
+    private final BulkStorageClientChecks bulkStorageChecks = new BulkStorageClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -499,10 +508,52 @@ public final class ClientSmokeMod {
                     synthesizerChecks.rememberAnimation();
                     captureScreenshot("synthesizer-in-world");
                 }
-                case VERIFY_SYNTHESIZER_ANIMATION_AND_FINISH -> {
+                case VERIFY_SYNTHESIZER_ANIMATION_AND_OPEN_STORAGE_BRANCHES -> {
                     synthesizerChecks.verifyAnimation();
                     captureScreenshot("synthesizer-in-world-rotated");
                     checks += synthesizerChecks.getCheckCount();
+                    openController();
+                    clickController(
+                            16,
+                            ControllerLayout.NAV_Y
+                                    + DevelopmentBranch.DRAWERS.ordinal() * ControllerLayout.NAV_STEP
+                                    + 5);
+                }
+                case CAPTURE_STORAGE_BRANCHES_AND_OPEN_BULK_STORAGE -> {
+                    captureScreenshot("controller-storage-branches");
+                    bulkStorageChecks.createBaseFixture();
+                }
+                case VERIFY_BULK_STORAGE_BASE -> {
+                    bulkStorageChecks.verifyBase();
+                    captureScreenshot("bulk-storage-base");
+                    bulkStorageChecks.upgradeAndFill();
+                }
+                case VERIFY_BULK_STORAGE_UPGRADED -> {
+                    bulkStorageChecks.verifyUpgraded();
+                    captureScreenshot("bulk-storage-upgraded");
+                    bulkStorageChecks.clickCell(0);
+                }
+                case VERIFY_BULK_STORAGE_WITHDRAWAL -> {
+                    bulkStorageChecks.verifyWithdrawal();
+                    bulkStorageChecks.clickCell(0);
+                }
+                case VERIFY_BULK_STORAGE_REDEPOSIT -> {
+                    bulkStorageChecks.verifyRedeposit();
+                    bulkStorageChecks.attachStorageBus();
+                }
+                case VERIFY_BULK_STORAGE_BUS_ACCESS -> {
+                    bulkStorageChecks.verifyBusAccess();
+                    captureScreenshot("bulk-storage-bus-access");
+                    bulkStorageChecks.disconnectController();
+                }
+                case VERIFY_BULK_STORAGE_DOWNGRADE -> {
+                    bulkStorageChecks.verifyDowngrade();
+                    captureScreenshot("bulk-storage-downgraded");
+                    bulkStorageChecks.clickCell(53);
+                }
+                case VERIFY_BULK_STORAGE_CLOSED_RECOVERY_AND_FINISH -> {
+                    bulkStorageChecks.verifyClosedRecovery();
+                    checks += bulkStorageChecks.getCheckCount();
                     finish(minecraft, null);
                 }
                 default -> throw new AssertionError("Unexpected smoke step");

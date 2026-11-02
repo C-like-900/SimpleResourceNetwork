@@ -7,7 +7,7 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.ExportBusBlockEnti
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ImportBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity;
-import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageDrawerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
@@ -19,7 +19,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
-import net.neoforged.neoforge.transfer.item.ItemUtil;
 import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
@@ -95,11 +94,11 @@ public class ResourceNetwork {
         return Math.max(1, count);
     }
 
-    /** Sum drawer upkeep before rounding: a fractional saving applies across every drawer. */
+    /** Sum native storage upkeep before rounding so fractional savings apply across all endpoints. */
     public double getFunctionalEnergyDrain() {
         int drawers = 0;
         for (INetworkNode node : allNodes) {
-            if (node instanceof StorageDrawerBlockEntity) {
+            if (node instanceof INetworkStorageEndpoint) {
                 drawers++;
             }
         }
@@ -186,7 +185,7 @@ public class ResourceNetwork {
         allNodes.add(node);
         connectedNodes.add(node.getBlockPos());
         node.setNetwork(this);
-        if (node instanceof IStorageNode storageNode) {
+        if (node instanceof IStorageNode storageNode && !(node instanceof INetworkStorageEndpoint)) {
             addStorageNode(storageNode);
         }
         if (node instanceof ImportBusBlockEntity importBus) {
@@ -753,10 +752,27 @@ public class ResourceNetwork {
     }
 
     public void addStorageNode(IStorageNode node) {
-        if (!storageNodes.contains(node)) {
+        if (!(node instanceof INetworkStorageEndpoint) && !storageNodes.contains(node)) {
             storageNodes.add(node);
             sortStorageNodes();
         }
+    }
+
+    public boolean isStorageExposed(Level targetLevel, BlockPos targetPos) {
+        if (!active || targetLevel == null || targetPos == null || !targetLevel.isLoaded(targetPos)) {
+            return false;
+        }
+        for (IStorageNode node : storageNodes) {
+            if (node instanceof StorageBusBlockEntity
+                    && isAvailableStorage(node)
+                    && node.getLevel() == targetLevel
+                    && node.getLevel().isLoaded(node.getBlockPos())
+                    && targetPos.equals(node.getCanonicalTargetPos())
+                    && node.getItemHandler() != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void sortStorageNodes() {
@@ -841,9 +857,26 @@ public class ResourceNetwork {
     }
 
     private List<AtomicResourcePayment.Source<ItemResource>> upgradePaymentSources() {
+        List<AtomicResourcePayment.Source<ItemResource>> sources = new ArrayList<>(storagePaymentSources());
+        for (var networkInterface : interfaces) {
+            if (networkInterface == null
+                    || networkInterface.isRemoved()
+                    || networkInterface.getNetwork() != this
+                    || networkInterface.getLevel() == null
+                    || !networkInterface.getLevel().isLoaded(networkInterface.getBlockPos())) {
+                continue;
+            }
+            sources.add(
+                    new AtomicResourcePayment.Source<>(
+                            VanillaContainerWrapper.of(networkInterface.getBufferInventory()), resource -> true));
+        }
+        return sources;
+    }
+
+    private List<AtomicResourcePayment.Source<ItemResource>> storagePaymentSources() {
         Map<InventoryLocation, List<AtomicResourcePayment.Source<ItemResource>>> inventories = new LinkedHashMap<>();
         for (IStorageNode node : storageNodes) {
-            if (node.getNetwork() != this || node.getLevel() == null || !node.getLevel().isLoaded(node.getBlockPos())) {
+            if (!isAvailableStorage(node)) {
                 continue;
             }
             ResourceHandler<ItemResource> handler = node.getItemHandler();
@@ -857,28 +890,25 @@ public class ResourceNetwork {
                     .computeIfAbsent(inventory, ignored -> new ArrayList<>())
                     .add(new AtomicResourcePayment.Source<>(handler, resource -> node.canExtract(resource.toStack())));
         }
-        for (var networkInterface : interfaces) {
-            if (networkInterface == null
-                    || networkInterface.isRemoved()
-                    || networkInterface.getNetwork() != this
-                    || networkInterface.getLevel() == null
-                    || !networkInterface.getLevel().isLoaded(networkInterface.getBlockPos())) {
-                continue;
-            }
-            InventoryLocation inventory =
-                    new InventoryLocation(networkInterface.getLevel(), networkInterface.getBlockPos());
-            inventories
-                    .computeIfAbsent(inventory, ignored -> new ArrayList<>())
-                    .add(
-                            new AtomicResourcePayment.Source<>(
-                                    VanillaContainerWrapper.of(networkInterface.getBufferInventory()),
-                                    resource -> true));
-        }
         // Different faces may expose different subsets of one inventory. Retain
         // those views rather than treating the first face as the whole container.
         // The shared transaction sees already-decreased backing amounts, including
         // through aliases; repeated handler objects are additionally deduplicated.
         return inventories.values().stream().flatMap(Collection::stream).toList();
+    }
+
+    private boolean isAvailableStorage(IStorageNode node) {
+        if (node instanceof INetworkStorageEndpoint
+                || node.getNetwork() != this
+                || node.getLevel() == null
+                || !node.getLevel().isLoaded(node.getBlockPos())) {
+            return false;
+        }
+        if (node instanceof net.minecraft.world.level.block.entity.BlockEntity entity && entity.isRemoved()) {
+            return false;
+        }
+        BlockPos target = node.getCanonicalTargetPos();
+        return target == null || node.getLevel().isLoaded(target);
     }
 
     /**
@@ -890,37 +920,24 @@ public class ResourceNetwork {
             return Collections.emptyList();
         }
 
-        Map<ItemKey, ItemStack> merged = new LinkedHashMap<>();
-        Set<InventoryLocation> visitedInventories = new HashSet<>();
-
-        for (IStorageNode node : storageNodes) {
-            BlockPos canonical = node.getCanonicalTargetPos();
-            if (canonical != null && !visitedInventories.add(new InventoryLocation(node.getLevel(), canonical))) {
-                continue; // Skip duplicate storage bus attached to the same container / double chest
-            }
-
-            ResourceHandler<ItemResource> handler = node.getItemHandler();
-            if (handler == null) {
-                continue;
-            }
-
-            for (int slot = 0; slot < handler.size(); slot++) {
-                ItemStack inSlot = ItemUtil.getStack(handler, slot);
-                if (inSlot.isEmpty()) {
-                    continue;
-                }
-
-                ItemKey key = new ItemKey(inSlot);
-                ItemStack existing = merged.get(key);
-                if (existing == null) {
-                    merged.put(key, inSlot.copy());
-                } else {
-                    existing.grow(inSlot.getCount());
+        List<AtomicResourcePayment.Source<ItemResource>> sources = storagePaymentSources();
+        Set<ItemResource> resources = new LinkedHashSet<>();
+        for (var source : sources) {
+            for (int slot = 0; slot < source.handler().size(); slot++) {
+                ItemResource resource = source.handler().getResource(slot);
+                if (resource != null && !resource.isEmpty() && source.permitsExtraction().test(resource)) {
+                    resources.add(resource);
                 }
             }
         }
-
-        return new ArrayList<>(merged.values());
+        List<ItemStack> stored = new ArrayList<>();
+        for (ItemResource resource : resources) {
+            int count = AtomicResourcePayment.count(sources, resource);
+            if (count > 0) {
+                stored.add(resource.toStack(count));
+            }
+        }
+        return stored;
     }
 
     /**
@@ -932,30 +949,13 @@ public class ResourceNetwork {
             return stack;
         }
 
-        ItemStack remaining = stack.copy();
-        Set<InventoryLocation> visitedInventories = new HashSet<>();
-
-        for (IStorageNode node : storageNodes) {
-            BlockPos canonical = node.getCanonicalTargetPos();
-            if (canonical != null && !visitedInventories.add(new InventoryLocation(node.getLevel(), canonical))) {
-                continue;
+        try (Transaction transaction = Transaction.openRoot()) {
+            ItemStack remaining = insertItem(stack, transaction);
+            if (!simulate) {
+                transaction.commit();
             }
-
-            if (!node.canInsert(remaining)) {
-                continue;
-            }
-            ResourceHandler<ItemResource> handler = node.getItemHandler();
-            if (handler == null) {
-                continue;
-            }
-
-            remaining = ItemUtil.insertItemReturnRemaining(handler, remaining, simulate, null);
-            if (remaining.isEmpty()) {
-                break;
-            }
+            return remaining;
         }
-
-        return remaining;
     }
 
     /** Inserts under the caller's transaction so a machine can atomically withdraw its finite output buffer. */
@@ -967,10 +967,7 @@ public class ResourceNetwork {
         int remaining = stack.getCount();
         Set<ResourceHandler<ItemResource>> visitedHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
         for (IStorageNode node : storageNodes) {
-            if (node.getNetwork() != this
-                    || node.getLevel() == null
-                    || !node.getLevel().isLoaded(node.getBlockPos())
-                    || !node.canInsert(resource.toStack(remaining))) {
+            if (!isAvailableStorage(node) || !node.canInsert(resource.toStack(remaining))) {
                 continue;
             }
             BlockPos canonical = node.getCanonicalTargetPos();
@@ -1009,16 +1006,9 @@ public class ResourceNetwork {
         int needed = amount;
         ItemStack extractedTotal = ItemStack.EMPTY;
         ItemResource targetResource = ItemResource.of(target);
-        Set<InventoryLocation> visitedInventories = new HashSet<>();
-
         try (Transaction transaction = Transaction.openRoot()) {
             for (IStorageNode node : storageNodes) {
-                BlockPos canonical = node.getCanonicalTargetPos();
-                if (canonical != null && !visitedInventories.add(new InventoryLocation(node.getLevel(), canonical))) {
-                    continue;
-                }
-
-                if (!node.canExtract(target)) {
+                if (!isAvailableStorage(node)) {
                     continue;
                 }
                 ResourceHandler<ItemResource> handler = node.getItemHandler();
@@ -1029,10 +1019,10 @@ public class ResourceNetwork {
                 for (int slot = 0; slot < handler.size(); slot++) {
                     ItemResource inSlot = handler.getResource(slot);
                     if (inSlot != null && !inSlot.isEmpty()) {
-                        boolean matches =
-                                inSlot.equals(targetResource)
-                                        || (target.isComponentsPatchEmpty() && inSlot.getItem() == target.getItem());
-                        if (matches) {
+                        // Each terminal entry represents one exact component variant. A plain
+                        // request must not consume named/enchanted items or merge their data.
+                        boolean matches = inSlot.equals(targetResource);
+                        if (matches && node.canExtract(inSlot.toStack())) {
                             int extracted = handler.extract(slot, inSlot, needed, transaction);
                             if (extracted > 0) {
                                 if (extractedTotal.isEmpty()) {

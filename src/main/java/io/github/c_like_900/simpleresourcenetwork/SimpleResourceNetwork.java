@@ -16,6 +16,7 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ModNetworking;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
+import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -46,6 +47,7 @@ public class SimpleResourceNetwork {
         FilterFeature.register(modEventBus);
         MonitorFeature.register(modEventBus);
         GeneratorFeature.register(modEventBus);
+        BulkStorageFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -80,6 +82,7 @@ public class SimpleResourceNetwork {
                 ModBlockEntities.CONTROLLER.get(),
                 (controllerBe, side) -> controllerBe.getEnergyStorage());
         GeneratorFeature.registerCapabilities(event);
+        BulkStorageFeature.registerCapabilities(event);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

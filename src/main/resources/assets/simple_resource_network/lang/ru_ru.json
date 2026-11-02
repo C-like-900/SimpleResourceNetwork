@@ -72,5 +72,7 @@
   "gui.simple_resource_network.filters.display_only": "Меняет только отображение в этом окне",
   "block.simple_resource_network.monitor": "Информационный монитор",
   "block.simple_resource_network.matter_synthesizer": "Синтезатор материи",
-  "gui.simple_resource_network.matter_synthesizer": "Синтезатор материи"
+  "gui.simple_resource_network.matter_synthesizer": "Синтезатор материи",
+  "block.simple_resource_network.bulk_storage": "Объёмное хранилище",
+  "gui.simple_resource_network.bulk_storage": "Объёмное хранилище"
 }

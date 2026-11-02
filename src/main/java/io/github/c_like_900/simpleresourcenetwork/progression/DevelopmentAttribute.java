@@ -22,8 +22,8 @@ public enum DevelopmentAttribute {
             "drawerCapacity"),
     DRAWER_EFFICIENCY(
             "drawer_efficiency",
-            "Экономичность ящиков",
-            "Снижение расхода только ресурсных ящиков",
+            "Экономичность хранения",
+            "Снижение расхода ресурсных ящиков и объёмных хранилищ",
             DevelopmentBranch.DRAWERS,
             "drawerDiscount"),
     IMPORT_SPEED(
@@ -97,9 +97,21 @@ public enum DevelopmentAttribute {
             "Экономичность связи",
             "Снижение расхода беспроводных линий",
             DevelopmentBranch.WIRELESS,
-            "wirelessDiscount");
+            "wirelessDiscount"),
+    STORAGE_SLOTS(
+            "storage_slots",
+            "Ячейки хранилища",
+            "Число доступных ячеек объёмного хранилища",
+            DevelopmentBranch.DRAWERS,
+            "storageSlots"),
+    STORAGE_CELL_CAPACITY(
+            "storage_cell_capacity",
+            "Ёмкость ячейки",
+            "Предметов в каждой ячейке объёмного хранилища",
+            DevelopmentBranch.DRAWERS,
+            "storageCellCapacity");
 
-    public static final int COUNT = 16;
+    public static final int COUNT = 18;
     private final String key, label, description, effectTable;
     private final DevelopmentBranch branch;
 
@@ -134,6 +146,7 @@ public enum DevelopmentAttribute {
     public int defaultMaximum() {
         return switch (this) {
             case PATTERN_CAPACITY -> 2;
+            case STORAGE_SLOTS -> 3;
             case INTERFACE_SPEED, INTERFACE_BATCH -> 4;
             default -> 5;
         };

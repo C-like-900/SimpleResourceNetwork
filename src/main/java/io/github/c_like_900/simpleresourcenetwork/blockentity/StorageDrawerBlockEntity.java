@@ -1,8 +1,9 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
-import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
+import io.github.c_like_900.simpleresourcenetwork.network.INetworkStorageEndpoint;
 import io.github.c_like_900.simpleresourcenetwork.network.IStorageNode;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 
 import net.minecraft.core.BlockPos;
@@ -33,7 +34,7 @@ import java.util.UUID;
  * globally with the controller's drawer development. If available capacity falls below the stored amount, the drawer
  * keeps every item and allows extraction while rejecting new insertions.
  */
-public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNode, INetworkNode {
+public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNode, INetworkStorageEndpoint {
     private static final int BASE_CAPACITY = 2_048;
     private static final int DEFAULT_PRIORITY = 100;
     private static final int DOUBLE_CLICK_WINDOW_TICKS = 10;
@@ -153,6 +154,14 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
 
     public StorageDrawerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.STORAGE_DRAWER.get(), pos, state);
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && !level.isClientSide()) {
+            NetworkGraph.findControllerAndRebuild(level, worldPosition);
+        }
     }
 
     public int getCapacity() {

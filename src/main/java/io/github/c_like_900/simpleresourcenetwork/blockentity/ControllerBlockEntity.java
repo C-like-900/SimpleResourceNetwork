@@ -1,5 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
+import com.mojang.serialization.Codec;
+
 import io.github.c_like_900.simpleresourcenetwork.block.ControllerBlock;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
@@ -275,6 +277,14 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return effect(DevelopmentAttribute.DRAWER_CAPACITY, "drawerCapacity");
     }
 
+    public int getBulkStorageSlots() {
+        return Math.clamp(effect(DevelopmentAttribute.STORAGE_SLOTS, "storageSlots"), 1, 54);
+    }
+
+    public int getBulkStorageCellCapacity() {
+        return Math.clamp(effect(DevelopmentAttribute.STORAGE_CELL_CAPACITY, "storageCellCapacity"), 1, 4096);
+    }
+
     public double getEnergyDiscount() {
         return effect(DevelopmentAttribute.ENERGY_EFFICIENCY, "energyDiscount") / PERCENT_SCALE;
     }
@@ -436,6 +446,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         ControllerData saved = input.read("ControllerDevelopment", ControllerData.CODEC).orElse(null);
         if (saved != null) {
             development = new ControllerData(saved.levels(), saved.filters(), 0);
+        } else if (input.read("ControllerDevelopment", Codec.PASSTHROUGH).isPresent()) {
+            // Corrupt or unknown keyed data must not receive the old free capability baseline.
+            development = ControllerData.EMPTY;
         } else {
             // Slot zero used to develop both energy and drawers; preserve both achievements.
             List<Integer> legacy = new ArrayList<>();

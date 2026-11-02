@@ -80,5 +80,15 @@ public final class ControllerLayout {
         return TRACK_Y + row * TRACK_STEP;
     }
 
+    public record Track(int x, int y, int width, int height, boolean compact) {}
+
+    public static Track track(int index, int count) {
+        if (count > 3) {
+            int width = (CONTENT_WIDTH - 8) / 2;
+            return new Track(CONTENT_X + (index % 2) * (width + 8), TRACK_Y + (index / 2) * 67, width, 62, true);
+        }
+        return new Track(CONTENT_X, trackY(index), CONTENT_WIDTH, TRACK_HEIGHT, false);
+    }
+
     private ControllerLayout() {}
 }
