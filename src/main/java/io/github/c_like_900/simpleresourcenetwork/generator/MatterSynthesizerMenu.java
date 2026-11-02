@@ -18,17 +18,17 @@ import org.jetbrains.annotations.Nullable;
 
 /** Server-owned ghost selection and two real slots. Long counters travel as unsigned 16-bit pieces. */
 public final class MatterSynthesizerMenu extends AbstractContainerMenu {
-    public static final int WIDTH = 360;
-    public static final int HEIGHT = 248;
-    public static final int SAMPLE_X = 20;
-    public static final int SAMPLE_Y = 40;
-    public static final int INPUT_X = 20;
-    public static final int INPUT_Y = 136;
-    public static final int OUTPUT_X = 310;
-    public static final int OUTPUT_Y = 136;
-    public static final int PLAYER_X = 100;
-    public static final int PLAYER_Y = 166;
-    public static final int HOTBAR_Y = 224;
+    public static final int WIDTH = MatterSynthesizerLayout.WIDTH;
+    public static final int HEIGHT = MatterSynthesizerLayout.HEIGHT;
+    public static final int SAMPLE_X = MatterSynthesizerLayout.SAMPLE_X;
+    public static final int SAMPLE_Y = MatterSynthesizerLayout.SAMPLE_Y;
+    public static final int INPUT_X = MatterSynthesizerLayout.INPUT_X;
+    public static final int INPUT_Y = MatterSynthesizerLayout.BUFFER_Y;
+    public static final int OUTPUT_X = MatterSynthesizerLayout.OUTPUT_X;
+    public static final int OUTPUT_Y = MatterSynthesizerLayout.BUFFER_Y;
+    public static final int PLAYER_X = MatterSynthesizerLayout.PLAYER_X;
+    public static final int PLAYER_Y = MatterSynthesizerLayout.PLAYER_Y;
+    public static final int HOTBAR_Y = MatterSynthesizerLayout.HOTBAR_Y;
     public static final int SAMPLE_SLOT = 0;
     public static final int INPUT_SLOT = 1;
     public static final int OUTPUT_SLOT = 2;
@@ -98,12 +98,25 @@ public final class MatterSynthesizerMenu extends AbstractContainerMenu {
         addSlot(
                 new Slot(machineInventory, MatterSynthesizerBlockEntity.INPUT_SLOT, INPUT_X, INPUT_Y) {
                     @Override
+                    public boolean isActive() {
+                        // A final oversized donation may leave a remainder; never hide those real items.
+                        return (!isUnlocked() && !getSample().isEmpty()) || hasItem();
+                    }
+
+                    @Override
                     public boolean mayPlace(ItemStack stack) {
-                        return machineInventory.canPlaceItem(MatterSynthesizerBlockEntity.INPUT_SLOT, stack);
+                        return !isUnlocked()
+                                && ItemStack.isSameItemSameComponents(getSample(), stack)
+                                && machineInventory.canPlaceItem(MatterSynthesizerBlockEntity.INPUT_SLOT, stack);
                     }
                 });
         addSlot(
                 new Slot(machineInventory, MatterSynthesizerBlockEntity.OUTPUT_SLOT, OUTPUT_X, OUTPUT_Y) {
+                    @Override
+                    public boolean isActive() {
+                        return isUnlocked() || hasItem();
+                    }
+
                     @Override
                     public boolean mayPlace(ItemStack stack) {
                         return false;

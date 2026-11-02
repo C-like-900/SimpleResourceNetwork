@@ -70,6 +70,7 @@ final class MatterSynthesizerChecks {
     static int run(ServerLevel level) {
         MatterSynthesizerChecks suite = new MatterSynthesizerChecks(level);
         suite.samplesAndDonations();
+        suite.menuPhaseTransition();
         suite.persistenceAndLongCounters();
         suite.generationAndPause();
         suite.transactionalAutomation();
@@ -288,6 +289,86 @@ final class MatterSynthesizerChecks {
         check(
                 remote.getSample().is(Items.IRON_INGOT) && remote.slots.get(1).getItem().getCount() == 5,
                 "container slot synchronization carries the ghost sample and physical input separately");
+    }
+
+    private void menuPhaseTransition() {
+        var machine = machine();
+        player.getInventory().clearContent();
+        var source = menu(machine);
+        var remote = new MatterSynthesizerMenu(298, player.getInventory(), (MatterSynthesizerBlockEntity) null);
+        source.addSlotListener(
+                new ContainerListener() {
+                    @Override
+                    public void slotChanged(AbstractContainerMenu changed, int slot, ItemStack stack) {
+                        remote.getSlot(slot).set(stack.copy());
+                    }
+
+                    @Override
+                    public void dataChanged(AbstractContainerMenu changed, int index, int value) {
+                        remote.setData(index, (short) value);
+                    }
+                });
+        source.broadcastChanges();
+        check(
+                !remote.slots.get(MatterSynthesizerMenu.INPUT_SLOT).isActive()
+                        && !remote.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).isActive(),
+                "no unused machine slots are exposed before sample selection");
+        check(
+                remote.slots.stream()
+                        .allMatch(
+                                slot ->
+                                        slot.x >= 0
+                                                && slot.y >= 0
+                                                && slot.x + 16 <= MatterSynthesizerMenu.WIDTH
+                                                && slot.y + 16 <= MatterSynthesizerMenu.HEIGHT),
+                "all physical and ghost slots fit the new compact menu");
+        source.setCarried(new ItemStack(Items.IRON_INGOT));
+        source.clicked(MatterSynthesizerMenu.SAMPLE_SLOT, 0, ContainerInput.PICKUP, player);
+        source.setCarried(ItemStack.EMPTY);
+        check(
+                remote.slots.get(MatterSynthesizerMenu.INPUT_SLOT).isActive()
+                        && !remote.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).isActive()
+                        && remote.slots.get(MatterSynthesizerMenu.INPUT_SLOT).mayPlace(new ItemStack(Items.IRON_INGOT)),
+                "training exposes donation input after the real ghost-slot update");
+        machine.restoreData(
+                state(
+                        DEFAULT_REQUIRED - 1,
+                        DEFAULT_REQUIRED,
+                        false,
+                        false,
+                        0,
+                        0,
+                        new ItemStack(Items.IRON_INGOT, 5),
+                        ItemStack.EMPTY));
+        machine.serverTick();
+        source.broadcastChanges();
+        check(
+                remote.isUnlocked() && remote.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).isActive(),
+                "an already open synchronized menu transitions to synthesis on its final contribution");
+        check(
+                remote.slots.get(MatterSynthesizerMenu.INPUT_SLOT).isActive()
+                        && remote.slots.get(MatterSynthesizerMenu.INPUT_SLOT).getItem().getCount() == 4
+                        && !remote.slots
+                                .get(MatterSynthesizerMenu.INPUT_SLOT)
+                                .mayPlace(new ItemStack(Items.IRON_INGOT)),
+                "synthesis keeps excess input recoverable without accepting new donations");
+        ItemStack recovered = source.quickMoveStack(player, MatterSynthesizerMenu.INPUT_SLOT);
+        source.broadcastChanges();
+        check(
+                recovered.getCount() == 4
+                        && machine.getInventory().getItem(0).isEmpty()
+                        && !remote.slots.get(MatterSynthesizerMenu.INPUT_SLOT).isActive()
+                        && remote.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).isActive(),
+                "recovering the remainder hides only the emptied input, preserving output access");
+        machine.restoreData(
+                state(DEFAULT_REQUIRED - 1, DEFAULT_REQUIRED, false, true, 0, 0, ItemStack.EMPTY, ItemStack.EMPTY));
+        source.broadcastChanges();
+        check(
+                remote.isPaused()
+                        && !remote.isUnlocked()
+                        && source.clickMenuButton(player, MatterSynthesizerMenu.BUTTON_PAUSE)
+                        && !remote.isPaused(),
+                "training paused by an older interface remains resumable through the same server menu");
     }
 
     private void generationAndPause() {

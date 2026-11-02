@@ -1,5 +1,36 @@
 package io.github.c_like_900.simpleresourcenetwork.generator.client;
 
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.BAR_HEIGHT;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.BAR_WIDTH;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.BAR_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.BUFFER_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.BUTTON_HEIGHT;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.BUTTON_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.CYCLE_BAR_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.CYCLE_WIDTH;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.CYCLE_X;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.CYCLE_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.DONATE_WIDTH;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.DONATE_X;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.HEIGHT;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.HOTBAR_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.INPUT_X;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.INVENTORY_CAPTION_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.OUTPUT_X;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.PADDING;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.PAUSE_WIDTH;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.PAUSE_X;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.PLAYER_X;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.PLAYER_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.SAMPLE_NAME_X;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.SAMPLE_NAME_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.SAMPLE_X;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.SAMPLE_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.SLOT_CAPTION_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.SLOT_SIZE;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.STATUS_Y;
+import static io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerLayout.WIDTH;
+
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerMenu;
 
@@ -10,32 +41,10 @@ import net.minecraft.world.entity.player.Inventory;
 
 import java.text.NumberFormat;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 
+/** One compact window changes its information and controls when the server unlocks synthesis. */
 public final class MatterSynthesizerScreen extends AbstractContainerScreen<MatterSynthesizerMenu> {
-    private static final int WIDTH = 360;
-    private static final int HEIGHT = 248;
-    private static final int PADDING = 12;
-    private static final int SLOT_SIZE = 18;
-    private static final int SAMPLE_X = 20;
-    private static final int SAMPLE_Y = 40;
-    private static final int INPUT_X = 20;
-    private static final int OUTPUT_X = 310;
-    private static final int BUFFER_Y = 136;
-    private static final int PLAYER_X = 100;
-    private static final int PLAYER_Y = 166;
-    private static final int HOTBAR_Y = 224;
-    private static final int BAR_Y = 79;
-    private static final int BAR_HEIGHT = 14;
-    private static final int BAR_WIDTH = WIDTH - PADDING * 2;
-    private static final int BUTTON_Y = 132;
-    private static final int DONATE_X = 60;
-    private static final int DONATE_WIDTH = 140;
-    private static final int PAUSE_X = 206;
-    private static final int PAUSE_WIDTH = 94;
-    private static final int BUTTON_HEIGHT = 20;
     private static final int BACKGROUND = 0xFF25272E;
     private static final int PANEL = 0xFF181C23;
     private static final int BORDER = 0xFF535B67;
@@ -46,7 +55,8 @@ public final class MatterSynthesizerScreen extends AbstractContainerScreen<Matte
     private static final int ERROR = 0xFFE49A90;
     private static final int TRACK = 0xFF10151B;
     private static final int CONTRIBUTION_FILL = 0xFF315D61;
-    private static final int UNLOCKED_FILL = 0xFF365F4E;
+    private static final int ENERGY_FILL = 0xFF365F4E;
+    private static final int CYCLE_BAR_HEIGHT = 3;
     private final NumberFormat numbers = NumberFormat.getIntegerInstance(Locale.forLanguageTag("ru-RU"));
     private DarkButton donateButton;
     private DarkButton pauseButton;
@@ -91,10 +101,13 @@ public final class MatterSynthesizerScreen extends AbstractContainerScreen<Matte
         if (donateButton == null) {
             return;
         }
-        donateButton.active =
-                !menu.getSample().isEmpty() && !menu.isUnlocked() && !menu.isPaused() && menu.hasActiveNetwork();
-        pauseButton.active = !menu.getSample().isEmpty();
-        pauseButton.setMessage(Component.literal(menu.isPaused() ? "Продолжить" : "Пауза"));
+        boolean hasSample = !menu.getSample().isEmpty();
+        donateButton.visible = hasSample && !menu.isUnlocked();
+        donateButton.active = donateButton.visible && !menu.isPaused() && menu.hasActiveNetwork();
+        // A machine paused by an older interface must remain resumable during training.
+        pauseButton.visible = hasSample && (menu.isUnlocked() || menu.isPaused());
+        pauseButton.active = pauseButton.visible;
+        pauseButton.setMessage(Component.literal(menu.isPaused() ? "Пуск" : "Пауза"));
     }
 
     @Override
@@ -103,10 +116,14 @@ public final class MatterSynthesizerScreen extends AbstractContainerScreen<Matte
         fill(graphics, 0, 0, WIDTH, HEIGHT, BACKGROUND);
         outline(graphics, 0, 0, WIDTH, HEIGHT, BORDER);
         fill(graphics, 2, 2, WIDTH - 4, 18, PANEL);
-        fill(graphics, PADDING, 23, BAR_WIDTH, 38, PANEL);
+        fill(graphics, PADDING, 25, BAR_WIDTH, 27, PANEL);
         slot(graphics, SAMPLE_X, SAMPLE_Y, GOLD);
-        slot(graphics, INPUT_X, BUFFER_Y, BORDER);
-        slot(graphics, OUTPUT_X, BUFFER_Y, ACCENT);
+        if (menu.slots.get(MatterSynthesizerMenu.INPUT_SLOT).isActive()) {
+            slot(graphics, INPUT_X, BUFFER_Y, BORDER);
+        }
+        if (menu.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).isActive()) {
+            slot(graphics, OUTPUT_X, BUFFER_Y, ACCENT);
+        }
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
                 slot(graphics, PLAYER_X + column * SLOT_SIZE, PLAYER_Y + row * SLOT_SIZE, BORDER);
@@ -115,72 +132,99 @@ public final class MatterSynthesizerScreen extends AbstractContainerScreen<Matte
         for (int column = 0; column < 9; column++) {
             slot(graphics, PLAYER_X + column * SLOT_SIZE, HOTBAR_Y, BORDER);
         }
+        if (menu.isUnlocked()) {
+            drawBar(graphics, menu.getEnergy(), menu.getEnergyCapacity(), ENERGY_FILL);
+            fill(graphics, CYCLE_X, CYCLE_BAR_Y, CYCLE_WIDTH, CYCLE_BAR_HEIGHT, TRACK);
+            fill(
+                    graphics,
+                    CYCLE_X,
+                    CYCLE_BAR_Y,
+                    filledWidth(menu.getProgressTicks(), menu.getCycleTicks(), CYCLE_WIDTH),
+                    CYCLE_BAR_HEIGHT,
+                    ACCENT);
+        } else if (!menu.getSample().isEmpty()) {
+            drawBar(graphics, menu.getContributed(), menu.getRequired(), CONTRIBUTION_FILL);
+        }
+    }
+
+    private void drawBar(GuiGraphicsExtractor graphics, long current, long required, int color) {
         fill(graphics, PADDING, BAR_Y, BAR_WIDTH, BAR_HEIGHT, TRACK);
-        int contributionWidth = filledWidth(menu.getContributed(), menu.getRequired(), BAR_WIDTH - 2);
-        fill(
-                graphics,
-                PADDING + 1,
-                BAR_Y + 1,
-                contributionWidth,
-                BAR_HEIGHT - 2,
-                menu.isUnlocked() ? UNLOCKED_FILL : CONTRIBUTION_FILL);
+        fill(graphics, PADDING + 1, BAR_Y + 1, filledWidth(current, required, BAR_WIDTH - 2), BAR_HEIGHT - 2, color);
         outline(graphics, PADDING, BAR_Y, BAR_WIDTH, BAR_HEIGHT, BORDER);
-        fill(graphics, 244, 109, 104, 2, TRACK);
-        fill(graphics, 244, 109, filledWidth(menu.getProgressTicks(), menu.getCycleTicks(), 104), 2, ACCENT);
     }
 
     private static int filledWidth(long current, long required, int width) {
         if (required <= 0) {
             return 0;
         }
-        // Division first avoids overflow for legitimate Long.MAX_VALUE contribution requirements.
+        // Division first avoids overflow for legitimate long contribution counters.
         return (int) Math.clamp((double) current / required * width, 0, width);
     }
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        text(graphics, title, PADDING, 7, TEXT);
-        text(graphics, "Образец", PADDING + 2, 26, GOLD);
+        label(graphics, title.getString(), PADDING, 7, BAR_WIDTH - 60, TEXT);
+        rightLabel(graphics, menu.isUnlocked() ? "Синтез" : "Обучение", WIDTH - PADDING, 7, 54, ACCENT);
         if (menu.getSample().isEmpty()) {
-            text(graphics, "?", SAMPLE_X + 5, SAMPLE_Y + 4, MUTED);
-            text(graphics, "Нажмите предметом на слот образца", 48, 40, TEXT);
+            label(graphics, "?", SAMPLE_X + 5, SAMPLE_Y + 4, 10, MUTED);
+            label(graphics, "Выберите образец", SAMPLE_NAME_X, SAMPLE_NAME_Y, WIDTH - PADDING - SAMPLE_NAME_X, TEXT);
+            label(graphics, "Нажмите предметом на слот", PADDING, STATUS_Y, BAR_WIDTH, MUTED);
         } else {
-            text(graphics, font.plainSubstrByWidth(menu.getSample().getHoverName().getString(), 292), 48, 40, TEXT);
+            label(
+                    graphics,
+                    menu.getSample().getHoverName().getString(),
+                    SAMPLE_NAME_X,
+                    SAMPLE_NAME_Y,
+                    WIDTH - PADDING - SAMPLE_NAME_X,
+                    TEXT);
+            if (menu.isUnlocked()) {
+                drawSynthesisLabels(graphics);
+            } else {
+                label(
+                        graphics,
+                        menu.isPaused() ? "Обучение приостановлено" : "Внесите ресурс для обучения",
+                        PADDING,
+                        STATUS_Y,
+                        BAR_WIDTH,
+                        menu.isPaused() ? ERROR : MUTED);
+                centeredLabel(
+                        graphics,
+                        number(menu.getContributed()) + " / " + number(menu.getRequired()),
+                        BAR_Y + 2,
+                        BAR_WIDTH - 6,
+                        TEXT);
+            }
         }
-        String sampleHint =
-                menu.getContributed() > 0 || menu.isUnlocked()
-                        ? "Ресурс закреплён. Прогресс переносится с блоком."
-                        : "Образец не тратится. Пустая рука — очистить.";
-        text(graphics, sampleHint, 48, 52, MUTED);
-        text(
+        if (menu.slots.get(MatterSynthesizerMenu.INPUT_SLOT).isActive()) {
+            label(graphics, menu.isUnlocked() ? "Остаток" : "Вклад", 8, SLOT_CAPTION_Y, 43, MUTED);
+        }
+        if (menu.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).isActive()) {
+            rightLabel(graphics, "Выход", WIDTH - PADDING, SLOT_CAPTION_Y, 38, ACCENT);
+        }
+        label(graphics, playerInventoryTitle.getString(), PLAYER_X, INVENTORY_CAPTION_Y, 162, MUTED);
+    }
+
+    private void drawSynthesisLabels(GuiGraphicsExtractor graphics) {
+        label(graphics, status(), PADDING, STATUS_Y, BAR_WIDTH, statusColor());
+        centeredLabel(
                 graphics,
-                menu.isUnlocked() ? "Образец изучен — синтез открыт" : "Передано / требуется для открытия",
-                PADDING,
-                66,
-                menu.isUnlocked() ? ACCENT : MUTED);
-        String contribution = number(menu.getContributed()) + " / " + number(menu.getRequired());
-        graphics.text(font, contribution, (WIDTH - font.width(contribution)) / 2, BAR_Y + 3, TEXT, false);
-        text(graphics, status(), PADDING, 99, statusColor());
-        rightText(graphics, "Цикл: " + menu.getProgressTicks() + " / " + menu.getCycleTicks() + " т.", 348, 99, MUTED);
-        String energy = "FE: " + number(menu.getEnergy()) + " / " + number(menu.getEnergyCapacity());
-        text(graphics, font.plainSubstrByWidth(energy, 218), PADDING, 113, GOLD);
-        rightText(graphics, number(menu.getEnergyPerItem()) + " FE / шт.", 348, 113, MUTED);
-        text(graphics, "Вклад", PADDING + 1, 125, MUTED);
-        text(graphics, "Выход", OUTPUT_X - 5, 125, ACCENT);
-        text(graphics, playerInventoryTitle, PLAYER_X, 155, MUTED);
-        text(graphics, "Сеть", PADDING, 169, MUTED);
-        text(
+                "FE: " + number(menu.getEnergy()) + " / " + number(menu.getEnergyCapacity()),
+                BAR_Y + 2,
+                BAR_WIDTH - 6,
+                GOLD);
+        label(
                 graphics,
-                menu.hasActiveNetwork() ? "Подключена" : "Не найдена",
-                PADDING,
-                182,
-                menu.hasActiveNetwork() ? ACCENT : ERROR);
+                "Цикл: " + menu.getProgressTicks() + "/" + menu.getCycleTicks() + " т.",
+                CYCLE_X,
+                CYCLE_Y,
+                CYCLE_WIDTH,
+                MUTED);
     }
 
     private String status() {
         return switch (menu.getStatus()) {
             case NO_SAMPLE -> "Выберите образец";
-            case COLLECTING -> "Нужен вклад ресурсов";
+            case COLLECTING -> "Идёт обучение";
             case READY -> "Синтез идёт";
             case PAUSED -> "Синтез приостановлен";
             case NO_ENERGY -> "Недостаточно FE";
@@ -203,95 +247,111 @@ public final class MatterSynthesizerScreen extends AbstractContainerScreen<Matte
     @Override
     protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractTooltip(graphics, mouseX, mouseY);
-        int x = mouseX - leftPos;
-        int y = mouseY - topPos;
-        if (inside(x, y, 48, 52, 292, 9)) {
+        int x = mouseX - leftPos, y = mouseY - topPos;
+        if (inside(x, y, PADDING, 25, BAR_WIDTH, 27)) {
             tooltip(
                     graphics,
                     mouseX,
                     mouseY,
-                    "Образец остаётся у вас при выборе.",
-                    "После первого вклада ресурс нельзя изменить или очистить.",
-                    "Вклад и прогресс сохраняются при переносе блока.");
-        } else if (inside(x, y, PADDING, BAR_Y, BAR_WIDTH, BAR_HEIGHT)) {
+                    menu.getSample().isEmpty()
+                            ? "Образец ресурса — призрачный слот."
+                            : menu.getSample().getHoverName().getString(),
+                    menu.isUnlocked()
+                            ? "Образец изучен. Синтез открыт навсегда."
+                            : "Нажмите предметом: он останется у вас. До первого вклада образец можно очистить.",
+                    "После первого вклада ресурс закреплён. Прогресс сохраняется при переносе блока.");
+        } else if (inside(x, y, PADDING, BAR_Y, BAR_WIDTH, BAR_HEIGHT) && !menu.getSample().isEmpty()) {
+            if (menu.isUnlocked()) {
+                tooltip(
+                        graphics,
+                        mouseX,
+                        mouseY,
+                        "Локальная энергия: "
+                                + number(menu.getEnergy())
+                                + " / "
+                                + number(menu.getEnergyCapacity())
+                                + " FE",
+                        "На один предмет: " + number(menu.getEnergyPerItem()) + " FE",
+                        "Цикл: " + number(menu.getCycleTicks()) + " т.",
+                        menu.hasActiveNetwork()
+                                ? "Подключена активная сеть; доступ к её энергии зависит от настроек сервера."
+                                : "Активная сеть не найдена. Можно подать энергию напрямую.");
+            } else {
+                tooltip(
+                        graphics,
+                        mouseX,
+                        mouseY,
+                        "Внесено: " + number(menu.getContributed()),
+                        "Требуется: " + number(menu.getRequired()),
+                        "Вклад расходуется навсегда и открывает синтез этого ресурса.");
+            }
+        } else if (donateButton.visible && inside(x, y, DONATE_X, BUTTON_Y, DONATE_WIDTH, BUTTON_HEIGHT)) {
             tooltip(
                     graphics,
                     mouseX,
                     mouseY,
-                    "Передано: " + number(menu.getContributed()),
-                    "Требуется: " + number(menu.getRequired()),
-                    "Вклад расходуется навсегда и открывает синтез этого образца.");
-        } else if (inside(x, y, PADDING, 112, BAR_WIDTH, 11)) {
-            tooltip(
-                    graphics,
-                    mouseX,
-                    mouseY,
-                    "Энергия: " + number(menu.getEnergy()) + " / " + number(menu.getEnergyCapacity()) + " FE",
-                    "Цена одного предмета: " + number(menu.getEnergyPerItem()) + " FE",
-                    "Длительность цикла: " + number(menu.getCycleTicks()) + " т.");
-        } else if (inside(x, y, DONATE_X, BUTTON_Y, DONATE_WIDTH, BUTTON_HEIGHT)) {
-            tooltip(
-                    graphics,
-                    mouseX,
-                    mouseY,
-                    "Внести выбранный ресурс из подключённой сети.",
-                    "Сеть отдаст только недостающую часть вклада.",
+                    "Внести из сети только недостающий ресурс для обучения.",
                     menu.isPaused()
-                            ? "Сначала продолжите работу синтезатора."
+                            ? "Сначала нажмите «Пуск»."
                             : menu.hasActiveNetwork()
-                                    ? "Ресурсы будут израсходованы."
+                                    ? "Сеть подключена. Внесённые ресурсы расходуются."
                                     : "Сначала подключите активную сеть.");
-        } else if (inside(x, y, PAUSE_X, BUTTON_Y, PAUSE_WIDTH, BUTTON_HEIGHT)) {
-            tooltip(graphics, mouseX, mouseY, "Остановить или продолжить синтез.", "Вклад и прогресс сохраняются.");
+        } else if (pauseButton.visible && inside(x, y, PAUSE_X, BUTTON_Y, PAUSE_WIDTH, BUTTON_HEIGHT)) {
+            tooltip(
+                    graphics,
+                    mouseX,
+                    mouseY,
+                    menu.isPaused() ? "Продолжить работу." : "Приостановить синтез.",
+                    "Вклад и прогресс сохраняются.");
+        } else if (menu.isUnlocked() && inside(x, y, CYCLE_X, BUTTON_Y, CYCLE_WIDTH, BUTTON_HEIGHT)) {
+            tooltip(
+                    graphics,
+                    mouseX,
+                    mouseY,
+                    "Цикл: " + menu.getProgressTicks() + " / " + menu.getCycleTicks() + " т.",
+                    "На один предмет: " + number(menu.getEnergyPerItem()) + " FE");
         } else if (menu.getCarried().isEmpty() && hoveredSlot != null && !hoveredSlot.hasItem()) {
-            switch (hoveredSlot.index) {
-                case 0 ->
-                        tooltip(
-                                graphics,
-                                mouseX,
-                                mouseY,
-                                "Образец ресурса — призрачный слот.",
-                                "Нажмите предметом: он останется у вас.",
-                                "Пустая рука: очистить до первого вклада.");
-                case 1 ->
-                        tooltip(
-                                graphics,
-                                mouseX,
-                                mouseY,
-                                "Вклад для открытия синтеза.",
-                                "Положите такой же ресурс, как в образце.",
-                                "Предметы расходуются до заполнения шкалы.");
-                case 2 ->
-                        tooltip(
-                                graphics,
-                                mouseX,
-                                mouseY,
-                                "Готовый ресурс.",
-                                "Заберите предметы, чтобы продолжить синтез.");
-                default -> {}
+            if (hoveredSlot.index == MatterSynthesizerMenu.INPUT_SLOT) {
+                tooltip(graphics, mouseX, mouseY, "Вклад для обучения. Положите ресурс, выбранный в образце.");
+            } else if (hoveredSlot.index == MatterSynthesizerMenu.OUTPUT_SLOT) {
+                tooltip(graphics, mouseX, mouseY, "Готовый ресурс. Заберите предметы, чтобы продолжить синтез.");
             }
         }
     }
 
     private void tooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY, String... lines) {
-        List<Component> components = Arrays.stream(lines).<Component>map(Component::literal).toList();
-        graphics.setTooltipForNextFrame(font, components, Optional.empty(), mouseX, mouseY);
+        int maximumWidth = Math.max(80, Math.min(280, width - 24));
+        var components =
+                Arrays.stream(lines)
+                        .map(Component::literal)
+                        .flatMap(line -> font.split(line, maximumWidth).stream())
+                        .toList();
+        graphics.setTooltipForNextFrame(font, components, mouseX, mouseY);
     }
 
     private static boolean inside(int x, int y, int left, int top, int width, int height) {
         return x >= left && x < left + width && y >= top && y < top + height;
     }
 
-    private void text(GuiGraphicsExtractor graphics, String value, int x, int y, int color) {
-        text(graphics, Component.literal(value), x, y, color);
+    private String fit(String value, int maximumWidth) {
+        return font.width(value) <= maximumWidth
+                ? value
+                : font.plainSubstrByWidth(value, Math.max(0, maximumWidth - font.width("…"))) + "…";
     }
 
-    private void text(GuiGraphicsExtractor graphics, Component value, int x, int y, int color) {
-        graphics.text(font, value, x, y, color, false);
+    private void label(GuiGraphicsExtractor graphics, String value, int x, int y, int maximumWidth, int color) {
+        graphics.text(font, Component.literal(fit(value, maximumWidth)), x, y, color, false);
     }
 
-    private void rightText(GuiGraphicsExtractor graphics, String value, int right, int y, int color) {
-        text(graphics, value, right - font.width(value), y, color);
+    private void rightLabel(
+            GuiGraphicsExtractor graphics, String value, int right, int y, int maximumWidth, int color) {
+        String fitted = fit(value, maximumWidth);
+        graphics.text(font, Component.literal(fitted), right - font.width(fitted), y, color, false);
+    }
+
+    private void centeredLabel(GuiGraphicsExtractor graphics, String value, int y, int maximumWidth, int color) {
+        String fitted = fit(value, maximumWidth);
+        graphics.text(font, Component.literal(fitted), (WIDTH - font.width(fitted)) / 2, y, color, false);
     }
 
     private void fill(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int color) {

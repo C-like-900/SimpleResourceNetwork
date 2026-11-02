@@ -1,5 +1,6 @@
 package io.github.c_like_900.srnsmoketest;
 
+import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorStatus;
 import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerBlockEntity;
@@ -66,6 +67,12 @@ final class SynthesizerClientChecks {
         check(menu.getStatus() == GeneratorStatus.NO_SAMPLE, "empty machine has a clear status");
         check(!menu.hasActiveNetwork(), "standalone GUI correctly reports no network");
         check(menu.slots.size() == 39, "sample, input, output and 36 player slots are present");
+        check(
+                !menu.slots.get(MatterSynthesizerMenu.INPUT_SLOT).isActive()
+                        && !menu.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).isActive()
+                        && !visibleButton("Внести из сети")
+                        && !visibleButton("Пауза"),
+                "empty view exposes sample selection without unrelated machine slots or controls");
         for (int index = 0; index < menu.slots.size(); index++) {
             var slot = menu.slots.get(index);
             check(
@@ -101,6 +108,12 @@ final class SynthesizerClientChecks {
         check(
                 !menu.isUnlocked() && menu.getStatus() == GeneratorStatus.COLLECTING,
                 "partially funded synthesizer stays locked");
+        check(
+                visibleButton("Внести из сети")
+                        && !visibleButton("Пауза")
+                        && menu.slots.get(MatterSynthesizerMenu.INPUT_SLOT).isActive()
+                        && !menu.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).isActive(),
+                "training view contains donation controls without the production output");
     }
 
     void openUnlocked() {
@@ -124,6 +137,12 @@ final class SynthesizerClientChecks {
                 "unlocked state arrives without another investment");
         check(menu.getStatus() == GeneratorStatus.READY, "powered unlocked machine reports synthesis");
         check(
+                !visibleButton("Внести из сети")
+                        && visibleButton("Пауза")
+                        && !menu.slots.get(MatterSynthesizerMenu.INPUT_SLOT).isActive()
+                        && menu.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).isActive(),
+                "synthesis view replaces donation controls with pause and the output slot");
+        check(
                 menu.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).getItem().is(Items.DIAMOND),
                 "actual output slot displays synthesized resource");
         check(
@@ -145,6 +164,9 @@ final class SynthesizerClientChecks {
         check(
                 menu().isPaused() && menu().getStatus() == GeneratorStatus.PAUSED,
                 "pause action reaches the server and synchronized status returns");
+        check(
+                visibleButton("Пуск") && !visibleButton("Внести из сети"),
+                "paused synthesis exposes resume without reopening training controls");
     }
 
     void showInWorld() {
@@ -231,6 +253,13 @@ final class SynthesizerClientChecks {
                 "real generator menu opens its registered screen");
         check(minecraft.player.containerMenu instanceof MatterSynthesizerMenu, "real generator menu is synchronized");
         return (MatterSynthesizerMenu) minecraft.player.containerMenu;
+    }
+
+    private boolean visibleButton(String message) {
+        return Minecraft.getInstance().gui.screen().children().stream()
+                .filter(DarkButton.class::isInstance)
+                .map(DarkButton.class::cast)
+                .anyMatch(button -> button.visible && button.getMessage().getString().equals(message));
     }
 
     private void check(boolean condition, String description) {
