@@ -157,7 +157,7 @@ final class SynthesizerClientChecks {
                     generator.applyComponentsFromItemStack(
                             stateItem(
                                     new MatterSynthesizerData(
-                                            new ItemStack(Items.DIAMOND),
+                                            new ItemStack(Items.COBBLESTONE),
                                             LARGE_THRESHOLD,
                                             LARGE_THRESHOLD,
                                             true,
