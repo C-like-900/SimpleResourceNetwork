@@ -3,7 +3,14 @@ package io.github.c_like_900.simpleresourcenetwork.menu;
 /** Pixel geometry shared by controller rendering and hit testing. Coordinates are menu-relative. */
 public final class ControllerLayout {
     public static final int WIDTH = 414, HEIGHT = 238;
-    public static final int NAV_X = 8, NAV_Y = 54, NAV_WIDTH = 100, NAV_STEP = 21, NAV_HEIGHT = 19;
+    public static final int NAV_X = 8, NAV_Y = 54, NAV_WIDTH = 100, NAV_STEP = 24, NAV_HEIGHT = 22;
+    public static final int NAV_VISIBLE_ROWS = 7;
+    public static final int NAV_VIEW_HEIGHT = (NAV_VISIBLE_ROWS - 1) * NAV_STEP + NAV_HEIGHT;
+    public static final int NAV_ROW_WIDTH = NAV_WIDTH - 9;
+    public static final int NAV_SCROLL_X = NAV_X + NAV_WIDTH - 5, NAV_SCROLL_WIDTH = 5;
+    public static final int NAV_COUNTER_Y = 225;
+    public static final int FILTER_BUTTON_WIDTH = 96, FILTER_BUTTON_HEIGHT = 14;
+    public static final int FILTER_BUTTON_X = WIDTH - 8 - FILTER_BUTTON_WIDTH, FILTER_BUTTON_Y = 4;
     public static final int DETAIL_X = 116, DETAIL_Y = 52, DETAIL_WIDTH = 290;
     public static final int CONTENT_X = 124, CONTENT_WIDTH = 274;
     public static final int COST_Y = 123, COST_STEP = 20, COST_HEIGHT = 18;

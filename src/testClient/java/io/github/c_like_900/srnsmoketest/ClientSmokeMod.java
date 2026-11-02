@@ -27,6 +27,7 @@ import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerLayout;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
+import io.github.c_like_900.simpleresourcenetwork.menu.ControllerSection;
 import io.github.c_like_900.simpleresourcenetwork.menu.CrafterMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.FilterManagerMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
@@ -41,7 +42,6 @@ import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorScreen;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorSettings;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnapshotPayload;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
-import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentBranch;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
 import io.netty.buffer.Unpooled;
@@ -325,9 +325,13 @@ public final class ClientSmokeMod {
                 }
                 case SELECT_CRAFTING_BRANCH -> {
                     captureScreenshot("controller-energy-branches");
-                    clickController(16, 54 + 4 * 21 + 5);
+                    clickController(
+                            16,
+                            ControllerLayout.NAV_Y
+                                    + ControllerSection.CRAFTING.ordinal() * ControllerLayout.NAV_STEP
+                                    + 5);
                     check(
-                            readField(minecraft.gui.screen(), "group") == DevelopmentBranch.CRAFTING,
+                            readField(minecraft.gui.screen(), "group") == ControllerSection.CRAFTING,
                             "controller selects crafting subsystem");
                 }
                 case SELECT_CRAFTING_SPEED -> {
@@ -522,8 +526,29 @@ public final class ClientSmokeMod {
                     clickController(
                             16,
                             ControllerLayout.NAV_Y
-                                    + DevelopmentBranch.DRAWERS.ordinal() * ControllerLayout.NAV_STEP
+                                    + ControllerSection.DRAWERS.ordinal() * ControllerLayout.NAV_STEP
                                     + 5);
+                    check(
+                            readField(minecraft.gui.screen(), "group") == ControllerSection.DRAWERS,
+                            "drawers have their own sidebar category");
+                    scrollControllerNavigation(-1);
+                    clickController(
+                            16,
+                            ControllerLayout.NAV_Y
+                                    + (ControllerLayout.NAV_VISIBLE_ROWS - 1) * ControllerLayout.NAV_STEP
+                                    + 5);
+                    check(
+                            readField(minecraft.gui.screen(), "group") == ControllerSection.WIRELESS,
+                            "scrolling makes the last subsystem reachable with matching hit testing");
+                    scrollControllerNavigation(1);
+                    clickController(
+                            16,
+                            ControllerLayout.NAV_Y
+                                    + ControllerSection.STORAGE.ordinal() * ControllerLayout.NAV_STEP
+                                    + 5);
+                    check(
+                            readField(minecraft.gui.screen(), "group") == ControllerSection.STORAGE,
+                            "bulk storage remains a separate sidebar category");
                 }
                 case CAPTURE_STORAGE_BRANCHES_AND_OPEN_BULK_STORAGE -> {
                     captureScreenshot("controller-storage-branches");
@@ -655,6 +680,15 @@ public final class ClientSmokeMod {
                         (screen.height - ControllerLayout.HEIGHT) / 2d + y,
                         new MouseButtonInfo(0, 0)),
                 false);
+    }
+
+    private void scrollControllerNavigation(double vertical) {
+        Screen screen = Minecraft.getInstance().gui.screen();
+        screen.mouseScrolled(
+                (screen.width - ControllerLayout.WIDTH) / 2d + ControllerLayout.NAV_X + 16,
+                (screen.height - ControllerLayout.HEIGHT) / 2d + ControllerLayout.NAV_Y + 6,
+                0,
+                vertical);
     }
 
     private void openController() {

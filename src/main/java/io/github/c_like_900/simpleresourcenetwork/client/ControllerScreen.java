@@ -8,8 +8,10 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerLayout;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
+import io.github.c_like_900.simpleresourcenetwork.menu.ControllerSection;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnapshotPayload;
-import io.github.c_like_900.simpleresourcenetwork.progression.*;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -18,7 +20,9 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 /** Subsystem overview, independent level tracks, and a focused server-authoritative purchase page. */
 public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
@@ -66,7 +70,10 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private static final int COST_NAME_COLOR = 0xFFE0E6ED;
     private static final int MISSING_COST_TEXT = 0xFFED9290;
     private static final int PAYMENT_HINT_COLOR = 0xFF8FA0B2;
-    private DevelopmentBranch group = DevelopmentBranch.ENERGY;
+    private ControllerSection group = ControllerSection.ENERGY;
+    private int navigationOffset;
+    private boolean draggingNavigation;
+    private double navigationGrabOffset;
     private DevelopmentAttribute selected;
     private static final int SERVER_MESSAGE_DURATION_TICKS = 100;
     private static final int NETWORK_ACTIVE_STATUS = 1;
@@ -86,11 +93,16 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     @Override
     protected void init() {
         super.init();
+        draggingNavigation = false;
         addRenderableWidget(
                 DarkButton.builder(
                                 Component.literal("Фильтры сети"),
                                 branch -> sendMenuAction(ControllerMenu.FILTERS_BUTTON))
-                        .bounds(leftPos + NAV_X, topPos + BUTTON_Y, NAV_WIDTH, BUTTON_HEIGHT)
+                        .bounds(
+                                leftPos + FILTER_BUTTON_X,
+                                topPos + FILTER_BUTTON_Y,
+                                FILTER_BUTTON_WIDTH,
+                                FILTER_BUTTON_HEIGHT)
                         .build());
         returnToTracksButton =
                 addRenderableWidget(
@@ -136,7 +148,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     }
 
     private List<DevelopmentAttribute> getVisibleAttributes() {
-        return Arrays.stream(DevelopmentAttribute.values()).filter(attribute -> attribute.branch() == group).toList();
+        return group.attributes();
     }
 
     private void updateButtons() {
@@ -226,37 +238,82 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     }
 
     private void drawSubsystemNavigation(GuiGraphicsExtractor graphics, ControllerSnapshotPayload snapshot) {
-        for (var branch : DevelopmentBranch.values()) {
-            int y = NAV_Y + branch.ordinal() * NAV_STEP;
+        var sections = ControllerSection.values();
+        navigationOffset = Math.clamp(navigationOffset, 0, maximumNavigationOffset());
+        for (int row = 0; row < NAV_VISIBLE_ROWS && navigationOffset + row < sections.length; row++) {
+            var section = sections[navigationOffset + row];
+            int y = NAV_Y + row * NAV_STEP;
             fillPanel(
                     graphics,
                     NAV_X,
                     y,
-                    NAV_WIDTH,
+                    NAV_ROW_WIDTH,
                     NAV_HEIGHT,
-                    branch == group ? SELECTED_SUBSYSTEM_BACKGROUND : SUBSYSTEM_BACKGROUND);
-            if (branch == group) {
+                    section == group ? SELECTED_SUBSYSTEM_BACKGROUND : SUBSYSTEM_BACKGROUND);
+            if (section == group) {
                 fillPanel(graphics, NAV_X, y, SELECTION_MARKER_WIDTH, NAV_HEIGHT, SUBSYSTEM_SELECTION_MARKER);
             }
             if (snapshot != null) {
                 int level = 0, max = 0;
-                for (var attribute : DevelopmentAttribute.values()) {
-                    if (attribute.branch() == branch) {
-                        var attributeView = getAttributeView(attribute);
-                        level += attributeView.level();
-                        max += attributeView.maximum();
-                    }
+                for (var attribute : section.attributes()) {
+                    var attributeView = getAttributeView(attribute);
+                    level += attributeView.level();
+                    max += attributeView.maximum();
                 }
                 if (max > 0 && level > 0) {
                     fillPanel(
                             graphics,
                             NAV_X + NAV_PROGRESS_X_PADDING,
                             y + NAV_HEIGHT - NAV_PROGRESS_BOTTOM_PADDING,
-                            (NAV_WIDTH - 2 * NAV_PROGRESS_X_PADDING) * level / max,
+                            (NAV_ROW_WIDTH - 2 * NAV_PROGRESS_X_PADDING) * level / max,
                             1,
                             SUBSYSTEM_PROGRESS_FILL);
                 }
             }
+        }
+        if (maximumNavigationOffset() > 0) {
+            fillPanel(graphics, NAV_SCROLL_X, NAV_Y, NAV_SCROLL_WIDTH, NAV_VIEW_HEIGHT, ENERGY_BAR_BACKGROUND);
+            fillPanel(
+                    graphics,
+                    NAV_SCROLL_X,
+                    navigationThumbY(),
+                    NAV_SCROLL_WIDTH,
+                    navigationThumbHeight(),
+                    draggingNavigation ? SUBSYSTEM_SELECTION_MARKER : TRACK_BORDER);
+        }
+    }
+
+    private int maximumNavigationOffset() {
+        return Math.max(0, ControllerSection.values().length - NAV_VISIBLE_ROWS);
+    }
+
+    private int navigationThumbHeight() {
+        return Math.max(NAV_HEIGHT, NAV_VIEW_HEIGHT * NAV_VISIBLE_ROWS / ControllerSection.values().length);
+    }
+
+    private int navigationThumbY() {
+        int maximum = maximumNavigationOffset();
+        return NAV_Y + (maximum == 0 ? 0 : navigationOffset * (NAV_VIEW_HEIGHT - navigationThumbHeight()) / maximum);
+    }
+
+    private int navigationIndexAt(int x, int y) {
+        if (!isInside(x, y, NAV_X, NAV_Y, NAV_ROW_WIDTH, NAV_VIEW_HEIGHT)) {
+            return -1;
+        }
+        int row = (y - NAV_Y) / NAV_STEP;
+        int index = navigationOffset + row;
+        return (y - NAV_Y) % NAV_STEP < NAV_HEIGHT && index < ControllerSection.values().length ? index : -1;
+    }
+
+    private void dragNavigation(double mouseY) {
+        double travel = NAV_VIEW_HEIGHT - navigationThumbHeight();
+        if (travel > 0) {
+            double position = mouseY - topPos - NAV_Y - navigationGrabOffset;
+            navigationOffset =
+                    Math.clamp(
+                            (int) Math.round(position / travel * maximumNavigationOffset()),
+                            0,
+                            maximumNavigationOffset());
         }
     }
 
@@ -360,7 +417,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 "Контроллер · ветки развития",
                 OUTER_PADDING,
                 TITLE_Y,
-                WIDTH - 2 * OUTER_PADDING,
+                FILTER_BUTTON_X - 2 * OUTER_PADDING,
                 HEADING_COLOR);
         var snapshot = menu.getSnapshot();
         if (snapshot == null) {
@@ -391,15 +448,28 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 NETWORK_DETAILS_Y,
                 CONTENT_WIDTH,
                 messageTicksRemaining > 0 ? SERVER_MESSAGE_COLOR : NETWORK_DETAILS_COLOR);
-        for (var branch : DevelopmentBranch.values()) {
+        var sections = ControllerSection.values();
+        for (int row = 0; row < NAV_VISIBLE_ROWS && navigationOffset + row < sections.length; row++) {
+            var section = sections[navigationOffset + row];
             drawLabel(
                     graphics,
-                    branch == DevelopmentBranch.ENERGY ? "Энергия" : branch.label(),
+                    section.label(),
                     NAV_X + TRACK_TEXT_X_PADDING,
-                    NAV_Y + branch.ordinal() * NAV_STEP + TRACK_NAME_Y_PADDING,
-                    NAV_WIDTH - 2 * TRACK_TEXT_X_PADDING,
-                    branch == group ? SELECTED_SUBSYSTEM_TEXT : SUBSYSTEM_TEXT_COLOR);
+                    NAV_Y + row * NAV_STEP + TRACK_NAME_Y_PADDING,
+                    NAV_ROW_WIDTH - 2 * TRACK_TEXT_X_PADDING,
+                    section == group ? SELECTED_SUBSYSTEM_TEXT : SUBSYSTEM_TEXT_COLOR);
         }
+        drawLabel(
+                graphics,
+                (navigationOffset + 1)
+                        + "–"
+                        + Math.min(sections.length, navigationOffset + NAV_VISIBLE_ROWS)
+                        + " / "
+                        + sections.length,
+                NAV_X + TRACK_TEXT_X_PADDING,
+                NAV_COUNTER_Y,
+                NAV_WIDTH - 2 * TRACK_TEXT_X_PADDING,
+                NETWORK_DETAILS_COLOR);
         if (selected == null) {
             drawLabel(
                     graphics,
@@ -498,10 +568,20 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
         int x = (int) event.x() - leftPos, y = (int) event.y() - topPos;
         if (event.button() == GLFW_MOUSE_BUTTON_LEFT
-                && isInside(x, y, NAV_X, NAV_Y, NAV_WIDTH, DevelopmentBranch.COUNT * NAV_STEP)) {
-            int index = (y - NAV_Y) / NAV_STEP;
-            if ((y - NAV_Y) % NAV_STEP < NAV_HEIGHT) {
-                group = DevelopmentBranch.values()[index];
+                && maximumNavigationOffset() > 0
+                && isInside(x, y, NAV_SCROLL_X, NAV_Y, NAV_SCROLL_WIDTH, NAV_VIEW_HEIGHT)) {
+            draggingNavigation = true;
+            navigationGrabOffset =
+                    y >= navigationThumbY() && y < navigationThumbY() + navigationThumbHeight()
+                            ? y - navigationThumbY()
+                            : navigationThumbHeight() / 2.0;
+            dragNavigation(event.y());
+            return true;
+        }
+        if (event.button() == GLFW_MOUSE_BUTTON_LEFT && isInside(x, y, NAV_X, NAV_Y, NAV_ROW_WIDTH, NAV_VIEW_HEIGHT)) {
+            int index = navigationIndexAt(x, y);
+            if (index >= 0) {
+                group = ControllerSection.values()[index];
                 selected = null;
                 updateButtons();
             }
@@ -522,6 +602,34 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     }
 
     @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (scrollY != 0
+                && isInside((int) mouseX - leftPos, (int) mouseY - topPos, NAV_X, NAV_Y, NAV_WIDTH, NAV_VIEW_HEIGHT)) {
+            navigationOffset = Math.clamp(navigationOffset + (scrollY < 0 ? 1 : -1), 0, maximumNavigationOffset());
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (draggingNavigation && event.button() == GLFW_MOUSE_BUTTON_LEFT) {
+            dragNavigation(event.y());
+            return true;
+        }
+        return super.mouseDragged(event, deltaX, deltaY);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (draggingNavigation && event.button() == GLFW_MOUSE_BUTTON_LEFT) {
+            draggingNavigation = false;
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
+    @Override
     public boolean keyPressed(KeyEvent event) {
         if (event.key() == GLFW_KEY_ESCAPE && selected != null) {
             selected = null;
@@ -539,22 +647,21 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         if (snapshot == null) {
             return;
         }
-        if (isInside(x, y, NAV_X, NAV_Y, NAV_WIDTH, DevelopmentBranch.COUNT * NAV_STEP)) {
-            var branch = DevelopmentBranch.values()[(y - NAV_Y) / NAV_STEP];
-            lines.add(Component.literal(branch.label()));
-            for (var attribute : DevelopmentAttribute.values()) {
-                if (attribute.branch() == branch) {
-                    var attributeView = getAttributeView(attribute);
-                    lines.add(
-                            Component.literal(
-                                    attribute.label()
-                                            + ": "
-                                            + attributeView.level()
-                                            + "/"
-                                            + attributeView.maximum()
-                                            + " · "
-                                            + attributeView.currentEffect()));
-                }
+        int navigationIndex = navigationIndexAt(x, y);
+        if (navigationIndex >= 0) {
+            var section = ControllerSection.values()[navigationIndex];
+            lines.add(Component.literal(section.label()));
+            for (var attribute : section.attributes()) {
+                var attributeView = getAttributeView(attribute);
+                lines.add(
+                        Component.literal(
+                                attribute.label()
+                                        + ": "
+                                        + attributeView.level()
+                                        + "/"
+                                        + attributeView.maximum()
+                                        + " · "
+                                        + attributeView.currentEffect()));
             }
         } else if (selected == null) {
             var list = getVisibleAttributes();
