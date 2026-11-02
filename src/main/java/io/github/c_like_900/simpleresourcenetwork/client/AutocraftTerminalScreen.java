@@ -129,7 +129,12 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         super.init();
         if (menu.isWireless()) {
             io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs.add(
-                    b -> addRenderableWidget(b), menu.containerId, leftPos + imageWidth + 2, topPos + 4, 2);
+                    b -> addRenderableWidget(b),
+                    menu.containerId,
+                    leftPos + imageWidth + 2,
+                    topPos + 4,
+                    2,
+                    menu.getTerminalData());
         }
     }
 

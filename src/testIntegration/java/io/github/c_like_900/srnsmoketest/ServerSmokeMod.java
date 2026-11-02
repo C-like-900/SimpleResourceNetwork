@@ -403,6 +403,9 @@ public final class ServerSmokeMod {
         checks += MatterSynthesizerChecks.run(level);
         checks += BulkStorageChecks.run(level);
         checks += WirelessBlockPickChecks.run(level);
+        checks += TerminalDevelopmentChecks.run(level);
+        checks += QuantumLinkChecks.run(level);
+        checks += TerminalSettingsChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

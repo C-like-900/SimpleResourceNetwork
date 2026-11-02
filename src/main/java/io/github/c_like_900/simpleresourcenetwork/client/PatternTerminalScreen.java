@@ -57,7 +57,12 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
         super.init();
         if (menu.isWireless()) {
             io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs.add(
-                    button -> addRenderableWidget(button), menu.containerId, leftPos + imageWidth + 2, topPos + 4, 1);
+                    button -> addRenderableWidget(button),
+                    menu.containerId,
+                    leftPos + imageWidth + 2,
+                    topPos + 4,
+                    1,
+                    menu.getTerminalData());
         }
         craftModeButton =
                 button(

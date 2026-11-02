@@ -155,7 +155,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 menu,
                 playerInventory,
                 title,
-                CONTENT_X + CONTENT_WIDTH + 100,
+                CONTENT_X + CONTENT_WIDTH + (menu.canCraft() ? 100 : 0),
                 calculateDesiredHeight(
                         Minecraft.getInstance() != null && Minecraft.getInstance().getWindow() != null
                                 ? Minecraft.getInstance().getWindow().getGuiScaledHeight()
@@ -180,7 +180,12 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         super.init();
         if (menu.isWireless()) {
             io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs.add(
-                    b -> addRenderableWidget(b), menu.containerId, leftPos + imageWidth + 2, topPos + 4, 0);
+                    b -> addRenderableWidget(b),
+                    menu.containerId,
+                    leftPos + imageWidth + 2,
+                    topPos + 4,
+                    0,
+                    menu.getTerminalData());
         }
 
         filterSidebar =
@@ -223,6 +228,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                                         Component.literal(currentTab.getLabel()),
                                         b -> {
                                             currentTab = currentTab.next();
+                                            if (currentTab == TabFilter.CRAFTABLE && !menu.canRequestCraft()) {
+                                                currentTab = TabFilter.ALL;
+                                            }
                                             b.setMessage(Component.literal(currentTab.getLabel()));
                                             scrollOffset = 0;
                                         })
@@ -519,21 +527,23 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         if (filterSidebar != null) {
             filterSidebar.draw(extractor, mouseX, mouseY);
         }
-        int craftX = leftPos + 282;
-        extractor.fill(craftX, y, craftX + 100, y + imageHeight, COLOR_PANEL);
-        extractor.outline(craftX, y, 100, imageHeight, COLOR_PANEL_BORDER);
-        extractor.text(
-                font,
-                Component.translatable("gui.simple_resource_network.terminal_crafting"),
-                craftX + 8,
-                y + 36,
-                0xFFE0E0E0,
-                false);
-        for (int i = GridMenu.RESULT_SLOT; i < GridMenu.CRAFT_END; i++) {
-            var slot = menu.slots.get(i);
-            int sx = leftPos + slot.x - 1, sy = topPos + slot.y - 1;
-            extractor.fill(sx, sy, sx + 18, sy + 18, COLOR_SLOT);
-            extractor.outline(sx, sy, 18, 18, 0xFF53535C);
+        if (menu.canCraft()) {
+            int craftX = leftPos + 282;
+            extractor.fill(craftX, y, craftX + 100, y + imageHeight, COLOR_PANEL);
+            extractor.outline(craftX, y, 100, imageHeight, COLOR_PANEL_BORDER);
+            extractor.text(
+                    font,
+                    Component.translatable("gui.simple_resource_network.terminal_crafting"),
+                    craftX + 8,
+                    y + 36,
+                    0xFFE0E0E0,
+                    false);
+            for (int i = GridMenu.RESULT_SLOT; i < GridMenu.CRAFT_END; i++) {
+                var slot = menu.slots.get(i);
+                int sx = leftPos + slot.x - 1, sy = topPos + slot.y - 1;
+                extractor.fill(sx, sy, sx + 18, sy + 18, COLOR_SLOT);
+                extractor.outline(sx, sy, 18, 18, 0xFF53535C);
+            }
         }
 
         // Search bar background

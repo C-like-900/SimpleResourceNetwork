@@ -2,28 +2,49 @@ package io.github.c_like_900.srnsmoketest;
 
 import com.mojang.authlib.GameProfile;
 
+import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.GridBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
+import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilterState;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.PatternTerminalMenu;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.terminal.QuantumRule;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalFeature;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalUpgrade;
+import io.netty.buffer.Unpooled;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
+import java.util.List;
 import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -45,6 +66,7 @@ public final class UnifiedTerminalChecks {
         var suite = new UnifiedTerminalChecks(level);
         suite.crafting();
         suite.wireless();
+        suite.freshTerminal();
         return suite.checks;
     }
 
@@ -196,7 +218,7 @@ public final class UnifiedTerminalChecks {
                 jobs.clickMenuButton(player, 100) && player.containerMenu instanceof GridMenu,
                 "orders tab returns to resources");
         grid = (GridMenu) player.containerMenu;
-        check(!grid.clickMenuButton(player, 103), "unknown mode rejected");
+        check(!grid.clickMenuButton(player, 105), "unknown mode rejected");
         player.setPos(120.5 + controller.getWirelessTerminalRange() + 20, 120, 121.5);
         check(
                 !grid.stillValid(player) && !grid.clickMenuButton(player, 101) && grid.getNetwork() == null,
@@ -225,9 +247,221 @@ public final class UnifiedTerminalChecks {
         player.containerMenu = player.inventoryMenu;
     }
 
+    private void freshTerminal() {
+        player.getInventory().clearContent();
+        player.setPos(120.5, 120, 121.5);
+        var controller = (ControllerBlockEntity) level.getBlockEntity(controllerPos);
+        var network = new CraftRequestNetwork(level, controllerPos);
+        level.setBlock(
+                controllerPos.east(),
+                ModBlocks.STORAGE_BUS.get().defaultBlockState().setValue(StorageBusBlock.FACING, Direction.EAST),
+                3);
+        level.setBlock(controllerPos.east(2), Blocks.BARREL.defaultBlockState(), 3);
+        Container barrel = (Container) level.getBlockEntity(controllerPos.east(2));
+        barrel.clearContent();
+        barrel.setItem(0, new ItemStack(Items.DIAMOND, 8));
+        controller.setNetwork(network);
+        NetworkGraph.rebuildNetwork(level, controllerPos, network);
+        network.setActive(true);
+
+        check(
+                TerminalData.get(new ItemStack(ModItems.WIRELESS_TERMINAL.get())).equals(TerminalData.LEGACY),
+                "component-free saved terminals retain all three existing modes");
+        ItemStack terminal = ModItems.WIRELESS_TERMINAL.get().getDefaultInstance();
+        check(TerminalData.get(terminal).equals(TerminalData.FRESH), "new creative stack is explicitly undeveloped");
+        CraftingInput input =
+                CraftingInput.of(
+                        3,
+                        3,
+                        List.of(
+                                ItemStack.EMPTY,
+                                new ItemStack(Items.ENDER_PEARL),
+                                ItemStack.EMPTY,
+                                new ItemStack(Items.IRON_INGOT),
+                                new ItemStack(ModBlocks.GRID.get()),
+                                new ItemStack(Items.IRON_INGOT),
+                                new ItemStack(Items.IRON_INGOT),
+                                new ItemStack(Items.REDSTONE),
+                                new ItemStack(Items.IRON_INGOT)));
+        var recipe = level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, level);
+        check(
+                recipe.isPresent()
+                        && recipe.get().value().assemble(input).is(ModItems.WIRELESS_TERMINAL.get())
+                        && TerminalData.get(recipe.get().value().assemble(input)).equals(TerminalData.FRESH),
+                "real wireless recipe stamps the fresh component instead of legacy behavior");
+
+        terminal.set(
+                ModDataComponents.NETWORK_LINK.get(),
+                new NetworkLinkData(controllerPos, level.dimension().identifier().toString()));
+        player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
+        ((WirelessTerminalItem) terminal.getItem()).openTerminal(player, terminal, InteractionHand.MAIN_HAND);
+        var grid = (GridMenu) player.containerMenu;
+        check(
+                grid.stillValid(player) && grid.slots.size() == 46 && !grid.canCraft() && !grid.canRequestCraft(),
+                "fresh resource mode remains valid with a stable slot protocol and locked crafting");
+        for (int i = GridMenu.RESULT_SLOT; i < GridMenu.CRAFT_END; i++) {
+            check(
+                    !grid.slots.get(i).isActive()
+                            && !grid.slots.get(i).mayPlace(new ItemStack(Items.OAK_LOG))
+                            && !grid.slots.get(i).mayPickup(player),
+                    "fresh crafting slot rejects placement and pickup " + i);
+        }
+        grid.setCarried(new ItemStack(Items.OAK_LOG, 2));
+        grid.clicked(GridMenu.CRAFT_START, 0, ContainerInput.PICKUP, player);
+        check(
+                grid.slots.get(GridMenu.CRAFT_START).getItem().isEmpty() && grid.getCarried().getCount() == 2,
+                "forged physical crafting click cannot deposit into locked matrix");
+        grid.setCarried(ItemStack.EMPTY);
+        grid.slots.get(GridMenu.CRAFT_START).set(new ItemStack(Items.OAK_LOG));
+        check(
+                grid.slots.get(GridMenu.RESULT_SLOT).getItem().isEmpty()
+                        && grid.quickMoveStack(player, GridMenu.CRAFT_START).isEmpty(),
+                "locked recipe result remains empty even after direct fixture insertion");
+        check(
+                !grid.clickMenuButton(player, 101)
+                        && !grid.clickMenuButton(player, 102)
+                        && player.containerMenu == grid,
+                "forged locked pattern and job tab packets cannot open modes");
+        ((WirelessTerminalItem) terminal.getItem()).openMode(player, terminal, level, controllerPos, 1);
+        ((WirelessTerminalItem) terminal.getItem()).openMode(player, terminal, level, controllerPos, 2);
+        check(player.containerMenu == grid, "direct server entry also rejects locked modes");
+        grid.handleRequestCraft(PatternData.EMPTY, 1, player);
+        check(
+                network.requests == 0 && grid.getCraftablePatterns().isEmpty(),
+                "locked order payload never reaches network");
+
+        check(
+                grid.getStoredItems().stream().anyMatch(stack -> stack.is(Items.DIAMOND) && stack.getCount() == 8),
+                "fresh mode can inspect real network storage");
+        grid.extractToHand(new ItemStack(Items.DIAMOND), 3);
+        check(
+                grid.getCarried().is(Items.DIAMOND)
+                        && grid.getCarried().getCount() == 3
+                        && barrel.getItem(0).getCount() == 5,
+                "fresh mode can extract real items");
+        grid.insertFromHand(player);
+        check(grid.getCarried().isEmpty() && barrel.getItem(0).getCount() == 8, "fresh mode can reinsert real items");
+        player.getInventory().setItem(9, new ItemStack(Items.COBBLESTONE, 7));
+        check(
+                !grid.quickMoveStack(player, 0).isEmpty()
+                        && player.getInventory().getItem(9).isEmpty()
+                        && network.getAllStoredItems().stream()
+                                .anyMatch(stack -> stack.is(Items.COBBLESTONE) && stack.getCount() == 7),
+                "fresh mode retains normal shift transfer into the network");
+
+        terminal.set(TerminalFeature.DATA.get(), TerminalData.FRESH.withLevel(TerminalUpgrade.CRAFTING, 1));
+        grid.slots.get(GridMenu.CRAFT_START).set(new ItemStack(Items.OAK_LOG, 2));
+        check(
+                grid.canCraft()
+                        && !grid.canRequestCraft()
+                        && grid.slots.get(GridMenu.RESULT_SLOT).getItem().is(Items.OAK_PLANKS),
+                "manual crafting unlock does not unlock network orders");
+        terminal.set(TerminalFeature.DATA.get(), TerminalData.FRESH);
+        grid.broadcastChanges();
+        grid.clicked(GridMenu.RESULT_SLOT, 0, ContainerInput.PICKUP, player);
+        check(
+                grid.slots.get(GridMenu.RESULT_SLOT).getItem().isEmpty()
+                        && grid.slots.get(GridMenu.CRAFT_START).getItem().getCount() == 2
+                        && grid.getCarried().isEmpty(),
+                "live downgrade clears result and blocks pickup without deleting real inputs");
+        grid.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        check(count(Items.OAK_LOG) == 2, "closing a downgraded terminal returns retained crafting inputs exactly once");
+
+        terminal.set(TerminalFeature.DATA.get(), TerminalData.FRESH.withLevel(TerminalUpgrade.PATTERNS, 1));
+        ((WirelessTerminalItem) terminal.getItem()).openTerminal(player, terminal, InteractionHand.MAIN_HAND);
+        grid = (GridMenu) player.containerMenu;
+        check(
+                !grid.canCraft()
+                        && !grid.canRequestCraft()
+                        && grid.clickMenuButton(player, 101)
+                        && player.containerMenu instanceof PatternTerminalMenu,
+                "pattern upgrade independently unlocks only the encoder");
+        var patterns = (PatternTerminalMenu) player.containerMenu;
+        terminal.set(TerminalFeature.DATA.get(), TerminalData.FRESH);
+        check(
+                !patterns.stillValid(player) && !patterns.clickMenuButton(player, 0),
+                "live pattern downgrade rejects server encode operations");
+        patterns.removed(player);
+        player.containerMenu = player.inventoryMenu;
+
+        terminal.set(TerminalFeature.DATA.get(), TerminalData.FRESH.withLevel(TerminalUpgrade.JOBS, 1));
+        ((WirelessTerminalItem) terminal.getItem()).openTerminal(player, terminal, InteractionHand.MAIN_HAND);
+        grid = (GridMenu) player.containerMenu;
+        grid.handleRequestCraft(PatternData.EMPTY, 1, player);
+        check(
+                grid.canRequestCraft()
+                        && !grid.canCraft()
+                        && network.requests == 1
+                        && !grid.clickMenuButton(player, 101)
+                        && grid.clickMenuButton(player, 102)
+                        && player.containerMenu instanceof AutocraftTerminalMenu,
+                "autocraft upgrade independently enables order requests and monitor");
+        var jobs = (AutocraftTerminalMenu) player.containerMenu;
+        terminal.set(TerminalFeature.DATA.get(), TerminalData.FRESH);
+        jobs.handleRequestCraft(PatternData.EMPTY, 1, player);
+        check(
+                !jobs.stillValid(player) && jobs.getNetwork() == null && network.requests == 1,
+                "live job downgrade revokes both monitor authority and forged requests");
+        jobs.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        modeSnapshots(terminal);
+    }
+
+    private void modeSnapshots(ItemStack terminal) {
+        ItemStack sample = new ItemStack(Items.DIAMOND);
+        var itemData = new CompoundTag();
+        itemData.putString("opening_budget_test", "x".repeat(40_000));
+        sample.set(DataComponents.CUSTOM_DATA, CustomData.of(itemData));
+        var data =
+                new TerminalData(
+                        1,
+                        1,
+                        1,
+                        3,
+                        100,
+                        true,
+                        List.of(new QuantumRule(9, ItemResource.of(sample), QuantumRule.SUPPLY, 1, true)));
+        terminal.set(TerminalFeature.DATA.get(), data);
+        var fullBuffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
+        try {
+            TerminalData.STREAM_CODEC.encode(fullBuffer, data);
+            check(fullBuffer.writerIndex() > 32_768, "large component fixture exceeds vanilla menu opening budget");
+        } finally {
+            fullBuffer.release();
+        }
+        var expected = new TerminalData(1, 1, 1, 3, 100, true, List.of());
+        for (int mode = 0; mode < 3; mode++) {
+            ((WirelessTerminalItem) terminal.getItem()).openMode(player, terminal, level, controllerPos, mode);
+            check(
+                    expected.equals(player.openingTerminalData) && player.openingBytes < 1_024,
+                    "mode " + mode + " sends compact capabilities without quantum item filters");
+            check(TerminalData.get(terminal).equals(data), "mode opening preserves the full server component " + mode);
+        }
+        player.containerMenu.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        terminal.set(TerminalFeature.DATA.get(), TerminalData.FRESH);
+    }
+
+    private static final class CraftRequestNetwork extends ResourceNetwork {
+        private int requests;
+
+        CraftRequestNetwork(ServerLevel level, BlockPos pos) {
+            super(level, pos);
+        }
+
+        @Override
+        public boolean requestCraft(PatternData pattern, int count) {
+            requests++;
+            return false;
+        }
+    }
+
     /** FakePlayer disables openMenu; this harness applies the same close/create ordering without a socket. */
     private static final class MenuPlayer extends FakePlayer {
         private int nextId = 80;
+        private TerminalData openingTerminalData;
+        private int openingBytes;
 
         MenuPlayer(ServerLevel level) {
             super(level, new GameProfile(UUID.randomUUID(), "SRNTerminalTest"));
@@ -244,6 +478,24 @@ public final class UnifiedTerminalChecks {
                 containerMenu.removed(this);
             }
             containerMenu = provider.createMenu(++nextId, getInventory(), this);
+            var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), level().registryAccess());
+            try {
+                writer.accept(buffer);
+                openingBytes = buffer.writerIndex();
+                buffer.readBlockPos();
+                if (!buffer.readBoolean()) {
+                    throw new AssertionError("Expected wireless opening header");
+                }
+                if (containerMenu instanceof GridMenu) {
+                    FilterFeature.readOpeningData(buffer, new TerminalFilterState());
+                }
+                openingTerminalData = TerminalData.STREAM_CODEC.decode(buffer);
+                if (buffer.readableBytes() != 0) {
+                    throw new AssertionError("Trailing wireless opening bytes");
+                }
+            } finally {
+                buffer.release();
+            }
             return OptionalInt.of(nextId);
         }
     }

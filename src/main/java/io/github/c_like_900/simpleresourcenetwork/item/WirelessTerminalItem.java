@@ -12,6 +12,9 @@ import io.github.c_like_900.simpleresourcenetwork.menu.PatternTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.WirelessTerminalSession;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalFeature;
+import io.github.c_like_900.simpleresourcenetwork.terminal.menu.TerminalMenus;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -37,6 +40,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 /** Wireless Terminal: Handheld wireless access to the Network Storage Grid. */
@@ -52,6 +56,13 @@ public class WirelessTerminalItem extends Item {
 
     public int getBaseRange() {
         return BASE_RANGE_BLOCKS;
+    }
+
+    @Override
+    public ItemStack getDefaultInstance() {
+        ItemStack stack = super.getDefaultInstance();
+        stack.set(TerminalFeature.DATA.get(), TerminalData.FRESH);
+        return stack;
     }
 
     @Override
@@ -98,7 +109,11 @@ public class WirelessTerminalItem extends Item {
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
-            openTerminal(serverPlayer, stack, hand);
+            if (player.isShiftKeyDown()) {
+                TerminalMenus.open(serverPlayer, stack, hand, false);
+            } else {
+                openTerminal(serverPlayer, stack, hand);
+            }
         }
         return InteractionResult.SUCCESS;
     }
@@ -178,7 +193,11 @@ public class WirelessTerminalItem extends Item {
     public void openMode(
             ServerPlayer player, ItemStack stack, ServerLevel networkLevel, BlockPos controllerPos, int mode) {
         var session = WirelessTerminalSession.capture(player, networkLevel, controllerPos, stack);
-        if (mode < GRID_MODE || mode > AUTOCRAFT_MODE || session == null || !session.valid(player)) {
+        if (mode < GRID_MODE
+                || mode > AUTOCRAFT_MODE
+                || session == null
+                || !session.valid(player)
+                || !session.canMode(mode)) {
             return;
         }
         var linkedController =
@@ -223,10 +242,23 @@ public class WirelessTerminalItem extends Item {
                             if (mode == GRID_MODE) {
                                 FilterFeature.writeOpeningData(buffer, linkedController);
                             }
+                            TerminalData.STREAM_CODEC.encode(buffer, modeOpeningData(session.getTerminalData()));
                         });
         if (mode == GRID_MODE) {
             FilterFeature.syncOpenedMenu(player, openedMenu, linkedController);
         }
+    }
+
+    private static TerminalData modeOpeningData(TerminalData data) {
+        // These screens only need capabilities. Item filters can exceed the 32 KiB menu-opening limit.
+        return new TerminalData(
+                data.crafting(),
+                data.patterns(),
+                data.jobs(),
+                data.quantum(),
+                data.revision(),
+                data.quantumEnabled(),
+                List.of());
     }
 
     @Override
@@ -258,6 +290,7 @@ public class WirelessTerminalItem extends Item {
         tooltipAdder.accept(Component.literal("§8  Увеличивается веткой «Дальность терминала»"));
         tooltipAdder.accept(Component.literal("§7• СКМ по блоку: взять из сети"));
         tooltipAdder.accept(Component.literal("§8  Работает и из инвентаря"));
+        tooltipAdder.accept(Component.literal("§7• Shift+ПКМ в воздух: развитие и настройки"));
         tooltipAdder.accept(
                 Component.literal(
                         "§7• Базовый радиус: §e"

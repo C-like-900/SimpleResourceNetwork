@@ -5,6 +5,8 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData;
 import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
+import io.github.c_like_900.simpleresourcenetwork.terminal.menu.TerminalMenus;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -17,7 +19,7 @@ import net.minecraft.world.level.Level;
 /** A server-side capability tied to the exact held item and its original binding. */
 public final class WirelessTerminalSession {
     private static final int FIRST_MODE_BUTTON = 100;
-    private static final int LAST_MODE_BUTTON = 102;
+    private static final int LAST_MODE_BUTTON = 104;
 
     private final Player owner;
     private final ItemStack terminal;
@@ -63,6 +65,23 @@ public final class WirelessTerminalSession {
         return controller.getNetwork();
     }
 
+    public TerminalData getTerminalData() {
+        return TerminalData.get(terminal);
+    }
+
+    public ItemStack terminal() {
+        return terminal;
+    }
+
+    public boolean canMode(int mode) {
+        return switch (mode) {
+            case 0, 3, 4 -> true;
+            case 1 -> getTerminalData().canPatterns();
+            case 2 -> getTerminalData().canJobs();
+            default -> false;
+        };
+    }
+
     public boolean valid(Player player) {
         // Identity is intentional: replacing the held stack must invalidate an already-open menu.
         if (player != owner
@@ -94,8 +113,15 @@ public final class WirelessTerminalSession {
                 || !valid(player)) {
             return false;
         }
-        ((WirelessTerminalItem) terminal.getItem())
-                .openMode(serverPlayer, terminal, (ServerLevel) level, pos, button - FIRST_MODE_BUTTON);
+        int mode = button - FIRST_MODE_BUTTON;
+        if (!canMode(mode)) {
+            return false;
+        }
+        if (mode >= 3) {
+            TerminalMenus.open(serverPlayer, terminal, hand, mode == 4);
+            return true;
+        }
+        ((WirelessTerminalItem) terminal.getItem()).openMode(serverPlayer, terminal, (ServerLevel) level, pos, mode);
         return true;
     }
 }

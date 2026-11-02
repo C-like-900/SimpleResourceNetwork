@@ -8,6 +8,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.SyncActiveJobsPayload;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -36,6 +37,7 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
     private int syncTicks = 0;
     private final boolean isWireless;
     private WirelessTerminalSession wirelessSession;
+    private TerminalData clientTerminalData = TerminalData.LEGACY;
 
     private static AutocraftTerminalBlockEntity clientEntity(Inventory inventory, RegistryFriendlyByteBuf buf) {
         var entity = inventory.player.level().getBlockEntity(buf.readBlockPos());
@@ -49,6 +51,9 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
                 playerInventory,
                 clientEntity(playerInventory, extraData),
                 extraData.readableBytes() > 0 && extraData.readBoolean());
+        if (isWireless) {
+            clientTerminalData = TerminalData.STREAM_CODEC.decode(extraData);
+        }
     }
 
     // Server constructor (Block)
@@ -59,14 +64,26 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
     // Server constructor (Wireless)
     public AutocraftTerminalMenu(
             int containerId, Inventory playerInventory, AutocraftTerminalBlockEntity blockEntity, boolean isWireless) {
+        this(containerId, playerInventory, blockEntity, isWireless, null);
+    }
+
+    private AutocraftTerminalMenu(
+            int containerId,
+            Inventory playerInventory,
+            AutocraftTerminalBlockEntity blockEntity,
+            boolean isWireless,
+            WirelessTerminalSession session) {
         super(ModMenuTypes.AUTOCRAFT_TERMINAL_MENU.get(), containerId);
         this.blockEntity = blockEntity;
         this.player = playerInventory.player;
         this.isWireless = isWireless;
         this.wirelessSession =
-                isWireless && blockEntity != null && !player.level().isClientSide()
-                        ? WirelessTerminalSession.capture(player, blockEntity.getLevel(), blockEntity.getBlockPos())
-                        : null;
+                session != null
+                        ? session
+                        : isWireless && blockEntity != null && !player.level().isClientSide()
+                                ? WirelessTerminalSession.capture(
+                                        player, blockEntity.getLevel(), blockEntity.getBlockPos())
+                                : null;
 
         if (!player.level().isClientSide() && player instanceof ServerPlayer serverPlayer) {
             syncToPlayer(serverPlayer);
@@ -91,13 +108,14 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
             BlockPos pos,
             net.minecraft.server.level.ServerLevel level,
             WirelessTerminalSession session) {
-        this(containerId, inventory, pos, level);
-        this.wirelessSession = session;
+        this(containerId, inventory, (AutocraftTerminalBlockEntity) null, true, session);
     }
 
     public ResourceNetwork getNetwork() {
         if (isWireless) {
-            return wirelessSession != null && wirelessSession.valid(player) ? wirelessSession.network() : null;
+            return wirelessSession != null && wirelessSession.valid(player) && wirelessSession.canMode(2)
+                    ? wirelessSession.network()
+                    : null;
         }
         return blockEntity == null ? null : blockEntity.getNetwork();
     }
@@ -203,7 +221,8 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
             return false;
         }
         if (isWireless) {
-            return player.level().isClientSide() || wirelessSession != null && wirelessSession.valid(player);
+            return player.level().isClientSide()
+                    || wirelessSession != null && wirelessSession.valid(player) && wirelessSession.canMode(2);
         }
         return blockEntity != null
                 && !blockEntity.isRemoved()
@@ -221,5 +240,13 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
 
     public boolean isWireless() {
         return isWireless;
+    }
+
+    public TerminalData getTerminalData() {
+        return player.level().isClientSide()
+                ? clientTerminalData
+                : wirelessSession == null
+                        ? isWireless ? TerminalData.FRESH : TerminalData.LEGACY
+                        : wirelessSession.getTerminalData();
     }
 }

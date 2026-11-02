@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternTerminalBlo
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.Container;
@@ -55,7 +56,7 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
     private static final int CLEAR_BUTTON = 1;
     private static final int TOGGLE_PROCESSING_BUTTON = 2;
     private static final int FIRST_WIRELESS_MODE_BUTTON = 100;
-    private static final int LAST_WIRELESS_MODE_BUTTON = 102;
+    private static final int LAST_WIRELESS_MODE_BUTTON = 104;
 
     private final PatternTerminalBlockEntity blockEntity;
     private final Container patternContainer = new SimpleContainer(PATTERN_CONTAINER_SLOTS);
@@ -64,6 +65,7 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
     private final boolean isWireless;
     private final Player owner;
     private WirelessTerminalSession wirelessSession;
+    private TerminalData clientTerminalData = TerminalData.LEGACY;
 
     private static PatternTerminalBlockEntity clientEntity(Inventory inventory, RegistryFriendlyByteBuf buf) {
         buf.readBlockPos();
@@ -83,6 +85,9 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
                 playerInventory,
                 clientEntity(playerInventory, extraData),
                 extraData.readableBytes() > 0 && extraData.readBoolean());
+        if (isWireless) {
+            clientTerminalData = TerminalData.STREAM_CODEC.decode(extraData);
+        }
     }
 
     // Server constructor
@@ -514,7 +519,8 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             return false;
         }
         if (isWireless) {
-            return player.level().isClientSide() || wirelessSession != null && wirelessSession.valid(player);
+            return player.level().isClientSide()
+                    || wirelessSession != null && wirelessSession.valid(player) && wirelessSession.canMode(1);
         }
         return stillValid(
                 this.blockEntity != null
@@ -527,6 +533,14 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
 
     public boolean isWireless() {
         return isWireless;
+    }
+
+    public TerminalData getTerminalData() {
+        return owner.level().isClientSide()
+                ? clientTerminalData
+                : wirelessSession == null
+                        ? isWireless ? TerminalData.FRESH : TerminalData.LEGACY
+                        : wirelessSession.getTerminalData();
     }
 
     @Override

@@ -13,6 +13,17 @@
     "IRI"
   ],
   "result": {
-    "id": "simple_resource_network:wireless_terminal"
+    "id": "simple_resource_network:wireless_terminal",
+    "components": {
+      "simple_resource_network:terminal_data": {
+        "crafting": 0,
+        "patterns": 0,
+        "jobs": 0,
+        "quantum": 0,
+        "revision": 0,
+        "quantum_enabled": false,
+        "rules": []
+      }
+    }
   }
 }
