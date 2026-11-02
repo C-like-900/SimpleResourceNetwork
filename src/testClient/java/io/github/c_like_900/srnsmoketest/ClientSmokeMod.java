@@ -157,7 +157,12 @@ public final class ClientSmokeMod {
         VERIFY_BULK_STORAGE_REDEPOSIT,
         VERIFY_BULK_STORAGE_BUS_ACCESS,
         VERIFY_BULK_STORAGE_DOWNGRADE,
-        VERIFY_BULK_STORAGE_CLOSED_RECOVERY_AND_FINISH;
+        VERIFY_BULK_STORAGE_CLOSED_RECOVERY_AND_OPEN_PICK,
+        PRESS_WORLD_NETWORK_PICK,
+        VERIFY_WORLD_PICK_AND_RESTOCK,
+        PRESS_EXISTING_WORLD_PICK,
+        VERIFY_EXISTING_WORLD_PICK,
+        VERIFY_WORLD_PICK_FALLBACK_AND_FINISH;
 
         static SmokeStep at(int index) {
             SmokeStep[] steps = values();
@@ -176,6 +181,7 @@ public final class ClientSmokeMod {
     private MonitorMenu monitorMenu;
     private final SynthesizerClientChecks synthesizerChecks = new SynthesizerClientChecks();
     private final BulkStorageClientChecks bulkStorageChecks = new BulkStorageClientChecks();
+    private final NetworkBlockPickClientChecks blockPickChecks = new NetworkBlockPickClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -551,9 +557,21 @@ public final class ClientSmokeMod {
                     captureScreenshot("bulk-storage-downgraded");
                     bulkStorageChecks.clickCell(53);
                 }
-                case VERIFY_BULK_STORAGE_CLOSED_RECOVERY_AND_FINISH -> {
+                case VERIFY_BULK_STORAGE_CLOSED_RECOVERY_AND_OPEN_PICK -> {
                     bulkStorageChecks.verifyClosedRecovery();
                     checks += bulkStorageChecks.getCheckCount();
+                    blockPickChecks.createFixture();
+                }
+                case PRESS_WORLD_NETWORK_PICK -> blockPickChecks.pressPick();
+                case VERIFY_WORLD_PICK_AND_RESTOCK -> {
+                    blockPickChecks.verifyDeliveryAndRestock();
+                    captureScreenshot("network-pick-block-in-world");
+                }
+                case PRESS_EXISTING_WORLD_PICK -> blockPickChecks.pressExisting();
+                case VERIFY_EXISTING_WORLD_PICK -> blockPickChecks.verifyExistingAndRemoveTerminal();
+                case VERIFY_WORLD_PICK_FALLBACK_AND_FINISH -> {
+                    blockPickChecks.verifyVanillaFallback();
+                    checks += blockPickChecks.getCheckCount();
                     finish(minecraft, null);
                 }
                 default -> throw new AssertionError("Unexpected smoke step");

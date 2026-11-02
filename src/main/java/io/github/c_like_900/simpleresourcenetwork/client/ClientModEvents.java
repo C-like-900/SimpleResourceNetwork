@@ -13,6 +13,7 @@ public class ClientModEvents {
         io.github.c_like_900.simpleresourcenetwork.monitor.MonitorClient.registerScreens(event);
         GeneratorClient.registerScreens(event);
         StorageClient.registerScreens(event);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkBlockPickClient::onPickBlock);
         event.register(ModMenuTypes.GRID_MENU.get(), GridScreen::new);
         event.register(ModMenuTypes.CONTROLLER_MENU.get(), ControllerScreen::new);
         event.register(ModMenuTypes.STORAGE_BUS_MENU.get(), StorageBusScreen::new);

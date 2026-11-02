@@ -402,6 +402,7 @@ public final class ServerSmokeMod {
         checks += NativeStorageNetworkChecks.run(level);
         checks += MatterSynthesizerChecks.run(level);
         checks += BulkStorageChecks.run(level);
+        checks += WirelessBlockPickChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

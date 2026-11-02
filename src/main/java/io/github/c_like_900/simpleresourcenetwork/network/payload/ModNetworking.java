@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.network.payload;
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
+import io.github.c_like_900.simpleresourcenetwork.network.WirelessBlockPick;
 
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -15,6 +16,16 @@ public class ModNetworking {
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
+        registrar.playToServer(
+                PickNetworkBlockPayload.TYPE,
+                PickNetworkBlockPayload.STREAM_CODEC,
+                (payload, context) ->
+                        context.enqueueWork(
+                                () -> {
+                                    if (context.player() instanceof ServerPlayer player) {
+                                        WirelessBlockPick.handle(player, payload.pos());
+                                    }
+                                }));
         registrar.playToClient(
                 ControllerSnapshotPayload.TYPE,
                 ControllerSnapshotPayload.STREAM_CODEC,

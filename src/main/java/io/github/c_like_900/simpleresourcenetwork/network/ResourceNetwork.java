@@ -1002,53 +1002,47 @@ public class ResourceNetwork {
         if (!active || target.isEmpty() || amount <= 0) {
             return ItemStack.EMPTY;
         }
-
-        int needed = amount;
-        ItemStack extractedTotal = ItemStack.EMPTY;
-        ItemResource targetResource = ItemResource.of(target);
         try (Transaction transaction = Transaction.openRoot()) {
-            for (IStorageNode node : storageNodes) {
-                if (!isAvailableStorage(node)) {
-                    continue;
-                }
-                ResourceHandler<ItemResource> handler = node.getItemHandler();
-                if (handler == null) {
-                    continue;
-                }
-
-                for (int slot = 0; slot < handler.size(); slot++) {
-                    ItemResource inSlot = handler.getResource(slot);
-                    if (inSlot != null && !inSlot.isEmpty()) {
-                        // Each terminal entry represents one exact component variant. A plain
-                        // request must not consume named/enchanted items or merge their data.
-                        boolean matches = inSlot.equals(targetResource);
-                        if (matches && node.canExtract(inSlot.toStack())) {
-                            int extracted = handler.extract(slot, inSlot, needed, transaction);
-                            if (extracted > 0) {
-                                if (extractedTotal.isEmpty()) {
-                                    extractedTotal = inSlot.toStack(extracted);
-                                } else {
-                                    extractedTotal.grow(extracted);
-                                }
-                                needed -= extracted;
-                                if (needed <= 0) {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-                if (needed <= 0) {
-                    break;
-                }
-            }
-
-            if (!simulate && !extractedTotal.isEmpty()) {
+            ItemStack extracted = extractItem(target, amount, transaction);
+            if (!simulate && !extracted.isEmpty()) {
                 transaction.commit();
             }
+            return extracted;
         }
+    }
 
-        return extractedTotal;
+    /** Exact extraction under a caller-owned transaction, including atomic network-to-player transfers. */
+    public ItemStack extractItem(ItemStack target, int amount, TransactionContext transaction) {
+        if (!canAccessUpgradeResources() || target.isEmpty() || amount <= 0) {
+            return ItemStack.EMPTY;
+        }
+        int remaining = amount;
+        ItemResource resource = ItemResource.of(target);
+        Set<ResourceHandler<ItemResource>> visitedHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (IStorageNode node : storageNodes) {
+            if (!isAvailableStorage(node) || !node.canExtract(target)) {
+                continue;
+            }
+            ResourceHandler<ItemResource> handler = node.getItemHandler();
+            if (handler == null || !visitedHandlers.add(handler)) {
+                continue;
+            }
+            for (int slot = 0; slot < handler.size() && remaining > 0; slot++) {
+                // Plain, named and enchanted variants remain separate network entries.
+                if (!resource.equals(handler.getResource(slot))) {
+                    continue;
+                }
+                int extracted = handler.extract(slot, resource, remaining, transaction);
+                if (extracted < 0 || extracted > remaining) {
+                    throw new IllegalStateException("Storage handler returned an invalid extraction amount");
+                }
+                remaining -= extracted;
+            }
+            if (remaining == 0) {
+                break;
+            }
+        }
+        return remaining == amount ? ItemStack.EMPTY : resource.toStack(amount - remaining);
     }
 
     /** Helper key for grouping identical items in network summary. */

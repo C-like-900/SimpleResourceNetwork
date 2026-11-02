@@ -256,6 +256,8 @@ public class WirelessTerminalItem extends Item {
         }
 
         tooltipAdder.accept(Component.literal("§8  Увеличивается веткой «Дальность терминала»"));
+        tooltipAdder.accept(Component.literal("§7• СКМ по блоку: взять из сети"));
+        tooltipAdder.accept(Component.literal("§8  Работает и из инвентаря"));
         tooltipAdder.accept(
                 Component.literal(
                         "§7• Базовый радиус: §e"

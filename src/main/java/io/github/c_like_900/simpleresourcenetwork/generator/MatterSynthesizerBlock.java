@@ -106,7 +106,7 @@ public final class MatterSynthesizerBlock extends Block implements EntityBlock {
     public ItemStack getCloneItemStack(
             LevelReader level, BlockPos pos, BlockState state, boolean includeData, Player player) {
         ItemStack result = new ItemStack(this);
-        if (level.getBlockEntity(pos) instanceof MatterSynthesizerBlockEntity generator) {
+        if (includeData && level.getBlockEntity(pos) instanceof MatterSynthesizerBlockEntity generator) {
             result.set(GeneratorFeature.DATA.get(), generator.getSynthesizerData());
         }
         return result;
