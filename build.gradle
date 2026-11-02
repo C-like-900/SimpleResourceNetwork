@@ -147,7 +147,8 @@ def regressionMains = [
         'monitor.MonitorScaleTest',
         'monitor.MonitorNavigationTest',
         'util.DrawerDisplayTest',
-        'filter.TerminalFilterTest'
+        'filter.TerminalFilterTest',
+        'client.gui.HudCardAnchorTest'
 ]
 regressionMains.each { suite ->
     def suiteName = suite.substring(suite.lastIndexOf('.') + 1)

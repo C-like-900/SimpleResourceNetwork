@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.client.gui.HudCardAnchor;
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData;
@@ -15,14 +16,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 
 import java.util.List;
 
-/**
- * Renders a Create-style HUD overlay near the crosshair when the player holds the Network Linker and looks at a
- * Wireless or Dimensional Transceiver.
- */
+/** Anchors a fixed-size HUD card above/right of the aimed transceiver's projected center. */
 public class TransceiverHudOverlay {
 
     public static void onRenderGuiPost(RenderGuiEvent.Post event) {
@@ -51,7 +50,17 @@ public class TransceiverHudOverlay {
             return;
         }
 
-        renderOverlay(event.getGuiGraphics(), mc, held, transceiver, pos);
+        var camera = mc.gameRenderer.mainCamera();
+        Vec3 center = Vec3.atCenterOf(pos);
+        Vec3 relative = center.subtract(camera.position());
+        var forward = camera.forwardVector();
+        double forwardDistance = relative.x * forward.x() + relative.y * forward.y() + relative.z * forward.z();
+        if (!camera.isInitialized() || forwardDistance <= 0.05) {
+            return;
+        }
+        // Use the same current-frame camera projection as vanilla waypoints; no previous-frame render capture.
+        Vec3 projected = mc.gameRenderer.projectPointToScreen(center);
+        renderOverlay(event.getGuiGraphics(), mc, held, transceiver, pos, projected);
     }
 
     private static void renderOverlay(
@@ -59,7 +68,8 @@ public class TransceiverHudOverlay {
             Minecraft mc,
             ItemStack held,
             WirelessTransceiverBlockEntity transceiver,
-            BlockPos pos) {
+            BlockPos pos,
+            Vec3 projected) {
         boolean isDimensional = transceiver.isDimensional();
         int accentColor = isDimensional ? 0xFFBA38FF : 0xFF38A5FF;
 
@@ -185,24 +195,14 @@ public class TransceiverHudOverlay {
         int boxWidth = Math.max(148, maxW + 6);
         int boxHeight = 84;
 
-        int screenW = mc.getWindow().getGuiScaledWidth();
-        int screenH = mc.getWindow().getGuiScaledHeight();
-
-        int centerX = screenW / 2;
-        int centerY = screenH / 2;
-
-        int boxX = centerX + 16;
-        int boxY = centerY - boxHeight / 2;
-
-        if (boxX + boxWidth > screenW - 4) {
-            boxX = centerX - 16 - boxWidth;
+        var anchor =
+                HudCardAnchor.position(
+                        projected.x, projected.y, extractor.guiWidth(), extractor.guiHeight(), boxWidth, boxHeight);
+        if (anchor == null) {
+            return;
         }
-        if (boxY < 4) {
-            boxY = 4;
-        }
-        if (boxY + boxHeight > screenH - 4) {
-            boxY = screenH - 4 - boxHeight;
-        }
+        int boxX = anchor.x();
+        int boxY = anchor.y();
 
         // Background panel (Semi-transparent dark tech slate)
         extractor.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xEE111217);
