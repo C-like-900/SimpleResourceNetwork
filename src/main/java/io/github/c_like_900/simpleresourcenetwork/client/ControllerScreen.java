@@ -19,6 +19,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -75,6 +76,10 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private boolean draggingNavigation;
     private double navigationGrabOffset;
     private DevelopmentAttribute selected;
+    private int costOffset;
+    private DevelopmentAttribute costAttribute;
+    private int costLevel = -1;
+    private List<DevelopmentView.Cost> displayedCosts = List.of();
     private static final int SERVER_MESSAGE_DURATION_TICKS = 100;
     private static final int NETWORK_ACTIVE_STATUS = 1;
     private static final int NETWORK_CONFLICT_STATUS = 2;
@@ -152,6 +157,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     }
 
     private void updateButtons() {
+        synchronizeCostViewport();
         if (purchaseButton == null) {
             return;
         }
@@ -161,6 +167,47 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         purchaseButton.active =
                 attributeView != null && attributeView.affordable() && attributeView.level() < attributeView.maximum();
         purchaseButton.setMessage(Component.literal(purchaseButtonLabel(attributeView)));
+    }
+
+    private void synchronizeCostViewport() {
+        // Availability changes continuously; keep the position unless the selected price changes.
+        var view = getAttributeView(selected);
+        var costs = view == null ? List.<DevelopmentView.Cost>of() : view.costs();
+        int level = view == null ? -1 : view.level();
+        boolean changed = selected != costAttribute || level != costLevel || costs.size() != displayedCosts.size();
+        if (!changed) {
+            for (int i = 0; i < costs.size(); i++) {
+                var cost = costs.get(i);
+                var previous = displayedCosts.get(i);
+                if (cost.required() != previous.required()
+                        || !ItemStack.isSameItemSameComponents(cost.item(), previous.item())) {
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if (changed) {
+            costOffset = 0;
+        }
+        costAttribute = selected;
+        costLevel = level;
+        displayedCosts = costs;
+        costOffset = Math.clamp(costOffset, 0, Math.max(0, costs.size() - MAX_COST_ROWS));
+    }
+
+    private String costHeading(DevelopmentView view) {
+        String heading = "Цена · уровень " + (view.level() + 1);
+        if (view.costs().size() > MAX_COST_ROWS) {
+            heading +=
+                    " · "
+                            + (costOffset + 1)
+                            + "–"
+                            + Math.min(view.costs().size(), costOffset + MAX_COST_ROWS)
+                            + "/"
+                            + view.costs().size()
+                            + " ↕";
+        }
+        return heading;
     }
 
     private String purchaseButtonLabel(DevelopmentView attributeView) {
@@ -393,10 +440,11 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     }
 
     private void drawCostRows(GuiGraphicsExtractor graphics) {
+        synchronizeCostViewport();
         fillPanel(graphics, CONTENT_X, EFFECT_DIVIDER_Y, CONTENT_WIDTH, 1, EFFECT_DIVIDER_COLOR);
         var attributeView = getAttributeView(selected);
-        for (int i = 0; i < attributeView.costs().size(); i++) {
-            var cost = attributeView.costs().get(i);
+        for (int i = 0; i < MAX_COST_ROWS && costOffset + i < attributeView.costs().size(); i++) {
+            var cost = attributeView.costs().get(costOffset + i);
             int y = costY(i);
             fillPanel(graphics, CONTENT_X, y, CONTENT_WIDTH, COST_HEIGHT, COST_ROW_BACKGROUND);
             fillPanel(
@@ -523,7 +571,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         }
         drawLabel(
                 graphics,
-                "Стоимость · уровень " + (attributeView.level() + 1),
+                costHeading(attributeView),
                 CONTENT_X,
                 COST_HEADING_Y,
                 CONTENT_WIDTH - COST_COUNTER_HEADING_RESERVED_WIDTH,
@@ -535,8 +583,8 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 COST_HEADING_Y,
                 COST_COUNTER_HEADING_WIDTH,
                 COST_HEADING_COLOR);
-        for (int i = 0; i < attributeView.costs().size(); i++) {
-            var cost = attributeView.costs().get(i);
+        for (int i = 0; i < MAX_COST_ROWS && costOffset + i < attributeView.costs().size(); i++) {
+            var cost = attributeView.costs().get(costOffset + i);
             int y = costY(i) + COST_TEXT_Y_PADDING;
             drawLabel(
                     graphics,
@@ -603,6 +651,21 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        synchronizeCostViewport();
+        if (scrollY != 0
+                && selected != null
+                && isInside(
+                        (int) mouseX - leftPos,
+                        (int) mouseY - topPos,
+                        CONTENT_X,
+                        COST_Y,
+                        CONTENT_WIDTH,
+                        COST_VIEW_HEIGHT)) {
+            costOffset =
+                    Math.clamp(
+                            costOffset + (scrollY < 0 ? 1 : -1), 0, Math.max(0, displayedCosts.size() - MAX_COST_ROWS));
+            return true;
+        }
         if (scrollY != 0
                 && isInside((int) mouseX - leftPos, (int) mouseY - topPos, NAV_X, NAV_Y, NAV_WIDTH, NAV_VIEW_HEIGHT)) {
             navigationOffset = Math.clamp(navigationOffset + (scrollY < 0 ? 1 : -1), 0, maximumNavigationOffset());
@@ -681,8 +744,8 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             }
         } else {
             var attributeView = getAttributeView(selected);
-            if (isInside(x, y, CONTENT_X, COST_Y, CONTENT_WIDTH, MAX_COST_ROWS * COST_STEP)) {
-                int i = (y - COST_Y) / COST_STEP;
+            if (isInside(x, y, CONTENT_X, COST_Y, CONTENT_WIDTH, COST_VIEW_HEIGHT)) {
+                int i = costOffset + (y - COST_Y) / COST_STEP;
                 if (i < attributeView.costs().size()) {
                     var cost = attributeView.costs().get(i);
                     lines.add(cost.item().getHoverName());
@@ -690,6 +753,16 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                             Component.literal(
                                     String.format(
                                             "Сеть + инвентарь: %,d · нужно: %,d", cost.available(), cost.required())));
+                }
+            } else if (isInside(x, y, CONTENT_X, COST_HEADING_Y, CONTENT_WIDTH, COST_Y - COST_HEADING_Y)) {
+                lines.add(Component.literal("Стоимость уровня " + (attributeView.level() + 1) + ": есть / нужно"));
+                lines.add(Component.literal("Колёсико над списком прокручивает ресурсы."));
+                for (var cost : attributeView.costs()) {
+                    lines.add(
+                            cost.item()
+                                    .getHoverName()
+                                    .copy()
+                                    .append(": " + cost.available() + " / " + cost.required()));
                 }
             } else if (isInside(
                     x,

@@ -6,11 +6,12 @@
     "E": "minecraft:ender_pearl",
     "D": "minecraft:diamond",
     "C": "simple_resource_network:cable",
+    "R": { "neoforge:ingredient_type": "simple_resource_network:empty_condenser" },
     "I": "minecraft:iron_block"
   },
   "pattern": [
     "AEA",
-    "DCD",
+    "DRD",
     "ICI"
   ],
   "result": {

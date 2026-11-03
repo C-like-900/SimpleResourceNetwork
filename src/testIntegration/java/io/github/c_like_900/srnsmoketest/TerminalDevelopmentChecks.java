@@ -198,9 +198,10 @@ final class TerminalDevelopmentChecks {
                 "shortage after a first paid ingredient restores every ingredient and grants no item credit");
         fixture.stock(TerminalConfig.cost(TerminalUpgrade.CRAFTING, 1));
         fixture.bus.getFilterInventory().setStackInSlot(0, new ItemStack(Items.DIAMOND));
+        int filteredStock = fixture.storage.getTotalStored();
         check(
                 !TerminalDevelopment.purchase(fixture.player, terminal, TerminalUpgrade.CRAFTING, 0, 0).success()
-                        && fixture.storage.getTotalStored() == 9,
+                        && fixture.storage.getTotalStored() == filteredStock,
                 "network payment respects the exposing bus extraction filter");
     }
 
@@ -208,6 +209,7 @@ final class TerminalDevelopmentChecks {
         fixture.reset();
         ItemStack terminal = fixture.terminal(TerminalData.FRESH);
         fixture.stock(TerminalConfig.cost(TerminalUpgrade.CRAFTING, 1));
+        int stockBeforeAuthorizationChecks = fixture.storage.getTotalStored();
         fixture.player.getInventory().setItem(15, terminal);
         check(
                 !TerminalDevelopment.purchase(fixture.player, terminal, TerminalUpgrade.CRAFTING, 0, 0).success(),
@@ -225,7 +227,7 @@ final class TerminalDevelopmentChecks {
         fixture.controller.getNetwork().setActive(false);
         check(
                 !TerminalDevelopment.purchase(fixture.player, terminal, TerminalUpgrade.CRAFTING, 0, 0).success()
-                        && fixture.storage.getTotalStored() == 9
+                        && fixture.storage.getTotalStored() == stockBeforeAuthorizationChecks
                         && TerminalData.get(terminal).equals(TerminalData.FRESH),
                 "offline network does not consume or unlock anything");
     }
@@ -238,6 +240,7 @@ final class TerminalDevelopmentChecks {
         fixture.controller.getNetwork().setActive(false);
         fixture.player.getInventory().setItem(9, new ItemStack(Items.CRAFTING_TABLE));
         fixture.player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.IRON_INGOT, 8));
+        fixture.player.getInventory().setItem(10, new ItemStack(Items.REDSTONE, 4));
         check(
                 UpgradeResourcePayment.countInventory(fixture.player, ItemResource.of(Items.IRON_INGOT)) == 8
                         && UpgradeResourcePayment.canAfford(
@@ -258,6 +261,7 @@ final class TerminalDevelopmentChecks {
         fixture.stock(List.of(new ItemStack(Items.CRAFTING_TABLE), new ItemStack(Items.IRON_INGOT, 3)));
         fixture.player.getInventory().setItem(9, new ItemStack(Items.CRAFTING_TABLE));
         fixture.player.getInventory().setItem(10, new ItemStack(Items.IRON_INGOT, 8));
+        fixture.player.getInventory().setItem(11, new ItemStack(Items.REDSTONE, 4));
         check(
                 UpgradeResourcePayment.countAvailable(
                                 fixture.controller.getNetwork(), fixture.player, ItemResource.of(Items.IRON_INGOT))

@@ -75,5 +75,7 @@
   "block.simple_resource_network.matter_synthesizer": "Matter Synthesizer",
   "gui.simple_resource_network.matter_synthesizer": "Matter Synthesizer",
   "block.simple_resource_network.bulk_storage": "Bulk Storage",
-  "gui.simple_resource_network.bulk_storage": "Bulk Storage"
+  "gui.simple_resource_network.bulk_storage": "Bulk Storage",
+  "block.simple_resource_network.antimatter_condenser": "Antimatter Condenser",
+  "item.simple_resource_network.antimatter": "Antimatter"
 }

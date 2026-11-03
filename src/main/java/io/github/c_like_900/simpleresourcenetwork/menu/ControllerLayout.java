@@ -57,6 +57,7 @@ public final class ControllerLayout {
     public static final int COST_ICON_Y_PADDING = 1;
     public static final int COST_TEXT_Y_PADDING = 5;
     public static final int MAX_COST_ROWS = 4;
+    public static final int COST_VIEW_HEIGHT = (MAX_COST_ROWS - 1) * COST_STEP + COST_HEIGHT;
     public static final int COMPLETED_LABEL_Y = 126;
     public static final int PAYMENT_HINT_MIN_Y = 181;
     public static final int OVERVIEW_HINT_Y = 219;

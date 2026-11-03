@@ -100,25 +100,22 @@ public class TerminalSettingsMenu extends AbstractContainerMenu {
         for (TerminalUpgrade upgrade : TerminalUpgrade.values()) {
             for (int targetLevel = 1; targetLevel <= upgrade.maxLevel(); targetLevel++) {
                 List<TerminalSnapshotPayload.Cost> costs = new ArrayList<>();
-                if (!player.isCreative()) {
-                    try {
-                        Map<ItemResource, Integer> requirements = new LinkedHashMap<>();
-                        for (ItemStack cost : TerminalConfig.cost(upgrade, targetLevel)) {
-                            requirements.merge(ItemResource.of(cost), cost.getCount(), Math::addExact);
-                        }
-                        for (var requirement : requirements.entrySet()) {
-                            ItemStack sample = requirement.getKey().toStack();
-                            costs.add(
-                                    new TerminalSnapshotPayload.Cost(
-                                            sample,
-                                            requirement.getValue(),
-                                            UpgradeResourcePayment.countAvailable(
-                                                    network, player, requirement.getKey())));
-                        }
-                    } catch (IllegalArgumentException invalidConfig) {
-                        // A broken server quote disables its button while offline settings remain usable.
-                        costs.clear();
+                try {
+                    Map<ItemResource, Integer> requirements = new LinkedHashMap<>();
+                    for (ItemStack cost : TerminalConfig.cost(upgrade, targetLevel)) {
+                        requirements.merge(ItemResource.of(cost), cost.getCount(), Math::addExact);
                     }
+                    for (var requirement : requirements.entrySet()) {
+                        ItemStack sample = requirement.getKey().toStack();
+                        costs.add(
+                                new TerminalSnapshotPayload.Cost(
+                                        sample,
+                                        requirement.getValue(),
+                                        UpgradeResourcePayment.countAvailable(network, player, requirement.getKey())));
+                    }
+                } catch (IllegalArgumentException invalidConfig) {
+                    // A broken server quote disables its button while offline settings remain usable.
+                    costs.clear();
                 }
                 quotes.add(new TerminalSnapshotPayload.Quote(upgrade.ordinal(), targetLevel, List.copyOf(costs)));
             }

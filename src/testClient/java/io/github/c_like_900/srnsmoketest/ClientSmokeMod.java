@@ -344,6 +344,7 @@ public final class ClientSmokeMod {
                 }
                 case SELECT_PATTERN_CAPACITY -> {
                     captureScreenshot("controller-speed-costs");
+                    checks += UpgradeCostClientChecks.run((ControllerScreen) minecraft.gui.screen());
                     minecraft.gui.screen().keyPressed(new KeyEvent(ESCAPE_KEY, 0, 0));
                     check(
                             readField(minecraft.gui.screen(), "selected") == null,

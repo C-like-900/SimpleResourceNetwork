@@ -48,6 +48,13 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
     private static final int NODE_Y = 87;
     private static final int NODE_WIDTH = 36;
     private static final int NODE_HEIGHT = 23;
+    private static final int COST_X = 130;
+    private static final int COST_Y = 165;
+    private static final int COST_WIDTH = 136;
+    private static final int COST_HEIGHT = 34;
+    private static final int VISIBLE_COSTS = 2;
+    private static final int COST_ITEM_X = 134;
+    private static final int COST_ITEM_STEP = 66;
     private static final String[] MODES = {
         "Поддерживать N из сети", "В сеть: всё", "Оставлять N", "В сеть: по N за цикл"
     };
@@ -69,6 +76,11 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
     private Page page;
     private TerminalUpgrade selectedUpgrade = TerminalUpgrade.CRAFTING;
     private int selectedLevel = -1;
+    private int costOffset;
+    private TerminalUpgrade costUpgrade;
+    private int costLevel = -1;
+    private int costRevision = -1;
+    private List<TerminalSnapshotPayload.Cost> displayedCosts = List.of();
     private int replySerial;
     private int requestSerial;
     private int awaitingRequest;
@@ -158,6 +170,7 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
         if (selectedLevel < 0) {
             selectedLevel = Math.min(current + 1, selectedUpgrade.maxLevel());
         }
+        synchronizeCostViewport();
         for (TerminalUpgrade upgrade : TerminalUpgrade.values()) {
             int y = BRANCH_Y + upgrade.ordinal() * BRANCH_STEP;
             addRenderableWidget(
@@ -533,6 +546,51 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
                 .orElse(null);
     }
 
+    private void synchronizeCostViewport() {
+        int revision = menu.getData().revision();
+        var quote = quote(selectedUpgrade, selectedLevel);
+        var costs = quote == null ? List.<TerminalSnapshotPayload.Cost>of() : quote.costs();
+        boolean changed =
+                costUpgrade != selectedUpgrade
+                        || costLevel != selectedLevel
+                        || costRevision != revision
+                        || costs.size() != displayedCosts.size();
+        // Incoming inventory counts must not interrupt browsing a long resource price.
+        if (!changed) {
+            for (int index = 0; index < costs.size(); index++) {
+                var cost = costs.get(index);
+                var previous = displayedCosts.get(index);
+                if (cost.needed() != previous.needed()
+                        || !ItemStack.isSameItemSameComponents(cost.item(), previous.item())) {
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if (changed) {
+            costOffset = 0;
+        }
+        costUpgrade = selectedUpgrade;
+        costLevel = selectedLevel;
+        costRevision = revision;
+        displayedCosts = costs;
+        costOffset = Math.clamp(costOffset, 0, Math.max(0, costs.size() - VISIBLE_COSTS));
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (page == Page.DEVELOPMENT
+                && scrollY != 0
+                && inside(mouseX, mouseY, COST_X, COST_Y, COST_WIDTH, COST_HEIGHT)) {
+            synchronizeCostViewport();
+            var quote = quote(selectedUpgrade, selectedLevel);
+            int count = quote == null ? 0 : quote.costs().size();
+            costOffset = Math.clamp(costOffset + (scrollY < 0 ? 1 : -1), 0, Math.max(0, count - VISIBLE_COSTS));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         graphics.fillGradient(0, 0, width, height, 0xC010141A, 0xE00A0C10);
@@ -699,6 +757,7 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
     }
 
     private void drawStageCost(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int current) {
+        synchronizeCostViewport();
         var quote = quote(selectedUpgrade, selectedLevel);
         if (selectedLevel <= current) {
             text(
@@ -712,25 +771,14 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
                     GOOD);
             return;
         }
-        if (menu.getState().freeUpgrades()) {
-            text(graphics, "Бесплатно", 134, 178, 132, GOOD);
-            if (inside(mouseX, mouseY, 134, 169, 132, 28)) {
-                tooltip(
-                        graphics,
-                        List.of(Component.literal("В творческом режиме ресурсы не расходуются.")),
-                        mouseX,
-                        mouseY);
-            }
-            return;
-        }
         if (quote == null || quote.costs().isEmpty()) {
             text(graphics, "Цена недоступна", 134, 178, 132, WARN);
             return;
         }
-        text(graphics, "Есть / нужно", 134, 169, 100, MUTED);
-        for (int i = 0; i < Math.min(2, quote.costs().size()); i++) {
-            var cost = quote.costs().get(i);
-            int x = 134 + i * 66;
+        text(graphics, "Есть / нужно", COST_ITEM_X, 169, 77, MUTED);
+        for (int i = 0; i < VISIBLE_COSTS && costOffset + i < quote.costs().size(); i++) {
+            var cost = quote.costs().get(costOffset + i);
+            int x = COST_ITEM_X + i * COST_ITEM_STEP;
             graphics.item(cost.item(), leftPos + x, topPos + 181);
             text(
                     graphics,
@@ -740,13 +788,30 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
                     46,
                     cost.available() >= cost.needed() ? GOOD : WARN);
         }
-        if (quote.costs().size() > 2) {
-            text(graphics, "+" + (quote.costs().size() - 2), 238, 169, 26, ACCENT);
+        if (quote.costs().size() > VISIBLE_COSTS) {
+            text(
+                    graphics,
+                    (costOffset + 1)
+                            + "–"
+                            + Math.min(quote.costs().size(), costOffset + VISIBLE_COSTS)
+                            + "/"
+                            + quote.costs().size()
+                            + " ↕",
+                    214,
+                    169,
+                    50,
+                    ACCENT);
         }
-        if (inside(mouseX, mouseY, 130, 165, 136, 34)) {
+        if (inside(mouseX, mouseY, COST_X, COST_Y, COST_WIDTH, COST_HEIGHT)) {
             List<Component> lines = new ArrayList<>();
             lines.add(Component.literal("Цена уровня " + selectedLevel + ": есть / нужно"));
             lines.add(Component.literal("Доступно суммарно в инвентаре и сети."));
+            if (menu.getState().freeUpgrades()) {
+                lines.add(Component.literal("В творческом режиме ресурсы не расходуются. Показана полная цена."));
+            }
+            if (quote.costs().size() > VISIBLE_COSTS) {
+                lines.add(Component.literal("Колёсико над ценой прокручивает ресурсы."));
+            }
             for (var cost : quote.costs()) {
                 lines.add(cost.item().getHoverName().copy().append(": " + cost.available() + " / " + cost.needed()));
             }

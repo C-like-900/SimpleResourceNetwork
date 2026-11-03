@@ -29,6 +29,7 @@ final class ControllerCreativeChecks {
         suite.freeDevelopment();
         suite.inventoryPayments();
         suite.modeChangesAndAuthority();
+        suite.checks += ControllerSnapshotChecks.run(level);
         return suite.checks;
     }
 
@@ -203,6 +204,9 @@ final class ControllerCreativeChecks {
         fixture.controller.getNetwork().setActive(false);
         fixture.player.getInventory().setItem(9, cost.get(0).copy());
         fixture.player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, cost.get(1).copy());
+        for (int index = 2; index < cost.size(); index++) {
+            fixture.player.getInventory().setItem(8 + index, cost.get(index).copy());
+        }
         var menu = open(fixture, GameType.SURVIVAL);
         var quote = menu.getSnapshot().attributes().get(attribute.ordinal());
         check(
@@ -225,6 +229,9 @@ final class ControllerCreativeChecks {
         fixture.stock(List.of(cost.get(0).copy(), cost.get(1).copyWithCount(1)));
         fixture.player.getInventory().setItem(9, cost.get(0).copy());
         fixture.player.getInventory().setItem(10, cost.get(1).copy());
+        for (int index = 2; index < cost.size(); index++) {
+            fixture.player.getInventory().setItem(9 + index, cost.get(index).copy());
+        }
         menu = open(fixture, GameType.SURVIVAL);
         check(
                 menu.getSnapshot().attributes().get(attribute.ordinal()).costs().get(1).available()

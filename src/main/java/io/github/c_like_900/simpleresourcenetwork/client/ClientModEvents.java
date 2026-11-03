@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
+import io.github.c_like_900.simpleresourcenetwork.antimatter.client.AntimatterClient;
 import io.github.c_like_900.simpleresourcenetwork.generator.client.GeneratorClient;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.storage.client.StorageClient;
@@ -13,6 +14,7 @@ public class ClientModEvents {
         io.github.c_like_900.simpleresourcenetwork.filter.FilterClientFeature.registerScreens(event);
         io.github.c_like_900.simpleresourcenetwork.monitor.MonitorClient.registerScreens(event);
         GeneratorClient.registerScreens(event);
+        AntimatterClient.registerScreens(event);
         StorageClient.registerScreens(event);
         TerminalClient.registerScreens(event);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkBlockPickClient::onPickBlock);

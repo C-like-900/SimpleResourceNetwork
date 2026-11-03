@@ -303,6 +303,7 @@ final class TerminalSettingsChecks {
         reset(true, 1);
         fixture.stock(TerminalConfig.cost(TerminalUpgrade.CRAFTING, 1));
         int revision = TerminalData.get(terminal).revision();
+        int stocked = fixture.storage.getTotalStored();
         menu.apply(
                 fixture.player,
                 new TerminalActionPayload(
@@ -318,7 +319,7 @@ final class TerminalSettingsChecks {
                         0,
                         false));
         check(
-                !menu.getState().accepted() && fixture.storage.getTotalStored() == 9,
+                !menu.getState().accepted() && fixture.storage.getTotalStored() == stocked,
                 "forged expected upgrade level cannot pay or unlock");
         apply(TerminalActionPayload.BUY, TerminalUpgrade.CRAFTING.ordinal(), 0, 0, 0, 0, false);
         check(
@@ -348,7 +349,8 @@ final class TerminalSettingsChecks {
                     "opening snapshot includes item state, diagnostic status and all six branch stage quotes");
             var crafting = restored.quotes().getFirst();
             check(
-                    crafting.costs().size() == 2 && crafting.costs().get(1).available() == 8,
+                    crafting.costs().size() == TerminalConfig.cost(TerminalUpgrade.CRAFTING, 1).size()
+                            && crafting.costs().get(1).available() == 8,
                     "quote codec preserves exact needed materials and server availability");
         } finally {
             buffer.release();
@@ -356,6 +358,7 @@ final class TerminalSettingsChecks {
         reset(false, 1);
         fixture.player.getInventory().setItem(12, new ItemStack(Items.CRAFTING_TABLE));
         fixture.player.getInventory().setItem(13, new ItemStack(Items.IRON_INGOT, 8));
+        fixture.player.getInventory().setItem(14, new ItemStack(Items.REDSTONE, 4));
         var offline = TerminalSettingsMenu.snapshot(fixture.player, terminal, menu.containerId, 0, true, "");
         check(
                 !offline.accessible()

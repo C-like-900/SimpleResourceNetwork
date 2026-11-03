@@ -67,7 +67,7 @@ public final class TerminalMenus {
     }
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("8");
+        var registrar = event.registrar("9");
         registrar.playToServer(
                 TerminalActionPayload.TYPE,
                 TerminalActionPayload.STREAM_CODEC,

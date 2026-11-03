@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "A": "minecraft:amethyst_shard",
+    "O": "minecraft:obsidian",
+    "H": "minecraft:hopper",
+    "R": "minecraft:redstone_block"
+  },
+  "pattern": [
+    "IAI",
+    "OHO",
+    "IRI"
+  ],
+  "result": {
+    "id": "simple_resource_network:antimatter_condenser"
+  }
+}

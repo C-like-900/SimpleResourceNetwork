@@ -24,6 +24,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.progression.ControllerData;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -147,8 +148,10 @@ public final class ServerSmokeMod {
                 0,
                 ModBlocks.STORAGE_BUS.get().defaultBlockState().setValue(StorageBusBlock.FACING, Direction.EAST));
         Container barrel = (Container) place(level, 3, 100, 0, Blocks.BARREL.defaultBlockState());
-        barrel.setItem(0, new ItemStack(Items.IRON_BLOCK, 1));
-        barrel.setItem(1, new ItemStack(Items.HOPPER, 1));
+        List<ItemStack> importCost = DevelopmentConfig.cost(DevelopmentAttribute.IMPORT_SPEED, 1);
+        for (int index = 0; index < importCost.size(); index++) {
+            barrel.setItem(index, importCost.get(index).copy());
+        }
         controller.getEnergyStorage().setEnergyDirectly(50_000);
         controller.serverTick();
         NetworkGraph.rebuildNetwork(level, controller.getBlockPos(), controller.getNetwork());
@@ -160,9 +163,7 @@ public final class ServerSmokeMod {
         check(
                 controller.getDevelopmentLevel(DevelopmentAttribute.IMPORT_SPEED) == 1,
                 "real server purchase increases chosen branch");
-        check(
-                barrel.getItem(0).isEmpty() && barrel.getItem(1).isEmpty(),
-                "real vanilla barrel payment consumes both ingredients");
+        check(barrel.isEmpty(), "real vanilla barrel payment consumes every configured ingredient");
         check(
                 controller.getImportInterval() == 12 && controller.getImportStackSize() == 4,
                 "buying import speed leaves import batch at its fresh baseline");
@@ -179,8 +180,10 @@ public final class ServerSmokeMod {
             int beforeSlots = controller.getCraftingPatternSlots(),
                     beforeSpeed = controller.getCraftingInterval(),
                     beforeBatch = controller.getCraftingStackSize();
-            barrel.setItem(0, new ItemStack(Items.IRON_BLOCK));
-            barrel.setItem(1, new ItemStack(Items.CRAFTER));
+            List<ItemStack> craftingCost = DevelopmentConfig.cost(attribute, 1);
+            for (int index = 0; index < craftingCost.size(); index++) {
+                barrel.setItem(index, craftingCost.get(index).copy());
+            }
             controller.purchaseDevelopment(attribute, 0);
             check(
                     controller.getDevelopmentLevel(attribute) == 1,
@@ -403,6 +406,8 @@ public final class ServerSmokeMod {
         checks += UnifiedTerminalChecks.run(level);
         checks += NativeStorageNetworkChecks.run(level);
         checks += MatterSynthesizerChecks.run(level);
+        checks += AntimatterCondenserChecks.run(level);
+        checks += BalanceCostChecks.run(level);
         checks += BulkStorageChecks.run(level);
         checks += WirelessBlockPickChecks.run(level);
         checks += TerminalDevelopmentChecks.run(level);

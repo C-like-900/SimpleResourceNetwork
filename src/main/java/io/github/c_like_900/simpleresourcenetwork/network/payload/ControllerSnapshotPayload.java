@@ -2,6 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.network.payload;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -25,11 +26,13 @@ public record ControllerSnapshotPayload(
         implements CustomPacketPayload {
     private static final int MAX_TEXT_LENGTH = 256;
     private static final int MAX_ATTRIBUTE_LEVEL = 5;
-    private static final int MAX_UPGRADE_COST_ENTRIES = 4;
 
     public ControllerSnapshotPayload {
         if (attributes.size() != DevelopmentAttribute.COUNT) {
             throw new IllegalArgumentException("Expected all development attributes");
+        }
+        if (attributes.stream().anyMatch(view -> view.costs().size() > DevelopmentConfig.MAX_UPGRADE_COST_ENTRIES)) {
+            throw new IllegalArgumentException("Too many upgrade costs");
         }
         attributes = List.copyOf(attributes);
     }
@@ -59,7 +62,7 @@ public record ControllerSnapshotPayload(
                         String currentEffect = buffer.readUtf(MAX_TEXT_LENGTH);
                         String nextEffect = buffer.readUtf(MAX_TEXT_LENGTH);
                         int costCount = buffer.readVarInt();
-                        if (costCount < 0 || costCount > MAX_UPGRADE_COST_ENTRIES) {
+                        if (costCount < 0 || costCount > DevelopmentConfig.MAX_UPGRADE_COST_ENTRIES) {
                             throw new IllegalArgumentException("Too many upgrade costs");
                         }
                         List<DevelopmentView.Cost> costEntries = new ArrayList<>();

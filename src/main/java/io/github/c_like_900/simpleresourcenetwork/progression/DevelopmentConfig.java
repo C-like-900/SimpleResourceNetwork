@@ -3,14 +3,19 @@ package io.github.c_like_900.simpleresourcenetwork.progression;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /** Server/world configuration. Invalid/unregistered costs fail closed, never become free purchases. */
 public final class DevelopmentConfig {
     private static final int MAX_ATTRIBUTE_LEVEL = 5;
-    private static final int MAX_UPGRADE_COST_ENTRIES = 4;
+    public static final int MAX_UPGRADE_COST_ENTRIES = 9;
     private static final int MAX_COST_ENTRY_LENGTH = 160;
     private static final int MAX_COST_ITEM_COUNT = 1_000_000;
     private static final int MAX_STORAGE_CAPACITY = 1_000_000_000;
@@ -23,14 +28,22 @@ public final class DevelopmentConfig {
     private static final Map<String, ModConfigSpec.IntValue> EFFECTS = new HashMap<>();
     private static final Map<String, ModConfigSpec.ConfigValue<List<? extends String>>> COSTS = new HashMap<>();
     private static final Map<String, Integer> DEFAULT_EFFECTS = new HashMap<>();
+    private static final ModConfigSpec.BooleanValue MIGRATE_LEGACY_COSTS;
 
     static {
         var builder = new ModConfigSpec.Builder();
         builder.comment(
                         "Independent permanent controller development. Levels 0..5; costs use item_id=count.",
-                        "Costs have 1..4 entries. Invalid/unknown item IDs disable that purchase.",
+                        "Costs have 1..9 entries. Invalid/unknown item IDs disable that purchase.",
                         "Existing legacy levels are retained even if maxLevel is lowered.")
                 .push("development");
+        MIGRATE_LEGACY_COSTS =
+                builder.comment(
+                                "Replace exact historical two-material default costs with the current balance on world"
+                                        + " load.",
+                                "Custom lists and saved development levels are preserved. Set false to retain old"
+                                        + " defaults.")
+                        .define("migrateLegacyCosts", true);
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
             MAX_LEVELS.put(
                     attribute,
@@ -83,6 +96,32 @@ public final class DevelopmentConfig {
 
     private DevelopmentConfig() {}
 
+    public static void onConfigLoading(ModConfigEvent.Loading event) {
+        if (event.getConfig().getSpec() == SPEC) {
+            migrateLegacyCosts();
+        }
+    }
+
+    public static int migrateLegacyCosts() {
+        if (!SPEC.isLoaded() || !MIGRATE_LEGACY_COSTS.get()) {
+            return 0;
+        }
+        int changed = 0;
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            for (int level = 1; level <= MAX_ATTRIBUTE_LEVEL; level++) {
+                var value = COSTS.get(attribute.key() + "." + level);
+                if (value.get().equals(legacyCost(attribute, level))) {
+                    value.set(defaultCost(attribute, level));
+                    changed++;
+                }
+            }
+        }
+        if (changed > 0) {
+            SPEC.save();
+        }
+        return changed;
+    }
+
     private static void table(ModConfigSpec.Builder builder, String key, int[] values, int minimum, int maximum) {
         for (int i = 0; i < values.length; i++) {
             String path = "effects." + key + ".level" + i;
@@ -109,7 +148,7 @@ public final class DevelopmentConfig {
                         ? COSTS.get(attribute.key() + "." + nextLevel).get()
                         : defaultCost(attribute, nextLevel);
         if (entries.isEmpty() || entries.size() > MAX_UPGRADE_COST_ENTRIES) {
-            throw new IllegalArgumentException("Cost must contain 1..4 items");
+            throw new IllegalArgumentException("Cost must contain 1..9 items");
         }
         List<ItemStack> result = new ArrayList<>();
         for (String entry : entries) {
@@ -156,6 +195,54 @@ public final class DevelopmentConfig {
     }
 
     private static List<String> defaultCost(DevelopmentAttribute attribute, int level) {
+        List<String> result = new ArrayList<>(legacyCost(attribute, level));
+        List<String> materials =
+                switch (attribute.branch()) {
+                    case ENERGY ->
+                            List.of(
+                                    "copper_ingot",
+                                    "redstone",
+                                    "quartz",
+                                    "amethyst_shard",
+                                    "glowstone_dust",
+                                    "blaze_rod");
+                    case DRAWERS ->
+                            List.of("oak_planks", "iron_ingot", "copper_ingot", "quartz", "obsidian", "ender_eye");
+                    case IMPORT -> List.of("piston", "redstone", "copper_ingot", "quartz", "slime_ball", "ender_eye");
+                    case EXPORT ->
+                            List.of("dropper", "redstone", "copper_ingot", "quartz", "blaze_powder", "ender_eye");
+                    case CRAFTING ->
+                            List.of("crafting_table", "redstone", "quartz", "book", "amethyst_shard", "ender_eye");
+                    case INTERFACES ->
+                            List.of("repeater", "redstone", "quartz", "copper_ingot", "amethyst_shard", "ender_eye");
+                    case WIRELESS ->
+                            List.of(
+                                    "redstone",
+                                    "copper_ingot",
+                                    "quartz",
+                                    "amethyst_shard",
+                                    "blaze_powder",
+                                    "echo_shard");
+                };
+        int entryCount =
+                switch (level) {
+                    case 1 -> 3;
+                    case 2 -> 4 + attribute.branch().ordinal() % 2;
+                    case 3 -> 6 + attribute.branch().ordinal() % 2;
+                    case 4 -> 8;
+                    default -> MAX_UPGRADE_COST_ENTRIES;
+                };
+        int additionalMaterials = entryCount - result.size() - (level >= 3 ? 1 : 0);
+        for (int index = 0; index < additionalMaterials; index++) {
+            result.add("minecraft:" + materials.get(index) + "=" + Math.max(1, level * 2 - index));
+        }
+        if (level >= 3) {
+            result.add("simple_resource_network:antimatter=" + (1 << (level - 3)));
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<String> legacyCost(DevelopmentAttribute attribute, int level) {
         String material =
                 switch (level) {
                     case 1 -> "minecraft:iron_block=1";

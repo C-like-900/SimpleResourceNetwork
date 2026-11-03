@@ -2,6 +2,8 @@ package io.github.c_like_900.simpleresourcenetwork;
 
 import com.mojang.logging.LogUtils;
 
+import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterConfig;
+import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.client.ClientModEvents;
 import io.github.c_like_900.simpleresourcenetwork.client.DisplayRenderTypes;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
@@ -44,6 +46,10 @@ public class SimpleResourceNetwork {
                 "simple_resource_network-synthesis.toml");
         modContainer.registerConfig(
                 net.neoforged.fml.config.ModConfig.Type.SERVER,
+                AntimatterConfig.SPEC,
+                "simple_resource_network-antimatter.toml");
+        modContainer.registerConfig(
+                net.neoforged.fml.config.ModConfig.Type.SERVER,
                 TerminalConfig.SPEC,
                 "simple_resource_network-terminal.toml");
         ModBlocks.BLOCKS.register(modEventBus);
@@ -55,6 +61,7 @@ public class SimpleResourceNetwork {
         FilterFeature.register(modEventBus);
         MonitorFeature.register(modEventBus);
         GeneratorFeature.register(modEventBus);
+        AntimatterFeature.register(modEventBus);
         CreativeEnergyFeature.register(modEventBus);
         BulkStorageFeature.register(modEventBus);
         TerminalFeature.register(modEventBus);
@@ -70,6 +77,8 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(MonitorFeature::registerPayloads);
         modEventBus.addListener(TerminalMenus::registerPayloads);
         modEventBus.addListener(this::registerCapabilities);
+        modEventBus.addListener(DevelopmentConfig::onConfigLoading);
+        modEventBus.addListener(TerminalConfig::onConfigLoading);
         modEventBus.addListener(this::commonSetup);
         LOGGER.info("Simple Resource Network initialized with all registries!");
     }
@@ -94,6 +103,7 @@ public class SimpleResourceNetwork {
                 ModBlockEntities.CONTROLLER.get(),
                 (controllerBe, side) -> controllerBe.getEnergyStorage());
         GeneratorFeature.registerCapabilities(event);
+        AntimatterFeature.registerCapabilities(event);
         CreativeEnergyFeature.registerCapabilities(event);
         BulkStorageFeature.registerCapabilities(event);
     }

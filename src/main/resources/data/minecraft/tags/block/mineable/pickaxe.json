@@ -18,6 +18,7 @@
     "simple_resource_network:monitor",
     "simple_resource_network:matter_synthesizer",
     "simple_resource_network:creative_energy_source",
-    "simple_resource_network:bulk_storage"
+    "simple_resource_network:bulk_storage",
+    "simple_resource_network:antimatter_condenser"
   ]
 }

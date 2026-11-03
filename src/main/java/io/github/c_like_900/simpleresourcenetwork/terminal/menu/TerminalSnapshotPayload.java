@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.terminal.menu;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalConfig;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -27,7 +28,12 @@ public record TerminalSnapshotPayload(
         implements CustomPacketPayload {
     public record Cost(ItemStack item, int needed, int available) {}
 
-    public record Quote(int upgrade, int nextLevel, List<Cost> costs) {}
+    public record Quote(int upgrade, int nextLevel, List<Cost> costs) {
+        public Quote {
+            boundedCount(costs.size(), TerminalConfig.MAX_UPGRADE_COST_ENTRIES);
+            costs = List.copyOf(costs);
+        }
+    }
 
     public static final Type<TerminalSnapshotPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "terminal_snapshot"));
@@ -70,7 +76,7 @@ public record TerminalSnapshotPayload(
         for (int i = 0; i < quoteCount; i++) {
             int upgrade = boundedCount(buffer.readVarInt(), 3);
             int nextLevel = boundedCount(buffer.readVarInt(), 3);
-            int costCount = boundedCount(buffer.readVarInt(), 16);
+            int costCount = boundedCount(buffer.readVarInt(), TerminalConfig.MAX_UPGRADE_COST_ENTRIES);
             List<Cost> costs = new ArrayList<>();
             for (int j = 0; j < costCount; j++) {
                 ItemStack item = ItemStack.STREAM_CODEC.decode(buffer);
