@@ -14,12 +14,36 @@ import java.util.function.Consumer;
 
 /** The server owns mode transitions; opening data makes locked modes visible immediately. */
 public final class WirelessTerminalTabs {
-    public static final int FOOTER_HEIGHT = 24;
+    private static final int BUTTON_WIDTH = 20;
+    private static final int BUTTON_HEIGHT = 21;
+    private static final int BUTTON_STEP = 23;
+    private static final int PANEL_GAP = 2;
+    private static final int VERTICAL_INSET = 4;
+    private static final int RESOURCE_MODE_COUNT = 3;
 
     private WirelessTerminalTabs() {}
 
+    /** Center the panel together with its outside column rather than clipping buttons at the right edge. */
+    public static int centeredLeft(int windowWidth, int panelWidth) {
+        return Math.max(0, (windowWidth - panelWidth - PANEL_GAP - BUTTON_WIDTH) / 2);
+    }
+
+    /** Treat the outside controls as menu space, including when releasing a carried stack. */
+    public static boolean containsColumn(double mouseX, double mouseY, int panelRight, int panelTop, int panelHeight) {
+        return mouseX >= panelRight
+                && mouseX < panelRight + PANEL_GAP + BUTTON_WIDTH
+                && mouseY >= panelTop
+                && mouseY < panelTop + panelHeight;
+    }
+
     public static void add(
-            Consumer<DarkButton> add, int containerId, int x, int y, int selected, TerminalData terminal) {
+            Consumer<DarkButton> add,
+            int containerId,
+            int panelRight,
+            int panelTop,
+            int panelHeight,
+            int selected,
+            TerminalData terminal) {
         ItemStack[] icons = {
             new ItemStack(terminal.canCraft() ? Items.CRAFTING_TABLE : Items.CHEST),
             new ItemStack(ModItems.CRAFTING_PATTERN.get()),
@@ -29,14 +53,22 @@ public final class WirelessTerminalTabs {
         };
         String[] labels = {"Ресурсы", "Шаблоны", "Заказы автокрафта", "Развитие терминала", "Квантовые правила"};
         boolean[] unlocked = {true, terminal.canPatterns(), terminal.canJobs(), true, true};
+        int x = panelRight + PANEL_GAP;
+        int bottomGroupHeight = BUTTON_HEIGHT + (RESOURCE_MODE_COUNT - 1) * BUTTON_STEP;
+        int bottomGroupY = panelTop + panelHeight - VERTICAL_INSET - bottomGroupHeight;
         for (int i = 0; i < icons.length; i++) {
             final int mode = i;
+            // Keep server mode IDs unchanged while placing settings above the three resource modes.
+            int y =
+                    i < RESOURCE_MODE_COUNT
+                            ? bottomGroupY + i * BUTTON_STEP
+                            : panelTop + VERTICAL_INSET + (i - RESOURCE_MODE_COUNT) * BUTTON_STEP;
             var button =
                     new DarkButton(
-                            x + i * 23,
+                            x,
                             y,
-                            20,
-                            21,
+                            BUTTON_WIDTH,
+                            BUTTON_HEIGHT,
                             Component.empty(),
                             b -> {
                                 var client = Minecraft.getInstance();

@@ -50,6 +50,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -847,23 +848,59 @@ public final class ClientSmokeMod {
                         .filter(button -> button.getWidth() == 20 && button.getHeight() == 21)
                         .toList();
         check(tabs.size() == 5, "wireless menu has five mode buttons");
-        int y = tabs.getFirst().getY();
+        var container = (AbstractContainerScreen<?>) screen;
+        int x = tabs.getFirst().getX();
+        check(x > container.getLeftPos() + container.getImageWidth(), "mode buttons stay outside the main panel");
         check(
-                y > screen.height / 2
-                        && tabs.stream()
-                                .allMatch(
-                                        button ->
-                                                button.getY() == y
-                                                        && button.getY() + button.getHeight() <= screen.height),
-                "wireless modes share a visible horizontal bottom row");
-        for (int index = 1; index < tabs.size(); index++) {
+                tabs.stream()
+                        .allMatch(
+                                button ->
+                                        button.getX() == x
+                                                && button.getX() + button.getWidth() <= screen.width
+                                                && button.getY() >= 0
+                                                && button.getY() + button.getHeight() <= screen.height),
+                "wireless buttons share a visible right-hand column");
+        check(tabs.get(4).getY() - tabs.get(3).getY() == 23, "development and quantum settings form the top group");
+        check(tabs.get(4).getY() + 21 < tabs.getFirst().getY(), "settings and resource modes have a visible gap");
+        for (int index = 1; index < 3; index++) {
             check(
-                    tabs.get(index).getX() - tabs.get(index - 1).getX() == 23,
-                    "bottom mode buttons are spaced horizontally");
+                    tabs.get(index).getY() - tabs.get(index - 1).getY() == 23,
+                    "resource, pattern and job modes form the bottom group");
+        }
+        for (var button : tabs) {
+            check(
+                    !containerOutside(container, button.getX() + 10, button.getY() + 10),
+                    "releasing a carried stack over any mode button must not drop it outside the menu");
+        }
+        if (screen instanceof GridScreen grid && grid.getMenu().canCraft()) {
+            var slots = grid.getMenu().slots;
+            int resourceBottom = 35 + (int) readField(grid, "visibleRows") * 18;
+            int inventoryTop = slots.getFirst().y;
+            for (int slotIndex = GridMenu.RESULT_SLOT; slotIndex < GridMenu.CRAFT_END; slotIndex++) {
+                var slot = slots.get(slotIndex);
+                check(
+                        slot.y > resourceBottom && slot.y + 16 < inventoryTop,
+                        "crafting slots sit between the resource list and player inventory");
+                check(
+                        slot.x >= 96 && slot.x + 16 < container.getImageWidth(),
+                        "crafting slots stay inside the main resource panel");
+            }
         }
         var tab = tabs.get(buttonId - WIRELESS_GRID_TAB_BUTTON);
-        check(tab.active, "the requested unlocked bottom tab is clickable");
+        check(tab.active, "the requested unlocked tab is clickable");
         screen.mouseClicked(new MouseButtonEvent(tab.getX() + 10, tab.getY() + 10, new MouseButtonInfo(0, 0)), false);
+    }
+
+    private static boolean containerOutside(AbstractContainerScreen<?> screen, double x, double y) {
+        try {
+            var method =
+                    screen.getClass()
+                            .getDeclaredMethod("hasClickedOutside", double.class, double.class, int.class, int.class);
+            method.setAccessible(true);
+            return (boolean) method.invoke(screen, x, y, screen.getLeftPos(), screen.getTopPos());
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError(exception);
+        }
     }
 
     private void openFirstMonitorRow() {

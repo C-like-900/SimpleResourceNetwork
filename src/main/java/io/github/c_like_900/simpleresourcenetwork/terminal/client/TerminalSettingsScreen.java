@@ -93,9 +93,18 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
     }
 
     @Override
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
+        boolean withTabs = page == Page.DEVELOPMENT || page == Page.QUANTUM;
+        return super.hasClickedOutside(mouseX, mouseY, left, top)
+                && (!withTabs
+                        || !WirelessTerminalTabs.containsColumn(mouseX, mouseY, left + imageWidth, top, imageHeight));
+    }
+
+    @Override
     protected void init() {
         readAmount();
         super.init();
+        leftPos = WirelessTerminalTabs.centeredLeft(width, imageWidth);
         rebuild();
     }
 
@@ -108,8 +117,9 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
             WirelessTerminalTabs.add(
                     this::addRenderableWidget,
                     menu.containerId,
-                    leftPos + 8,
-                    topPos + 218,
+                    leftPos + imageWidth,
+                    topPos,
+                    imageHeight,
                     page == Page.QUANTUM ? 4 : 3,
                     menu.getData());
             button("Закрыть", 296, 218, 80, this::onClose);

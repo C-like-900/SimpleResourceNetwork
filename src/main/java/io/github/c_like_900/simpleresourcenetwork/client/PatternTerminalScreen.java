@@ -39,7 +39,6 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
     private static final int SCROLL_TRACK_Y = 68;
     private static final int SCROLL_THUMB_TRAVEL = 39;
     private static final int SCROLL_THUMB_HEIGHT = 15;
-    private static final int WIRELESS_CONTENT_HEIGHT = 230;
 
     private int inputRowOffset;
     private int outputRowOffset;
@@ -51,25 +50,27 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
     private DarkButton encodeButton;
 
     public PatternTerminalScreen(PatternTerminalMenu menu, Inventory inventory, Component title) {
-        super(
-                menu,
-                inventory,
-                title,
-                PatternTerminalLayout.WIDTH,
-                menu.isWireless()
-                        ? WIRELESS_CONTENT_HEIGHT + WirelessTerminalTabs.FOOTER_HEIGHT
-                        : PatternTerminalLayout.HEIGHT);
+        super(menu, inventory, title, PatternTerminalLayout.WIDTH, PatternTerminalLayout.HEIGHT);
+    }
+
+    @Override
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
+        return super.hasClickedOutside(mouseX, mouseY, left, top)
+                && (!menu.isWireless()
+                        || !WirelessTerminalTabs.containsColumn(mouseX, mouseY, left + imageWidth, top, imageHeight));
     }
 
     @Override
     protected void init() {
         super.init();
         if (menu.isWireless()) {
+            leftPos = WirelessTerminalTabs.centeredLeft(width, imageWidth);
             WirelessTerminalTabs.add(
                     button -> addRenderableWidget(button),
                     menu.containerId,
-                    leftPos + 8,
-                    topPos + WIRELESS_CONTENT_HEIGHT + 1,
+                    leftPos + imageWidth,
+                    topPos,
+                    imageHeight,
                     1,
                     menu.getTerminalData());
         }

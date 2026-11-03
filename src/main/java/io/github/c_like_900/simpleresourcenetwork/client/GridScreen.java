@@ -48,6 +48,10 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private static final int MIN_VISIBLE_ROWS = 4;
     private static final int MAX_VISIBLE_ROWS = 18;
     private static final int INVENTORY_AND_TOOLBAR_HEIGHT = 130;
+    private static final int CRAFTING_SECTION_HEIGHT = 76;
+    private static final int CRAFTING_GRID_X = 35;
+    private static final int CRAFTING_GRID_Y = 17;
+    private static final int CRAFTING_RESULT_X = 135;
     private static final int WINDOW_VERTICAL_MARGIN = 24;
     private static final int DIALOG_WIDTH = 236;
     private static final int DIALOG_HEIGHT = 186;
@@ -148,12 +152,20 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         return calculateDesiredHeight(windowHeight, false);
     }
 
-    private static int calculateDesiredHeight(int windowHeight, boolean wireless) {
-        int footer = wireless ? WirelessTerminalTabs.FOOTER_HEIGHT : 0;
+    private static int calculateDesiredHeight(int windowHeight, boolean crafting) {
+        int craftingHeight = crafting ? CRAFTING_SECTION_HEIGHT : 0;
+        return INVENTORY_AND_TOOLBAR_HEIGHT
+                + calculateVisibleRows(windowHeight, crafting) * SLOT_PITCH
+                + craftingHeight;
+    }
+
+    private static int calculateVisibleRows(int windowHeight, boolean crafting) {
         int availableHeight = windowHeight - WINDOW_VERTICAL_MARGIN;
-        int calculatedRows = (availableHeight - INVENTORY_AND_TOOLBAR_HEIGHT - footer) / SLOT_PITCH;
-        int rows = Math.max(MIN_VISIBLE_ROWS, Math.min(MAX_VISIBLE_ROWS, calculatedRows));
-        return INVENTORY_AND_TOOLBAR_HEIGHT + rows * SLOT_PITCH + footer;
+        int craftingHeight = crafting ? CRAFTING_SECTION_HEIGHT : 0;
+        int calculatedRows = (availableHeight - INVENTORY_AND_TOOLBAR_HEIGHT - craftingHeight) / SLOT_PITCH;
+        // At large GUI scales the recipe and inventory stay visible; the resource list scrolls instead.
+        int minimumRows = crafting ? 1 : MIN_VISIBLE_ROWS;
+        return Math.clamp(calculatedRows, minimumRows, MAX_VISIBLE_ROWS);
     }
 
     public GridScreen(GridMenu menu, Inventory playerInventory, Component title) {
@@ -161,39 +173,30 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 menu,
                 playerInventory,
                 title,
-                CONTENT_X + CONTENT_WIDTH + (menu.canCraft() ? 100 : 0),
+                CONTENT_X + CONTENT_WIDTH,
                 calculateDesiredHeight(
                         Minecraft.getInstance() != null && Minecraft.getInstance().getWindow() != null
                                 ? Minecraft.getInstance().getWindow().getGuiScaledHeight()
                                 : 256,
-                        menu.isWireless()));
-        this.visibleRows =
-                Math.max(
-                        MIN_VISIBLE_ROWS,
-                        Math.min(
-                                MAX_VISIBLE_ROWS,
-                                (this.imageHeight - INVENTORY_AND_TOOLBAR_HEIGHT - footerHeight()) / SLOT_PITCH));
+                        menu.canCraft()));
+        this.visibleRows = (imageHeight - INVENTORY_AND_TOOLBAR_HEIGHT - craftingHeight()) / SLOT_PITCH;
     }
 
     @Override
     protected void init() {
-        this.visibleRows =
-                Math.max(
-                        MIN_VISIBLE_ROWS,
-                        Math.min(
-                                MAX_VISIBLE_ROWS,
-                                (this.height - WINDOW_VERTICAL_MARGIN - INVENTORY_AND_TOOLBAR_HEIGHT - footerHeight())
-                                        / SLOT_PITCH));
-        int targetImageHeight = INVENTORY_AND_TOOLBAR_HEIGHT + this.visibleRows * SLOT_PITCH + footerHeight();
+        this.visibleRows = calculateVisibleRows(height, menu.canCraft());
+        int targetImageHeight = INVENTORY_AND_TOOLBAR_HEIGHT + this.visibleRows * SLOT_PITCH + craftingHeight();
         ScreenHelper.setImageHeight(this, targetImageHeight);
 
         super.init();
         if (menu.isWireless()) {
+            leftPos = WirelessTerminalTabs.centeredLeft(width, imageWidth);
             WirelessTerminalTabs.add(
                     b -> addRenderableWidget(b),
                     menu.containerId,
-                    leftPos + CONTENT_X + 7,
-                    topPos + imageHeight - WirelessTerminalTabs.FOOTER_HEIGHT + 1,
+                    leftPos + imageWidth,
+                    topPos,
+                    imageHeight,
                     0,
                     menu.getTerminalData());
         }
@@ -210,15 +213,20 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                         () -> scrollOffset = 0);
 
         int inventoryStartX = CONTENT_X + 7;
-        int inventoryStartY = 48 + this.visibleRows * SLOT_PITCH;
+        int inventoryStartY = inventoryStartY();
         int hotbarY = inventoryStartY + 58;
         this.inventoryLabelX = inventoryStartX;
         this.inventoryLabelY = inventoryStartY - 11;
 
         SlotPositioner.positionInventorySlots(this.menu, inventoryStartX, inventoryStartY, hotbarY);
-        SlotPositioner.setSlotPosition(menu.slots.get(GridMenu.RESULT_SLOT), 354, 74);
+        int craftingGridY = craftingTop() + CRAFTING_GRID_Y;
+        SlotPositioner.setSlotPosition(
+                menu.slots.get(GridMenu.RESULT_SLOT), CONTENT_X + CRAFTING_RESULT_X, craftingGridY + SLOT_PITCH);
         for (int i = 0; i < 9; i++) {
-            SlotPositioner.setSlotPosition(menu.slots.get(GridMenu.CRAFT_START + i), 292 + i % 3 * 18, 56 + i / 3 * 18);
+            SlotPositioner.setSlotPosition(
+                    menu.slots.get(GridMenu.CRAFT_START + i),
+                    CONTENT_X + CRAFTING_GRID_X + i % 3 * SLOT_PITCH,
+                    craftingGridY + i / 3 * SLOT_PITCH);
         }
 
         // Search bar: x = leftPos + 60, y = topPos + 4, width = 118
@@ -272,8 +280,23 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                                 .build());
     }
 
-    private int footerHeight() {
-        return menu.isWireless() ? WirelessTerminalTabs.FOOTER_HEIGHT : 0;
+    private int craftingHeight() {
+        return menu.canCraft() ? CRAFTING_SECTION_HEIGHT : 0;
+    }
+
+    private int craftingTop() {
+        return 36 + visibleRows * SLOT_PITCH;
+    }
+
+    private int inventoryStartY() {
+        return 48 + visibleRows * SLOT_PITCH + craftingHeight();
+    }
+
+    @Override
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
+        return super.hasClickedOutside(mouseX, mouseY, left, top)
+                && (!menu.isWireless()
+                        || !WirelessTerminalTabs.containsColumn(mouseX, mouseY, left + imageWidth, top, imageHeight));
     }
 
     @Override
@@ -534,7 +557,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         int x = contentLeft();
         int y = this.topPos;
 
-        // Main industrial frame (198 x 278)
+        // Resources, optional crafting section and inventory share one frame.
         extractor.fill(x, y, x + CONTENT_WIDTH, y + this.imageHeight, COLOR_PANEL);
         extractor.outline(x, y, CONTENT_WIDTH, this.imageHeight, COLOR_PANEL_BORDER);
         extractor.outline(x + 1, y + 1, CONTENT_WIDTH - 2, this.imageHeight - 2, 0xFF18181A);
@@ -542,16 +565,22 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             filterSidebar.draw(extractor, mouseX, mouseY);
         }
         if (menu.canCraft()) {
-            int craftX = leftPos + 282;
-            extractor.fill(craftX, y, craftX + 100, y + imageHeight, COLOR_PANEL);
-            extractor.outline(craftX, y, 100, imageHeight, COLOR_PANEL_BORDER);
+            int craftY = topPos + craftingTop();
+            extractor.fill(x + 6, craftY, x + CONTENT_WIDTH - 6, craftY + 1, COLOR_PANEL_BORDER);
+            extractor.fill(
+                    x + 6,
+                    craftY + CRAFTING_SECTION_HEIGHT - 2,
+                    x + CONTENT_WIDTH - 6,
+                    craftY + CRAFTING_SECTION_HEIGHT - 1,
+                    COLOR_PANEL_BORDER);
             extractor.text(
                     font,
                     Component.translatable("gui.simple_resource_network.terminal_crafting"),
-                    craftX + 8,
-                    y + 36,
+                    x + 7,
+                    craftY + 4,
                     0xFFE0E0E0,
                     false);
+            extractor.text(font, Component.literal("→"), x + 107, craftY + 39, COLOR_SECONDARY_TEXT, false);
             for (int i = GridMenu.RESULT_SLOT; i < GridMenu.CRAFT_END; i++) {
                 var slot = menu.slots.get(i);
                 int sx = leftPos + slot.x - 1, sy = topPos + slot.y - 1;
@@ -566,9 +595,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
         List<DisplayEntry> entries = drawStorageGridFrame(extractor, mouseX, mouseY, x, y);
 
-        // Player inventory background area (startX = 7, startY = 48 + visibleRows * 18)
+        // These positions match the real menu slots, including the optional crafting section.
         int inventoryStartX = x + 7;
-        int inventoryStartY = y + 48 + this.visibleRows * SLOT_PITCH;
+        int inventoryStartY = y + inventoryStartY();
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
                 int sx = inventoryStartX + column * SLOT_PITCH - 1;
