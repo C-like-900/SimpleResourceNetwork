@@ -16,6 +16,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
@@ -218,6 +219,25 @@ public final class MatterSynthesizerBlockEntity extends BlockEntity implements I
             paused = !paused;
             changedAndSync();
         }
+    }
+
+    /** The normal contribution button may finish research for its creative server-side owner. */
+    boolean completeCreativeTraining(ServerPlayer player) {
+        if (!onServerThread()
+                || !player.isCreative()
+                || !(player.containerMenu instanceof MatterSynthesizerMenu menu)
+                || menu.getBlockEntity() != this
+                || !menu.stillValid(player)
+                || sample.isEmpty()
+                || unlocked
+                || required <= contributed
+                || Transaction.getLifecycle() != Transaction.Lifecycle.NONE) {
+            return false;
+        }
+        // Preserve real input remainders, output, FE and the selected pause state. Only research is bypassed.
+        credit(required - contributed);
+        changedAndSync();
+        return true;
     }
 
     /** A button action, never a tick scan. Extraction and permanent credit share the same transaction. */

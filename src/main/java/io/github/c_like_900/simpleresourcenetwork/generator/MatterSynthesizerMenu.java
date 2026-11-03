@@ -2,6 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.generator;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -239,11 +240,18 @@ public final class MatterSynthesizerMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int button) {
-        if (player.level().isClientSide() || !stillValid(player) || blockEntity == null) {
+        if (player.level().isClientSide()
+                || player.containerMenu != this
+                || !stillValid(player)
+                || blockEntity == null) {
             return false;
         }
         if (button == BUTTON_DONATE_NETWORK) {
-            blockEntity.donateFromNetwork();
+            if (player instanceof ServerPlayer serverPlayer && serverPlayer.isCreative()) {
+                blockEntity.completeCreativeTraining(serverPlayer);
+            } else {
+                blockEntity.donateFromNetwork();
+            }
         } else if (button == BUTTON_PAUSE) {
             blockEntity.togglePaused();
         } else {

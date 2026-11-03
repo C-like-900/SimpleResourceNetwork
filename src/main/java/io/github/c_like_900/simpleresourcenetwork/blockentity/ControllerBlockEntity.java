@@ -266,10 +266,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             requester.getInventory().setChanged();
             requester.containerMenu.broadcastChanges();
         }
-        return branch.label()
-                + ": уровень "
-                + (current + 1)
-                + (creative ? " открыт бесплатно в творческом режиме" : " приобретён навсегда");
+        return branch.label() + ": уровень " + (current + 1) + " приобретён навсегда";
     }
 
     private boolean purchaseAuthorized(@Nullable ServerPlayer requester) {

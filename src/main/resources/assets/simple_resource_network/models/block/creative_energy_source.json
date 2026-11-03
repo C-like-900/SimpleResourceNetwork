@@ -1,0 +1,52 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "minecraft:block/polished_blackstone",
+    "base": "minecraft:block/polished_blackstone",
+    "gold": "minecraft:block/gold_block",
+    "core": "minecraft:block/diamond_block"
+  },
+  "elements": [
+    {
+      "from": [3, 0, 3], "to": [13, 2, 13],
+      "faces": {
+        "down": { "texture": "#base" }, "up": { "texture": "#base" },
+        "north": { "texture": "#base" }, "south": { "texture": "#base" },
+        "west": { "texture": "#base" }, "east": { "texture": "#base" }
+      }
+    },
+    {
+      "from": [4, 2, 4], "to": [12, 3, 12],
+      "faces": {
+        "up": { "texture": "#gold" },
+        "north": { "texture": "#gold" }, "south": { "texture": "#gold" },
+        "west": { "texture": "#gold" }, "east": { "texture": "#gold" }
+      }
+    },
+    {
+      "from": [5, 3, 5], "to": [11, 4, 11],
+      "faces": {
+        "north": { "texture": "#gold" }, "south": { "texture": "#gold" },
+        "west": { "texture": "#gold" }, "east": { "texture": "#gold" }
+      }
+    },
+    {
+      "from": [5, 4, 5], "to": [11, 9, 11], "shade": false, "light_emission": 15,
+      "faces": {
+        "north": { "texture": "#core", "uv": [0, 0, 16, 16] },
+        "south": { "texture": "#core", "uv": [0, 0, 16, 16] },
+        "west": { "texture": "#core", "uv": [0, 0, 16, 16] },
+        "east": { "texture": "#core", "uv": [0, 0, 16, 16] }
+      }
+    },
+    {
+      "from": [5, 9, 5], "to": [11, 10, 11],
+      "faces": {
+        "up": { "texture": "#gold" },
+        "north": { "texture": "#gold" }, "south": { "texture": "#gold" },
+        "west": { "texture": "#gold" }, "east": { "texture": "#gold" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "simple_resource_network:block/creative_energy_source",
+  "display": {
+    "gui": { "rotation": [30, 225, 0], "translation": [0, 3, 0], "scale": [1.2, 1.2, 1.2] },
+    "fixed": { "rotation": [0, 180, 0], "translation": [0, 2, 0], "scale": [0.8, 0.8, 0.8] }
+  }
+}

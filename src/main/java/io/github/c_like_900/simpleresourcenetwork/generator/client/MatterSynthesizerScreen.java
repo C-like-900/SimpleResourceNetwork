@@ -102,12 +102,17 @@ public final class MatterSynthesizerScreen extends AbstractContainerScreen<Matte
             return;
         }
         boolean hasSample = !menu.getSample().isEmpty();
+        boolean creative = isCreativePlayer();
         donateButton.visible = hasSample && !menu.isUnlocked();
-        donateButton.active = donateButton.visible && !menu.isPaused() && menu.hasActiveNetwork();
+        donateButton.active = donateButton.visible && (creative || (!menu.isPaused() && menu.hasActiveNetwork()));
         // A machine paused by an older interface must remain resumable during training.
         pauseButton.visible = hasSample && (menu.isUnlocked() || menu.isPaused());
         pauseButton.active = pauseButton.visible;
         pauseButton.setMessage(Component.literal(menu.isPaused() ? "Пуск" : "Пауза"));
+    }
+
+    private boolean isCreativePlayer() {
+        return minecraft != null && minecraft.player != null && minecraft.player.isCreative();
     }
 
     @Override
@@ -286,16 +291,25 @@ public final class MatterSynthesizerScreen extends AbstractContainerScreen<Matte
                         "Вклад расходуется навсегда и открывает синтез этого ресурса.");
             }
         } else if (donateButton.visible && inside(x, y, DONATE_X, BUTTON_Y, DONATE_WIDTH, BUTTON_HEIGHT)) {
-            tooltip(
-                    graphics,
-                    mouseX,
-                    mouseY,
-                    "Внести из сети только недостающий ресурс для обучения.",
-                    menu.isPaused()
-                            ? "Сначала нажмите «Пуск»."
-                            : menu.hasActiveNetwork()
-                                    ? "Сеть подключена. Внесённые ресурсы расходуются."
-                                    : "Сначала подключите активную сеть.");
+            if (isCreativePlayer()) {
+                tooltip(
+                        graphics,
+                        mouseX,
+                        mouseY,
+                        "Завершить обучение выбранного ресурса.",
+                        "Производство после обучения требует энергии.");
+            } else {
+                tooltip(
+                        graphics,
+                        mouseX,
+                        mouseY,
+                        "Внести из сети только недостающий ресурс для обучения.",
+                        menu.isPaused()
+                                ? "Сначала нажмите «Пуск»."
+                                : menu.hasActiveNetwork()
+                                        ? "Сеть подключена. Внесённые ресурсы расходуются."
+                                        : "Сначала подключите активную сеть.");
+            }
         } else if (pauseButton.visible && inside(x, y, PAUSE_X, BUTTON_Y, PAUSE_WIDTH, BUTTON_HEIGHT)) {
             tooltip(
                     graphics,

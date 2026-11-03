@@ -45,6 +45,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueInput;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -68,7 +69,8 @@ import java.util.UUID;
 public final class ServerSmokeMod {
     private int checks;
 
-    public ServerSmokeMod() {
+    public ServerSmokeMod(IEventBus modEventBus) {
+        modEventBus.addListener(CreativeEnergySourceChecks::registerCapabilities);
         NeoForge.EVENT_BUS.addListener(this::started);
     }
 
@@ -407,6 +409,7 @@ public final class ServerSmokeMod {
         checks += QuantumLinkChecks.run(level);
         checks += TerminalSettingsChecks.run(level);
         checks += ControllerCreativeChecks.run(level);
+        checks += CreativeEnergySourceChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

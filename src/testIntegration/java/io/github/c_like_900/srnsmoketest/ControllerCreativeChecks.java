@@ -3,6 +3,7 @@ package io.github.c_like_900.srnsmoketest;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -54,15 +55,48 @@ final class ControllerCreativeChecks {
         return attribute.ordinal() + ControllerMenu.UPGRADE_STRIDE * expectedLevel;
     }
 
+    private boolean hasConfiguredCosts(DevelopmentView quote, DevelopmentAttribute attribute, int nextLevel) {
+        List<ItemStack> expected = DevelopmentConfig.cost(attribute, nextLevel);
+        if (quote.costs().size() != expected.size()) {
+            return false;
+        }
+        for (int index = 0; index < expected.size(); index++) {
+            var actual = quote.costs().get(index);
+            var item = expected.get(index);
+            if (!ItemStack.isSameItemSameComponents(actual.item(), item) || actual.required() != item.getCount()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private void freeDevelopment() {
         var fixture = fixture();
         fixture.controller.getEnergyStorage().setEnergyDirectly(0);
         fixture.controller.getNetwork().setActive(false);
         fixture.stock(List.of(new ItemStack(Items.IRON_BLOCK, 2), new ItemStack(Items.DIAMOND, 2)));
+        var inventoryCost = DevelopmentConfig.cost(DevelopmentAttribute.ENERGY_EFFICIENCY, 1);
+        int inventoryCount = inventoryCost.getFirst().getCount() + 3;
+        fixture.player.getInventory().setItem(9, inventoryCost.getFirst().copyWithCount(inventoryCount));
+        fixture.player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, inventoryCost.get(1).copy());
         var menu = open(fixture, GameType.CREATIVE);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            var quote = menu.getSnapshot().attributes().get(attribute.ordinal());
+            check(
+                    hasConfiguredCosts(quote, attribute, 1)
+                            && quote.affordable()
+                            && quote.costs().stream().allMatch(cost -> cost.available() >= cost.required()),
+                    "creative quote retains configured items and counts with satisfied availability: " + attribute);
+        }
         check(
-                menu.getSnapshot().attributes().stream().allMatch(view -> view.affordable() && view.costs().isEmpty()),
-                "creative viewer receives free server quotes even without energy or an active network");
+                menu.getSnapshot()
+                                .attributes()
+                                .get(DevelopmentAttribute.ENERGY_EFFICIENCY.ordinal())
+                                .costs()
+                                .getFirst()
+                                .available()
+                        == inventoryCount,
+                "creative quote preserves actual availability when it exceeds the required count");
         List<Integer> expected = new ArrayList<>(fixture.controller.getDevelopmentLevels());
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
             menu.clickMenuButton(fixture.player, button(attribute, 0));
@@ -72,8 +106,11 @@ final class ControllerCreativeChecks {
                     "one creative click raises only the selected attribute: " + attribute);
         }
         check(
-                fixture.storage.getTotalStored() == 4 && fixture.controller.getEnergyStorage().getEnergyStored() == 0,
-                "free development never removes existing resources or energy");
+                fixture.storage.getTotalStored() == 4
+                        && fixture.controller.getEnergyStorage().getEnergyStored() == 0
+                        && fixture.player.getInventory().getItem(9).getCount() == inventoryCount
+                        && ItemStack.matches(fixture.player.getOffhandItem(), inventoryCost.get(1)),
+                "creative development never removes network, inventory, offhand resources or energy");
         check(
                 fixture.controller.getEnergyStorage().getMaxEnergyStored() == 100_000,
                 "creative capacity upgrade updates the real buffer without filling it");
@@ -90,7 +127,8 @@ final class ControllerCreativeChecks {
         check(
                 maximum == 3
                         && fixture.controller.getDevelopmentLevel(storage) == maximum
-                        && !menu.getSnapshot().attributes().get(storage.ordinal()).affordable(),
+                        && !menu.getSnapshot().attributes().get(storage.ordinal()).affordable()
+                        && menu.getSnapshot().attributes().get(storage.ordinal()).costs().isEmpty(),
                 "creative mode still respects the configured maximum and disables the completed branch");
         fixture.controller.purchaseDevelopment(DevelopmentAttribute.IMPORT_BATCH, 1);
         check(
@@ -104,20 +142,33 @@ final class ControllerCreativeChecks {
         var attribute = DevelopmentAttribute.IMPORT_SPEED;
         var menu = open(fixture, GameType.CREATIVE);
         check(
-                menu.getSnapshot().attributes().get(attribute.ordinal()).affordable(),
-                "creative quote precedes the mode switch");
+                menu.getSnapshot().attributes().get(attribute.ordinal()).affordable()
+                        && hasConfiguredCosts(menu.getSnapshot().attributes().get(attribute.ordinal()), attribute, 1),
+                "creative quote shows the normal configured price before the mode switch");
         fixture.player.setGameMode(GameType.SURVIVAL);
         menu.clickMenuButton(fixture.player, button(attribute, 0));
         check(
                 fixture.controller.getDevelopmentLevel(attribute) == 0
                         && !menu.getSnapshot().attributes().get(attribute.ordinal()).affordable()
-                        && !menu.getSnapshot().attributes().get(attribute.ordinal()).costs().isEmpty(),
-                "switching to survival before clicking revokes the stale free quote");
+                        && hasConfiguredCosts(menu.getSnapshot().attributes().get(attribute.ordinal()), attribute, 1)
+                        && menu.getSnapshot().attributes().get(attribute.ordinal()).costs().stream()
+                                .allMatch(cost -> cost.available() == 0),
+                "switching to survival before clicking restores exact available counts and revokes affordability");
         fixture.stock(DevelopmentConfig.cost(attribute, 1));
         menu.clickMenuButton(fixture.player, button(attribute, 0));
         check(
                 fixture.controller.getDevelopmentLevel(attribute) == 1 && fixture.storage.getTotalStored() == 0,
                 "survival still purchases from the network and pays the complete configured cost");
+        fixture.player.setGameMode(GameType.CREATIVE);
+        for (int tick = 0; tick < 20; tick++) {
+            menu.broadcastChanges();
+        }
+        var refreshedQuote = menu.getSnapshot().attributes().get(attribute.ordinal());
+        check(
+                refreshedQuote.affordable()
+                        && hasConfiguredCosts(refreshedQuote, attribute, 2)
+                        && refreshedQuote.costs().stream().allMatch(cost -> cost.available() >= cost.required()),
+                "switching back to creative refreshes normal prices with satisfied availability");
         fixture.player.setGameMode(GameType.SPECTATOR);
         check(
                 !menu.clickMenuButton(fixture.player, button(attribute, 1))

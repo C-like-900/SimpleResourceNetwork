@@ -34,6 +34,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -71,6 +72,7 @@ final class MatterSynthesizerChecks {
         MatterSynthesizerChecks suite = new MatterSynthesizerChecks(level);
         suite.samplesAndDonations();
         suite.menuPhaseTransition();
+        suite.creativeTraining();
         suite.persistenceAndLongCounters();
         suite.generationAndPause();
         suite.transactionalAutomation();
@@ -369,6 +371,101 @@ final class MatterSynthesizerChecks {
                         && source.clickMenuButton(player, MatterSynthesizerMenu.BUTTON_PAUSE)
                         && !remote.isPaused(),
                 "training paused by an older interface remains resumable through the same server menu");
+    }
+
+    private void creativeTraining() {
+        player.setGameMode(GameType.SURVIVAL);
+        player.getInventory().clearContent();
+        var machine = machine();
+        var menu = menu(machine);
+        check(machine.selectSample(new ItemStack(Items.IRON_INGOT)), "creative fixture accepts a normal sample");
+        check(
+                menu.clickMenuButton(player, MatterSynthesizerMenu.BUTTON_DONATE_NETWORK)
+                        && !machine.isUnlocked()
+                        && machine.getContributed() == 0,
+                "the same button cannot finish survival research without a network contribution");
+        player.setGameMode(GameType.CREATIVE);
+        long required = 9_876_543_210L;
+        machine.restoreData(state(7, required, false, true, 0, 0, new ItemStack(Items.IRON_INGOT, 5), ItemStack.EMPTY));
+        player.getInventory().setItem(9, new ItemStack(Items.IRON_INGOT, 11));
+        var remote = new MatterSynthesizerMenu(297, player.getInventory(), (MatterSynthesizerBlockEntity) null);
+        menu.addSlotListener(
+                new ContainerListener() {
+                    @Override
+                    public void slotChanged(AbstractContainerMenu changed, int slot, ItemStack stack) {
+                        remote.getSlot(slot).set(stack.copy());
+                    }
+
+                    @Override
+                    public void dataChanged(AbstractContainerMenu changed, int index, int value) {
+                        remote.setData(index, (short) value);
+                    }
+                });
+        check(
+                menu.clickMenuButton(player, MatterSynthesizerMenu.BUTTON_DONATE_NETWORK)
+                        && machine.isUnlocked()
+                        && machine.getContributed() == required
+                        && machine.getRequired() == required,
+                "creative finishes the saved long threshold immediately through the existing button, without a"
+                        + " network");
+        check(
+                machine.getEnergy() == 0
+                        && machine.isPaused()
+                        && machine.getProgressTicks() == 0
+                        && machine.getInventory().getItem(0).getCount() == 5
+                        && machine.getInventory().getItem(1).isEmpty()
+                        && player.getInventory().getItem(9).getCount() == 11,
+                "instant learning preserves real input, inventory, output, energy and the player's pause setting");
+        check(
+                remote.isUnlocked()
+                        && remote.getContributed() == required
+                        && remote.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).isActive()
+                        && remote.slots.get(MatterSynthesizerMenu.INPUT_SLOT).hasItem(),
+                "the existing synchronized menu changes phase and retains access to input remainders");
+        check(
+                menu.clickMenuButton(player, MatterSynthesizerMenu.BUTTON_DONATE_NETWORK)
+                        && machine.getContributed() == required
+                        && machine.getInventory().getItem(0).getCount() == 5,
+                "a repeated creative learning click is idempotent");
+        var restored = new MatterSynthesizerBlockEntity(machine.getBlockPos(), machine.getBlockState());
+        restored.setLevel(level);
+        restored.loadWithComponents(
+                TagValueInput.create(
+                        ProblemReporter.DISCARDING,
+                        level.registryAccess(),
+                        machine.saveCustomOnly(level.registryAccess())));
+        check(
+                restored.isUnlocked() && restored.getContributed() == required,
+                "creative learning persists through the real block-entity save/load path");
+        menu.clickMenuButton(player, MatterSynthesizerMenu.BUTTON_PAUSE);
+        tick(machine, machine.getCycleTicks() + 1);
+        check(
+                machine.getInventory().getItem(1).isEmpty() && machine.getStatus() == GeneratorStatus.NO_ENERGY,
+                "creative research completion does not bypass production energy requirements");
+
+        machine = machine();
+        menu = menu(machine);
+        check(
+                menu.clickMenuButton(player, MatterSynthesizerMenu.BUTTON_DONATE_NETWORK) && !machine.isUnlocked(),
+                "creative learning still requires a selected sample");
+        machine.selectSample(new ItemStack(Items.IRON_INGOT));
+        player.setGameMode(GameType.SURVIVAL);
+        check(
+                menu.clickMenuButton(player, MatterSynthesizerMenu.BUTTON_DONATE_NETWORK)
+                        && !machine.isUnlocked()
+                        && machine.getContributed() == 0,
+                "switching back to survival before the button click removes instant-learning authority");
+        player.setGameMode(GameType.CREATIVE);
+        player.setPos(machine.getBlockPos().getX() + 20, machine.getBlockPos().getY(), machine.getBlockPos().getZ());
+        check(
+                !menu.clickMenuButton(player, MatterSynthesizerMenu.BUTTON_DONATE_NETWORK) && !machine.isUnlocked(),
+                "a distant creative player cannot train a machine through an invalid menu");
+        menu = menu(machine);
+        player.containerMenu = player.inventoryMenu;
+        check(
+                !menu.clickMenuButton(player, MatterSynthesizerMenu.BUTTON_DONATE_NETWORK) && !machine.isUnlocked(),
+                "a closed creative menu cannot be replayed to finish learning");
+        player.setGameMode(GameType.SURVIVAL);
     }
 
     private void generationAndPause() {

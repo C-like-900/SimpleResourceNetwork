@@ -114,6 +114,17 @@ final class SynthesizerClientChecks {
                         && menu.slots.get(MatterSynthesizerMenu.INPUT_SLOT).isActive()
                         && !menu.slots.get(MatterSynthesizerMenu.OUTPUT_SLOT).isActive(),
                 "training view contains donation controls without the production output");
+        check(
+                !menu.hasActiveNetwork()
+                        && Minecraft.getInstance().player.isCreative()
+                        && Minecraft.getInstance().gui.screen().children().stream()
+                                .filter(DarkButton.class::isInstance)
+                                .map(DarkButton.class::cast)
+                                .anyMatch(
+                                        button ->
+                                                button.getMessage().getString().equals("Внести из сети")
+                                                        && button.active),
+                "the unchanged donation button remains enabled for creative learning without a network");
     }
 
     void openUnlocked() {

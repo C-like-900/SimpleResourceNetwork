@@ -132,30 +132,29 @@ public class ControllerMenu extends AbstractContainerMenu {
             String next = "Максимальный уровень";
             if (level < maximum) {
                 next = DevelopmentConfig.describe(attribute, level + 1);
-                if (target.isCreative()) {
-                    affordable = true;
-                    availability = "Творческий режим: ресурсы не расходуются";
-                } else {
-                    try {
-                        List<ItemStack> price = DevelopmentConfig.cost(attribute, level + 1);
-                        for (ItemStack item : price) {
-                            costs.add(
-                                    new DevelopmentView.Cost(
-                                            item,
-                                            item.getCount(),
-                                            UpgradeResourcePayment.countAvailable(
-                                                    paymentNetwork, target, ItemResource.of(item))));
-                        }
-                        affordable = UpgradeResourcePayment.canAfford(price, paymentNetwork, target);
-                        availability =
-                                affordable
-                                        ? paymentNetwork == null
-                                                ? "Ресурсов инвентаря хватает"
-                                                : "Ресурсов сети и инвентаря хватает"
-                                        : "Недостаточно ресурсов в инвентаре и доступной сети";
-                    } catch (IllegalArgumentException invalidCost) {
-                        availability = "Ошибка стоимости в конфигурации";
+                try {
+                    List<ItemStack> price = DevelopmentConfig.cost(attribute, level + 1);
+                    boolean creative = target.isCreative();
+                    for (ItemStack item : price) {
+                        int available =
+                                UpgradeResourcePayment.countAvailable(paymentNetwork, target, ItemResource.of(item));
+                        costs.add(
+                                new DevelopmentView.Cost(
+                                        item,
+                                        item.getCount(),
+                                        creative ? Math.max(item.getCount(), available) : available));
                     }
+                    affordable = creative || UpgradeResourcePayment.canAfford(price, paymentNetwork, target);
+                    availability =
+                            creative
+                                    ? "Творческий режим: ресурсы не расходуются"
+                                    : affordable
+                                            ? paymentNetwork == null
+                                                    ? "Ресурсов инвентаря хватает"
+                                                    : "Ресурсов сети и инвентаря хватает"
+                                            : "Недостаточно ресурсов в инвентаре и доступной сети";
+                } catch (IllegalArgumentException invalidCost) {
+                    availability = "Ошибка стоимости в конфигурации";
                 }
             }
             views.add(

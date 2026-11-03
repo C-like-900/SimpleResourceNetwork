@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 
 import io.github.c_like_900.simpleresourcenetwork.client.ClientModEvents;
 import io.github.c_like_900.simpleresourcenetwork.client.DisplayRenderTypes;
+import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorConfig;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
@@ -54,6 +55,7 @@ public class SimpleResourceNetwork {
         FilterFeature.register(modEventBus);
         MonitorFeature.register(modEventBus);
         GeneratorFeature.register(modEventBus);
+        CreativeEnergyFeature.register(modEventBus);
         BulkStorageFeature.register(modEventBus);
         TerminalFeature.register(modEventBus);
         TerminalMenus.register(modEventBus);
@@ -92,6 +94,7 @@ public class SimpleResourceNetwork {
                 ModBlockEntities.CONTROLLER.get(),
                 (controllerBe, side) -> controllerBe.getEnergyStorage());
         GeneratorFeature.registerCapabilities(event);
+        CreativeEnergyFeature.registerCapabilities(event);
         BulkStorageFeature.registerCapabilities(event);
     }
 
