@@ -212,8 +212,17 @@ public class CraftingCableBlock extends Block {
 
     private boolean canConnectTo(BlockGetter level, BlockPos neighborPos, Direction direction) {
         BlockState neighborState = level.getBlockState(neighborPos);
+        if (neighborState.getBlock() instanceof PatternStorageBlock) {
+            return neighborState.getValue(PatternStorageBlock.FACING) == direction.getOpposite();
+        }
+        if (level.getBlockEntity(neighborPos)
+                instanceof
+                io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity relay) {
+            return relay.getRelayChannel() == io.github.c_like_900.simpleresourcenetwork.network.RelayChannel.CRAFTING;
+        }
         return neighborState.getBlock() instanceof CraftingCableBlock
-                || neighborState.getBlock() instanceof CrafterBlock
-                || neighborState.getBlock() instanceof PatternStorageBlock;
+                || (neighborState.getBlock() instanceof CrafterBlock
+                        && !(level.getBlockEntity(neighborPos)
+                                instanceof io.github.c_like_900.simpleresourcenetwork.network.RelayChannelSource));
     }
 }

@@ -7,6 +7,7 @@ import io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem;
 import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkerItem;
 import io.github.c_like_900.simpleresourcenetwork.item.UpgradeItem;
 import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
+import io.github.c_like_900.simpleresourcenetwork.relay.RelayBlockItem;
 
 import net.minecraft.world.item.BlockItem;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -33,9 +34,17 @@ public class ModItems {
             ITEMS.registerSimpleBlockItem(ModBlocks.AUTOCRAFT_TERMINAL);
     public static final DeferredItem<BlockItem> INTERFACE = ITEMS.registerSimpleBlockItem(ModBlocks.INTERFACE);
     public static final DeferredItem<BlockItem> WIRELESS_TRANSCEIVER =
-            ITEMS.registerSimpleBlockItem(ModBlocks.WIRELESS_TRANSCEIVER);
+            ITEMS.registerItem(
+                    "wireless_transceiver",
+                    props ->
+                            new RelayBlockItem(
+                                    ModBlocks.WIRELESS_TRANSCEIVER.get(), props.useBlockDescriptionPrefix()));
     public static final DeferredItem<BlockItem> DIMENSIONAL_TRANSCEIVER =
-            ITEMS.registerSimpleBlockItem(ModBlocks.DIMENSIONAL_TRANSCEIVER);
+            ITEMS.registerItem(
+                    "dimensional_transceiver",
+                    props ->
+                            new RelayBlockItem(
+                                    ModBlocks.DIMENSIONAL_TRANSCEIVER.get(), props.useBlockDescriptionPrefix()));
     public static final DeferredItem<BlockItem> PATTERN_STORAGE =
             ITEMS.registerSimpleBlockItem(ModBlocks.PATTERN_STORAGE);
     public static final DeferredItem<BlockItem> STORAGE_DRAWER =

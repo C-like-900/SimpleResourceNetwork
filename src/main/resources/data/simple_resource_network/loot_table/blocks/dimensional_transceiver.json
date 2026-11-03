@@ -7,7 +7,16 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "simple_resource_network:dimensional_transceiver"
+          "name": "simple_resource_network:dimensional_transceiver",
+          "functions": [
+            {
+              "function": "minecraft:copy_components",
+              "source": "block_entity",
+              "include": [
+                "simple_resource_network:relay_level"
+              ]
+            }
+          ]
         }
       ],
       "conditions": [

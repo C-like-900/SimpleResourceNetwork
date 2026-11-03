@@ -79,18 +79,45 @@ public class CraftingPatternItem extends Item {
                     Component.translatable("tooltip.simple_resource_network.pattern_inputs")
                             .withStyle(ChatFormatting.GRAY));
 
-            Map<String, Integer> counts = new LinkedHashMap<>();
-            for (ItemStack in : data.inputs()) {
-                if (in != null && !in.isEmpty()) {
-                    String name = in.getHoverName().getString();
-                    counts.put(name, counts.getOrDefault(name, 0) + in.getCount());
+            if (data.isProcessing()) {
+                tooltipAdder.accept(Component.literal("Шаги выполняются по порядку:").withStyle(ChatFormatting.GRAY));
+                for (int i = 0; i < data.inputs().size(); i++) {
+                    ItemStack ingredient = data.inputs().get(i);
+                    if (ingredient.isEmpty()) {
+                        continue;
+                    }
+                    PatternStep step = data.step(i);
+                    String options =
+                            (step.sneaking() ? ", красться" : "")
+                                    + (step.redstoneAfter() ? ", затем редстоун" : "")
+                                    + (step.target() == PatternStep.AUTO ? "" : ", цель " + (step.target() + 1));
+                    tooltipAdder.accept(
+                            Component.literal(
+                                            "  "
+                                                    + (i + 1)
+                                                    + ". "
+                                                    + ingredient.getHoverName().getString()
+                                                    + " ×"
+                                                    + ingredient.getCount()
+                                                    + " — "
+                                                    + step.mode().label()
+                                                    + options)
+                                    .withStyle(ChatFormatting.DARK_GRAY));
                 }
-            }
+            } else {
+                Map<String, Integer> counts = new LinkedHashMap<>();
+                for (ItemStack in : data.inputs()) {
+                    if (in != null && !in.isEmpty()) {
+                        String name = in.getHoverName().getString();
+                        counts.put(name, counts.getOrDefault(name, 0) + in.getCount());
+                    }
+                }
 
-            for (Map.Entry<String, Integer> entry : counts.entrySet()) {
-                tooltipAdder.accept(
-                        Component.literal("  - " + entry.getKey() + " x" + entry.getValue())
-                                .withStyle(ChatFormatting.DARK_GRAY));
+                for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+                    tooltipAdder.accept(
+                            Component.literal("  - " + entry.getKey() + " x" + entry.getValue())
+                                    .withStyle(ChatFormatting.DARK_GRAY));
+                }
             }
 
             tooltipAdder.accept(

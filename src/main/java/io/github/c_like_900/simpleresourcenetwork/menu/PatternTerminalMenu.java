@@ -4,9 +4,15 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternTerminalBlo
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternStep;
+import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternEditPayload;
+import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternEditorStatePayload;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -21,8 +27,10 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -51,7 +59,6 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
     private static final int PLAYER_INVENTORY_COLUMNS = 9;
     private static final int SLOT_SPACING = 18;
     private static final int HIDDEN_SLOT_Y = -2000;
-    private static final int SHIFT_GHOST_COUNT_STEP = 10;
     private static final int ENCODE_BUTTON = 0;
     private static final int CLEAR_BUTTON = 1;
     private static final int TOGGLE_PROCESSING_BUTTON = 2;
@@ -60,12 +67,33 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
 
     private final PatternTerminalBlockEntity blockEntity;
     private final Container patternContainer = new SimpleContainer(PATTERN_CONTAINER_SLOTS);
-    private final Container ghostCraftContainer = new SimpleContainer(GHOST_SLOT_COUNT);
+    private final Container ghostCraftContainer =
+            new SimpleContainer(GHOST_SLOT_COUNT) {
+                @Override
+                public int getMaxStackSize() {
+                    return PatternData.MAX_AMOUNT;
+                }
+
+                @Override
+                public int getMaxStackSize(ItemStack sample) {
+                    return PatternData.MAX_AMOUNT;
+                }
+            };
     private final DataSlot processingModeData = DataSlot.standalone();
     private final boolean isWireless;
     private final Player owner;
     private WirelessTerminalSession wirelessSession;
     private TerminalData clientTerminalData = TerminalData.LEGACY;
+    private final List<PatternStep> editorSteps =
+            new ArrayList<>(Collections.nCopies(GHOST_INPUT_SLOTS, PatternStep.DEFAULT));
+    private ItemStack ghostCursor = ItemStack.EMPTY;
+    private PatternStep cursorStep = PatternStep.DEFAULT;
+    private boolean ghostCursorOutput;
+    private int editorRevision;
+    private PatternData lastEditorRecipe;
+    private ItemStack lastGhostCursor = ItemStack.EMPTY;
+    private PatternStep lastCursorStep = PatternStep.DEFAULT;
+    private boolean lastGhostCursorOutput;
 
     private static PatternTerminalBlockEntity clientEntity(Inventory inventory, RegistryFriendlyByteBuf buf) {
         buf.readBlockPos();
@@ -262,94 +290,45 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
         if (!player.level().isClientSide() && (player != owner || !stillValid(player))) {
             return;
         }
-        // Handle Ghost Inputs (0..80) and Ghost Outputs (81..107)
         if (slotId >= 0 && slotId < GHOST_SLOT_COUNT) {
-            boolean isOutput = (slotId >= GHOST_INPUT_SLOTS);
-            if (clickType == ContainerInput.THROW && (!isOutput || isProcessingMode())) {
-                ghostCraftContainer.setItem(slotId, ItemStack.EMPTY);
-                if (blockEntity != null) {
-                    if (isOutput) {
-                        blockEntity.setOutputPreview(slotId - GHOST_INPUT_SLOTS, ItemStack.EMPTY);
-                    } else {
-                        blockEntity.setGhostSlot(slotId, ItemStack.EMPTY);
-                    }
-                }
-                if (!isProcessingMode()) {
-                    updateRecipeResult(player);
-                }
-                broadcastChanges();
+            boolean output = slotId >= GHOST_INPUT_SLOTS;
+            if (!isProcessingMode() && (output || slotId >= CRAFTING_GRID_SLOTS)) {
                 return;
+            }
+            // Ghosts never enter vanilla pickup, clone, quick-craft, throw or real cursor code.
+            if (clickType == ContainerInput.THROW
+                    || ((clickType == ContainerInput.PICKUP || clickType == ContainerInput.QUICK_MOVE)
+                            && button == 1)) {
+                setGhostSample(slotId, ItemStack.EMPTY, PatternStep.DEFAULT);
+            } else if ((clickType == ContainerInput.PICKUP || clickType == ContainerInput.QUICK_MOVE) && button == 0) {
+                ItemStack current = ghostCraftContainer.getItem(slotId).copy();
+                PatternStep currentStep = output ? PatternStep.DEFAULT : getGhostStep(slotId);
+                if (!ghostCursor.isEmpty()) {
+                    if (ghostCursorOutput != output) {
+                        if (!player.level().isClientSide()) {
+                            player.sendOverlayMessage(
+                                    Component.literal(
+                                            "Входы можно переносить только во входы, выходы — только в выходы."));
+                        }
+                        return;
+                    }
+                    ItemStack placing = ghostCursor;
+                    PatternStep placingStep = cursorStep;
+                    ghostCursor = current;
+                    cursorStep = currentStep;
+                    ghostCursorOutput = !current.isEmpty() && output;
+                    setGhostSample(slotId, placing, placingStep);
+                } else if (!current.isEmpty()) {
+                    ghostCursor = current;
+                    cursorStep = currentStep;
+                    ghostCursorOutput = output;
+                    setGhostSample(slotId, ItemStack.EMPTY, PatternStep.DEFAULT);
+                } else if (!getCarried().isEmpty()) {
+                    setGhostSample(slotId, getCarried(), PatternStep.DEFAULT);
+                }
             }
             if (!isProcessingMode()) {
-                if (isOutput) {
-                    // In crafting mode, outputs are strictly read-only
-                    return;
-                }
-                if (slotId >= CRAFTING_GRID_SLOTS) {
-                    // In crafting mode, ghost inputs are strictly 3x3 (slots 0..8)
-                    return;
-                }
-                // Crafting mode 3x3 inputs: standard 1-item behavior
-                ItemStack carried = getCarried();
-                if (button == 1) { // Right click: clear ghost slot
-                    ghostCraftContainer.setItem(slotId, ItemStack.EMPTY);
-                } else { // Left click: set 1 item or clear if empty
-                    ghostCraftContainer.setItem(slotId, carried.isEmpty() ? ItemStack.EMPTY : carried.copyWithCount(1));
-                }
-                if (blockEntity != null) {
-                    blockEntity.setGhostSlot(slotId, ghostCraftContainer.getItem(slotId));
-                }
                 updateRecipeResult(player);
-                broadcastChanges();
-                return;
-            }
-
-            // Processing mode: custom stack counts for inputs (0..80) and outputs (81..107)!
-            ItemStack carried = getCarried();
-            ItemStack current = ghostCraftContainer.getItem(slotId);
-
-            if (!carried.isEmpty()) {
-                if (button == 0) { // Left click: set carried count or add
-                    if (current.isEmpty() || !ItemStack.isSameItemSameComponents(current, carried)) {
-                        ghostCraftContainer.setItem(slotId, carried.copy());
-                    } else {
-                        int newCount = Math.min(current.getMaxStackSize(), current.getCount() + carried.getCount());
-                        current.setCount(newCount);
-                    }
-                } else if (button == 1) { // Right click: set 1 or increment by 1
-                    if (current.isEmpty() || !ItemStack.isSameItemSameComponents(current, carried)) {
-                        ghostCraftContainer.setItem(slotId, carried.copyWithCount(1));
-                    } else {
-                        int newCount = Math.min(current.getMaxStackSize(), current.getCount() + 1);
-                        current.setCount(newCount);
-                    }
-                }
-            } else { // Empty hand
-                if (!current.isEmpty()) {
-                    if (button == 0) { // Left click: +1 (+10 with Shift)
-                        int countIncrement = (clickType == ContainerInput.QUICK_MOVE) ? SHIFT_GHOST_COUNT_STEP : 1;
-                        int newCount = Math.min(current.getMaxStackSize(), current.getCount() + countIncrement);
-                        current.setCount(newCount);
-                    } else if (button == 1) { // Right click: -1 (-10 with Shift)
-                        int countDecrement = (clickType == ContainerInput.QUICK_MOVE) ? SHIFT_GHOST_COUNT_STEP : 1;
-                        int newCount = current.getCount() - countDecrement;
-                        if (newCount <= 0) {
-                            ghostCraftContainer.setItem(slotId, ItemStack.EMPTY);
-                        } else {
-                            current.setCount(newCount);
-                        }
-                    } else if (clickType == ContainerInput.THROW) { // Drop key: clear slot
-                        ghostCraftContainer.setItem(slotId, ItemStack.EMPTY);
-                    }
-                }
-            }
-
-            if (blockEntity != null) {
-                if (isOutput) {
-                    blockEntity.setOutputPreview(slotId - GHOST_INPUT_SLOTS, ghostCraftContainer.getItem(slotId));
-                } else {
-                    blockEntity.setGhostSlot(slotId, ghostCraftContainer.getItem(slotId));
-                }
             }
             broadcastChanges();
             return;
@@ -362,6 +341,85 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             blockEntity.setInputPattern(patternContainer.getItem(INPUT_PATTERN_CONTAINER_SLOT));
             blockEntity.setOutputPattern(patternContainer.getItem(OUTPUT_PATTERN_CONTAINER_SLOT));
         }
+    }
+
+    private void setGhostSample(int slot, ItemStack sample, PatternStep step) {
+        ItemStack copy =
+                sample.isEmpty()
+                        ? ItemStack.EMPTY
+                        : sample.copyWithCount(
+                                isProcessingMode() ? Math.clamp(sample.getCount(), 1, PatternData.MAX_AMOUNT) : 1);
+        ghostCraftContainer.setItem(slot, copy);
+        if (slot < GHOST_INPUT_SLOTS) {
+            PatternStep normalized = isProcessingMode() && !copy.isEmpty() ? step : PatternStep.DEFAULT;
+            editorSteps.set(slot, normalized);
+            if (blockEntity != null) {
+                blockEntity.setGhostSlot(slot, copy);
+                blockEntity.setGhostStep(slot, normalized);
+            }
+        } else if (blockEntity != null) {
+            blockEntity.setOutputPreview(slot - GHOST_INPUT_SLOTS, copy);
+        }
+    }
+
+    public ItemStack getGhostCursor() {
+        return ghostCursor;
+    }
+
+    public PatternStep getGhostStep(int index) {
+        if (index < 0 || index >= GHOST_INPUT_SLOTS) {
+            return PatternStep.DEFAULT;
+        }
+        return blockEntity != null ? blockEntity.getGhostStep(index) : editorSteps.get(index);
+    }
+
+    public int editorRevision() {
+        return editorRevision;
+    }
+
+    public void receiveEditorState(PatternEditorStatePayload payload) {
+        if (!owner.level().isClientSide()
+                || payload.containerId() != containerId
+                || payload.revision() < editorRevision) {
+            return;
+        }
+        editorRevision = payload.revision();
+        for (int i = 0; i < GHOST_INPUT_SLOTS; i++) {
+            editorSteps.set(i, i < payload.steps().size() ? payload.steps().get(i) : PatternStep.DEFAULT);
+        }
+        ghostCursor = payload.ghostCursor().copy();
+        cursorStep = payload.cursorStep();
+        ghostCursorOutput = payload.cursorOutput();
+    }
+
+    public boolean applyEdit(PatternEditPayload payload, Player player) {
+        if (player.level().isClientSide()
+                || player != owner
+                || player.containerMenu != this
+                || payload.containerId() != containerId
+                || !stillValid(player)) {
+            return false;
+        }
+        broadcastChanges(); // Observe another user's physical-terminal edits before checking the popup revision.
+        int slot = payload.slot();
+        if (payload.revision() != editorRevision
+                || slot < 0
+                || slot >= GHOST_INPUT_SLOTS
+                || (!isProcessingMode() && slot >= CRAFTING_GRID_SLOTS)
+                || payload.amount() < 1
+                || payload.amount() > PatternData.MAX_AMOUNT
+                || payload.sample().isEmpty()
+                || !ItemStack.matches(payload.sample(), ghostCraftContainer.getItem(slot))
+                || payload.step() == null
+                || (!isProcessingMode() && (payload.amount() != 1 || !payload.step().equals(PatternStep.DEFAULT)))) {
+            return false;
+        }
+        setGhostSample(slot, ghostCraftContainer.getItem(slot).copyWithCount(payload.amount()), payload.step());
+        if (!isProcessingMode()) {
+            updateRecipeResult(player);
+        }
+        broadcastChanges();
+        return true;
     }
 
     public void updateRecipeResult(Player player) {
@@ -433,6 +491,10 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
                 return success;
             }
         } else if (id == CLEAR_BUTTON) { // Clear
+            ghostCursor = ItemStack.EMPTY;
+            cursorStep = PatternStep.DEFAULT;
+            ghostCursorOutput = false;
+            Collections.fill(editorSteps, PatternStep.DEFAULT);
             if (blockEntity != null) {
                 blockEntity.clearGrid();
             }
@@ -443,6 +505,12 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             return true;
         } else if (id == TOGGLE_PROCESSING_BUTTON) { // Toggle Processing Mode
             boolean next = !isProcessingMode();
+            ghostCursor = ItemStack.EMPTY;
+            cursorStep = PatternStep.DEFAULT;
+            ghostCursorOutput = false;
+            if (!next) {
+                Collections.fill(editorSteps, PatternStep.DEFAULT);
+            }
             if (blockEntity != null) {
                 blockEntity.setProcessingMode(next);
             }
@@ -568,5 +636,32 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             patternContainer.setItem(OUTPUT_PATTERN_CONTAINER_SLOT, blockEntity.getOutputPattern());
         }
         super.broadcastChanges();
+        if (owner instanceof ServerPlayer serverPlayer && blockEntity != null) {
+            List<ItemStack> inputs = new ArrayList<>(GHOST_INPUT_SLOTS);
+            List<ItemStack> outputs = new ArrayList<>(GHOST_OUTPUT_SLOTS);
+            List<PatternStep> steps = new ArrayList<>(GHOST_INPUT_SLOTS);
+            for (int i = 0; i < GHOST_INPUT_SLOTS; i++) {
+                inputs.add(ghostCraftContainer.getItem(i));
+                steps.add(getGhostStep(i));
+            }
+            for (int i = 0; i < GHOST_OUTPUT_SLOTS; i++) {
+                outputs.add(ghostCraftContainer.getItem(GHOST_INPUT_SLOTS + i));
+            }
+            PatternData state = new PatternData(inputs, outputs, isProcessingMode(), steps);
+            if (!state.sameRecipe(lastEditorRecipe)
+                    || !ItemStack.matches(ghostCursor, lastGhostCursor)
+                    || !cursorStep.equals(lastCursorStep)
+                    || ghostCursorOutput != lastGhostCursorOutput) {
+                editorRevision++;
+                lastEditorRecipe = state;
+                lastGhostCursor = ghostCursor.copy();
+                lastCursorStep = cursorStep;
+                lastGhostCursorOutput = ghostCursorOutput;
+                PacketDistributor.sendToPlayer(
+                        serverPlayer,
+                        new PatternEditorStatePayload(
+                                containerId, editorRevision, steps, ghostCursor.copy(), cursorStep, ghostCursorOutput));
+            }
+        }
     }
 }

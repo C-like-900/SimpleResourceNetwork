@@ -2,7 +2,6 @@ package io.github.c_like_900.simpleresourcenetwork.block;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.DimensionalTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
-import io.github.c_like_900.simpleresourcenetwork.client.NetworkLinkerRenderer;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -37,7 +36,7 @@ public class DimensionalTransceiverBlock extends WirelessTransceiverBlock {
         if (be instanceof WirelessTransceiverBlockEntity transceiver && transceiver.isNetworkActive()) {
             for (WirelessTransceiverBlockEntity.TargetLink target : transceiver.getTargets()) {
                 if (!target.dimension().equals(level.dimension())) {
-                    int color = NetworkLinkerRenderer.getDimensionColor(target.dimension()) & 0x00FFFFFF;
+                    int color = transceiver.getRelayChannel().color() & 0x00FFFFFF;
                     if (random.nextInt(3) == 0) {
                         double px = pos.getX() + 0.5 + (random.nextDouble() - 0.5) * 0.4;
                         double py = pos.getY() + 1.02;

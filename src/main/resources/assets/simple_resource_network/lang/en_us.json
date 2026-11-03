@@ -77,5 +77,16 @@
   "block.simple_resource_network.bulk_storage": "Bulk Storage",
   "gui.simple_resource_network.bulk_storage": "Bulk Storage",
   "block.simple_resource_network.antimatter_condenser": "Antimatter Condenser",
-  "item.simple_resource_network.antimatter": "Antimatter"
+  "item.simple_resource_network.antimatter": "Antimatter",
+  "block.simple_resource_network.entangled_pattern_storage": "Entangled Pattern Storage",
+  "block.simple_resource_network.entangled_provider": "Entangled Provider",
+  "block.simple_resource_network.entangled_cable": "Entangled Cable",
+  "gui.simple_resource_network.entangled_pattern_storage": "Entangled Patterns",
+  "gui.simple_resource_network.entangled_return": "Returned Items",
+  "gui.simple_resource_network.entangled_order": "Provider Order",
+  "gui.simple_resource_network.entangled_no_providers": "Connect providers with green cables to the front of this storage.",
+  "gui.simple_resource_network.entangled_provider_number": "Provider %s",
+  "gui.simple_resource_network.entangled_connected": "Connected",
+  "gui.simple_resource_network.entangled_disconnected": "Unavailable: check cables and chunk loading",
+  "gui.simple_resource_network.entangled_order_help": "Providers are tried in order. Use the arrows to change priority."
 }

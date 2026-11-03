@@ -7,6 +7,7 @@ import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.client.ClientModEvents;
 import io.github.c_like_900.simpleresourcenetwork.client.DisplayRenderTypes;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
+import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledFeature;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorConfig;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
@@ -18,7 +19,10 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ModNetworking;
+import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternEditorFeature;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
+import io.github.c_like_900.simpleresourcenetwork.relay.RelayConfig;
+import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalConfig;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalFeature;
@@ -53,6 +57,8 @@ public class SimpleResourceNetwork {
                 TerminalConfig.SPEC,
                 "simple_resource_network-terminal.toml");
         ModBlocks.BLOCKS.register(modEventBus);
+        modContainer.registerConfig(
+                net.neoforged.fml.config.ModConfig.Type.SERVER, RelayConfig.SPEC, "simple_resource_network-relay.toml");
         ModItems.ITEMS.register(modEventBus);
         ModDataComponents.DATA_COMPONENTS.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
@@ -66,6 +72,8 @@ public class SimpleResourceNetwork {
         BulkStorageFeature.register(modEventBus);
         TerminalFeature.register(modEventBus);
         TerminalMenus.register(modEventBus);
+        RelayFeature.register(modEventBus);
+        EntangledFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -76,6 +84,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(FilterFeature::registerPayloads);
         modEventBus.addListener(MonitorFeature::registerPayloads);
         modEventBus.addListener(TerminalMenus::registerPayloads);
+        modEventBus.addListener(PatternEditorFeature::registerPayloads);
         modEventBus.addListener(this::registerCapabilities);
         modEventBus.addListener(DevelopmentConfig::onConfigLoading);
         modEventBus.addListener(TerminalConfig::onConfigLoading);
@@ -106,6 +115,7 @@ public class SimpleResourceNetwork {
         AntimatterFeature.registerCapabilities(event);
         CreativeEnergyFeature.registerCapabilities(event);
         BulkStorageFeature.registerCapabilities(event);
+        EntangledFeature.registerCapabilities(event);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

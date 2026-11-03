@@ -34,6 +34,15 @@ def formatterOptions = ['--aosp', '--max-line-length', '120']
 def formatterJvmArgs = ['api', 'code', 'file', 'parser', 'tree', 'util'].collect { compilerPackage ->
     "--add-exports=jdk.compiler/com.sun.tools.javac.${compilerPackage}=ALL-UNNAMED"
 }
+// Keep Windows process command lines short as the source tree grows.
+def formatterSourceArguments = { String name ->
+    def argumentFile = file("Temp ChatGPT/${name}-sources.args")
+    argumentFile.parentFile.mkdirs()
+    argumentFile.setText(formattedJavaSources.files.sort().collect {
+        relativePath(it).replace('\\', '/')
+    }.join('\n') + '\n', 'UTF-8')
+    return '@' + argumentFile.absolutePath
+}
 tasks.register('formatJava', JavaExec) {
     group = 'formatting'
     description = 'Formats all handwritten Java sources using the project style.'
@@ -46,7 +55,7 @@ tasks.register('formatJava', JavaExec) {
         formattedJavaSources.files.each { source ->
             source.setText(source.getText('UTF-8').replace('\r\n', '\n').replace('\r', '\n'), 'UTF-8')
         }
-        setArgs(formatterOptions + ['--replace'] + formattedJavaSources.files.sort().collect { it.absolutePath })
+        setArgs(formatterOptions + ['--replace', formatterSourceArguments('format')])
     }
 }
 tasks.register('checkJavaFormat', JavaExec) {
@@ -62,8 +71,7 @@ tasks.register('checkJavaFormat', JavaExec) {
         if (nonLfSource != null) {
             throw new GradleException("Use LF line endings: ${relativePath(nonLfSource)}; run formatJava")
         }
-        setArgs(formatterOptions + ['--dry-run', '--set-exit-if-changed']
-                + formattedJavaSources.files.sort().collect { it.absolutePath })
+        setArgs(formatterOptions + ['--dry-run', '--set-exit-if-changed', formatterSourceArguments('check-format')])
     }
 }
 tasks.named('check') { dependsOn tasks.named('checkJavaFormat') }
@@ -148,7 +156,8 @@ def regressionMains = [
         'monitor.MonitorNavigationTest',
         'util.DrawerDisplayTest',
         'filter.TerminalFilterTest',
-        'client.gui.HudCardAnchorTest'
+        'client.gui.HudCardAnchorTest',
+        'entangled.ProviderOrderTest'
 ]
 regressionMains.each { suite ->
     def suiteName = suite.substring(suite.lastIndexOf('.') + 1)

@@ -1,0 +1,50 @@
+{
+  "variants": {
+    "crafting=false,facing=north": {
+      "model": "simple_resource_network:block/entangled_pattern_storage"
+    },
+    "crafting=false,facing=south": {
+      "model": "simple_resource_network:block/entangled_pattern_storage",
+      "y": 180
+    },
+    "crafting=false,facing=west": {
+      "model": "simple_resource_network:block/entangled_pattern_storage",
+      "y": 270
+    },
+    "crafting=false,facing=east": {
+      "model": "simple_resource_network:block/entangled_pattern_storage",
+      "y": 90
+    },
+    "crafting=false,facing=up": {
+      "model": "simple_resource_network:block/entangled_pattern_storage",
+      "x": 270
+    },
+    "crafting=false,facing=down": {
+      "model": "simple_resource_network:block/entangled_pattern_storage",
+      "x": 90
+    },
+    "crafting=true,facing=north": {
+      "model": "simple_resource_network:block/entangled_pattern_storage_crafting"
+    },
+    "crafting=true,facing=south": {
+      "model": "simple_resource_network:block/entangled_pattern_storage_crafting",
+      "y": 180
+    },
+    "crafting=true,facing=west": {
+      "model": "simple_resource_network:block/entangled_pattern_storage_crafting",
+      "y": 270
+    },
+    "crafting=true,facing=east": {
+      "model": "simple_resource_network:block/entangled_pattern_storage_crafting",
+      "y": 90
+    },
+    "crafting=true,facing=up": {
+      "model": "simple_resource_network:block/entangled_pattern_storage_crafting",
+      "x": 270
+    },
+    "crafting=true,facing=down": {
+      "model": "simple_resource_network:block/entangled_pattern_storage_crafting",
+      "x": 90
+    }
+  }
+}

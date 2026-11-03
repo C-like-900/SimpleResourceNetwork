@@ -1,5 +1,13 @@
 {
   "variants": {
-    "": { "model": "simple_resource_network:block/wireless_transceiver" }
+    "channel=network": {
+      "model": "simple_resource_network:block/wireless_transceiver"
+    },
+    "channel=crafting": {
+      "model": "simple_resource_network:block/wireless_transceiver_crafting"
+    },
+    "channel=entangled": {
+      "model": "simple_resource_network:block/wireless_transceiver_entangled"
+    }
   }
 }

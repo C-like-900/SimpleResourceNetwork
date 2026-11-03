@@ -114,7 +114,9 @@ public class ResourceNetwork {
             if (t != null && !t.isRemoved() && t.isLinkedAndActive() && t.getLevel() != null) {
                 String dim1 = t.getLevel().dimension().identifier().toString();
                 BlockPos p1 = t.getBlockPos();
-                for (WirelessTransceiverBlockEntity.TargetLink target : t.getTargets()) {
+                for (var resolved : t.resolveTargets(t.getLevel().getServer())) {
+                    var target =
+                            new WirelessTransceiverBlockEntity.TargetLink(resolved.level().dimension(), resolved.pos());
                     String dim2 = target.dimension().identifier().toString();
                     BlockPos p2 = target.pos();
                     String node1 = dim1 + "/" + p1.toShortString();

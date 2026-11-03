@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ICI",
+    "RBR",
+    "ILI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "C": "simple_resource_network:pattern_storage",
+    "R": "minecraft:redstone",
+    "B": "simple_resource_network:crafter",
+    "L": "minecraft:lime_dye"
+  },
+  "result": {
+    "id": "simple_resource_network:entangled_pattern_storage",
+    "count": 1
+  }
+}

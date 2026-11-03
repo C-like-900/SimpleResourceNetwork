@@ -71,12 +71,16 @@ public class TransceiverHudOverlay {
             BlockPos pos,
             Vec3 projected) {
         boolean isDimensional = transceiver.isDimensional();
-        int accentColor = isDimensional ? 0xFFBA38FF : 0xFF38A5FF;
+        int accentColor = transceiver.getRelayChannel().color();
 
         ItemStack iconStack =
                 new ItemStack(
                         isDimensional ? ModItems.DIMENSIONAL_TRANSCEIVER.get() : ModItems.WIRELESS_TRANSCEIVER.get());
-        Component title = transceiver.getDisplayName();
+        Component title =
+                transceiver
+                        .getDisplayName()
+                        .copy()
+                        .append(" · " + transceiver.getConnectionCount() + "/" + transceiver.getLinkCapacity());
 
         List<WirelessTransceiverBlockEntity.TargetLink> targets = transceiver.getTargets();
         boolean hasTarget = !targets.isEmpty();
@@ -108,7 +112,9 @@ public class TransceiverHudOverlay {
                 }
                 case 3 -> {
                     statusColor = 0xFFFF6666;
-                    statusText = Component.literal("Вне радиуса (16 бл.)").withStyle(ChatFormatting.RED);
+                    statusText =
+                            Component.literal("Вне радиуса (" + transceiver.getLinkRange() + " бл.)")
+                                    .withStyle(ChatFormatting.RED);
                 }
                 case 4 -> {
                     statusColor = 0xFFFF8866;
@@ -127,8 +133,10 @@ public class TransceiverHudOverlay {
             coordText =
                     Component.literal(
                                     String.format(
-                                            "Цель: [%d, %d, %d]",
-                                            target.pos().getX(), target.pos().getY(), target.pos().getZ()))
+                                            "Цель 1/" + transceiver.getConnectionCount() + ": [%d, %d, %d]",
+                                            target.pos().getX(),
+                                            target.pos().getY(),
+                                            target.pos().getZ()))
                             .withStyle(ChatFormatting.WHITE);
         } else {
             coordText = Component.literal("Цель: Не привязано").withStyle(ChatFormatting.DARK_GRAY);
@@ -144,7 +152,7 @@ public class TransceiverHudOverlay {
                 distText = Component.literal("Мир: " + dimName);
             } else {
                 int dist = transceiver.getDistance(target);
-                if (dist > 16) {
+                if (dist > transceiver.getLinkRange()) {
                     distColor = 0xFFFFAA00;
                     distText = Component.literal("Дистанция: " + dist + " бл. (Вектор)").withStyle(ChatFormatting.GOLD);
                 } else {
@@ -153,7 +161,9 @@ public class TransceiverHudOverlay {
                 }
             }
         } else {
-            distText = Component.literal("Режим: 1-к-1 соединение").withStyle(ChatFormatting.DARK_GRAY);
+            distText =
+                    Component.literal("Канал: " + transceiver.getRelayChannel().label())
+                            .withStyle(ChatFormatting.DARK_GRAY);
         }
 
         // 4. Energy drain row

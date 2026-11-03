@@ -32,11 +32,11 @@ import java.util.Set;
  * Renders network links and link points when the player holds the Network Linker tool. - Hardware X-ray rendering
  * (alwaysOnTop): Lines and endpoint node points are visible THROUGH solid blocks. - ONE thick solid line for links
  * (single volumetric glowing stroke, no ribs/cage). - Spheres for all connection nodes (3D spherical wireframe orbs
- * with glowing core). - Single 1-to-1 connections per transceiver. - Same dimension &lt;= 16 blocks: Single thick solid
- * cable connecting the two node spheres. - Same dimension &gt; 16 blocks (Dimensional Transceiver): Directional vector
- * arrow pointing towards target block. - Cross-dimensional link: Compact neat antenna with sphere node on top of the
- * block rendered in the target dimension's color. - Atmospheric colored particles rising from the antenna or
- * transceiver top.
+ * with glowing core). - Multiple connections share the relay data channel color. - Same dimension &lt;= 16 blocks:
+ * Single thick solid cable connecting the two node spheres. - Same dimension &gt; 16 blocks (Dimensional Transceiver):
+ * Directional vector arrow pointing towards target block. - Cross-dimensional link: Compact neat antenna with sphere
+ * node on top of the block rendered in the target dimension's color. - Atmospheric colored particles rising from the
+ * antenna or transceiver top.
  */
 public class NetworkLinkerRenderer {
 
@@ -154,8 +154,17 @@ public class NetworkLinkerRenderer {
                 boolean isDimensional =
                         level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity be
                                 && be.isDimensional();
-                boolean outOfRange = !isDimensional && dist > 16.0;
-                int setupColor = outOfRange ? COLOR_SETUP_WARN_RED : COLOR_SETUP_ORANGE;
+                int setupRange =
+                        level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity relay
+                                ? relay.getLinkRange()
+                                : 16;
+                boolean outOfRange = !isDimensional && dist > setupRange;
+                int setupColor =
+                        outOfRange
+                                ? COLOR_SETUP_WARN_RED
+                                : level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity relay
+                                        ? relay.getRelayChannel().color()
+                                        : COLOR_ACTIVE_LIGHT_BLUE;
 
                 Vec3 startPoint = Vec3.atCenterOf(sourcePos);
                 renderSolidSphere(primitives, startPoint, 0.08, setupColor, true);
@@ -177,13 +186,7 @@ public class NetworkLinkerRenderer {
                 BlockPos aimPos = bHit.getBlockPos();
                 if (level.getBlockEntity(aimPos) instanceof WirelessTransceiverBlockEntity transceiver) {
                     Vec3 aimCenter = Vec3.atCenterOf(aimPos);
-                    int aimColor = COLOR_ACTIVE_LIGHT_BLUE;
-                    for (WirelessTransceiverBlockEntity.TargetLink target : transceiver.getTargets()) {
-                        if (!target.dimension().equals(level.dimension())) {
-                            aimColor = getDimensionColor(target.dimension());
-                            break;
-                        }
-                    }
+                    int aimColor = transceiver.getRelayChannel().color();
                     renderSolidSphere(primitives, aimCenter, 0.09, aimColor, true);
                 }
             }
@@ -222,7 +225,7 @@ public class NetworkLinkerRenderer {
                                             bPos.compareTo(tPos) <= 0 ? (bPos + "<->" + tPos) : (tPos + "<->" + bPos);
                                     if (drawnLinks.add(key)) {
                                         Vec3 p2 = Vec3.atCenterOf(tPos);
-                                        int linkColor = active ? COLOR_ACTIVE_LIGHT_BLUE : COLOR_INACTIVE_BLUE;
+                                        int linkColor = transceiver.getRelayChannel().color();
                                         renderSolidSphere(primitives, p1, 0.08, linkColor, active);
                                         renderSolidSphere(primitives, p2, 0.08, linkColor, active);
                                         renderThickLine(primitives, p1, p2, linkColor, active);
@@ -232,7 +235,7 @@ public class NetworkLinkerRenderer {
                                     String key = "VEC:" + bPos + "->" + tPos;
                                     if (drawnLinks.add(key)) {
                                         Vec3 p2 = Vec3.atCenterOf(tPos);
-                                        int linkColor = active ? COLOR_ACTIVE_LIGHT_BLUE : COLOR_INACTIVE_BLUE;
+                                        int linkColor = transceiver.getRelayChannel().color();
                                         renderDirectionVector(primitives, p1, p2, linkColor, active);
                                     }
                                 }
@@ -241,7 +244,7 @@ public class NetworkLinkerRenderer {
                                 String crossKey =
                                         "ANTENNA:" + bPos + "->" + target.dimension().identifier() + "@" + target.pos();
                                 if (drawnLinks.add(crossKey)) {
-                                    int dimColor = getDimensionColor(target.dimension());
+                                    int dimColor = transceiver.getRelayChannel().color();
                                     renderCompactAntenna(primitives, p1, dimColor, active);
                                 }
                             }
@@ -491,7 +494,7 @@ public class NetworkLinkerRenderer {
 
                             // Emit colored particles from the antenna if cross-dimensional
                             if (crossDim != null) {
-                                int dimRgb = getDimensionColor(crossDim) & 0x00FFFFFF;
+                                int dimRgb = transceiver.getRelayChannel().color() & 0x00FFFFFF;
                                 DustParticleOptions dimDust = new DustParticleOptions(dimRgb, 0.9F);
                                 level.addParticle(
                                         dimDust,
@@ -504,7 +507,8 @@ public class NetworkLinkerRenderer {
                             } else if (sameDim) {
                                 // Default sculk cyan particles
                                 level.addParticle(
-                                        sculkDust,
+                                        new DustParticleOptions(
+                                                transceiver.getRelayChannel().color() & 0x00FFFFFF, 0.8F),
                                         bPos.getX() + 0.5 + (level.getRandom().nextDouble() - 0.5) * 0.4,
                                         bPos.getY() + 1.05,
                                         bPos.getZ() + 0.5 + (level.getRandom().nextDouble() - 0.5) * 0.4,

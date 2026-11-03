@@ -139,7 +139,10 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
         Component statusLine;
         int statusColor;
         int done = Math.max(0, menu.getTotalCount() - menu.getRemainingCount());
-        if (menu.isWaitingForResources()) {
+        if (menu.hasProcessingFailed()) {
+            statusLine = Component.literal("Ошибка взаимодействия — отмените заказ");
+            statusColor = COLOR_WAITING_MACHINE;
+        } else if (menu.isWaitingForResources()) {
             statusLine = Component.literal("⚠ Нет ресурсов в сети");
             statusColor = COLOR_WAITING_RESOURCES;
         } else if (menu.isWaitingForMachine()) {
@@ -508,6 +511,9 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
     }
 
     private String activeCraftStatus() {
+        if (menu.hasProcessingFailed()) {
+            return "Машина вызвала ошибку. Предметы сохранены; отмените заказ перед повторным запуском.";
+        }
         if (menu.isWaitingForResources()) {
             return "Нет ресурсов в сети";
         }

@@ -79,6 +79,12 @@ public class PatternStorageBlockEntity extends BlockEntity implements INetworkNo
         return inventory;
     }
 
+    public boolean canConnectOnSide(Direction side) {
+        return side
+                != getBlockState()
+                        .getValue(io.github.c_like_900.simpleresourcenetwork.block.PatternStorageBlock.FACING);
+    }
+
     public List<PatternData> getValidPatterns() {
         List<PatternData> list = new ArrayList<>();
         for (int i = 0; i < inventory.getSlots(); i++) {

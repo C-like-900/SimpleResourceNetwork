@@ -1,8 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
 import io.github.c_like_900.simpleresourcenetwork.block.CrafterBlock;
-import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
-import io.github.c_like_900.simpleresourcenetwork.block.PatternStorageBlock;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem;
@@ -10,10 +8,15 @@ import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.CrafterMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.processing.ProcessingEmitter;
+import io.github.c_like_900.simpleresourcenetwork.processing.ProcessingEndpoint;
+import io.github.c_like_900.simpleresourcenetwork.processing.ProcessingInteractions;
+import io.github.c_like_900.simpleresourcenetwork.processing.ProcessingSequence;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
@@ -29,6 +32,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.ValueInput;
@@ -39,7 +43,9 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -53,7 +59,8 @@ import java.util.*;
  * craft step is counted ONLY when the crafted item returns into this provider. - Universal receiving: implements
  * Container and exposes Capabilities.Item.BLOCK.
  */
-public class CrafterBlockEntity extends BlockEntity implements INetworkNode, MenuProvider, Container {
+public class CrafterBlockEntity extends BlockEntity
+        implements INetworkNode, MenuProvider, Container, ProcessingEmitter {
     private static final int MAX_PATTERN_SLOTS = 27;
     private static final int INITIAL_PATTERN_SLOTS = 9;
     private static final int RETURN_BUFFER_SLOTS = 9;
@@ -63,6 +70,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     private static final int CABLE_RECHECK_INTERVAL_TICKS = 40;
     private static final int MAX_CRAFTING_CABLE_NODES = 512;
     private static final int MAX_RESERVED_CYCLES = 16;
+    private static final int MAX_RESERVATION_STACKS_PER_PASS = 64;
     private static final int REDSTONE_PULSE_TICKS = 2;
     private static final int OUTPUT_RETRY_TIMEOUT_TICKS = 100;
     private static final int FURNACE_INPUT_SLOT = 0;
@@ -80,26 +88,30 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     private static final int STATUS_WAITING_FOR_RESOURCES = 2;
     private static final int STATUS_WAITING_FOR_MACHINE = 3;
     private static final int STATUS_WAITING_FOR_OUTPUT = 4;
+    private static final int STATUS_PROCESSING_FAILED = 5;
 
     private ResourceNetwork network;
 
-    private final ItemStackHandler patternInventory =
-            new ItemStackHandler(MAX_PATTERN_SLOTS) {
-                @Override
-                public boolean isItemValid(int slot, ItemStack stack) {
-                    return slot >= 0 && slot < getActivePatternSlots() && stack.is(ModItems.CRAFTING_PATTERN.get());
-                }
+    private final ItemStackHandler patternInventory;
 
-                @Override
-                public int getSlotLimit(int slot) {
-                    return 1;
-                }
+    private ItemStackHandler createPatternInventory(int slots) {
+        return new ItemStackHandler(slots) {
+            @Override
+            public boolean isItemValid(int slot, ItemStack stack) {
+                return slot >= 0 && slot < getActivePatternSlots() && stack.is(ModItems.CRAFTING_PATTERN.get());
+            }
 
-                @Override
-                protected void onContentsChanged(int slot) {
-                    setChanged();
-                }
-            };
+            @Override
+            public int getSlotLimit(int slot) {
+                return 1;
+            }
+
+            @Override
+            protected void onContentsChanged(int slot) {
+                setChanged();
+            }
+        };
+    }
 
     private final ItemStackHandler returnInventory =
             new ItemStackHandler(RETURN_BUFFER_SLOTS) {
@@ -139,6 +151,55 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     // Redstone pulse emission
     private boolean emittingRedstone = false;
     private int redstonePulseTicks = 0;
+    private final ProcessingSequence processingSequence = new ProcessingSequence();
+
+    private record ReturnedCredit(int jobId, ItemStack stack) {}
+
+    private final List<ReturnedCredit> returnedCredits = new ArrayList<>();
+    // Slot snapshots remain entirely reversible; completion logic runs only on the next server tick.
+    private final ReturnTransferJournal returnTransfers = new ReturnTransferJournal();
+
+    private final class ReturnTransferJournal extends SnapshotJournal<Map<Integer, ItemStack>> {
+        private Map<Integer, ItemStack> inserted = new HashMap<>();
+
+        @Override
+        protected Map<Integer, ItemStack> createSnapshot() {
+            Map<Integer, ItemStack> copy = new HashMap<>();
+            inserted.forEach((slot, stack) -> copy.put(slot, stack.copy()));
+            return copy;
+        }
+
+        @Override
+        protected void revertToSnapshot(Map<Integer, ItemStack> snapshot) {
+            inserted = snapshot;
+        }
+
+        @Override
+        protected void onRootCommit(Map<Integer, ItemStack> initial) {
+            inserted.values().forEach(CrafterBlockEntity.this::queueReturnedCredit);
+            inserted.clear();
+        }
+
+        void record(int slot, int change, TransactionContext transaction) {
+            updateSnapshots(transaction);
+            ItemStack previous = inserted.getOrDefault(slot, ItemStack.EMPTY);
+            ItemStack current = getItem(slot);
+            if (change > 0 && !current.isEmpty()) {
+                int old = ItemStack.isSameItemSameComponents(previous, current) ? previous.getCount() : 0;
+                inserted.put(slot, current.copyWithCount(old + change));
+            } else if (change < 0 && !previous.isEmpty()) {
+                int count = Math.max(0, previous.getCount() + change);
+                if (count == 0) {
+                    inserted.remove(slot);
+                } else {
+                    inserted.put(slot, previous.copyWithCount(count));
+                }
+            }
+        }
+    }
+
+    private boolean executingProcessingInteraction;
+    private int earlyProcessingOutput;
 
     private final ContainerData dataAccess =
             new ContainerData() {
@@ -171,7 +232,55 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             };
 
     public CrafterBlockEntity(BlockPos pos, BlockState state) {
-        super(ModBlockEntities.CRAFTER.get(), pos, state);
+        this(ModBlockEntities.CRAFTER.get(), pos, state, MAX_PATTERN_SLOTS);
+    }
+
+    protected CrafterBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, int patternSlots) {
+        super(type, pos, state);
+        patternInventory = createPatternInventory(patternSlots);
+    }
+
+    protected boolean usesDistributedProcessing() {
+        return false;
+    }
+
+    protected List<ProcessingEndpoint> getProcessingEndpoints() {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return List.of();
+        }
+        Direction facing = getBlockState().getValue(CrafterBlock.FACING);
+        return List.of(
+                new ProcessingEndpoint(
+                        serverLevel, worldPosition, worldPosition.relative(facing), facing.getOpposite()));
+    }
+
+    private boolean usesOrderedProcessing() {
+        return currentJob != null
+                && currentJob.isProcessing()
+                && (usesDistributedProcessing() || currentJob.hasInteractions());
+    }
+
+    @Override
+    public void pulseForProcessing() {
+        if (level != null && !level.isClientSide()) {
+            emittingRedstone = true;
+            redstonePulseTicks = REDSTONE_PULSE_TICKS;
+            level.updateNeighborsAt(worldPosition, getBlockState().getBlock());
+            for (Direction direction : Direction.values()) {
+                level.updateNeighborsAt(worldPosition.relative(direction), getBlockState().getBlock());
+            }
+        }
+    }
+
+    @Override
+    public int processingPulseDuration() {
+        return REDSTONE_PULSE_TICKS;
+    }
+
+    @Override
+    public java.util.UUID processingOwner() {
+        return java.util.UUID.nameUUIDFromBytes(
+                ("srn:" + worldPosition.asLong()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @Override
@@ -295,6 +404,9 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         if (currentJob == null || !currentJob.isValid() || remainingCount <= 0) {
             return STATUS_IDLE;
         }
+        if (processingSequence.hasFailed()) {
+            return STATUS_PROCESSING_FAILED;
+        }
         if (waitingForResources) {
             return STATUS_WAITING_FOR_RESOURCES;
         }
@@ -310,6 +422,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     public record ReferencedPatternRecord(BlockPos sourcePos, ItemStack patternStack) {}
 
     private final Set<BlockPos> connectedPatternStorages = new HashSet<>();
+    private List<PatternStorageBlockEntity> reachablePatternStorages = List.of();
     private boolean craftingCablesDirty = true;
     private int cableCheckCooldown = 0;
 
@@ -334,38 +447,11 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         if (level == null) {
             return;
         }
-
-        Queue<BlockPos> queue = new ArrayDeque<>();
-        Set<BlockPos> visited = new HashSet<>();
-
-        for (Direction direction : Direction.values()) {
-            BlockPos neighborPos = worldPosition.relative(direction);
-            BlockState state = level.getBlockState(neighborPos);
-            if (state.getBlock() instanceof PatternStorageBlock) {
-                connectedPatternStorages.add(neighborPos);
-            } else if (state.getBlock() instanceof CraftingCableBlock) {
-                queue.add(neighborPos);
-                visited.add(neighborPos);
-            }
-        }
-
-        while (!queue.isEmpty() && visited.size() < MAX_CRAFTING_CABLE_NODES) {
-            BlockPos current = queue.poll();
-            for (Direction direction : Direction.values()) {
-                BlockPos next = current.relative(direction);
-                if (visited.contains(next) || next.equals(worldPosition)) {
-                    continue;
-                }
-
-                BlockState state = level.getBlockState(next);
-                if (state.getBlock() instanceof PatternStorageBlock) {
-                    connectedPatternStorages.add(next);
-                    visited.add(next);
-                } else if (state.getBlock() instanceof CraftingCableBlock) {
-                    visited.add(next);
-                    queue.add(next);
-                }
-            }
+        reachablePatternStorages =
+                io.github.c_like_900.simpleresourcenetwork.relay.CraftingRelayRoutes.referencedStorages(
+                        level, worldPosition);
+        for (var storage : reachablePatternStorages) {
+            connectedPatternStorages.add(storage.getBlockPos());
         }
     }
 
@@ -374,15 +460,17 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             return Collections.emptyList();
         }
         List<ReferencedPatternRecord> list = new ArrayList<>();
-        for (BlockPos storagePos : getConnectedPatternStorages()) {
-            if (level.isLoaded(storagePos)
-                    && level.getBlockEntity(storagePos) instanceof PatternStorageBlockEntity storage) {
+        getConnectedPatternStorages();
+        for (PatternStorageBlockEntity storage : reachablePatternStorages) {
+            if (storage.getLevel() != null
+                    && !storage.isRemoved()
+                    && storage.getLevel().isLoaded(storage.getBlockPos())) {
                 for (int i = 0; i < storage.getInventory().getSlots(); i++) {
                     ItemStack stack = storage.getInventory().getStackInSlot(i);
                     if (stack.is(ModItems.CRAFTING_PATTERN.get())) {
                         PatternData data = CraftingPatternItem.getPatternData(stack);
                         if (data.isValid()) {
-                            list.add(new ReferencedPatternRecord(storagePos, stack.copy()));
+                            list.add(new ReferencedPatternRecord(storage.getBlockPos(), stack.copy()));
                         }
                     }
                 }
@@ -394,6 +482,9 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     public boolean hasConnectedMachineFor(PatternData pattern) {
         if (level == null || pattern == null) {
             return false;
+        }
+        if (pattern.isProcessing() && (usesDistributedProcessing() || pattern.hasInteractions())) {
+            return !getProcessingEndpoints().isEmpty();
         }
         Direction facing = getBlockState().getValue(CrafterBlock.FACING);
         BlockPos targetPos = worldPosition.relative(facing);
@@ -413,17 +504,6 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     public List<PatternData> getReferencedPatterns() {
         List<PatternData> list = new ArrayList<>();
-        if (network != null) {
-            for (PatternStorageBlockEntity storage : network.getPatternStorages()) {
-                if (storage != null && !storage.isRemoved()) {
-                    for (PatternData pattern : storage.getValidPatterns()) {
-                        if (!list.contains(pattern)) {
-                            list.add(pattern);
-                        }
-                    }
-                }
-            }
-        }
         for (ReferencedPatternRecord referencedPattern : getReferencedPatternRecords()) {
             PatternData data = CraftingPatternItem.getPatternData(referencedPattern.patternStack());
             if (data.isValid() && !list.contains(data)) {
@@ -462,9 +542,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     private boolean hasAvailablePattern(PatternData pattern) {
         for (PatternData available : getAvailablePatterns()) {
-            if (available.isProcessing() == pattern.isProcessing()
-                    && ItemStack.listMatches(available.inputs(), pattern.inputs())
-                    && ItemStack.listMatches(available.outputs(), pattern.outputs())) {
+            if (available.sameRecipe(pattern)) {
                 return true;
             }
         }
@@ -505,6 +583,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.waitingForMachine = false;
         this.waitingForResources = false;
         this.memoryBuffer.clear();
+        this.resetProcessingSequence();
         this.partialOutputCount = 0;
 
         this.jobReserved = tryReserveUpfront();
@@ -569,19 +648,17 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         }
 
         // 2. Calculate needed inputs for 1 craft cycle
-        Map<String, ItemStack> sampleInputs = new LinkedHashMap<>();
-        Map<String, Integer> neededPerCycle = new LinkedHashMap<>();
+        Map<ItemResource, Integer> neededPerCycle = new LinkedHashMap<>();
         for (ItemStack input : currentJob.inputs()) {
             if (input != null && !input.isEmpty()) {
-                String key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(input.getItem()).toString();
-                sampleInputs.putIfAbsent(key, input.copyWithCount(1));
+                ItemResource key = ItemResource.of(input);
                 neededPerCycle.put(key, neededPerCycle.getOrDefault(key, 0) + input.getCount());
             }
         }
 
         // 3. Verify if network can provide at least enough for 1 cycle (including what's already in buffer)
-        for (Map.Entry<String, Integer> entry : neededPerCycle.entrySet()) {
-            ItemStack sample = sampleInputs.get(entry.getKey());
+        for (Map.Entry<ItemResource, Integer> entry : neededPerCycle.entrySet()) {
+            ItemStack sample = entry.getKey().toStack();
             int neededForOne = entry.getValue();
             int inBuf = countInBufferedMemory(sample);
             int deficitForOne = Math.max(0, neededForOne - inBuf);
@@ -596,14 +673,16 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
         // 4. Network has enough for at least 1 cycle. Fetch a batch (up to 16 cycles or remainingCount)
         this.waitingForResources = false;
-        int targetCycles = Math.min(remainingCount, MAX_RESERVED_CYCLES);
-        for (Map.Entry<String, Integer> entry : neededPerCycle.entrySet()) {
-            ItemStack sample = sampleInputs.get(entry.getKey());
+        int targetCycles = usesOrderedProcessing() ? 1 : Math.min(remainingCount, MAX_RESERVED_CYCLES);
+        int reservationBatches = 0;
+        for (Map.Entry<ItemResource, Integer> entry : neededPerCycle.entrySet()) {
+            ItemStack sample = entry.getKey().toStack();
             int neededTarget = entry.getValue() * targetCycles;
             int inBuf = countInBufferedMemory(sample);
             int toExtract = Math.max(0, neededTarget - inBuf);
 
-            while (toExtract > 0) {
+            while (toExtract > 0 && reservationBatches < MAX_RESERVATION_STACKS_PER_PASS) {
+                reservationBatches++;
                 int batch = Math.min(toExtract, sample.getMaxStackSize());
                 ItemStack extracted = network.extractItem(sample, batch, false);
                 if (extracted.isEmpty()) {
@@ -682,6 +761,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     }
 
     private void advanceQueue() {
+        resetProcessingSequence();
         clearItemsFromVanillaCrafter();
         returnMemoryBufferToNetwork();
         this.partialOutputCount = 0;
@@ -729,6 +809,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     }
 
     public void cancelCraft() {
+        resetProcessingSequence();
         clearItemsFromVanillaCrafter();
         returnMemoryBufferToNetwork();
         this.partialOutputCount = 0;
@@ -750,6 +831,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     public void cancelJob(int jobId) {
         jobQueue.removeIf(queuedCraft -> queuedCraft.jobId() == jobId);
         if (currentJobId == jobId) {
+            resetProcessingSequence();
             clearItemsFromVanillaCrafter();
             returnMemoryBufferToNetwork();
             this.jobReserved = false;
@@ -794,8 +876,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         if (bufferStack == null || bufferStack.isEmpty() || requiredInput == null || requiredInput.isEmpty()) {
             return false;
         }
-        return ItemStack.isSameItemSameComponents(bufferStack, requiredInput)
-                || (requiredInput.isComponentsPatchEmpty() && bufferStack.is(requiredInput.getItem()));
+        return ItemStack.isSameItemSameComponents(bufferStack, requiredInput);
     }
 
     private int countInBufferedMemory(ItemStack requiredInput) {
@@ -815,14 +896,15 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         if (currentJob == null || !currentJob.isValid()) {
             return false;
         }
-        Map<Item, Integer> neededPerCycle = new HashMap<>();
+        Map<ItemResource, Integer> neededPerCycle = new HashMap<>();
         for (ItemStack input : currentJob.inputs()) {
             if (input != null && !input.isEmpty()) {
-                neededPerCycle.put(input.getItem(), neededPerCycle.getOrDefault(input.getItem(), 0) + input.getCount());
+                ItemResource resource = ItemResource.of(input);
+                neededPerCycle.put(resource, neededPerCycle.getOrDefault(resource, 0) + input.getCount());
             }
         }
-        for (Map.Entry<Item, Integer> entry : neededPerCycle.entrySet()) {
-            ItemStack sample = new ItemStack(entry.getKey());
+        for (Map.Entry<ItemResource, Integer> entry : neededPerCycle.entrySet()) {
+            ItemStack sample = entry.getKey().toStack();
             if (countInBufferedMemory(sample) < entry.getValue()) {
                 return false;
             }
@@ -1291,7 +1373,8 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
                     tryInsertIntoMachine(targetPos, facing, ingredient, false);
                     takeFromBufferedMemory(ingredient, ingredient.getCount());
                     if (lastSentInput.isEmpty()) {
-                        lastSentInput = ingredient.copy();
+                        lastSentInput =
+                                ingredient.copyWithCount(Math.min(ingredient.getCount(), ingredient.getMaxStackSize()));
                     }
                 }
             }
@@ -1299,6 +1382,188 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         }
 
         return batchesPushed > 0;
+    }
+
+    private void resetProcessingSequence() {
+        processingSequence.reset();
+        earlyProcessingOutput = 0;
+    }
+
+    private void tickOrderedProcessing() {
+        if (currentJob == null || !(level instanceof ServerLevel)) {
+            return;
+        }
+        int jobId = currentJobId;
+        PatternData pattern = currentJob;
+        List<ProcessingEndpoint> endpoints = getProcessingEndpoints();
+        if (processingSequence.awaitingOutput()) {
+            collectOrderedOutputs(endpoints, pattern);
+            waitingForOutput = processingSequence.awaitingOutput();
+            return;
+        }
+        if (processingSequence.hasFailed()) {
+            waitingForMachine = true;
+            return;
+        }
+        if (!processingSequence.isActive() && !hasBufferedIngredientsForOneCycle() && !tryReserveUpfront()) {
+            waitingForResources = true;
+            return;
+        }
+        boolean moved;
+        executingProcessingInteraction = true;
+        try {
+            moved =
+                    processingSequence.advance(
+                            pattern,
+                            endpoints,
+                            getTransferRate(),
+                            new ProcessingSequence.Buffer() {
+                                @Override
+                                public ItemStack take(ItemStack sample, int amount) {
+                                    return takeFromBufferedMemory(sample, amount);
+                                }
+
+                                @Override
+                                public void restore(ItemStack stack) {
+                                    if (!stack.isEmpty()) {
+                                        int remaining = stack.getCount();
+                                        int limit = Math.max(1, Math.min(64, stack.getMaxStackSize()));
+                                        while (remaining > 0) {
+                                            int amount = Math.min(remaining, limit);
+                                            memoryBuffer.add(stack.copyWithCount(amount));
+                                            remaining -= amount;
+                                        }
+                                    }
+                                }
+                            });
+        } finally {
+            executingProcessingInteraction = false;
+        }
+        if (currentJob == pattern && processingSequence.awaitingOutput()) {
+            // useOn recipes may leave their product in the fake player's hand (for example an empty bucket).
+            for (ItemStack returned : List.copyOf(memoryBuffer)) {
+                if (currentJob != pattern || !processingSequence.awaitingOutput()) {
+                    break;
+                }
+                if (expectedProcessingOutput(pattern, returned)) {
+                    ItemStack output = takeFromBufferedMemory(returned, returned.getCount());
+                    if (!output.isEmpty()) {
+                        receiveCraftedOutput(output);
+                    }
+                }
+            }
+        }
+        // A machine may return output inside its click callback. Advance only after all returned tools are restored.
+        if (currentJob == pattern && earlyProcessingOutput > 0 && processingSequence.awaitingOutput()) {
+            int received = earlyProcessingOutput;
+            earlyProcessingOutput = 0;
+            recordCraftedCycles(processingSequence.receive(received));
+        }
+        if (currentJob != pattern || !processingSequence.isActive() || processingSequence.awaitingOutput()) {
+            earlyProcessingOutput = 0;
+        }
+        if (currentJobId == jobId && currentJob == pattern) {
+            waitingForResources = false;
+            waitingForMachine = !moved && !processingSequence.awaitingOutput();
+            waitingForOutput = processingSequence.awaitingOutput();
+            setChanged();
+        }
+    }
+
+    private boolean expectedProcessingOutput(PatternData pattern, ItemStack stack) {
+        return pattern.outputs().stream().anyMatch(output -> ItemStack.isSameItemSameComponents(output, stack));
+    }
+
+    private void collectOrderedOutputs(List<ProcessingEndpoint> endpoints, PatternData pattern) {
+        int quota = Math.max(1, getTransferRate());
+        Set<ResourceHandler<ItemResource>> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (ProcessingEndpoint endpoint : endpoints) {
+            if (currentJob != pattern || quota <= 0 || !processingSequence.awaitingOutput()) {
+                break;
+            }
+            if (!endpoint.level().isLoaded(endpoint.targetPos())) {
+                continue;
+            }
+            try {
+                var handler = ProcessingInteractions.inventory(endpoint);
+                if (handler != null && seen.add(handler)) {
+                    for (int slot = 0;
+                            slot < handler.size()
+                                    && quota > 0
+                                    && currentJob == pattern
+                                    && processingSequence.awaitingOutput();
+                            slot++) {
+                        ItemResource resource = handler.getResource(slot);
+                        if (resource.isEmpty() || !expectedProcessingOutput(pattern, resource.toStack())) {
+                            continue;
+                        }
+                        int extracted = 0;
+                        boolean committing = false;
+                        boolean callbackFailed = false;
+                        int limit =
+                                ItemStack.isSameItemSameComponents(resource.toStack(), pattern.output())
+                                        ? Math.min(quota, processingSequence.remainingPrimaryOutput())
+                                        : quota;
+                        try (Transaction transaction = Transaction.openRoot()) {
+                            extracted = handler.extract(slot, resource, limit, transaction);
+                            if (extracted < 0 || extracted > limit) {
+                                throw new IllegalStateException("Invalid processing output extraction");
+                            }
+                            if (extracted > 0) {
+                                committing = true;
+                                transaction.commit();
+                            }
+                        } catch (RuntimeException failedDestination) {
+                            if (!committing) {
+                                throw failedDestination;
+                            }
+                            callbackFailed = true;
+                        }
+                        if (extracted > 0) {
+                            quota -= extracted;
+                            receiveCraftedOutput(resource.toStack(extracted));
+                        }
+                        if (callbackFailed && currentJob == pattern) {
+                            processingSequence.halt();
+                            waitingForMachine = true;
+                            setChanged();
+                            break;
+                        }
+                    }
+                }
+                if (currentJob == pattern && processingSequence.awaitingOutput() && quota > 0) {
+                    AABB area = new AABB(endpoint.targetPos()).inflate(1.25);
+                    for (ItemEntity item :
+                            endpoint.level()
+                                    .getEntitiesOfClass(
+                                            ItemEntity.class,
+                                            area,
+                                            entity ->
+                                                    entity.isAlive()
+                                                            && expectedProcessingOutput(pattern, entity.getItem()))) {
+                        if (quota <= 0 || currentJob != pattern || !processingSequence.awaitingOutput()) {
+                            break;
+                        }
+                        ItemStack stack = item.getItem().copy();
+                        int limit =
+                                ItemStack.isSameItemSameComponents(stack, pattern.output())
+                                        ? Math.min(quota, processingSequence.remainingPrimaryOutput())
+                                        : quota;
+                        int amount = Math.min(limit, stack.getCount());
+                        ItemStack extracted = stack.split(amount);
+                        if (stack.isEmpty()) {
+                            item.discard();
+                        } else {
+                            item.setItem(stack);
+                        }
+                        quota -= amount;
+                        receiveCraftedOutput(extracted);
+                    }
+                }
+            } catch (RuntimeException unavailableMachine) {
+                waitingForMachine = true;
+            }
+        }
     }
 
     /**
@@ -1428,6 +1693,14 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     public void serverTick() {
         if (level == null || level.isClientSide()) {
             return;
+        }
+
+        List<ReturnedCredit> committed = List.copyOf(returnedCredits);
+        returnedCredits.clear();
+        for (ReturnedCredit receipt : committed) {
+            if (receipt.jobId() == currentJobId) {
+                creditReturnedOutput(receipt.stack());
+            }
         }
 
         // Drain any overflow items in return slots into network storage
@@ -1577,6 +1850,11 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             if (progress >= getSpeedDelay()) {
                 progress = 0;
 
+                if (usesOrderedProcessing()) {
+                    tickOrderedProcessing();
+                    return;
+                }
+
                 // 1. Actively extract any finished products from the machine
                 tryExtractFromMachine(targetPos, facing);
 
@@ -1626,6 +1904,74 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         }
     }
 
+    private void recordCraftedCycles(int acceptedOutput) {
+        if (currentJob == null || acceptedOutput <= 0) {
+            return;
+        }
+        int outputCount = Math.max(1, currentJob.output().getCount());
+        partialOutputCount += acceptedOutput;
+        int cyclesFinished = partialOutputCount / outputCount;
+        partialOutputCount %= outputCount;
+
+        if (cyclesFinished > 0) {
+            remainingCount = Math.max(0, remainingCount - cyclesFinished);
+        }
+
+        if (remainingCount <= 0) {
+            waitingForOutput = false;
+            waitingForMachine = false;
+            partialOutputCount = 0;
+            returnMemoryBufferToNetwork();
+            advanceQueue();
+        } else {
+            if (currentJob.isProcessing()) {
+                if (memoryBuffer.isEmpty()) {
+                    waitingForOutput = true;
+                    waitingForMachine = false;
+                } else {
+                    waitingForOutput = false;
+                    waitingForMachine = false;
+                }
+            } else {
+                waitingForOutput = false;
+                waitingForMachine = false;
+            }
+        }
+    }
+
+    private void queueReturnedCredit(ItemStack stack) {
+        if (currentJob == null || (usesOrderedProcessing() && !processingSequence.isActive())) {
+            return;
+        }
+        int remaining = stack.getCount();
+        while (remaining > 0) {
+            int amount = Math.min(64, remaining);
+            returnedCredits.add(new ReturnedCredit(currentJobId, stack.copyWithCount(amount)));
+            remaining -= amount;
+        }
+    }
+
+    private void creditReturnedOutput(ItemStack stack) {
+        if (currentJob != null
+                && currentJob.isValid()
+                && (ItemStack.isSameItemSameComponents(stack, currentJob.output())
+                        || (!usesOrderedProcessing()
+                                && currentJob.output().isComponentsPatchEmpty()
+                                && stack.is(currentJob.output().getItem())))) {
+            if (usesOrderedProcessing()) {
+                if (executingProcessingInteraction
+                        || (processingSequence.isActive() && !processingSequence.awaitingOutput())) {
+                    earlyProcessingOutput =
+                            Math.min(currentJob.output().getCount(), earlyProcessingOutput + stack.getCount());
+                } else {
+                    recordCraftedCycles(processingSequence.receive(stack.getCount()));
+                }
+            } else {
+                recordCraftedCycles(stack.getCount());
+            }
+        }
+    }
+
     /**
      * Called when crafted output returns into this Pattern Provider. Routes items into network storage, and decrements
      * remainingCount for active jobs.
@@ -1635,41 +1981,7 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             return ItemStack.EMPTY;
         }
 
-        // If this matches the expected output of the active craft job, count the finished cycles:
-        if (currentJob != null
-                && currentJob.isValid()
-                && (ItemStack.isSameItemSameComponents(stack, currentJob.output())
-                        || (currentJob.output().isComponentsPatchEmpty() && stack.is(currentJob.output().getItem())))) {
-            int outputCount = Math.max(1, currentJob.output().getCount());
-            partialOutputCount += stack.getCount();
-            int cyclesFinished = partialOutputCount / outputCount;
-            partialOutputCount %= outputCount;
-
-            if (cyclesFinished > 0) {
-                remainingCount = Math.max(0, remainingCount - cyclesFinished);
-            }
-
-            if (remainingCount <= 0) {
-                waitingForOutput = false;
-                waitingForMachine = false;
-                partialOutputCount = 0;
-                returnMemoryBufferToNetwork();
-                advanceQueue();
-            } else {
-                if (currentJob.isProcessing()) {
-                    if (memoryBuffer.isEmpty()) {
-                        waitingForOutput = true;
-                        waitingForMachine = false;
-                    } else {
-                        waitingForOutput = false;
-                        waitingForMachine = false;
-                    }
-                } else {
-                    waitingForOutput = false;
-                    waitingForMachine = false;
-                }
-            }
-        }
+        creditReturnedOutput(stack);
 
         // Always store received items into network storage
         ItemStack remainder = stack.copy();
@@ -1747,15 +2059,30 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
 
     @Override
     public void setItem(int slot, ItemStack stack) {
-        if (slot >= 0 && slot < returnInventory.getSlots()) {
-            if (!stack.isEmpty()) {
-                ItemStack remainder = receiveCraftedOutput(stack);
-                returnInventory.setStackInSlot(slot, remainder);
-            } else {
-                returnInventory.setStackInSlot(slot, ItemStack.EMPTY);
-            }
-            setChanged();
+        if (slot < 0 || slot >= returnInventory.getSlots()) {
+            return;
         }
+        ItemStack previous = getItem(slot).copy();
+        setItem(slot, stack, true);
+        int oldCount = ItemStack.isSameItemSameComponents(previous, stack) ? previous.getCount() : 0;
+        if (stack.getCount() > oldCount) {
+            queueReturnedCredit(stack.copyWithCount(stack.getCount() - oldCount));
+        }
+        setChanged();
+    }
+
+    @Override
+    public void setItem(int slot, ItemStack stack, boolean insideTransaction) {
+        if (!insideTransaction) {
+            setItem(slot, stack);
+        } else if (slot >= 0 && slot < returnInventory.getSlots()) {
+            returnInventory.setStackInSlot(slot, stack);
+        }
+    }
+
+    @Override
+    public void onTransfer(int slot, int amountChange, TransactionContext transaction) {
+        returnTransfers.record(slot, amountChange, transaction);
     }
 
     @Override
@@ -1783,6 +2110,8 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
+        processingSequence.save(output);
+        output.putInt("ProcessingPulseTicks", redstonePulseTicks);
         for (int i = 0; i < patternInventory.getSlots(); i++) {
             ItemStack stack = patternInventory.getStackInSlot(i);
             if (!stack.isEmpty()) {
@@ -1798,8 +2127,15 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         if (!lastSentInput.isEmpty()) {
             output.store("LastSentInput", ItemStack.CODEC, lastSentInput);
         }
+        output.putInt("ReturnedCreditCount", returnedCredits.size());
+        for (int i = 0; i < returnedCredits.size(); i++) {
+            output.putInt("ReturnedCreditJob_" + i, returnedCredits.get(i).jobId());
+            output.store("ReturnedCredit_" + i, ItemStack.CODEC, returnedCredits.get(i).stack());
+        }
         output.putInt("RemainingCount", remainingCount);
         output.putInt("TotalCount", totalCount);
+        output.putInt("PartialOutputCount", partialOutputCount);
+        output.putInt("EarlyProcessingOutput", earlyProcessingOutput);
         output.putInt("Progress", progress);
         output.putBoolean("ItemsLoadedInCrafter", itemsLoadedInCrafter);
         output.putBoolean("WaitingForOutput", waitingForOutput);
@@ -1830,6 +2166,8 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
+        this.redstonePulseTicks = Math.clamp(input.getIntOr("ProcessingPulseTicks", 0), 0, REDSTONE_PULSE_TICKS);
+        this.emittingRedstone = redstonePulseTicks > 0;
         for (int i = 0; i < patternInventory.getSlots(); i++) {
             patternInventory.setStackInSlot(i, input.read("Pattern_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY));
         }
@@ -1837,6 +2175,14 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
             returnInventory.setStackInSlot(i, input.read("Return_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY));
         }
         this.lastSentInput = input.read("LastSentInput", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+        returnedCredits.clear();
+        int receipts = Math.clamp(input.getIntOr("ReturnedCreditCount", 0), 0, 4096);
+        for (int i = 0; i < receipts; i++) {
+            ItemStack stack = input.read("ReturnedCredit_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
+            if (!stack.isEmpty()) {
+                returnedCredits.add(new ReturnedCredit(input.getIntOr("ReturnedCreditJob_" + i, -1), stack));
+            }
+        }
         this.remainingCount = input.getIntOr("RemainingCount", 0);
         this.totalCount = input.getIntOr("TotalCount", this.remainingCount);
         this.progress = input.getIntOr("Progress", 0);
@@ -1847,6 +2193,21 @@ public class CrafterBlockEntity extends BlockEntity implements INetworkNode, Men
         this.jobReserved = input.getBooleanOr("JobReserved", false);
         this.currentJobId = input.getIntOr("CurrentJobId", 0);
         this.currentJob = input.read("CurrentJob", PatternData.CODEC).orElse(null);
+        this.partialOutputCount =
+                currentJob == null
+                        ? 0
+                        : Math.clamp(
+                                input.getIntOr("PartialOutputCount", 0),
+                                0,
+                                Math.max(0, currentJob.output().getCount() - 1));
+        processingSequence.load(input);
+        this.earlyProcessingOutput =
+                currentJob == null
+                        ? 0
+                        : Math.clamp(input.getIntOr("EarlyProcessingOutput", 0), 0, currentJob.output().getCount());
+        if (currentJob == null || !currentJob.isProcessing()) {
+            resetProcessingSequence();
+        }
 
         this.memoryBuffer.clear();
         int bufferSize = input.getIntOr("MemoryBufferSize", 0);

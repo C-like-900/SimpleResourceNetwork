@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.network;
 
 import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
+import io.github.c_like_900.simpleresourcenetwork.block.PatternStorageBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
@@ -83,15 +84,13 @@ public class NetworkGraph {
                     for (Direction direction : Direction.values()) {
                         BlockPos neighborPos = currentLocation.pos().relative(direction);
                         NodeLocation neighborLocation = new NodeLocation(currentLocation.dimension(), neighborPos);
-                        if (visited.contains(neighborLocation)) {
+                        if (!currentLevel.isLoaded(neighborPos) || visited.contains(neighborLocation)) {
                             continue;
                         }
 
                         BlockState neighborState = currentLevel.getBlockState(neighborPos);
                         if (neighborState.getBlock() instanceof CraftingCableBlock) {
-                            if (isCraftingCable
-                                    || currentEntity instanceof CrafterBlockEntity
-                                    || currentEntity instanceof PatternStorageBlockEntity) {
+                            if (isCraftingCable || connectsCraftingCable(currentEntity, direction)) {
                                 visited.add(neighborLocation);
                                 queue.add(neighborLocation);
                             }
@@ -100,13 +99,10 @@ public class NetworkGraph {
 
                         BlockEntity blockEntity = currentLevel.getBlockEntity(neighborPos);
                         if (isCraftingCable) {
-                            if (blockEntity instanceof CrafterBlockEntity crafterNode) {
+                            if (blockEntity instanceof INetworkNode node
+                                    && connectsCraftingCable(blockEntity, direction.getOpposite())) {
                                 visited.add(neighborLocation);
-                                network.addNode(crafterNode);
-                                queue.add(neighborLocation);
-                            } else if (blockEntity instanceof PatternStorageBlockEntity storageNode) {
-                                visited.add(neighborLocation);
-                                network.addNode(storageNode);
+                                network.addNode(node);
                                 queue.add(neighborLocation);
                             }
                         } else if (blockEntity instanceof INetworkNode neighborNode) {
@@ -127,7 +123,8 @@ public class NetworkGraph {
                 }
 
                 // 2. Traverse wireless / dimensional links
-                if (currentEntity instanceof WirelessTransceiverBlockEntity transceiver) {
+                if (currentEntity instanceof WirelessTransceiverBlockEntity transceiver
+                        && transceiver.getRelayChannel() != RelayChannel.ENTANGLED) {
                     int range =
                             rootEntity instanceof ControllerBlockEntity root
                                     ? root.getWirelessRange()
@@ -201,15 +198,13 @@ public class NetworkGraph {
                 for (Direction direction : Direction.values()) {
                     BlockPos neighbor = currentLocation.pos().relative(direction);
                     NodeLocation neighborLocation = new NodeLocation(currentLocation.dimension(), neighbor);
-                    if (visited.contains(neighborLocation)) {
+                    if (!currentLevel.isLoaded(neighbor) || visited.contains(neighborLocation)) {
                         continue;
                     }
 
                     BlockState neighborState = currentLevel.getBlockState(neighbor);
                     if (neighborState.getBlock() instanceof CraftingCableBlock) {
-                        if (isCraftingCable
-                                || blockEntity instanceof CrafterBlockEntity
-                                || blockEntity instanceof PatternStorageBlockEntity) {
+                        if (isCraftingCable || connectsCraftingCable(blockEntity, direction)) {
                             visited.add(neighborLocation);
                             queue.add(neighborLocation);
                         }
@@ -218,8 +213,8 @@ public class NetworkGraph {
 
                     BlockEntity neighborEntity = currentLevel.getBlockEntity(neighbor);
                     if (isCraftingCable) {
-                        if (neighborEntity instanceof CrafterBlockEntity
-                                || neighborEntity instanceof PatternStorageBlockEntity) {
+                        if (neighborEntity instanceof INetworkNode
+                                && connectsCraftingCable(neighborEntity, direction.getOpposite())) {
                             visited.add(neighborLocation);
                             queue.add(neighborLocation);
                         }
@@ -233,7 +228,8 @@ public class NetworkGraph {
                 }
 
                 // 2. Traverse wireless links
-                if (blockEntity instanceof WirelessTransceiverBlockEntity transceiver) {
+                if (blockEntity instanceof WirelessTransceiverBlockEntity transceiver
+                        && transceiver.getRelayChannel() != RelayChannel.ENTANGLED) {
                     for (WirelessTarget target : transceiver.resolveTargets(server)) {
                         if (target != null && target.level().isLoaded(target.pos())) {
                             NodeLocation targetLocation = new NodeLocation(target.level().dimension(), target.pos());
@@ -256,6 +252,10 @@ public class NetworkGraph {
         if (first == null) {
             return false;
         }
+        if (isCraftingRelay(first) || isCraftingRelay(second)) {
+            return (isCraftingRelay(first) && craftingRelayEndpoint(second, direction.getOpposite()))
+                    || (isCraftingRelay(second) && craftingRelayEndpoint(first, direction));
+        }
         if (first.canConnectOnSide(direction) && second.canConnectOnSide(direction.getOpposite())) {
             return true;
         }
@@ -263,6 +263,26 @@ public class NetworkGraph {
         // Only native endpoints conduct this bridge; a vanilla inventory never carries a network.
         return (isFrontEndpoint(first, second, direction) && second.canConnectOnSide(direction.getOpposite()))
                 || (isFrontEndpoint(second, first, direction.getOpposite()) && first.canConnectOnSide(direction));
+    }
+
+    private static boolean isCraftingRelay(INetworkNode node) {
+        return node instanceof WirelessTransceiverBlockEntity relay && relay.getRelayChannel() == RelayChannel.CRAFTING;
+    }
+
+    private static boolean craftingRelayEndpoint(INetworkNode node, Direction outputSide) {
+        return isCraftingRelay(node)
+                || (node instanceof BlockEntity entity && connectsCraftingCable(entity, outputSide));
+    }
+
+    /** A vault has exactly one orange output; unrelated INetworkNode blocks never conduct orange data. */
+    private static boolean connectsCraftingCable(BlockEntity entity, Direction side) {
+        if (entity instanceof PatternStorageBlockEntity) {
+            return entity.getBlockState().getValue(PatternStorageBlock.FACING) == side;
+        }
+        if (entity instanceof WirelessTransceiverBlockEntity relay) {
+            return relay.getRelayChannel() == RelayChannel.CRAFTING;
+        }
+        return entity instanceof CrafterBlockEntity && !(entity instanceof RelayChannelSource);
     }
 
     private static boolean isFrontEndpoint(INetworkNode bus, INetworkNode endpoint, Direction direction) {

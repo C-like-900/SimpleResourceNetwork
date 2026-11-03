@@ -167,8 +167,8 @@ public class NetworkLinkerItem extends Item {
                 // If already linked together -> TOGGLE DISCONNECT
                 if (firstTransceiver.hasTarget(level.dimension(), pos)
                         || transceiver.hasTarget(firstDimKey, firstPos)) {
-                    firstTransceiver.unlinkAll();
-                    transceiver.unlinkAll();
+                    firstTransceiver.removeConnection(level.dimension(), pos);
+                    transceiver.removeConnection(firstDimKey, firstPos);
                     stack.remove(ModDataComponents.NETWORK_LINK.get());
                     player.sendOverlayMessage(
                             Component.literal("Связь между ретрансляторами разорвана!")
@@ -227,9 +227,25 @@ public class NetworkLinkerItem extends Item {
                     return InteractionResult.SUCCESS;
                 }
 
-                // Link both ends!
-                firstTransceiver.addConnection(level.dimension(), pos);
-                transceiver.addConnection(firstDimKey, firstPos);
+                // Reject without changing either endpoint. A new receiver may inherit a pattern channel.
+                if (!firstTransceiver.canAddConnection() || !transceiver.canAddConnection()) {
+                    player.sendOverlayMessage(
+                            Component.literal("Нет свободных связей. Развивайте оба ретранслятора: 1 / 2 / 4 / 8.")
+                                    .withStyle(ChatFormatting.RED));
+                    return InteractionResult.SUCCESS;
+                }
+                if (!WirelessTransceiverBlockEntity.channelsCompatible(firstTransceiver, transceiver)) {
+                    player.sendOverlayMessage(
+                            Component.literal(
+                                            "Каналы ретрансляторов различаются: ресурсы / оранжевые / зелёные шаблоны.")
+                                    .withStyle(ChatFormatting.RED));
+                    return InteractionResult.SUCCESS;
+                }
+                if (!WirelessTransceiverBlockEntity.linkBidirectional(firstTransceiver, transceiver)) {
+                    player.sendOverlayMessage(
+                            Component.literal("Связь изменилась. Попробуйте снова.").withStyle(ChatFormatting.RED));
+                    return InteractionResult.SUCCESS;
+                }
 
                 // Clear tool
                 stack.remove(ModDataComponents.NETWORK_LINK.get());
@@ -312,7 +328,9 @@ public class NetworkLinkerItem extends Item {
             tooltipAdder.accept(
                     Component.literal("• Повторный клик связки разрывает соединение")
                             .withStyle(ChatFormatting.DARK_GRAY));
-            tooltipAdder.accept(Component.literal("• 1 связь на ретранслятор").withStyle(ChatFormatting.GOLD));
+            tooltipAdder.accept(
+                    Component.literal("• Связей на блок: 1 → 2 → 4 → 8 (развитие по ПКМ)")
+                            .withStyle(ChatFormatting.GOLD));
             tooltipAdder.accept(
                     Component.literal("• Радиус линии: от 16 блоков, развивается в контроллере")
                             .withStyle(ChatFormatting.DARK_AQUA));

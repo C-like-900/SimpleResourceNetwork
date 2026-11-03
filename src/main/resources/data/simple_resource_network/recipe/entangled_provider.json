@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ILI",
+    "RBR"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "L": "minecraft:lime_dye",
+    "R": "minecraft:redstone",
+    "B": "simple_resource_network:crafting_cable"
+  },
+  "result": {
+    "id": "simple_resource_network:entangled_provider",
+    "count": 1
+  }
+}

@@ -6,6 +6,7 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternStep;
 import io.github.c_like_900.simpleresourcenetwork.menu.PatternTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
@@ -48,6 +49,7 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
 
     private ResourceNetwork network;
     private final ItemStack[] ghostGrid = new ItemStack[GHOST_INPUT_SLOTS];
+    private final PatternStep[] ghostSteps = new PatternStep[GHOST_INPUT_SLOTS];
     private ItemStack inputPattern = ItemStack.EMPTY;
     private ItemStack outputPattern = ItemStack.EMPTY;
     private final ItemStack[] outputPreviews = new ItemStack[OUTPUT_PREVIEW_SLOTS];
@@ -56,6 +58,7 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
     public PatternTerminalBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.PATTERN_TERMINAL.get(), pos, state);
         Arrays.fill(ghostGrid, ItemStack.EMPTY);
+        Arrays.fill(ghostSteps, PatternStep.DEFAULT);
         Arrays.fill(outputPreviews, ItemStack.EMPTY);
     }
 
@@ -98,6 +101,12 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
     public void setProcessingMode(boolean processingMode) {
         this.processingMode = processingMode;
         if (!processingMode) {
+            for (int i = 0; i < ghostGrid.length; i++) {
+                if (!ghostGrid[i].isEmpty()) {
+                    ghostGrid[i] = ghostGrid[i].copyWithCount(1);
+                }
+            }
+            Arrays.fill(ghostSteps, PatternStep.DEFAULT);
             Arrays.fill(outputPreviews, ItemStack.EMPTY);
             updateOutputPreview();
         }
@@ -114,10 +123,27 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
     public void setGhostSlot(int slot, ItemStack stack) {
         if (slot >= 0 && slot < GHOST_INPUT_SLOTS) {
             ghostGrid[slot] =
-                    stack.isEmpty() ? ItemStack.EMPTY : (processingMode ? stack.copy() : stack.copyWithCount(1));
+                    stack.isEmpty()
+                            ? ItemStack.EMPTY
+                            : stack.copyWithCount(
+                                    processingMode ? Math.clamp(stack.getCount(), 1, PatternData.MAX_AMOUNT) : 1);
+            if (stack.isEmpty()) {
+                ghostSteps[slot] = PatternStep.DEFAULT;
+            }
             if (!processingMode) {
                 updateOutputPreview();
             }
+            setChanged();
+        }
+    }
+
+    public PatternStep getGhostStep(int slot) {
+        return slot >= 0 && slot < GHOST_INPUT_SLOTS ? ghostSteps[slot] : PatternStep.DEFAULT;
+    }
+
+    public void setGhostStep(int slot, PatternStep step) {
+        if (slot >= 0 && slot < GHOST_INPUT_SLOTS) {
+            ghostSteps[slot] = processingMode && !ghostGrid[slot].isEmpty() ? step : PatternStep.DEFAULT;
             setChanged();
         }
     }
@@ -134,10 +160,12 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
             if (data.isValid()) {
                 this.processingMode = data.isProcessing();
                 Arrays.fill(ghostGrid, ItemStack.EMPTY);
+                Arrays.fill(ghostSteps, PatternStep.DEFAULT);
                 Arrays.fill(outputPreviews, ItemStack.EMPTY);
                 List<ItemStack> patternInputs = data.inputs();
                 for (int i = 0; i < Math.min(GHOST_INPUT_SLOTS, patternInputs.size()); i++) {
-                    ghostGrid[i] = patternInputs.get(i).copy();
+                    ghostGrid[i] = processingMode ? patternInputs.get(i).copy() : patternInputs.get(i).copyWithCount(1);
+                    ghostSteps[i] = data.step(i);
                 }
                 List<ItemStack> patternOutputs = data.outputs();
                 if (processingMode) {
@@ -240,7 +268,9 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         if (nonNullOutputs.isEmpty()) {
             return false;
         }
-        if (inputPattern.isEmpty() || !inputPattern.is(ModItems.BLANK_PATTERN.get())) {
+        if (inputPattern.isEmpty()
+                || (!inputPattern.is(ModItems.BLANK_PATTERN.get())
+                        && !inputPattern.is(ModItems.CRAFTING_PATTERN.get()))) {
             return false;
         }
         if (!outputPattern.isEmpty()) {
@@ -263,21 +293,24 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
 
         ItemStack encoded = new ItemStack(ModItems.CRAFTING_PATTERN.get());
         List<ItemStack> copiedInputs = new ArrayList<>();
+        List<PatternStep> copiedSteps = new ArrayList<>();
         if (processingMode) {
             for (int i = 0; i < 81; i++) {
                 ItemStack ingredient = ghostGrid[i];
                 if (!ingredient.isEmpty()) {
                     copiedInputs.add(ingredient.copy());
+                    copiedSteps.add(ghostSteps[i]);
                 }
             }
         } else {
             for (int i = 0; i < CRAFTING_GRID_SLOTS; i++) {
                 ItemStack ingredient = ghostGrid[i];
-                copiedInputs.add(ingredient.isEmpty() ? ItemStack.EMPTY : ingredient.copy());
+                copiedInputs.add(ingredient.isEmpty() ? ItemStack.EMPTY : ingredient.copyWithCount(1));
             }
         }
 
-        CraftingPatternItem.setPatternData(encoded, new PatternData(copiedInputs, nonNullOutputs, processingMode));
+        CraftingPatternItem.setPatternData(
+                encoded, new PatternData(copiedInputs, nonNullOutputs, processingMode, copiedSteps));
         outputPattern = encoded;
 
         if (level != null) {
@@ -290,6 +323,7 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
 
     public void clearGrid() {
         Arrays.fill(ghostGrid, ItemStack.EMPTY);
+        Arrays.fill(ghostSteps, PatternStep.DEFAULT);
         Arrays.fill(outputPreviews, ItemStack.EMPTY);
         if (level != null) {
             level.playSound(
@@ -304,7 +338,10 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         output.store("ProcessingMode", Codec.BOOL, processingMode);
         for (int i = 0; i < 81; i++) {
             if (!ghostGrid[i].isEmpty()) {
-                output.store("Ghost_" + i, ItemStack.CODEC, ghostGrid[i]);
+                output.store("Ghost_" + i, PatternData.GHOST_STACK_CODEC, ghostGrid[i]);
+                if (!ghostSteps[i].equals(PatternStep.DEFAULT)) {
+                    output.store("Step_" + i, PatternStep.CODEC, ghostSteps[i]);
+                }
             }
         }
         if (!inputPattern.isEmpty()) {
@@ -316,7 +353,7 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         if (processingMode) {
             for (int i = 0; i < 27; i++) {
                 if (!outputPreviews[i].isEmpty()) {
-                    output.store("OutputPreview_" + i, ItemStack.CODEC, outputPreviews[i]);
+                    output.store("OutputPreview_" + i, PatternData.GHOST_STACK_CODEC, outputPreviews[i]);
                 }
             }
         }
@@ -327,14 +364,22 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         super.loadAdditional(input);
         processingMode = input.read("ProcessingMode", Codec.BOOL).orElse(false);
         for (int i = 0; i < 81; i++) {
-            ghostGrid[i] = input.read("Ghost_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
+            ghostGrid[i] = input.read("Ghost_" + i, PatternData.GHOST_STACK_CODEC).orElse(ItemStack.EMPTY);
+            if (!processingMode && !ghostGrid[i].isEmpty()) {
+                ghostGrid[i] = ghostGrid[i].copyWithCount(1);
+            }
+            ghostSteps[i] =
+                    processingMode && !ghostGrid[i].isEmpty()
+                            ? input.read("Step_" + i, PatternStep.CODEC).orElse(PatternStep.DEFAULT)
+                            : PatternStep.DEFAULT;
         }
         inputPattern = input.read("InputPattern", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         outputPattern = input.read("OutputPattern", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         Arrays.fill(outputPreviews, ItemStack.EMPTY);
         if (processingMode) {
             for (int i = 0; i < 27; i++) {
-                outputPreviews[i] = input.read("OutputPreview_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
+                outputPreviews[i] =
+                        input.read("OutputPreview_" + i, PatternData.GHOST_STACK_CODEC).orElse(ItemStack.EMPTY);
             }
             if (outputPreviews[0].isEmpty()) {
                 outputPreviews[0] = input.read("OutputPreview", ItemStack.CODEC).orElse(ItemStack.EMPTY);

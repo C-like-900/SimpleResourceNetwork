@@ -3,7 +3,9 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternStep;
 import io.github.c_like_900.simpleresourcenetwork.menu.*;
+import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternStepScreen;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Tooltip;
@@ -11,6 +13,9 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.*;
 
@@ -48,6 +53,7 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
     private DarkButton craftModeButton;
     private DarkButton processingModeButton;
     private DarkButton encodeButton;
+    private boolean ghostMousePressed;
 
     public PatternTerminalScreen(PatternTerminalMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, PatternTerminalLayout.WIDTH, PatternTerminalLayout.HEIGHT);
@@ -163,7 +169,8 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
     }
 
     private boolean canWrite() {
-        return menu.slots.get(BLANK_PATTERN_SLOT).getItem().is(ModItems.BLANK_PATTERN.get())
+        ItemStack card = menu.slots.get(BLANK_PATTERN_SLOT).getItem();
+        return (card.is(ModItems.BLANK_PATTERN.get()) || card.is(ModItems.CRAFTING_PATTERN.get()))
                 && !menu.slots.get(ENCODED_PATTERN_SLOT).hasItem()
                 && hasInput()
                 && hasResult();
@@ -176,7 +183,8 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
         if (!menu.slots.get(BLANK_PATTERN_SLOT).hasItem()) {
             return "Нужна карточка";
         }
-        if (!menu.slots.get(BLANK_PATTERN_SLOT).getItem().is(ModItems.BLANK_PATTERN.get())) {
+        if (!menu.slots.get(BLANK_PATTERN_SLOT).getItem().is(ModItems.BLANK_PATTERN.get())
+                && !menu.slots.get(BLANK_PATTERN_SLOT).getItem().is(ModItems.CRAFTING_PATTERN.get())) {
             return "Замените карточку";
         }
         if (!hasInput()) {
@@ -277,12 +285,13 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
     protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         if (inside(mouseX, mouseY, 304, 4, 16, 14)) {
             String info =
-                    menu.isProcessingMode()
-                            ? "Образцы для машины. С предметом на курсоре: ЛКМ — количество стопки, ПКМ — один. Пустой"
-                                    + " курсор: ЛКМ +1, ПКМ −1; Shift изменяет по 10. Q очищает слот. Колёсико"
-                                    + " прокручивает входы и выходы отдельно."
-                            : "Возьмите предмет на курсор и нажмите на ячейку рецепта. ПКМ очищает образец. Настоящие"
-                                    + " предметы остаются у вас.";
+                    "Входы: ЛКМ — взять образец, перенести или поменять образцы местами. В пустой слот копируется"
+                            + " предмет с настоящего курсора. ПКМ — очистить слот. СКМ — количество и настройки шага."
+                            + " Настоящие предметы не расходуются."
+                            + (menu.isProcessingMode()
+                                    ? " Шаги идут слева направо, затем сверху вниз. Выходы переносятся так же, отдельно"
+                                            + " от входов. Колёсико прокручивает входы и выходы отдельно."
+                                    : " Верстак: по одному предмету на ячейку.");
             graphics.setTooltipForNextFrame(
                     font, font.split(Component.literal(info), Math.min(280, width - 24)), mouseX, mouseY);
             return;
@@ -293,14 +302,74 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
                     font.split(
                             Component.literal(
                                     status()
-                                            + ". Записанный шаблон загружает рецепт как образец. Для новой записи"
-                                            + " замените его пустой карточкой."),
+                                            + ". Записанный шаблон загружает рецепт как образец. Можно изменить его и"
+                                            + " записать заново в ту же карточку."),
                             260),
                     mouseX,
                     mouseY);
             return;
         }
+        Slot sampleSlot = ghostSlotAt(mouseX, mouseY);
+        if (sampleSlot != null && sampleSlot.index < PROCESSING_RESULT_END && sampleSlot.hasItem()) {
+            PatternStep step = menu.getGhostStep(sampleSlot.index);
+            List<Component> lines = new ArrayList<>();
+            lines.add(sampleSlot.getItem().getHoverName());
+            lines.add(Component.literal("Количество: " + sampleSlot.getItem().getCount()));
+            if (menu.isProcessingMode() && sampleSlot.index < FIRST_RESULT_SLOT) {
+                lines.add(Component.literal("Шаг " + (sampleSlot.index + 1) + ": " + step.mode().label()));
+                if (step.sneaking()) {
+                    lines.add(Component.literal("Красться: да"));
+                }
+                if (step.redstoneAfter()) {
+                    lines.add(Component.literal("Сигнал редстоуна после шага"));
+                }
+                lines.add(
+                        Component.literal("Цель: " + (step.target() == PatternStep.AUTO ? "авто" : step.target() + 1)));
+            }
+            lines.add(
+                    Component.literal(
+                            sampleSlot.index < FIRST_RESULT_SLOT
+                                    ? "ЛКМ: перенести · ПКМ: удалить · СКМ: настройки"
+                                    : "ЛКМ: перенести · ПКМ: удалить"));
+            graphics.setTooltipForNextFrame(
+                    font, lines.stream().map(Component::getVisualOrderText).toList(), mouseX, mouseY);
+            return;
+        }
         super.extractTooltip(graphics, mouseX, mouseY);
+    }
+
+    @Override
+    public void extractCarriedItem(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        if (menu.getGhostCursor().isEmpty()) {
+            super.extractCarriedItem(graphics, mouseX, mouseY);
+            return;
+        }
+        graphics.nextStratum();
+        ItemStack sample = menu.getGhostCursor();
+        graphics.item(sample, mouseX - 8, mouseY - 8);
+        graphics.text(
+                font, Component.literal(Integer.toString(sample.getCount())), mouseX + 4, mouseY + 4, 0xFF8ACCB9, true);
+    }
+
+    @Override
+    protected void renderSlotContents(GuiGraphicsExtractor graphics, ItemStack stack, Slot slot, String count) {
+        if (slot.index < PROCESSING_RESULT_END && !stack.isEmpty()) {
+            int amount = stack.getCount();
+            String label = amount <= 1 ? null : amount >= 1000 ? amount / 1000 + "k" : Integer.toString(amount);
+            super.renderSlotContents(graphics, stack.copyWithCount(1), slot, label);
+        } else {
+            super.renderSlotContents(graphics, stack, slot, count);
+        }
+    }
+
+    private Slot ghostSlotAt(double x, double y) {
+        for (int i = 0; i < PROCESSING_RESULT_END; i++) {
+            var position = PatternTerminalLayout.position(i, menu.isProcessingMode(), inputRowOffset, outputRowOffset);
+            if (position.visible() && inside(x, y, position.x(), position.y(), 16, 16)) {
+                return menu.slots.get(i);
+            }
+        }
+        return null;
     }
 
     private boolean inside(double x, double y, int regionX, int regionY, int boxWidth, int boxHeight) {
@@ -327,6 +396,20 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        Slot ghost = ghostSlotAt(event.x(), event.y());
+        if (ghost != null && event.button() == 2) {
+            if (ghost.index < FIRST_RESULT_SLOT && ghost.hasItem()) {
+                minecraft.gui.pushScreenLayer(new PatternStepScreen(menu, ghost.index));
+            }
+            return true;
+        }
+        if (ghost != null && (event.button() == 0 || event.button() == 1)) {
+            ghostMousePressed = true;
+            // Bypass vanilla drag/quick-craft detection: only the menu's ghost cursor may move a sample.
+            slotClicked(ghost, ghost.index, event.button(), ContainerInput.PICKUP);
+            return true;
+        }
+
         if (menu.isProcessingMode() && event.button() == 0) {
             draggingInputs = inside(event.x(), event.y(), 180, 66, 9, 58);
             draggingOutputs = inside(event.x(), event.y(), 308, 66, 9, 58);
@@ -359,6 +442,9 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (ghostMousePressed) {
+            return true;
+        }
         if (draggingInputs || draggingOutputs) {
             dragScroll(event.y());
             return true;
@@ -368,6 +454,10 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (ghostMousePressed) {
+            ghostMousePressed = false;
+            return true;
+        }
         if (draggingInputs || draggingOutputs) {
             draggingInputs = false;
             draggingOutputs = false;

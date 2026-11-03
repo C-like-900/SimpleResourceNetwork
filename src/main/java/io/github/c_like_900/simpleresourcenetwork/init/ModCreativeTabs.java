@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.init;
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
+import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
@@ -44,6 +45,9 @@ public class ModCreativeTabs {
                                                 output.accept(ModBlocks.PATTERN_STORAGE.get());
                                                 output.accept(ModBlocks.STORAGE_DRAWER.get());
                                                 output.accept(ModBlocks.CRAFTING_CABLE.get());
+                                                output.accept(EntangledFeature.STORAGE_ITEM.get());
+                                                output.accept(EntangledFeature.PROVIDER_ITEM.get());
+                                                output.accept(EntangledFeature.CABLE_ITEM.get());
                                                 output.accept(MonitorFeature.ITEM.get());
                                                 output.accept(GeneratorFeature.ITEM.get());
                                                 output.accept(AntimatterFeature.ITEM.get());

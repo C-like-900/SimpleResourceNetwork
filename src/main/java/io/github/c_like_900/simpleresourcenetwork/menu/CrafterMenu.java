@@ -47,6 +47,7 @@ public class CrafterMenu extends AbstractContainerMenu {
     private static final int STATUS_WAITING_FOR_RESOURCES = 2;
     private static final int STATUS_WAITING_FOR_MACHINE = 3;
     private static final int STATUS_WAITING_FOR_OUTPUT = 4;
+    private static final int STATUS_PROCESSING_FAILED = 5;
 
     public static final int LOCAL_PATTERN_SLOTS = 27;
     public static final int DATA_COUNT = 6;
@@ -231,6 +232,10 @@ public class CrafterMenu extends AbstractContainerMenu {
 
     public boolean isWaitingForOutput() {
         return data.get(DATA_STATUS) == STATUS_WAITING_FOR_OUTPUT;
+    }
+
+    public boolean hasProcessingFailed() {
+        return data.get(DATA_STATUS) == STATUS_PROCESSING_FAILED;
     }
 
     public ItemStack getActiveCraftItem() {
