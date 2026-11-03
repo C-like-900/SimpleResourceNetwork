@@ -15,14 +15,18 @@ import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalFeature;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalItemOwnership;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalUpgrade;
+import io.github.c_like_900.simpleresourcenetwork.terminal.menu.TerminalActionPayload;
 import io.github.c_like_900.simpleresourcenetwork.terminal.menu.TerminalSettingsMenu;
+import io.github.c_like_900.simpleresourcenetwork.terminal.menu.TerminalSnapshotPayload;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -58,6 +62,7 @@ final class QuantumLinkChecks {
         suite.transferAndConflicts();
         suite.atomicRollback();
         suite.actualPlayerTickLifecycle();
+        suite.persistedPlayerConfiguration();
         suite.diagnostics();
         return suite.checks;
     }
@@ -427,6 +432,138 @@ final class QuantumLinkChecks {
         } finally {
             NeoForge.EVENT_BUS.unregister(probe);
         }
+    }
+
+    private void persistedPlayerConfiguration() {
+        fixture.reset();
+        // Recreate the observed player data, with a fixture-local binding instead of the live controller.
+        TerminalData savedData =
+                new TerminalData(
+                        1,
+                        1,
+                        1,
+                        3,
+                        12,
+                        false,
+                        List.of(
+                                new QuantumRule(24, ItemResource.EMPTY, QuantumRule.KEEP, 1, true),
+                                new QuantumRule(
+                                        17, ItemResource.of(Items.REDSTONE_BLOCK), QuantumRule.DEPOSIT_ALL, 0, true)));
+        var ops = RegistryOps.create(NbtOps.INSTANCE, fixture.level.registryAccess());
+        CompoundTag persisted = (CompoundTag) TerminalData.CODEC.encodeStart(ops, savedData).getOrThrow();
+        persisted.remove("quantum_enabled");
+        TerminalData restored = TerminalData.CODEC.parse(ops, persisted).getOrThrow();
+        check(
+                restored.equals(savedData) && !restored.quantumEnabled(),
+                "observed revision-12 NBT without quantum_enabled restores both rules with automation disabled");
+        ItemStack terminal = fixture.terminal(restored);
+        fixture.player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
+        fixture.player.getInventory().setItem(24, new ItemStack(Items.REDSTONE_BLOCK, 64));
+        fixture.player.getInventory().setItem(17, new ItemStack(Items.DIAMOND, 32));
+        int energy = fixture.controller.getEnergyStorage().getEnergyStored();
+        fixture.player.tickCount = TerminalConfig.intervalTicks() - 1;
+        tickPlayer();
+        check(
+                target(24).getCount() == 64
+                        && target(17).is(Items.DIAMOND)
+                        && target(17).getCount() == 32
+                        && fixture.storage.getTotalStored() == 0
+                        && fixture.controller.getEnergyStorage().getEnergyStored() == energy
+                        && QuantumLink.describe(fixture.player, terminal).contains("выключена"),
+                "the observed disabled terminal makes no real-tick transfer and explains its master switch");
+
+        var menu =
+                new TerminalSettingsMenu(
+                        176, fixture.player.getInventory(), terminal, InteractionHand.MAIN_HAND, true) {
+                    @Override
+                    protected void sendSnapshot(ServerPlayer player, TerminalSnapshotPayload snapshot) {
+                        // Retain real validation and state updates without requiring a fake player's socket.
+                    }
+                };
+        fixture.player.containerMenu = menu;
+        menu.apply(
+                fixture.player,
+                new TerminalActionPayload(
+                        menu.containerId,
+                        1,
+                        restored.revision(),
+                        TerminalActionPayload.GLOBAL,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        true));
+        check(
+                menu.getState().accepted()
+                        && TerminalData.get(terminal).quantumEnabled()
+                        && TerminalData.get(terminal).revision() == 13
+                        && TerminalData.get(terminal).rules().equals(restored.rules()),
+                "the real GLOBAL menu action enables the observed terminal without changing either rule");
+        fixture.player.containerMenu = fixture.player.inventoryMenu;
+        fixture.player.tickCount = TerminalConfig.intervalTicks() - 1;
+        tickPlayer();
+        check(
+                target(24).is(Items.REDSTONE_BLOCK)
+                        && target(24).getCount() == 1
+                        && target(17).is(Items.DIAMOND)
+                        && target(17).getCount() == 32
+                        && fixture.storage.getTotalStored() == 63
+                        && target(24).getCount() + fixture.storage.getTotalStored() == 64
+                        && fixture.controller.getEnergyStorage().getEnergyStored()
+                                == energy - TerminalConfig.operationEnergy(),
+                "enabling then closing sends KEEP's 63 excess blocks to storage, conserves all items, and"
+                        + " leaves diamonds untouched by the redstone-only rule with just one FE charge");
+
+        // Keep the original diamonds intact and introduce eight matching blocks into the configured slot.
+        fixture.player.getInventory().setItem(18, target(17));
+        fixture.player.getInventory().setItem(17, new ItemStack(Items.REDSTONE_BLOCK, 8));
+        fixture.player.tickCount = TerminalConfig.intervalTicks() - 1;
+        tickPlayer();
+        check(
+                target(17).isEmpty()
+                        && target(18).is(Items.DIAMOND)
+                        && target(18).getCount() == 32
+                        && target(24).getCount() == 1
+                        && fixture.storage.getTotalStored() == 71
+                        && target(24).getCount() + fixture.storage.getTotalStored() == 72
+                        && fixture.controller.getEnergyStorage().getEnergyStored()
+                                == energy - 2 * TerminalConfig.operationEnergy(),
+                "the unchanged exact-redstone deposit rule transfers matching slot contents on a real tick"
+                        + " and preserves the moved-aside diamonds and all 72 introduced blocks");
+
+        fixture.player.containerMenu = menu;
+        menu.apply(
+                fixture.player,
+                new TerminalActionPayload(
+                        menu.containerId,
+                        2,
+                        TerminalData.get(terminal).revision(),
+                        TerminalActionPayload.SAVE_RULE,
+                        1,
+                        0,
+                        17,
+                        QuantumRule.SUPPLY,
+                        16,
+                        TerminalActionPayload.EXISTING_SAMPLE,
+                        true));
+        check(menu.getState().accepted(), "the real menu can change the second rule to supply its existing sample");
+        fixture.player.containerMenu = fixture.player.inventoryMenu;
+        fixture.player.tickCount = TerminalConfig.intervalTicks() - 1;
+        tickPlayer();
+        check(
+                target(17).is(Items.REDSTONE_BLOCK)
+                        && target(17).getCount() == 16
+                        && target(24).getCount() == 1
+                        && fixture.storage.getTotalStored() == 55
+                        && target(17).getCount() + target(24).getCount() + fixture.storage.getTotalStored() == 72
+                        && target(18).is(Items.DIAMOND)
+                        && target(18).getCount() == 32
+                        && fixture.controller.getEnergyStorage().getEnergyStored()
+                                == energy - 3 * TerminalConfig.operationEnergy(),
+                "SUPPLY reverses the direction through the real tick path, restoring sixteen matching blocks"
+                        + " with one further FE charge and conserving the observed inventory");
     }
 
     private void tickPlayer() {
