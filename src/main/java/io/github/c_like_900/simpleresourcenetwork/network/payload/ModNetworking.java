@@ -12,7 +12,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /** Handles payload registration and packet execution for Simple Resource Network. */
 public class ModNetworking {
-    private static final String PROTOCOL_VERSION = "10";
+    private static final String PROTOCOL_VERSION = "12";
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
@@ -59,7 +59,8 @@ public class ModNetworking {
     public static void handleSyncGridItems(SyncGridItemsPayload payload, IPayloadContext context) {
         context.enqueueWork(
                 () -> {
-                    if (context.player().containerMenu instanceof GridMenu menu) {
+                    if (context.player().containerMenu instanceof GridMenu menu
+                            && menu.containerId == payload.containerId()) {
                         menu.setClientStoredItems(payload.items());
                     }
                 });
@@ -68,7 +69,8 @@ public class ModNetworking {
     public static void handleSyncCraftable(SyncCraftablePayload payload, IPayloadContext context) {
         context.enqueueWork(
                 () -> {
-                    if (context.player().containerMenu instanceof GridMenu gridMenu) {
+                    if (context.player().containerMenu instanceof GridMenu gridMenu
+                            && gridMenu.containerId == payload.containerId()) {
                         gridMenu.setClientCraftablePatterns(payload.patterns());
                     }
                 });
@@ -78,7 +80,9 @@ public class ModNetworking {
         context.enqueueWork(
                 () -> {
                     if (context.player() instanceof ServerPlayer serverPlayer) {
-                        if (serverPlayer.containerMenu instanceof GridMenu menu) {
+                        if (serverPlayer.containerMenu instanceof GridMenu menu
+                                && menu.containerId == payload.containerId()
+                                && menu.stillValid(serverPlayer)) {
                             if (payload.isExtract()) {
                                 menu.extractToHand(payload.stack(), payload.amount());
                             } else {
@@ -94,9 +98,11 @@ public class ModNetworking {
         context.enqueueWork(
                 () -> {
                     if (context.player() instanceof ServerPlayer serverPlayer) {
-                        if (serverPlayer.containerMenu instanceof GridMenu gridMenu) {
+                        if (serverPlayer.containerMenu instanceof GridMenu gridMenu
+                                && gridMenu.containerId == payload.containerId()) {
                             gridMenu.handleRequestCraft(payload.pattern(), payload.count(), serverPlayer);
-                        } else if (serverPlayer.containerMenu instanceof AutocraftTerminalMenu autoMenu) {
+                        } else if (serverPlayer.containerMenu instanceof AutocraftTerminalMenu autoMenu
+                                && autoMenu.containerId == payload.containerId()) {
                             autoMenu.handleRequestCraft(payload.pattern(), payload.count(), serverPlayer);
                         }
                     }
@@ -106,7 +112,8 @@ public class ModNetworking {
     public static void handleSyncActiveJobs(SyncActiveJobsPayload payload, IPayloadContext context) {
         context.enqueueWork(
                 () -> {
-                    if (context.player().containerMenu instanceof AutocraftTerminalMenu autoMenu) {
+                    if (context.player().containerMenu instanceof AutocraftTerminalMenu autoMenu
+                            && autoMenu.containerId == payload.containerId()) {
                         autoMenu.setClientData(payload.jobs(), payload.resources());
                     }
                 });
@@ -116,7 +123,8 @@ public class ModNetworking {
         context.enqueueWork(
                 () -> {
                     if (context.player() instanceof ServerPlayer serverPlayer) {
-                        if (serverPlayer.containerMenu instanceof AutocraftTerminalMenu autoMenu) {
+                        if (serverPlayer.containerMenu instanceof AutocraftTerminalMenu autoMenu
+                                && autoMenu.containerId == payload.containerId()) {
                             autoMenu.handleCancelCraft(payload.jobId(), payload.crafterPos(), serverPlayer);
                         }
                     }

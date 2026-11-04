@@ -3,7 +3,7 @@
   "textures": {
     "particle": "simple_resource_network:block/casing",
     "casing": "simple_resource_network:block/casing",
-    "green": "minecraft:block/lime_concrete",
+    "green": "minecraft:block/green_terracotta",
     "display": "simple_resource_network:block/pattern_storage_front"
   },
   "elements": [

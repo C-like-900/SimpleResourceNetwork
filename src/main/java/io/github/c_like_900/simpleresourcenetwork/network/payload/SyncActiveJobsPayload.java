@@ -11,13 +11,15 @@ import net.minecraft.resources.Identifier;
 import java.util.List;
 
 /** Payload sent to client to synchronize the list of currently active and queued craft jobs. */
-public record SyncActiveJobsPayload(List<ActiveCraftRecord> jobs, List<CraftResourceRecord> resources)
+public record SyncActiveJobsPayload(int containerId, List<ActiveCraftRecord> jobs, List<CraftResourceRecord> resources)
         implements CustomPacketPayload {
     public static final Type<SyncActiveJobsPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "sync_active_jobs"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, SyncActiveJobsPayload> STREAM_CODEC =
             StreamCodec.composite(
+                    ByteBufCodecs.VAR_INT,
+                    SyncActiveJobsPayload::containerId,
                     ActiveCraftRecord.STREAM_CODEC.apply(ByteBufCodecs.list()),
                     SyncActiveJobsPayload::jobs,
                     CraftResourceRecord.STREAM_CODEC.apply(ByteBufCodecs.list()),

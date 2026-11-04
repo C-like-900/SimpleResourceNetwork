@@ -7,6 +7,8 @@ import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.RelayChannel;
 import io.github.c_like_900.simpleresourcenetwork.network.RelayChannelSource;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
+import io.github.c_like_900.simpleresourcenetwork.progression.NetworkDevelopment;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayMenu;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayProgression;
@@ -35,6 +37,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -65,6 +68,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
 
     private ResourceNetwork network;
     private int upgradeLevel;
+    private int clientLinkCapacity = 1;
     private RelayChannel boundChannel = RelayChannel.NETWORK;
 
     @Override
@@ -78,7 +82,79 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     }
 
     public int getLinkCapacity() {
-        return RelayProgression.capacity(upgradeLevel);
+        if (level != null && level.isClientSide()) {
+            return clientLinkCapacity;
+        }
+        ResourceNetwork developmentNetwork = getDevelopmentNetwork();
+        ControllerBlockEntity controller = NetworkDevelopment.controller(developmentNetwork);
+        return controller == null
+                ? RelayProgression.capacity(upgradeLevel)
+                : NetworkDevelopment.effect(developmentNetwork, DevelopmentAttribute.RELAY_CONNECTIONS);
+    }
+
+    /** Data relays inherit progression through their source or a loaded reciprocal peer, never a forced chunk. */
+    public ResourceNetwork getDevelopmentNetwork() {
+        Set<TargetLink> visited = new HashSet<>();
+        var queue = new ArrayDeque<WirelessTransceiverBlockEntity>();
+        queue.add(this);
+        while (!queue.isEmpty() && visited.size() < 512) {
+            var current = queue.removeFirst();
+            if (current.level == null
+                    || current.isRemoved()
+                    || !visited.add(new TargetLink(current.level.dimension(), current.worldPosition))) {
+                continue;
+            }
+            if (NetworkDevelopment.controller(current.network) != null) {
+                return current.network;
+            }
+            boolean networkChannel = current.getRelayChannel() == RelayChannel.NETWORK;
+            for (Direction direction : Direction.values()) {
+                BlockPos sourcePos = current.worldPosition.relative(direction);
+                if (!current.level.isLoaded(sourcePos)) {
+                    continue;
+                }
+                BlockEntity source = current.level.getBlockEntity(sourcePos);
+                boolean front =
+                        source instanceof PatternStorageBlockEntity
+                                && source.getBlockState().getValue(PatternStorageBlock.FACING)
+                                        == direction.getOpposite();
+                front |=
+                        source instanceof RelayChannelSource provider
+                                && provider.relayOutputDirection() == direction.getOpposite();
+                // Freshly loaded network relays can resolve an adjacent controller before the graph's next tick.
+                // Data-channel relays still inherit exclusively through their designated front output.
+                if (source instanceof INetworkNode node
+                        && (front || (networkChannel && node.canConnectOnSide(direction.getOpposite())))
+                        && NetworkDevelopment.controller(node.getNetwork()) != null) {
+                    return node.getNetwork();
+                }
+            }
+            for (TargetLink link : current.targets) {
+                var peer = current.loadedPeer(link);
+                if (peer != null && peer.hasTarget(current.level.dimension(), current.worldPosition)) {
+                    queue.add(peer);
+                }
+            }
+        }
+        return null;
+    }
+
+    private void migrateLegacyProgression() {
+        if (upgradeLevel == 0
+                || level == null
+                || level.isClientSide()
+                || Transaction.getLifecycle() != Transaction.Lifecycle.NONE) {
+            return;
+        }
+        var controller = NetworkDevelopment.controller(getDevelopmentNetwork());
+        if (controller != null) {
+            controller.migrateLegacyRelayDevelopment(upgradeLevel);
+            if (controller.getDevelopmentLevel(DevelopmentAttribute.RELAY_CONNECTIONS) >= upgradeLevel) {
+                // Consume the legacy entitlement once: moving this block must not upgrade a second controller.
+                upgradeLevel = 0;
+                setChanged();
+            }
+        }
     }
 
     public void setUpgradeLevel(int level) {
@@ -214,6 +290,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
 
     /** Loaded broken ends release capacity; unloaded dimensions/chunks remain recorded without loading them. */
     public void reconcileLinks() {
+        migrateLegacyProgression();
         if (level == null || level.isClientSide()) {
             return;
         }
@@ -247,6 +324,9 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
         clientEnergyDrain = energy;
         clientLinkRange = range;
         var channelProperty = io.github.c_like_900.simpleresourcenetwork.block.WirelessTransceiverBlock.CHANNEL;
+        int capacity = getLinkCapacity();
+        statusChanged |= capacity != clientLinkCapacity;
+        clientLinkCapacity = capacity;
         boolean modelChanged =
                 getBlockState().hasProperty(channelProperty) && getBlockState().getValue(channelProperty) != channel;
         if (changed || channel != boundChannel || statusChanged || modelChanged) {
@@ -339,6 +419,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     public void setNetwork(@Nullable ResourceNetwork network) {
         boolean wasActive = isNetworkActive();
         this.network = network;
+        migrateLegacyProgression();
         boolean nowActive = isNetworkActive();
         if (wasActive != nowActive && level != null && !level.isClientSide()) {
             setChanged();
@@ -616,6 +697,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
+        output.putInt("ResolvedLinkCapacity", getLinkCapacity());
         output.putInt("LinkRange", getLinkRange());
         output.putInt("RelayLevel", upgradeLevel);
         output.putInt("RelayChannel", getRelayChannel().ordinal());
@@ -644,6 +726,7 @@ public class WirelessTransceiverBlockEntity extends BlockEntity implements INetw
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
+        clientLinkCapacity = Math.clamp(input.getIntOr("ResolvedLinkCapacity", 1), 1, 8);
         clientLinkRange = Math.max(1, input.getIntOr("LinkRange", DEFAULT_WIRELESS_RANGE_BLOCKS));
         upgradeLevel = RelayProgression.clampLevel(input.getIntOr("RelayLevel", 0));
         boundChannel = RelayChannel.fromId(input.getIntOr("RelayChannel", 0));

@@ -80,15 +80,19 @@ public final class AntimatterCondenserScreen extends AbstractContainerScreen<Ant
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         graphics.text(font, title, 8, 6, TEXT, false);
-        graphics.text(font, "Вход уничтожается навсегда,", 8, 23, 0xFFE49A90, false);
-        graphics.text(font, "включая содержимое предметов.", 8, 34, 0xFFE49A90, false);
+        graphics.text(font, "Сырьё уничтожается навсегда,", 8, 23, 0xFFE49A90, false);
+        graphics.text(font, "Антиматерия проходит на выход.", 8, 34, 0xFFE49A90, false);
         graphics.text(font, "Вход", AntimatterCondenserMenu.INPUT_X, 46, MUTED, false);
         graphics.text(font, "Выход", AntimatterCondenserMenu.OUTPUT_X - 5, 46, ACCENT, false);
-        String amount = numbers.format(menu.getProgress()) + " / " + numbers.format(menu.getRequired()) + " предметов";
+        String amount = numbers.format(menu.getProgress()) + " / " + numbers.format(menu.getRequired()) + " ед. вклада";
         graphics.text(font, amount, (imageWidth - font.width(amount)) / 2, 85, TEXT, false);
         graphics.text(
                 font,
-                menu.isPaused() ? "Пауза" : menu.isOutputFull() ? "Освободите выход" : "Любой предмет = 1 вклад",
+                menu.isPaused()
+                        ? "Пауза"
+                        : menu.isOutputFull()
+                                ? "Освободите выход"
+                                : "Предмет = " + menu.getCreditPerItem() + " ед. вклада",
                 8,
                 100,
                 menu.isOutputFull() ? 0xFFE49A90 : MUTED,

@@ -89,7 +89,7 @@ public enum DevelopmentAttribute {
     TERMINAL_RANGE(
             "terminal_range",
             "Дальность терминала",
-            "Радиус действия беспроводного терминала",
+            "Радиус действия беспроводного контроллера",
             DevelopmentBranch.WIRELESS,
             "terminalRange"),
     WIRELESS_EFFICIENCY(
@@ -109,9 +109,45 @@ public enum DevelopmentAttribute {
             "Ёмкость ячейки",
             "Предметов в каждой ячейке объёмного хранилища",
             DevelopmentBranch.DRAWERS,
-            "storageCellCapacity");
+            "storageCellCapacity"),
+    RELAY_CONNECTIONS(
+            "relay_connections",
+            "Связи ретранслятора",
+            "Число соединений каждого ретранслятора сети",
+            DevelopmentBranch.WIRELESS,
+            "relayConnections"),
+    SYNTHESIS_SPEED(
+            "synthesis_speed",
+            "Скорость синтеза",
+            "Длительность цикла относительно настройки сервера",
+            DevelopmentBranch.SYNTHESIS,
+            "synthesisIntervalPercent"),
+    SYNTHESIS_BATCH(
+            "synthesis_batch",
+            "Партия синтеза",
+            "Предметов за цикл при наличии энергии и места",
+            DevelopmentBranch.SYNTHESIS,
+            "synthesisBatch"),
+    SYNTHESIS_EFFICIENCY(
+            "synthesis_efficiency",
+            "Расход синтеза",
+            "Снижение энергии на каждый произведённый предмет",
+            DevelopmentBranch.SYNTHESIS,
+            "synthesisDiscount"),
+    CONDENSER_SPEED(
+            "condenser_speed",
+            "Скорость переработки",
+            "Множитель количества сырья за такт",
+            DevelopmentBranch.CONDENSATION,
+            "condenserSpeed"),
+    CONDENSER_YIELD(
+            "condenser_yield",
+            "Вклад сырья",
+            "Единиц вклада за один переработанный предмет",
+            DevelopmentBranch.CONDENSATION,
+            "condenserYield");
 
-    public static final int COUNT = 18;
+    public static final int COUNT = values().length;
     private final String key, label, description, effectTable;
     private final DevelopmentBranch branch;
 
@@ -146,6 +182,7 @@ public enum DevelopmentAttribute {
     public int defaultMaximum() {
         return switch (this) {
             case PATTERN_CAPACITY -> 2;
+            case RELAY_CONNECTIONS -> 3;
             case STORAGE_SLOTS -> 3;
             case INTERFACE_SPEED, INTERFACE_BATCH -> 4;
             default -> 5;

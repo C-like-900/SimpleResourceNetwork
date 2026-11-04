@@ -19,17 +19,8 @@ public final class ProviderOrder {
                 continue;
             }
             if (result.size() == MAX_PROVIDERS) {
-                int obsolete = -1;
-                for (int i = result.size() - 1; i >= 0; i--) {
-                    if (!present.contains(result.get(i))) {
-                        obsolete = i;
-                        break;
-                    }
-                }
-                if (obsolete < 0) {
-                    break;
-                }
-                result.remove(obsolete);
+                // Discovery alone cannot distinguish a removed block from an unloaded chunk.
+                break;
             }
             result.add(entry);
         }

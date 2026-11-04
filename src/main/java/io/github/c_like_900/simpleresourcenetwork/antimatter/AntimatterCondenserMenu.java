@@ -26,7 +26,7 @@ public final class AntimatterCondenserMenu extends AbstractContainerMenu {
     public static final int PLAYER_Y = 150;
     public static final int HOTBAR_Y = 208;
     public static final int BUTTON_PAUSE = 0;
-    public static final int DATA_COUNT = 7;
+    public static final int DATA_COUNT = 8;
     private static final int FIRST_PLAYER_SLOT = AntimatterCondenserBlockEntity.INVENTORY_SIZE;
     private final @Nullable AntimatterCondenserBlockEntity condenser;
     private final Player owner;
@@ -97,6 +97,10 @@ public final class AntimatterCondenserMenu extends AbstractContainerMenu {
 
     public int getItemsPerTick() {
         return data.get(5);
+    }
+
+    public int getCreditPerItem() {
+        return Math.max(1, data.get(7));
     }
 
     public boolean isOutputFull() {
@@ -174,8 +178,9 @@ public final class AntimatterCondenserMenu extends AbstractContainerMenu {
                 case 2 -> word(condenser.getRequired(), 0);
                 case 3 -> word(condenser.getRequired(), 1);
                 case 4 -> condenser.isPaused() ? 1 : 0;
-                case 5 -> AntimatterConfig.itemsPerTick();
+                case 5 -> condenser.getItemsPerTick();
                 case 6 -> condenser.hasOutputSpace() ? 0 : 1;
+                case 7 -> condenser.getCreditPerItem();
                 default -> 0;
             };
         }

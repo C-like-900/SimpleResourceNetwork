@@ -344,13 +344,16 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
         if (net != null) {
             List<ItemStack> items = net.getAllStoredItems();
             List<PatternData> patterns = canRequestCraft() ? net.getAllAvailablePatterns() : List.of();
-            PacketDistributor.sendToPlayer(serverPlayer, new SyncGridItemsPayload(items));
-            PacketDistributor.sendToPlayer(serverPlayer, new SyncCraftablePayload(patterns));
+            PacketDistributor.sendToPlayer(serverPlayer, new SyncGridItemsPayload(containerId, items));
+            PacketDistributor.sendToPlayer(serverPlayer, new SyncCraftablePayload(containerId, patterns));
         }
     }
 
     public void handleRequestCraft(PatternData pattern, int count, ServerPlayer serverPlayer) {
-        if (serverPlayer != player || !stillValid(serverPlayer) || !canRequestCraft()) {
+        if (serverPlayer != player
+                || serverPlayer.containerMenu != this
+                || !stillValid(serverPlayer)
+                || !canRequestCraft()) {
             return;
         }
         ResourceNetwork net = getNetwork();
@@ -363,7 +366,7 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
     }
 
     public void insertFromHand(Player player) {
-        if (player != this.player || !stillValid(player)) {
+        if (player != this.player || player.containerMenu != this || !stillValid(player)) {
             return;
         }
         ResourceNetwork net = getNetwork();
@@ -378,7 +381,7 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
     }
 
     public void extractToHand(ItemStack target, int amount) {
-        if (!stillValid(player)) {
+        if (player.containerMenu != this || !stillValid(player) || target.isEmpty() || amount <= 0) {
             return;
         }
         ResourceNetwork net = getNetwork();
@@ -387,7 +390,7 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
         }
         ItemStack carried = getCarried();
         if (carried.isEmpty()) {
-            ItemStack extracted = net.extractItem(target, amount, false);
+            ItemStack extracted = net.extractItem(target, Math.min(amount, target.getMaxStackSize()), false);
             setCarried(extracted);
         } else if (ItemStack.isSameItemSameComponents(carried, target)) {
             int toExtract = Math.min(amount, carried.getMaxStackSize() - carried.getCount());
@@ -400,7 +403,11 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        if (index < 0 || index >= slots.size() || player != this.player || !stillValid(player)) {
+        if (index < 0
+                || index >= slots.size()
+                || player != this.player
+                || player.containerMenu != this
+                || !stillValid(player)) {
             return ItemStack.EMPTY;
         }
         if (index >= RESULT_SLOT) {
@@ -470,18 +477,25 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        if (player != this.player) {
+        if (player != this.player || !player.isAlive() || player.isSpectator()) {
             return false;
         }
-        if (isWireless) {
-            return player.level().isClientSide() || wirelessSession != null && wirelessSession.valid(player);
+        if (player.level().isClientSide()) {
+            return true;
         }
-        return stillValid(this.access, player, ModBlocks.GRID.get());
+        if (isWireless) {
+            return wirelessSession != null && wirelessSession.valid(player);
+        }
+        return blockEntity != null
+                && !blockEntity.isRemoved()
+                && blockEntity.getLevel() == player.level()
+                && player.level().getBlockEntity(blockEntity.getBlockPos()) == blockEntity
+                && stillValid(this.access, player, ModBlocks.GRID.get());
     }
 
     @Override
     public void clicked(int slot, int button, ContainerInput input, Player player) {
-        if (!player.level().isClientSide() && !stillValid(player)) {
+        if (!player.level().isClientSide() && (player.containerMenu != this || !stillValid(player))) {
             return;
         }
         if (slot >= RESULT_SLOT && slot < CRAFT_END && !canCraft()) {
@@ -531,6 +545,9 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        return wirelessSession != null && wirelessSession.switchMode(player, id);
+        return player.containerMenu == this
+                && stillValid(player)
+                && wirelessSession != null
+                && wirelessSession.switchMode(player, id);
     }
 }

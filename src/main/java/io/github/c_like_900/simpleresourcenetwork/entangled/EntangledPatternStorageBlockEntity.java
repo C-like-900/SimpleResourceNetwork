@@ -33,6 +33,8 @@ public final class EntangledPatternStorageBlockEntity extends CrafterBlockEntity
     public static final int PATTERN_SLOTS = 108;
     private static final int RESCAN_INTERVAL = 20;
     private List<ProviderAddress> providerOrder = List.of();
+    // Retired numbers stay bound to their old positions until a deliberate reorder rebinds them.
+    private List<ProviderAddress> providerTargets = List.of();
     private Map<ProviderAddress, ProcessingEndpoint> discovered = Map.of();
     private List<ProviderAddress> clientConnected = List.of();
     private long nextScan;
@@ -96,16 +98,21 @@ public final class EntangledPatternStorageBlockEntity extends CrafterBlockEntity
             if (endpoint == null || !endpoint.level().isLoaded(endpoint.providerPos())) {
                 continue;
             }
-            if (!(endpoint.level().getBlockEntity(endpoint.providerPos()) instanceof EntangledProviderBlockEntity)) {
+            Direction facing =
+                    EntangledTopology.providerFacing(endpoint.level().getBlockEntity(endpoint.providerPos()));
+            if (facing == null) {
                 continue;
             }
-            Direction facing =
-                    endpoint.level().getBlockState(endpoint.providerPos()).getValue(EntangledProviderBlock.FACING);
             BlockPos target = endpoint.providerPos().relative(facing);
             if (endpoint.level().isLoaded(target)) {
+                int targetId = providerTargets.indexOf(address);
                 ordered.add(
                         new ProcessingEndpoint(
-                                endpoint.level(), endpoint.providerPos(), target, facing.getOpposite(), orderIndex));
+                                endpoint.level(),
+                                endpoint.providerPos(),
+                                target,
+                                facing.getOpposite(),
+                                targetId >= 0 ? targetId : ProviderOrder.MAX_PROVIDERS + orderIndex));
             }
         }
         return List.copyOf(ordered);
@@ -113,6 +120,11 @@ public final class EntangledPatternStorageBlockEntity extends CrafterBlockEntity
 
     public List<ProviderAddress> providerRows() {
         return providerOrder;
+    }
+
+    /** Zero denotes an automatic-only endpoint until the user deliberately rebinds a full target registry. */
+    public int providerTargetNumber(ProviderAddress address) {
+        return providerTargets.indexOf(address) + 1;
     }
 
     public boolean isProviderConnected(ProviderAddress address) {
@@ -127,6 +139,7 @@ public final class EntangledPatternStorageBlockEntity extends CrafterBlockEntity
             return false;
         }
         providerOrder = moved;
+        providerTargets = moved;
         syncProviders();
         return true;
     }
@@ -136,14 +149,27 @@ public final class EntangledPatternStorageBlockEntity extends CrafterBlockEntity
             return;
         }
         var scanned = EntangledTopology.scan(server, worldPosition, relayOutputDirection());
-        var order = ProviderOrder.reconcile(providerOrder, List.copyOf(scanned.keySet()));
-        boolean changed = !order.equals(providerOrder) || !scanned.keySet().equals(discovered.keySet());
+        var retained = providerOrder.stream().filter(address -> !confirmedRemoved(server, address)).toList();
+        var order = ProviderOrder.reconcile(retained, List.copyOf(scanned.keySet()));
+        var targets = ProviderOrder.reconcile(providerTargets, order);
+        boolean changed =
+                !order.equals(providerOrder)
+                        || !targets.equals(providerTargets)
+                        || !scanned.keySet().equals(discovered.keySet());
         discovered = scanned;
         providerOrder = order;
+        providerTargets = targets;
         nextScan = server.getGameTime() + RESCAN_INTERVAL;
         if (changed) {
             syncProviders();
         }
+    }
+
+    private static boolean confirmedRemoved(ServerLevel source, ProviderAddress address) {
+        ServerLevel world = source.getServer().getLevel(address.dimension());
+        return world != null
+                && world.isLoaded(address.pos())
+                && EntangledTopology.providerFacing(world.getBlockEntity(address.pos())) == null;
     }
 
     private void syncProviders() {
@@ -175,6 +201,7 @@ public final class EntangledPatternStorageBlockEntity extends CrafterBlockEntity
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.store("EntangledProviderOrder", ProviderAddress.LIST_CODEC, providerOrder);
+        output.store("EntangledProviderTargets", ProviderAddress.LIST_CODEC, providerTargets);
         output.store("EntangledConnected", ProviderAddress.LIST_CODEC, List.copyOf(discovered.keySet()));
     }
 
@@ -184,6 +211,10 @@ public final class EntangledPatternStorageBlockEntity extends CrafterBlockEntity
         providerOrder =
                 ProviderOrder.reconcile(
                         input.read("EntangledProviderOrder", ProviderAddress.LIST_CODEC).orElse(List.of()), List.of());
+        providerTargets =
+                ProviderOrder.reconcile(
+                        input.read("EntangledProviderTargets", ProviderAddress.LIST_CODEC).orElse(providerOrder),
+                        providerOrder);
         clientConnected = input.read("EntangledConnected", ProviderAddress.LIST_CODEC).orElse(List.of());
         discovered = Map.of();
         nextScan = 0;

@@ -1,12 +1,15 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
 import io.github.c_like_900.simpleresourcenetwork.block.CrafterBlock;
+import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledCableBlock;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.CrafterMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
+import io.github.c_like_900.simpleresourcenetwork.network.RelayChannel;
+import io.github.c_like_900.simpleresourcenetwork.network.RelayChannelSource;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.processing.ProcessingEmitter;
 import io.github.c_like_900.simpleresourcenetwork.processing.ProcessingEndpoint;
@@ -249,9 +252,11 @@ public class CrafterBlockEntity extends BlockEntity
             return List.of();
         }
         Direction facing = getBlockState().getValue(CrafterBlock.FACING);
-        return List.of(
-                new ProcessingEndpoint(
-                        serverLevel, worldPosition, worldPosition.relative(facing), facing.getOpposite()));
+        BlockPos target = worldPosition.relative(facing);
+        if (!serverLevel.isLoaded(target)) {
+            return List.of();
+        }
+        return List.of(new ProcessingEndpoint(serverLevel, worldPosition, target, facing.getOpposite()));
     }
 
     private boolean usesOrderedProcessing() {
@@ -280,7 +285,31 @@ public class CrafterBlockEntity extends BlockEntity
     @Override
     public java.util.UUID processingOwner() {
         return java.util.UUID.nameUUIDFromBytes(
-                ("srn:" + worldPosition.asLong()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                ("srn:"
+                                + (level == null ? "unassigned" : level.dimension().identifier())
+                                + ":"
+                                + worldPosition.asLong())
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /** Green routing delegates execution and output collection to the central pattern storage. */
+    public boolean isEntangledProcessingProvider() {
+        if (level == null || this instanceof RelayChannelSource) {
+            return false;
+        }
+        Direction machineFace = getBlockState().getValue(CrafterBlock.FACING);
+        for (Direction side : Direction.values()) {
+            BlockPos adjacent = worldPosition.relative(side);
+            if (side == machineFace || !level.isLoaded(adjacent)) {
+                continue;
+            }
+            if (level.getBlockState(adjacent).getBlock() instanceof EntangledCableBlock
+                    || (level.getBlockEntity(adjacent) instanceof WirelessTransceiverBlockEntity relay
+                            && relay.getRelayChannel() == RelayChannel.ENTANGLED)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -491,6 +520,9 @@ public class CrafterBlockEntity extends BlockEntity
         if (!pattern.isProcessing()) {
             return getConnectedVanillaCrafter(targetPos, facing) != null;
         } else {
+            if (!level.isLoaded(targetPos)) {
+                return false;
+            }
             BlockEntity machineEntity = level.getBlockEntity(targetPos);
             if (machineEntity instanceof AbstractFurnaceBlockEntity
                     || (machineEntity instanceof Container
@@ -531,7 +563,7 @@ public class CrafterBlockEntity extends BlockEntity
     }
 
     public boolean canCraft(PatternData pattern) {
-        if (pattern == null || !pattern.isValid()) {
+        if (pattern == null || !pattern.isValid() || isEntangledProcessingProvider()) {
             return false;
         }
         if (!hasConnectedMachineFor(pattern)) {
@@ -829,7 +861,9 @@ public class CrafterBlockEntity extends BlockEntity
     }
 
     public void cancelJob(int jobId) {
-        jobQueue.removeIf(queuedCraft -> queuedCraft.jobId() == jobId);
+        if (jobQueue.removeIf(queuedCraft -> queuedCraft.jobId() == jobId)) {
+            setChanged();
+        }
         if (currentJobId == jobId) {
             resetProcessingSequence();
             clearItemsFromVanillaCrafter();
@@ -978,13 +1012,17 @@ public class CrafterBlockEntity extends BlockEntity
         if (level == null) {
             return null;
         }
-        BlockEntity machineEntity = level.getBlockEntity(targetPos);
+        BlockEntity machineEntity = level.isLoaded(targetPos) ? level.getBlockEntity(targetPos) : null;
         if (machineEntity instanceof net.minecraft.world.level.block.entity.CrafterBlockEntity vc) {
             return vc;
         }
         for (Direction direction : Direction.values()) {
             if (direction != facing) {
-                BlockEntity adjBe = level.getBlockEntity(worldPosition.relative(direction));
+                BlockPos neighbor = worldPosition.relative(direction);
+                if (!level.isLoaded(neighbor)) {
+                    continue;
+                }
+                BlockEntity adjBe = level.getBlockEntity(neighbor);
                 if (adjBe instanceof net.minecraft.world.level.block.entity.CrafterBlockEntity vc) {
                     return vc;
                 }
@@ -1113,7 +1151,7 @@ public class CrafterBlockEntity extends BlockEntity
         Direction front = vanillaCrafter.getBlockState().getValue(BlockStateProperties.ORIENTATION).front();
         BlockPos frontPos = crafterPos.relative(front);
 
-        if (frontPos.equals(worldPosition)) {
+        if (frontPos.equals(worldPosition) || !level.isLoaded(frontPos)) {
             return;
         }
 
@@ -1233,7 +1271,7 @@ public class CrafterBlockEntity extends BlockEntity
     }
 
     private int tryInsertIntoMachine(BlockPos targetPos, Direction facing, ItemStack input, boolean simulate) {
-        if (level == null || input.isEmpty()) {
+        if (level == null || input.isEmpty() || !level.isLoaded(targetPos)) {
             return 0;
         }
         BlockEntity machineEntity = level.getBlockEntity(targetPos);
@@ -1571,7 +1609,7 @@ public class CrafterBlockEntity extends BlockEntity
      * governed by getTransferRate().
      */
     private boolean tryExtractFromMachine(BlockPos targetPos, Direction facing) {
-        if (level == null) {
+        if (level == null || !level.isLoaded(targetPos)) {
             return false;
         }
         BlockEntity machineEntity = level.getBlockEntity(targetPos);
@@ -1694,6 +1732,9 @@ public class CrafterBlockEntity extends BlockEntity
         if (level == null || level.isClientSide()) {
             return;
         }
+        if (network != null) {
+            network.applyPendingCancellations(this);
+        }
 
         List<ReturnedCredit> committed = List.copyOf(returnedCredits);
         returnedCredits.clear();
@@ -1724,6 +1765,10 @@ public class CrafterBlockEntity extends BlockEntity
                     level.updateNeighborsAt(worldPosition.relative(direction), getBlockState().getBlock());
                 }
             }
+        }
+
+        if (isEntangledProcessingProvider()) {
+            return;
         }
 
         boolean busy = isBusy();

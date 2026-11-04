@@ -143,7 +143,8 @@ public final class ProcessingSequence {
         if (delivered >= sample.getCount()) {
             if (!failed && step.redstoneAfter() && used != null) {
                 ProcessingInteractions.pulse(used);
-                if (used.level().getBlockEntity(used.providerPos()) instanceof ProcessingEmitter emitter) {
+                if (used.level().isLoaded(used.providerPos())
+                        && used.level().getBlockEntity(used.providerPos()) instanceof ProcessingEmitter emitter) {
                     // Leave a complete low tick between pulses, including when a cycle finishes synchronously.
                     resumeAt = used.level().getGameTime() + emitter.processingPulseDuration() + 1L;
                 }

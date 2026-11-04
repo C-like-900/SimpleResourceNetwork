@@ -1,5 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.antimatter;
 
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -77,6 +79,26 @@ public final class AntimatterCondenserBlock extends Block implements EntityBlock
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new AntimatterCondenserBlockEntity(pos, state);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState previous, boolean moved) {
+        super.onPlace(state, level, pos, previous, moved);
+        if (!state.is(previous.getBlock())) {
+            NetworkGraph.findControllerAndRebuild(level, pos);
+        }
+    }
+
+    @Override
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean moved) {
+        super.affectNeighborsAfterRemoval(state, level, pos, moved);
+        for (Direction direction : Direction.values()) {
+            BlockPos adjacent = pos.relative(direction);
+            if (level.isLoaded(adjacent)) {
+                NetworkGraph.findControllerAndRebuild(level, adjacent);
+            }
+        }
     }
 
     @Override

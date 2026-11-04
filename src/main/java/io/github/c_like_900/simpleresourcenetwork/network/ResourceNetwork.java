@@ -27,6 +27,9 @@ import java.util.*;
 
 /** Represents a single connected resource network managed by a Controller. */
 public class ResourceNetwork {
+    public static final int MAX_CRAFT_REQUEST_COUNT = 1000;
+    private static final int MAX_CRAFT_PLAN_STEPS = 1024;
+    private static final int MAX_CRAFT_DEPENDENCY_DEPTH = 64;
     private final Level level;
     private final BlockPos controllerPos;
     private final Set<BlockPos> connectedNodes = new HashSet<>();
@@ -299,6 +302,10 @@ public class ResourceNetwork {
         public int rootRemaining;
         public final Map<ItemKey, Integer> takenResources = new LinkedHashMap<>();
         public final Map<ItemKey, ItemStack> sampleResources = new LinkedHashMap<>();
+        // Keep only positions and last known root work, never unloaded block entity references.
+        public final Map<NetworkGraph.NodeLocation, Integer> participants = new LinkedHashMap<>();
+        public boolean participantsKnown;
+        public boolean cancelled;
 
         public CraftJob(int jobId, ItemStack rootOutput, int rootTotal) {
             this.jobId = jobId;
@@ -338,6 +345,14 @@ public class ResourceNetwork {
         CraftJob job = activeJobs.get(jobId);
         if (job != null) {
             job.addTakenResource(stack, count);
+            markJobsChanged();
+        }
+    }
+
+    private void markJobsChanged() {
+        ControllerBlockEntity controller = getController();
+        if (controller != null) {
+            controller.setChanged();
         }
     }
 
@@ -347,7 +362,9 @@ public class ResourceNetwork {
         }
         List<CraftResourceRecord> list = new ArrayList<>();
         for (CraftJob job : activeJobs.values()) {
-            list.addAll(job.getTakenResourceRecords());
+            if (!job.cancelled) {
+                list.addAll(job.getTakenResourceRecords());
+            }
         }
         return list;
     }
@@ -398,50 +415,56 @@ public class ResourceNetwork {
             }
         }
 
-        // Check which jobs still have active or queued tasks across crafters
-        Set<Integer> activeJobIds = new HashSet<>();
+        // Discover participants before pruning. Chunk unload and cable removal are not job completion.
         for (CrafterBlockEntity crafter : crafters) {
             if (crafter != null && !crafter.isRemoved()) {
                 if (crafter.isBusy() && crafter.getCurrentJobId() > 0) {
-                    activeJobIds.add(crafter.getCurrentJobId());
+                    rememberParticipant(activeJobs.get(crafter.getCurrentJobId()), crafter);
                 }
                 for (CrafterBlockEntity.QueuedCraft queuedCraft : crafter.getJobQueue()) {
                     if (queuedCraft.jobId() > 0) {
-                        activeJobIds.add(queuedCraft.jobId());
+                        rememberParticipant(activeJobs.get(queuedCraft.jobId()), crafter);
                     }
                 }
             }
         }
 
-        // Clean up completed jobs
-        activeJobs.keySet().removeIf(id -> !activeJobIds.contains(id));
-
-        // Dynamically compute rootRemaining for each job based on active and queued crafts
         for (CraftJob job : activeJobs.values()) {
-            int rootRem = 0;
-            int rootPerCraft = Math.max(1, job.rootOutput.getCount());
-            for (CrafterBlockEntity crafter : crafters) {
-                if (crafter != null && !crafter.isRemoved()) {
-                    if (crafter.isBusy() && crafter.getCurrentJobId() == job.jobId && crafter.getCurrentJob() != null) {
-                        if (ItemStack.isSameItemSameComponents(crafter.getCurrentJob().output(), job.rootOutput)) {
-                            rootRem += crafter.getRemainingCount() * rootPerCraft;
-                        }
+            var iterator = job.participants.entrySet().iterator();
+            while (iterator.hasNext()) {
+                var entry = iterator.next();
+                Level participantLevel =
+                        entry.getKey().dimension().equals(level.dimension())
+                                ? level
+                                : level.getServer().getLevel(entry.getKey().dimension());
+                if (participantLevel == null || !participantLevel.isLoaded(entry.getKey().pos())) {
+                    continue;
+                }
+                if (participantLevel.getBlockEntity(entry.getKey().pos()) instanceof CrafterBlockEntity crafter
+                        && hasJob(crafter, job.jobId)) {
+                    if (job.cancelled) {
+                        crafter.cancelJob(job.jobId);
+                        iterator.remove();
+                    } else {
+                        entry.setValue(rootWork(crafter, job));
                     }
-                    for (CrafterBlockEntity.QueuedCraft queuedCraft : crafter.getJobQueue()) {
-                        if (queuedCraft.jobId() == job.jobId && queuedCraft.pattern() != null) {
-                            if (ItemStack.isSameItemSameComponents(queuedCraft.pattern().output(), job.rootOutput)) {
-                                rootRem += queuedCraft.count() * rootPerCraft;
-                            }
-                        }
-                    }
+                } else {
+                    iterator.remove();
                 }
             }
-            job.rootRemaining = Math.min(job.rootTotal, rootRem);
+            if (job.participantsKnown) {
+                long remaining = job.participants.values().stream().mapToLong(Integer::longValue).sum();
+                job.rootRemaining = (int) Math.min(job.rootTotal, remaining);
+            }
         }
+        activeJobs.values().removeIf(job -> job.participantsKnown && job.participants.isEmpty());
 
         List<ActiveCraftRecord> records = new ArrayList<>();
 
         for (CraftJob job : activeJobs.values()) {
+            if (job.cancelled) {
+                continue;
+            }
             // 1. Add ALL crafters currently actively working on tasks for this job (parallel execution!)
             for (CrafterBlockEntity crafter : crafters) {
                 if (crafter != null
@@ -548,31 +571,114 @@ public class ResourceNetwork {
         return records;
     }
 
+    private void rememberParticipant(CraftJob job, CrafterBlockEntity crafter) {
+        if (job != null && crafter.getLevel() != null) {
+            job.participantsKnown = true;
+            job.participants.put(
+                    new NetworkGraph.NodeLocation(crafter.getLevel().dimension(), crafter.getBlockPos()),
+                    rootWork(crafter, job));
+        }
+    }
+
+    private static boolean hasJob(CrafterBlockEntity crafter, int jobId) {
+        return (crafter.isBusy() && crafter.getCurrentJobId() == jobId)
+                || crafter.getJobQueue().stream().anyMatch(queued -> queued.jobId() == jobId);
+    }
+
+    private static int rootWork(CrafterBlockEntity crafter, CraftJob job) {
+        long cycles = 0;
+        if (crafter.isBusy()
+                && crafter.getCurrentJobId() == job.jobId
+                && crafter.getCurrentJob() != null
+                && ItemStack.isSameItemSameComponents(crafter.getCurrentJob().output(), job.rootOutput)) {
+            cycles += crafter.getRemainingCount();
+        }
+        for (CrafterBlockEntity.QueuedCraft queued : crafter.getJobQueue()) {
+            if (queued.jobId() == job.jobId
+                    && queued.pattern() != null
+                    && ItemStack.isSameItemSameComponents(queued.pattern().output(), job.rootOutput)) {
+                cycles += queued.count();
+            }
+        }
+        return (int) Math.min(Integer.MAX_VALUE, cycles * Math.max(1, job.rootOutput.getCount()));
+    }
+
     public boolean cancelJob(int jobId) {
         if (!active) {
             return false;
         }
-        activeJobs.remove(jobId);
-        boolean cancelled = false;
+        CraftJob job = activeJobs.get(jobId);
+        boolean cancelled = job != null;
+        if (job != null) {
+            job.cancelled = true;
+            var iterator = job.participants.keySet().iterator();
+            while (iterator.hasNext()) {
+                NetworkGraph.NodeLocation participant = iterator.next();
+                Level participantLevel =
+                        participant.dimension().equals(level.dimension())
+                                ? level
+                                : level.getServer().getLevel(participant.dimension());
+                if (participantLevel == null || !participantLevel.isLoaded(participant.pos())) {
+                    continue;
+                }
+                if (participantLevel.getBlockEntity(participant.pos()) instanceof CrafterBlockEntity crafter) {
+                    crafter.cancelJob(jobId);
+                }
+                iterator.remove();
+            }
+        }
         for (CrafterBlockEntity crafter : crafters) {
             if (crafter != null && !crafter.isRemoved()) {
                 crafter.cancelJob(jobId);
                 cancelled = true;
             }
         }
+        if (job != null && job.participants.isEmpty()) {
+            activeJobs.remove(jobId);
+        }
+        markJobsChanged();
         return cancelled;
+    }
+
+    /** A cancelled unloaded owner must return its reservation before any saved processing step can resume. */
+    public void applyPendingCancellations(CrafterBlockEntity crafter) {
+        if (!active || crafter.getLevel() == null || crafter.getNetwork() != this) {
+            return;
+        }
+        NetworkGraph.NodeLocation owner =
+                new NetworkGraph.NodeLocation(crafter.getLevel().dimension(), crafter.getBlockPos());
+        boolean changed = false;
+        var iterator = activeJobs.values().iterator();
+        while (iterator.hasNext()) {
+            CraftJob job = iterator.next();
+            if (!job.cancelled || !job.participants.containsKey(owner)) {
+                continue;
+            }
+            crafter.cancelJob(job.jobId);
+            job.participants.remove(owner);
+            if (job.participants.isEmpty()) {
+                iterator.remove();
+            }
+            changed = true;
+        }
+        if (changed) {
+            markJobsChanged();
+        }
     }
 
     public void cancelAllJobs() {
         if (!active) {
             return;
         }
-        activeJobs.clear();
+        for (int jobId : List.copyOf(activeJobs.keySet())) {
+            cancelJob(jobId);
+        }
         for (CrafterBlockEntity crafter : crafters) {
             if (crafter != null && !crafter.isRemoved()) {
                 crafter.cancelCraft();
             }
         }
+        markJobsChanged();
     }
 
     public boolean cancelCraft(BlockPos crafterPos) {
@@ -604,28 +710,75 @@ public class ResourceNetwork {
     }
 
     public boolean requestCraft(PatternData pattern, int count) {
-        if (!active || pattern == null || !pattern.isValid() || count <= 0) {
+        if (!canAccessUpgradeResources()
+                || pattern == null
+                || !pattern.isValid()
+                || count <= 0
+                || count > MAX_CRAFT_REQUEST_COUNT) {
             return false;
         }
 
+        CraftPlan plan = new CraftPlan();
+        if (!planCraft(pattern, count, plan)) {
+            return false;
+        }
+
+        // Recover persisted crafter IDs before allocating, even if no terminal has sampled the job list yet.
+        getActiveCraftJobs();
         int jobId = nextJobId++;
         CraftJob job = new CraftJob(jobId, pattern.output().copy(), count);
         activeJobs.put(jobId, job);
 
-        boolean scheduled = scheduleCraft(jobId, pattern, count);
+        boolean scheduled = executePlan(jobId, plan);
         if (!scheduled) {
             activeJobs.remove(jobId);
         }
+        markJobsChanged();
         return scheduled;
     }
 
     private boolean scheduleCraft(int jobId, PatternData pattern, int count) {
-        if (!active || pattern == null || !pattern.isValid() || count <= 0) {
+        CraftPlan plan = new CraftPlan();
+        return planCraft(pattern, count, plan) && executePlan(jobId, plan);
+    }
+
+    private record PlannedCraft(PatternData pattern, int cycles, List<CrafterBlockEntity> crafters) {}
+
+    private static final class CraftPlan {
+        private final List<PlannedCraft> steps = new ArrayList<>();
+        private final List<PatternData> visiting = new ArrayList<>();
+        private final Map<ItemKey, Long> outputs = new HashMap<>();
+        private int visited;
+    }
+
+    /** Validate the whole dependency graph before a machine can reserve even one real ingredient. */
+    private boolean planCraft(PatternData pattern, int count, CraftPlan plan) {
+        if (!canAccessUpgradeResources()
+                || pattern == null
+                || !pattern.isValid()
+                || count <= 0
+                || ++plan.visited > MAX_CRAFT_PLAN_STEPS
+                || plan.visiting.size() >= MAX_CRAFT_DEPENDENCY_DEPTH
+                || plan.visiting.stream().anyMatch(ancestor -> ancestor.sameRecipe(pattern))) {
             return false;
         }
 
+        List<CrafterBlockEntity> availableCrafters = new ArrayList<>();
+        for (CrafterBlockEntity crafter : crafters) {
+            if (crafter != null
+                    && !crafter.isRemoved()
+                    && crafter.getNetwork() == this
+                    && crafter.getLevel() != null
+                    && crafter.getLevel().isLoaded(crafter.getBlockPos())
+                    && crafter.canCraft(pattern)) {
+                availableCrafters.add(crafter);
+            }
+        }
+        if (availableCrafters.isEmpty()) {
+            return false;
+        }
         int outputPerCraft = Math.max(1, pattern.output().getCount());
-        int cyclesNeeded = (int) Math.ceil((double) count / outputPerCraft);
+        int cyclesNeeded = (int) ((count + (long) outputPerCraft - 1) / outputPerCraft);
 
         // Group required inputs across slots so recipes with multiple of same item (e.g. 4 Oak Planks)
         // are correctly calculated against inventory and sub-crafted
@@ -634,69 +787,96 @@ public class ResourceNetwork {
         for (ItemStack input : pattern.inputs()) {
             if (input != null && !input.isEmpty()) {
                 ItemKey key = new ItemKey(input);
-                consolidatedInputs.put(key, consolidatedInputs.getOrDefault(key, 0) + input.getCount() * cyclesNeeded);
+                long required = consolidatedInputs.getOrDefault(key, 0) + (long) input.getCount() * cyclesNeeded;
+                if (required > Integer.MAX_VALUE) {
+                    return false;
+                }
+                consolidatedInputs.put(key, (int) required);
                 sampleInputs.putIfAbsent(key, input.copyWithCount(1));
             }
         }
 
-        // Recursive sub-craft checking: if an ingredient is missing, auto-order sub-craft with SAME jobId
+        plan.visiting.add(pattern);
+        // Missing raw resources may wait in the queue; a matching cyclic dependency must be rejected atomically.
         for (Map.Entry<ItemKey, Integer> entry : consolidatedInputs.entrySet()) {
             ItemStack sample = sampleInputs.get(entry.getKey());
             int totalRequired = entry.getValue();
             int inNetwork = getStoredCount(sample);
             int inFlight = getInFlightCraftCount(sample);
-            int available = inNetwork + inFlight;
+            long available = (long) inNetwork + inFlight + plan.outputs.getOrDefault(entry.getKey(), 0L);
             if (available < totalRequired) {
-                int deficit = totalRequired - available;
+                int deficit = (int) (totalRequired - available);
                 for (PatternData subPattern : getAllAvailablePatterns()) {
                     if (subPattern != null
                             && subPattern.isValid()
                             && (ItemStack.isSameItemSameComponents(subPattern.output(), sample)
                                     || (sample.isComponentsPatchEmpty() && subPattern.output().is(sample.getItem())))) {
-                        scheduleCraft(jobId, subPattern, deficit);
+                        if (!planCraft(subPattern, deficit, plan)) {
+                            return false;
+                        }
                         break;
                     }
                 }
             }
         }
 
-        // Parallel crafting distribution: find all crafters with this pattern
-        List<CrafterBlockEntity> availableCrafters = new ArrayList<>();
-        for (CrafterBlockEntity crafter : crafters) {
-            if (crafter != null && !crafter.isRemoved() && crafter.canCraft(pattern)) {
-                availableCrafters.add(crafter);
-            }
-        }
+        plan.visiting.removeLast();
+        plan.steps.add(new PlannedCraft(pattern, cyclesNeeded, availableCrafters));
+        plan.outputs.merge(new ItemKey(pattern.output()), (long) cyclesNeeded * outputPerCraft, Long::sum);
+        return true;
+    }
 
-        if (availableCrafters.isEmpty()) {
-            return false;
+    private boolean executePlan(int jobId, CraftPlan plan) {
+        boolean scheduled = false;
+        for (PlannedCraft step : plan.steps) {
+            scheduled |= distributeCraft(jobId, step.pattern(), step.cycles(), step.crafters());
         }
+        return scheduled;
+    }
 
-        // Evenly balance cycles across available crafters based on their current workload (greedy min-workload)
+    private boolean distributeCraft(
+            int jobId, PatternData pattern, int cyclesNeeded, List<CrafterBlockEntity> availableCrafters) {
+        // Water filling gives the same balanced allocation without looping billions of times for a sub-order.
         int crafterCount = availableCrafters.size();
-        int[] workloads = new int[crafterCount];
+        long[] workloads = new long[crafterCount];
         int[] assignedCycles = new int[crafterCount];
 
         for (int i = 0; i < crafterCount; i++) {
             var crafter = availableCrafters.get(i);
-            int currentWork = crafter.isBusy() ? crafter.getRemainingCount() : 0;
+            long currentWork = crafter.isBusy() ? crafter.getRemainingCount() : 0;
             for (var queuedCraft : crafter.getJobQueue()) {
                 currentWork += queuedCraft.count();
             }
             workloads[i] = currentWork;
         }
 
-        for (int step = 0; step < cyclesNeeded; step++) {
-            int leastBusyCrafterIndex = 0;
-            int lowestWorkload = Integer.MAX_VALUE;
-            for (int i = 0; i < crafterCount; i++) {
-                int totalLoad = workloads[i] + assignedCycles[i];
-                if (totalLoad < lowestWorkload) {
-                    lowestWorkload = totalLoad;
-                    leastBusyCrafterIndex = i;
+        long low = Arrays.stream(workloads).min().orElse(0);
+        long high = Arrays.stream(workloads).max().orElse(0) + cyclesNeeded + 1;
+        while (low + 1 < high) {
+            long middle = low + (high - low) / 2;
+            long required = 0;
+            for (long workload : workloads) {
+                required += Math.max(0, middle - workload);
+                if (required > cyclesNeeded) {
+                    break;
                 }
             }
-            assignedCycles[leastBusyCrafterIndex]++;
+            if (required <= cyclesNeeded) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        int remaining = cyclesNeeded;
+        for (int i = 0; i < crafterCount; i++) {
+            assignedCycles[i] = (int) Math.max(0, low - workloads[i]);
+            remaining -= assignedCycles[i];
+        }
+        for (int i = 0; i < crafterCount && remaining > 0; i++) {
+            if (workloads[i] <= low) {
+                assignedCycles[i]++;
+                remaining--;
+            }
         }
 
         boolean anyScheduled = false;
@@ -705,6 +885,7 @@ public class ResourceNetwork {
                 boolean started = availableCrafters.get(i).startCraft(jobId, pattern, assignedCycles[i]);
                 if (started) {
                     anyScheduled = true;
+                    rememberParticipant(activeJobs.get(jobId), availableCrafters.get(i));
                 }
             }
         }
@@ -716,28 +897,28 @@ public class ResourceNetwork {
         if (!active || target == null || target.isEmpty()) {
             return 0;
         }
-        int total = 0;
+        long total = 0;
         for (ItemStack storedStack : getAllStoredItems()) {
             if (ItemStack.isSameItemSameComponents(storedStack, target)
                     || (target.isComponentsPatchEmpty() && storedStack.is(target.getItem()))) {
                 total += storedStack.getCount();
             }
         }
-        return total;
+        return (int) Math.min(Integer.MAX_VALUE, total);
     }
 
     public int getInFlightCraftCount(ItemStack target) {
         if (!active || target == null || target.isEmpty()) {
             return 0;
         }
-        int count = 0;
+        long count = 0;
         for (CrafterBlockEntity crafter : crafters) {
             if (crafter != null && !crafter.isRemoved()) {
                 if (crafter.isBusy() && crafter.getCurrentJob() != null) {
                     if (ItemStack.isSameItemSameComponents(crafter.getCurrentJob().output(), target)
                             || (target.isComponentsPatchEmpty()
                                     && crafter.getCurrentJob().output().is(target.getItem()))) {
-                        count += crafter.getRemainingCount() * crafter.getCurrentJob().output().getCount();
+                        count += (long) crafter.getRemainingCount() * crafter.getCurrentJob().output().getCount();
                     }
                 }
                 for (CrafterBlockEntity.QueuedCraft queuedCraft : crafter.getJobQueue()) {
@@ -745,12 +926,12 @@ public class ResourceNetwork {
                             && (ItemStack.isSameItemSameComponents(queuedCraft.pattern().output(), target)
                                     || (target.isComponentsPatchEmpty()
                                             && queuedCraft.pattern().output().is(target.getItem())))) {
-                        count += queuedCraft.count() * queuedCraft.pattern().output().getCount();
+                        count += (long) queuedCraft.count() * queuedCraft.pattern().output().getCount();
                     }
                 }
             }
         }
-        return count;
+        return (int) Math.min(Integer.MAX_VALUE, count);
     }
 
     public void addStorageNode(IStorageNode node) {
@@ -1049,6 +1230,16 @@ public class ResourceNetwork {
 
     /** Helper key for grouping identical items in network summary. */
     public record ItemKey(ItemStack stack) {
+        public ItemKey {
+            // Callers consume and empty their stacks after insertion; hash keys must keep a stable item and components.
+            stack = stack.copyWithCount(1);
+        }
+
+        @Override
+        public ItemStack stack() {
+            return stack.copy();
+        }
+
         @Override
         public boolean equals(Object o) {
             if (this == o) {

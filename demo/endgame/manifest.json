@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "builder": "io.github.c_like_900.srndemo.EndgameShowcaseBuilder",
+  "overworld_bounds": [[16, -57, 16], [60, -51, 60]],
+  "nether_bounds": [[16, 200, 16], [24, 203, 24]],
+  "floor_y": -56,
+  "resource_gantry_y": -51,
+  "controller": [38, -55, 25],
+  "relay_progression_owner": "controller attributes, never per-relay upgrade slots",
+  "player_entrance_air": [[47, -55, 21], [47, -54, 21]],
+  "entity_tag": "srn_endgame",
+  "legacy_entity_tag": "srn_showcase",
+  "permanent_forceload_tickets_added_by_builder": 0,
+  "deployment_retained_demo_ticket": {"dimension": "minecraft:the_nether", "chunk": [1, 1], "purpose": "Keep the single remote demonstration stock live across dimensions"},
+  "zones": [
+    {"name": "control", "center": [38, -55, 26], "features": ["all controller attributes at their configured maximum", "controller-owned relay and matter progression", "grid", "pattern editor", "job terminal", "shared ITEM/TAG/MOD categories", "5x2 status monitor"]},
+    {"name": "storage", "bounds_xz": [[19, 20], [33, 33]], "features": ["4 stocked locked drawers", "priority500 diamond buffer drawer for ongoing synthesis", "priority storage buses", "bulk storage", "ordinary barrel", "upgrade-only drawer and bulk storage", "4x2 inventory monitor"]},
+    {"name": "logistics", "bounds_xz": [[43, 20], [57, 33]], "features": ["filtered import", "redstone-gated export", "maintained interface buffer", "fully upgraded bound wireless controller with remote controller tab", "three prepared quantum rules", "readable in-game guide book"]},
+    {"name": "autocrafting", "bounds_xz": [[19, 42], [33, 56]], "features": ["local pattern provider attached to a real vanilla crafter and output barrel", "108-slot pattern storage with pages 1-4 populated", "orange two-receiver relay", "crafting cables", "real elevated furnaces", "visible gated backup import buses", "4x2 jobs monitor"]},
+    {"name": "entangled processing", "bounds_xz": [[43, 42], [57, 56]], "features": ["green pattern storage", "green three-receiver relay", "explicit ordered target rows", "six ordinary crafter providers", "top input and bottom output ports for three real vanilla furnaces", "gold/glass/stone processing"]},
+    {"name": "matter", "center": [38, -55, 48], "features": ["researched running diamond synthesizer", "local creative FE source", "network creative FE source", "near-complete antimatter condenser", "netherrack export feed", "antimatter-only import", "separate finished-antimatter passthrough condenser with invariant credit19", "3x2 energy monitor"]},
+    {"name": "remote resources", "hub": [56, -54, 31], "features": ["maximum controller-owned relay capacity", "two isolated local receiver stocks", "bidirectional Nether link", "real remote barrel inventory"]},
+    {"name": "recovery", "barrels": {"x_start": 20, "x_end": 54, "step": 2, "y": -55, "z": 59}, "features": ["all previous block entities packed with contents and progress", "not connected to the live resource network"]}
+  ],
+  "relay_channels": [
+    {"channel": "network", "source": [56, -54, 31], "targets_overworld": [[45, -54, 18], [53, -54, 18]], "targets_nether": [[20, 201, 20]]},
+    {"channel": "crafting", "source": [22, -54, 44], "targets_overworld": [[26, -54, 44], [31, -54, 44]]},
+    {"channel": "entangled", "source": [44, -54, 44], "targets_overworld": [[46, -54, 47], [51, -54, 47], [46, -54, 52]]}
+  ],
+  "green_vanilla_machines": [
+    {"furnace": [46, -53, 48], "ordinary_crafter_input": [46, -52, 48], "input_facing": "down", "ordinary_crafter_output": [46, -54, 48], "output_facing": "up", "recipe": "gold"},
+    {"furnace": [51, -53, 48], "ordinary_crafter_input": [51, -52, 48], "input_facing": "down", "ordinary_crafter_output": [51, -54, 48], "output_facing": "up", "recipe": "glass"},
+    {"furnace": [46, -53, 53], "ordinary_crafter_input": [46, -52, 53], "input_facing": "down", "ordinary_crafter_output": [46, -54, 53], "output_facing": "up", "recipe": "stone"}
+  ],
+  "antimatter_passthrough": {"machine": [40, -53, 52], "initial_finished_antimatter": 7, "credit_before_and_after": 19, "collection": "output-only bottom import bus with a visible cable port above the floor"},
+  "quantum_kit": {
+    "barrel": [51, -55, 30],
+    "enabled": false,
+    "rules": [
+      {"inventory_slot": 0, "item": "minecraft:iron_ingot", "mode": "SUPPLY", "amount": 32},
+      {"inventory_slot": 1, "item": "minecraft:cobblestone", "mode": "KEEP", "amount": 64},
+      {"inventory_slot": 2, "item": "minecraft:dirt", "mode": "DEPOSIT_ALL", "amount": 1}
+    ],
+    "activation": "Player takes the wireless controller and explicitly enables quantum in its UI. Builder never edits player inventories."
+  },
+  "reports_in_world_root": ["srn-endgame-original-blocks.snbt", "srn-endgame-built.txt", "srn-endgame-jobs.txt", "srn-endgame-verification.txt"],
+  "runtime_validation": "Read the generated verification report from the executed world copy; this manifest makes no runtime success claim."
+}

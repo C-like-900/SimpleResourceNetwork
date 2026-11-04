@@ -46,7 +46,6 @@ public class ModCreativeTabs {
                                                 output.accept(ModBlocks.STORAGE_DRAWER.get());
                                                 output.accept(ModBlocks.CRAFTING_CABLE.get());
                                                 output.accept(EntangledFeature.STORAGE_ITEM.get());
-                                                output.accept(EntangledFeature.PROVIDER_ITEM.get());
                                                 output.accept(EntangledFeature.CABLE_ITEM.get());
                                                 output.accept(MonitorFeature.ITEM.get());
                                                 output.accept(GeneratorFeature.ITEM.get());

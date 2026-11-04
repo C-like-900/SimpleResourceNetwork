@@ -16,7 +16,10 @@ import java.util.*;
 public record ControllerData(List<Integer> levels, List<TerminalFilter> filters, int energy) {
     private static final int POSITIONAL_SCHEMA = 1;
     private static final int LEGACY_KEYED_ATTRIBUTE_SCHEMA = 2;
-    private static final int KEYED_ATTRIBUTE_SCHEMA = 3;
+    private static final int STORAGE_ATTRIBUTE_SCHEMA = 3;
+    private static final int KEYED_ATTRIBUTE_SCHEMA = 4;
+    private static final int STORAGE_ATTRIBUTE_COUNT = 18;
+    private static final int LEGACY_BRANCH_COUNT = 7;
     private static final int LEGACY_ATTRIBUTE_COUNT = 16;
     private static final int MAX_ATTRIBUTE_LEVEL = 5;
     private static final int LEGACY_UPGRADE_SLOTS = 6;
@@ -74,7 +77,7 @@ public record ControllerData(List<Integer> levels, List<TerminalFilter> filters,
             ByteBufCodecs.fromCodecWithRegistries(CODEC);
 
     public ControllerData {
-        if (levels.size() == LEGACY_ATTRIBUTE_COUNT) {
+        if (levels.size() == LEGACY_ATTRIBUTE_COUNT || levels.size() == STORAGE_ATTRIBUTE_COUNT) {
             levels = appendStorageDefaults(levels);
         }
         if (levels.size() != DevelopmentAttribute.COUNT
@@ -92,12 +95,18 @@ public record ControllerData(List<Integer> levels, List<TerminalFilter> filters,
 
     private static DataResult<ControllerData> decode(Saved saved) {
         if (saved.attributes().isPresent()) {
-            boolean legacy = saved.schema() == LEGACY_KEYED_ATTRIBUTE_SCHEMA;
+            boolean legacy =
+                    saved.schema() == LEGACY_KEYED_ATTRIBUTE_SCHEMA || saved.schema() == STORAGE_ATTRIBUTE_SCHEMA;
             if ((!legacy && saved.schema() != KEYED_ATTRIBUTE_SCHEMA) || saved.levels().isPresent()) {
                 return DataResult.error(() -> "Ambiguous controller development schema");
             }
             Map<String, Integer> keyed = saved.attributes().get();
-            int expectedSize = legacy ? LEGACY_ATTRIBUTE_COUNT : DevelopmentAttribute.COUNT;
+            int expectedSize =
+                    saved.schema() == LEGACY_KEYED_ATTRIBUTE_SCHEMA
+                            ? LEGACY_ATTRIBUTE_COUNT
+                            : saved.schema() == STORAGE_ATTRIBUTE_SCHEMA
+                                    ? STORAGE_ATTRIBUTE_COUNT
+                                    : DevelopmentAttribute.COUNT;
             if (keyed.size() != expectedSize
                     || Arrays.stream(DevelopmentAttribute.values())
                             .limit(expectedSize)
@@ -117,11 +126,11 @@ public record ControllerData(List<Integer> levels, List<TerminalFilter> filters,
             return DataResult.error(() -> "Missing controller development attributes");
         }
         List<Integer> legacyLevels = saved.levels().get();
-        if (legacyLevels.size() == DevelopmentBranch.COUNT) {
+        if (legacyLevels.size() == LEGACY_BRANCH_COUNT) {
             legacyLevels = migrateBranchLevels(legacyLevels);
         } else if (legacyLevels.size() == LEGACY_UPGRADE_SLOTS) {
             legacyLevels = migrateLegacyLevels(legacyLevels);
-        } else if (legacyLevels.size() == LEGACY_ATTRIBUTE_COUNT) {
+        } else if (legacyLevels.size() == LEGACY_ATTRIBUTE_COUNT || legacyLevels.size() == STORAGE_ATTRIBUTE_COUNT) {
             legacyLevels = appendStorageDefaults(legacyLevels);
         } else if (legacyLevels.size() != DevelopmentAttribute.COUNT) {
             return DataResult.error(() -> "Expected six/seven legacy or sixteen/eighteen attribute levels");
@@ -131,24 +140,28 @@ public record ControllerData(List<Integer> levels, List<TerminalFilter> filters,
 
     private static List<Integer> appendStorageDefaults(List<Integer> oldLevels) {
         List<Integer> result = new ArrayList<>(oldLevels);
-        result.addAll(Collections.nCopies(DevelopmentAttribute.COUNT - LEGACY_ATTRIBUTE_COUNT, 0));
+        result.addAll(Collections.nCopies(DevelopmentAttribute.COUNT - oldLevels.size(), 0));
         return result;
     }
 
     public static List<Integer> migrateBranchLevels(List<Integer> legacyLevels) {
-        if (legacyLevels.size() != DevelopmentBranch.COUNT) {
+        if (legacyLevels.size() != LEGACY_BRANCH_COUNT) {
             throw new IllegalArgumentException("Expected seven legacy branches");
         }
         List<Integer> result = new ArrayList<>(Collections.nCopies(DevelopmentAttribute.COUNT, 0));
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
             int value =
-                    switch (attribute) {
-                        case ENERGY_EFFICIENCY, DRAWER_EFFICIENCY, STORAGE_SLOTS, STORAGE_CELL_CAPACITY -> 0;
-                        // Existing controllers already supported 27 patterns and 64 items per interface slot.
-                        case PATTERN_CAPACITY -> LEGACY_PATTERN_CAPACITY_LEVEL;
-                        case INTERFACE_BATCH -> LEGACY_INTERFACE_BATCH_LEVEL;
-                        default -> Math.clamp(legacyLevels.get(attribute.branch().ordinal()), 0, MAX_ATTRIBUTE_LEVEL);
-                    };
+                    attribute.ordinal() >= LEGACY_ATTRIBUTE_COUNT
+                            ? 0
+                            : switch (attribute) {
+                                case ENERGY_EFFICIENCY, DRAWER_EFFICIENCY, STORAGE_SLOTS, STORAGE_CELL_CAPACITY -> 0;
+                                // Existing controllers already supported 27 patterns and 64 items per interface slot.
+                                case PATTERN_CAPACITY -> LEGACY_PATTERN_CAPACITY_LEVEL;
+                                case INTERFACE_BATCH -> LEGACY_INTERFACE_BATCH_LEVEL;
+                                default ->
+                                        Math.clamp(
+                                                legacyLevels.get(attribute.branch().ordinal()), 0, MAX_ATTRIBUTE_LEVEL);
+                            };
             result.set(attribute.ordinal(), value);
         }
         return List.copyOf(result);

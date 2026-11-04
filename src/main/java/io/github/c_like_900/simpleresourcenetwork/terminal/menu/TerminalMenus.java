@@ -51,7 +51,7 @@ public final class TerminalMenus {
                 new MenuProvider() {
                     @Override
                     public Component getDisplayName() {
-                        return Component.literal("Беспроводной терминал");
+                        return Component.translatable("item.simple_resource_network.wireless_terminal");
                     }
 
                     @Override
@@ -67,7 +67,7 @@ public final class TerminalMenus {
     }
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("10");
+        var registrar = event.registrar("12");
         registrar.playToServer(
                 TerminalActionPayload.TYPE,
                 TerminalActionPayload.STREAM_CODEC,

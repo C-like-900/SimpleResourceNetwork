@@ -51,7 +51,10 @@ public final class DevelopmentConfig {
                             attribute.key() + ".maxLevel",
                             attribute.defaultMaximum(),
                             0,
-                            attribute == DevelopmentAttribute.STORAGE_SLOTS ? 3 : MAX_ATTRIBUTE_LEVEL));
+                            attribute == DevelopmentAttribute.STORAGE_SLOTS
+                                            || attribute == DevelopmentAttribute.RELAY_CONNECTIONS
+                                    ? 3
+                                    : MAX_ATTRIBUTE_LEVEL));
             for (int level = 1; level <= MAX_ATTRIBUTE_LEVEL; level++) {
                 COSTS.put(
                         attribute.key() + "." + level,
@@ -90,6 +93,12 @@ public final class DevelopmentConfig {
         table(builder, "terminalRange", new int[] {64, 80, 96, 128, 192, 256}, 64, 1024);
         table(builder, "storageSlots", new int[] {27, 36, 45, 54, 54, 54}, 27, 54);
         table(builder, "storageCellCapacity", new int[] {64, 256, 512, 1024, 2048, 4096}, 64, 4096);
+        table(builder, "relayConnections", new int[] {1, 2, 4, 8, 8, 8}, 1, 8);
+        table(builder, "synthesisIntervalPercent", new int[] {100, 80, 60, 40, 20, 5}, 1, 100);
+        table(builder, "synthesisBatch", new int[] {1, 2, 4, 8, 16, 64}, 1, 64);
+        table(builder, "synthesisDiscount", new int[] {0, 10, 20, 30, 40, 50}, 0, 90);
+        table(builder, "condenserSpeed", new int[] {1, 2, 4, 8, 16, 32}, 1, 1024);
+        table(builder, "condenserYield", new int[] {1, 2, 3, 4, 6, 8}, 1, 1024);
         builder.pop();
         SPEC = builder.build();
     }
@@ -215,6 +224,10 @@ public final class DevelopmentConfig {
                             List.of("crafting_table", "redstone", "quartz", "book", "amethyst_shard", "ender_eye");
                     case INTERFACES ->
                             List.of("repeater", "redstone", "quartz", "copper_ingot", "amethyst_shard", "ender_eye");
+                    case SYNTHESIS ->
+                            List.of("quartz", "amethyst_shard", "redstone", "copper_ingot", "diamond", "ender_eye");
+                    case CONDENSATION ->
+                            List.of("redstone", "iron_ingot", "copper_ingot", "gold_ingot", "quartz", "ender_eye");
                     case WIRELESS ->
                             List.of(
                                     "redstone",
@@ -259,6 +272,8 @@ public final class DevelopmentConfig {
                     case CRAFTING -> "minecraft:crafter=" + (1 << (level - 1));
                     case INTERFACES -> "minecraft:comparator=" + (1 << level);
                     case WIRELESS -> "minecraft:ender_pearl=" + (1 << level);
+                    case SYNTHESIS -> "minecraft:blaze_powder=" + (1 << level);
+                    case CONDENSATION -> "minecraft:obsidian=" + (1 << level);
                 };
         return List.of(material, secondary);
     }
@@ -282,6 +297,12 @@ public final class DevelopmentConfig {
                     "До " + value + " предметов за операцию";
             case PATTERN_CAPACITY -> value + " слотов шаблонов";
             case LINK_RANGE, TERMINAL_RANGE -> value + " блоков";
+            case RELAY_CONNECTIONS -> "До " + value + " связей на ретранслятор";
+            case SYNTHESIS_SPEED -> "Длительность цикла: " + value + "% базовой";
+            case SYNTHESIS_BATCH -> "До " + value + " предметов за цикл";
+            case SYNTHESIS_EFFICIENCY -> "Расход энергии −" + value + "%";
+            case CONDENSER_SPEED -> "Скорость: ×" + value + " от базовой";
+            case CONDENSER_YIELD -> value + " ед. вклада за предмет";
         };
     }
 }

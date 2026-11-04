@@ -92,8 +92,7 @@ public record AntimatterCondenserData(
                 && BuiltInRegistries.ITEM
                         .getKey(stack.getItem())
                         .toString()
-                        .equals("simple_resource_network:antimatter")
-                && ItemStack.isSameItemSameComponents(stack, stack.getItem().getDefaultInstance());
+                        .equals("simple_resource_network:antimatter");
     }
 
     @Override

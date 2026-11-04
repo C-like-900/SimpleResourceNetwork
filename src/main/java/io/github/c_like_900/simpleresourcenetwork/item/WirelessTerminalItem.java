@@ -7,6 +7,7 @@ import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
+import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.PatternTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.WirelessTerminalSession;
@@ -193,8 +194,7 @@ public class WirelessTerminalItem extends Item {
     public void openMode(
             ServerPlayer player, ItemStack stack, ServerLevel networkLevel, BlockPos controllerPos, int mode) {
         var session = WirelessTerminalSession.capture(player, networkLevel, controllerPos, stack);
-        if (mode < GRID_MODE
-                || mode > AUTOCRAFT_MODE
+        if ((mode < GRID_MODE || mode > AUTOCRAFT_MODE) && mode != WirelessTerminalSession.CONTROLLER_MODE
                 || session == null
                 || !session.valid(player)
                 || !session.canMode(mode)) {
@@ -210,16 +210,21 @@ public class WirelessTerminalItem extends Item {
                             @Override
                             public Component getDisplayName() {
                                 return Component.translatable(
-                                        mode == PATTERN_MODE
-                                                ? "gui.simple_resource_network.pattern_terminal"
-                                                : mode == AUTOCRAFT_MODE
-                                                        ? "gui.simple_resource_network.autocraft_terminal"
-                                                        : "gui.simple_resource_network.grid");
+                                        mode == WirelessTerminalSession.CONTROLLER_MODE
+                                                ? "gui.simple_resource_network.controller"
+                                                : mode == PATTERN_MODE
+                                                        ? "gui.simple_resource_network.pattern_terminal"
+                                                        : mode == AUTOCRAFT_MODE
+                                                                ? "gui.simple_resource_network.autocraft_terminal"
+                                                                : "gui.simple_resource_network.grid");
                             }
 
                             @Override
                             public AbstractContainerMenu createMenu(
                                     int containerId, Inventory inventory, Player player) {
+                                if (mode == WirelessTerminalSession.CONTROLLER_MODE) {
+                                    return new ControllerMenu(containerId, inventory, linkedController, session);
+                                }
                                 if (mode == PATTERN_MODE) {
                                     var virtual =
                                             new PatternTerminalBlockEntity(
@@ -249,7 +254,7 @@ public class WirelessTerminalItem extends Item {
         }
     }
 
-    private static TerminalData modeOpeningData(TerminalData data) {
+    public static TerminalData modeOpeningData(TerminalData data) {
         // These screens only need capabilities. Item filters can exceed the 32 KiB menu-opening limit.
         return new TerminalData(
                 data.crafting(),
@@ -291,6 +296,7 @@ public class WirelessTerminalItem extends Item {
         tooltipAdder.accept(Component.literal("§7• СКМ по блоку: взять из сети"));
         tooltipAdder.accept(Component.literal("§8  Работает и из инвентаря"));
         tooltipAdder.accept(Component.literal("§7• Shift+ПКМ в воздух: развитие и настройки"));
+        tooltipAdder.accept(Component.literal("§7• Вкладка «Контроллер»: развитие привязанной сети"));
         tooltipAdder.accept(
                 Component.literal(
                         "§7• Базовый радиус: §e"

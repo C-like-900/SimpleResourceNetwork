@@ -163,10 +163,10 @@ public class TerminalSettingsMenu extends AbstractContainerMenu {
             return false;
         }
         int mode = button == RESOURCES_BUTTON ? 0 : button - 100;
-        if (mode < 0 || mode > 4 || (mode == 1 && !getData().canPatterns()) || (mode == 2 && !getData().canJobs())) {
+        if (mode < 0 || mode > 5 || (mode == 1 && !getData().canPatterns()) || (mode == 2 && !getData().canJobs())) {
             return false;
         }
-        if (mode >= 3) {
+        if (mode == 3 || mode == 4) {
             TerminalMenus.open(serverPlayer, terminal, hand, mode == 4);
             return true;
         }

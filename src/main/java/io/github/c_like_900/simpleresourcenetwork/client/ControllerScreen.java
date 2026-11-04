@@ -6,6 +6,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
 import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT;
 
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
+import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerLayout;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerSection;
@@ -98,6 +99,18 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     @Override
     protected void init() {
         super.init();
+        if (menu.isWireless()) {
+            leftPos = WirelessTerminalTabs.centeredLeft(width, imageWidth);
+            WirelessTerminalTabs.add(
+                    button -> addRenderableWidget(button),
+                    menu.containerId,
+                    leftPos + imageWidth,
+                    topPos,
+                    imageHeight,
+                    5,
+                    menu.getTerminalData(),
+                    ControllerMenu.WIRELESS_MODE_BUTTON_BASE);
+        }
         draggingNavigation = false;
         addRenderableWidget(
                 DarkButton.builder(
@@ -139,6 +152,13 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                                 .bounds(leftPos + CONTENT_X, topPos + BUTTON_Y, CONTENT_WIDTH, BUTTON_HEIGHT)
                                 .build());
         updateButtons();
+    }
+
+    @Override
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
+        return super.hasClickedOutside(mouseX, mouseY, left, top)
+                && (!menu.isWireless()
+                        || !WirelessTerminalTabs.containsColumn(mouseX, mouseY, left + imageWidth, top, imageHeight));
     }
 
     private void sendMenuAction(int button) {

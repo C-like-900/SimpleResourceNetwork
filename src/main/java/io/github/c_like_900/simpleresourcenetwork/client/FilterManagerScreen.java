@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
+import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
 import io.github.c_like_900.simpleresourcenetwork.filter.*;
 import io.github.c_like_900.simpleresourcenetwork.menu.FilterManagerMenu;
 
@@ -84,6 +85,7 @@ public class FilterManagerScreen extends AbstractContainerScreen<FilterManagerMe
     private EditBox searchBox;
     private DarkButton saveButton;
     private DarkButton newButton;
+    private final List<DarkButton> wirelessTabs = new ArrayList<>();
 
     public FilterManagerScreen(FilterManagerMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, WIDTH, HEIGHT);
@@ -92,6 +94,9 @@ public class FilterManagerScreen extends AbstractContainerScreen<FilterManagerMe
     @Override
     protected void init() {
         super.init();
+        if (menu.isWireless()) {
+            leftPos = WirelessTerminalTabs.centeredLeft(width, imageWidth);
+        }
         receiveState();
         rebuild();
     }
@@ -101,6 +106,20 @@ public class FilterManagerScreen extends AbstractContainerScreen<FilterManagerMe
             page = Page.MAIN;
         }
         clearWidgets();
+        wirelessTabs.clear();
+        if (menu.isWireless()) {
+            WirelessTerminalTabs.add(
+                    button -> {
+                        wirelessTabs.add(button);
+                        addRenderableWidget(button);
+                    },
+                    menu.containerId,
+                    leftPos + imageWidth,
+                    topPos,
+                    imageHeight,
+                    -1,
+                    menu.getTerminalData());
+        }
         nameBox = null;
         searchBox = null;
         saveButton = null;
@@ -473,6 +492,12 @@ public class FilterManagerScreen extends AbstractContainerScreen<FilterManagerMe
     }
 
     private void updateButtons() {
+        for (int index = 0; index < wirelessTabs.size(); index++) {
+            boolean unlocked =
+                    (index != 1 || menu.getTerminalData().canPatterns())
+                            && (index != 2 || menu.getTerminalData().canJobs());
+            wirelessTabs.get(index).active = unlocked && !isDirty() && drafts.isEmpty() && !awaitingReply;
+        }
         boolean ready =
                 menu.terminalFilterState().revision() >= 0 && !menu.terminalFilterState().controllerKey().isEmpty();
         if (saveButton != null) {
@@ -481,6 +506,13 @@ public class FilterManagerScreen extends AbstractContainerScreen<FilterManagerMe
         if (newButton != null) {
             newButton.active = ready && displayedFilters().size() < TerminalFilter.MAX_FILTERS && !awaitingReply;
         }
+    }
+
+    @Override
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
+        return super.hasClickedOutside(mouseX, mouseY, left, top)
+                && (!menu.isWireless()
+                        || !WirelessTerminalTabs.containsColumn(mouseX, mouseY, left + imageWidth, top, imageHeight));
     }
 
     @Override

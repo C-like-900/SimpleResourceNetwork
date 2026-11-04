@@ -38,7 +38,7 @@ public final class ProcessingInteractions {
 
     public static ResourceHandler<ItemResource> inventory(ProcessingEndpoint endpoint) {
         var level = endpoint.level();
-        if (!level.isLoaded(endpoint.targetPos())) {
+        if (!level.isLoaded(endpoint.targetPos()) || !level.isLoaded(endpoint.providerPos())) {
             return null;
         }
         var handler = level.getCapability(Capabilities.Item.BLOCK, endpoint.targetPos(), endpoint.targetFace());
@@ -54,6 +54,9 @@ public final class ProcessingInteractions {
 
     /** An auto-routed click must not remove the already-filled contents of an earlier pedestal. */
     public static boolean canAcceptClick(ProcessingEndpoint endpoint, ItemStack offered) {
+        if (!endpoint.level().isLoaded(endpoint.providerPos()) || !endpoint.level().isLoaded(endpoint.targetPos())) {
+            return false;
+        }
         var handler = inventory(endpoint);
         if (handler == null) {
             return true;
@@ -113,7 +116,10 @@ public final class ProcessingInteractions {
 
     public static Outcome click(ProcessingEndpoint endpoint, ItemStack offered, PatternStep step) {
         var level = endpoint.level();
-        if (INTERACTING.get() || !level.getServer().isSameThread() || !level.isLoaded(endpoint.targetPos())) {
+        if (INTERACTING.get()
+                || !level.getServer().isSameThread()
+                || !level.isLoaded(endpoint.targetPos())
+                || !level.isLoaded(endpoint.providerPos())) {
             return new Outcome(0, List.of(offered), false);
         }
         var emitter = level.getBlockEntity(endpoint.providerPos());
@@ -220,7 +226,8 @@ public final class ProcessingInteractions {
     }
 
     public static void pulse(ProcessingEndpoint endpoint) {
-        if (endpoint.level().getBlockEntity(endpoint.providerPos()) instanceof ProcessingEmitter emitter) {
+        if (endpoint.level().isLoaded(endpoint.providerPos())
+                && endpoint.level().getBlockEntity(endpoint.providerPos()) instanceof ProcessingEmitter emitter) {
             emitter.pulseForProcessing();
         }
     }

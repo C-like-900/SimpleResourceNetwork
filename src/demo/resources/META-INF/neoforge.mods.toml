@@ -1,0 +1,13 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+[[mods]]
+modId="srn_demo_world"
+version="1.0.0"
+displayName="SRN isolated endgame world builder"
+[[dependencies.srn_demo_world]]
+modId="simple_resource_network"
+type="required"
+versionRange="[2.6.0,)"
+ordering="AFTER"
+side="SERVER"

@@ -40,6 +40,11 @@ public class NetworkGraph {
         if (level == null || level.isClientSide() || network == null) {
             return;
         }
+        if (!level.isLoaded(controllerPos)) {
+            network.clear();
+            network.setActive(false);
+            return;
+        }
         if (IS_REBUILDING.get()) {
             return;
         }
@@ -292,7 +297,7 @@ public class NetworkGraph {
     }
 
     public static void findControllerAndRebuild(Level level, BlockPos startPos) {
-        if (level == null || level.isClientSide()) {
+        if (level == null || level.isClientSide() || !level.isLoaded(startPos)) {
             return;
         }
         if (IS_REBUILDING.get()) {

@@ -18,8 +18,9 @@ import net.minecraft.world.level.Level;
 
 /** A server-side capability tied to the exact held item and its original binding. */
 public final class WirelessTerminalSession {
+    public static final int CONTROLLER_MODE = 5;
     private static final int FIRST_MODE_BUTTON = 100;
-    private static final int LAST_MODE_BUTTON = 104;
+    private static final int LAST_MODE_BUTTON = 105;
 
     private final Player owner;
     private final ItemStack terminal;
@@ -75,7 +76,7 @@ public final class WirelessTerminalSession {
 
     public boolean canMode(int mode) {
         return switch (mode) {
-            case 0, 3, 4 -> true;
+            case 0, 3, 4, CONTROLLER_MODE -> true;
             case 1 -> getTerminalData().canPatterns();
             case 2 -> getTerminalData().canJobs();
             default -> false;
@@ -85,6 +86,8 @@ public final class WirelessTerminalSession {
     public boolean valid(Player player) {
         // Identity is intentional: replacing the held stack must invalidate an already-open menu.
         if (player != owner
+                || !player.isAlive()
+                || player.isSpectator()
                 || player.getItemInHand(hand) != terminal
                 || terminal.isEmpty()
                 || !link.equals(terminal.get(ModDataComponents.NETWORK_LINK.get()))) {
@@ -117,7 +120,7 @@ public final class WirelessTerminalSession {
         if (!canMode(mode)) {
             return false;
         }
-        if (mode >= 3) {
+        if (mode == 3 || mode == 4) {
             TerminalMenus.open(serverPlayer, terminal, hand, mode == 4);
             return true;
         }

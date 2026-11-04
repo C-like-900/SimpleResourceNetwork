@@ -308,7 +308,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                     && mouseX <= cancelAllX + cancelAllWidth
                     && mouseY >= cancelAllY
                     && mouseY <= cancelAllY + cancelAllHeight) {
-                ClientPacketDistributor.sendToServer(new CancelCraftPayload(-1, BlockPos.ZERO));
+                ClientPacketDistributor.sendToServer(new CancelCraftPayload(menu.containerId, -1, BlockPos.ZERO));
                 Minecraft.getInstance()
                         .getSoundManager()
                         .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -344,7 +344,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                             && mouseY >= cancelButtonY
                             && mouseY <= cancelButtonY + cancelButtonHeight) {
                         ClientPacketDistributor.sendToServer(
-                                new CancelCraftPayload(group.jobId, group.primaryCrafterPos));
+                                new CancelCraftPayload(menu.containerId, group.jobId, group.primaryCrafterPos));
                         Minecraft.getInstance()
                                 .getSoundManager()
                                 .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));

@@ -60,7 +60,7 @@
   "item.simple_resource_network.blank_pattern": "Пустой шаблон",
   "item.simple_resource_network.crafting_pattern": "Шаблон крафта",
   "item.simple_resource_network.network_linker": "Сетевой связыватель",
-  "item.simple_resource_network.wireless_terminal": "Беспроводной терминал",
+  "item.simple_resource_network.wireless_terminal": "Беспроводной контроллер",
   "tooltip.simple_resource_network.pattern_output": "Результат: %s x%d",
   "tooltip.simple_resource_network.pattern_inputs": "Ингредиенты:",
   "tooltip.simple_resource_network.pattern_clear_hint": "Shift + ПКМ для очистки шаблона",

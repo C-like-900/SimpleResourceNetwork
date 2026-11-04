@@ -1,6 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.progression;
 
-/** Seven display groups; this order is retained only for migration of old branch levels. */
+/** The original seven groups retain their ordinals; new machine families are appended. */
 public enum DevelopmentBranch {
     ENERGY("energy", "Энергобуфер"),
     DRAWERS("drawers", "Хранение"),
@@ -8,9 +8,11 @@ public enum DevelopmentBranch {
     EXPORT("export", "Экспорт"),
     CRAFTING("crafting", "Автокрафт"),
     INTERFACES("interfaces", "Интерфейсы"),
-    WIRELESS("wireless", "Связь");
+    WIRELESS("wireless", "Связь"),
+    SYNTHESIS("synthesis", "Синтезатор"),
+    CONDENSATION("condensation", "Конденсатор");
 
-    public static final int COUNT = 7;
+    public static final int COUNT = values().length;
     public static final int LEVEL_LIMIT = 5;
     private final String key;
     private final String label;

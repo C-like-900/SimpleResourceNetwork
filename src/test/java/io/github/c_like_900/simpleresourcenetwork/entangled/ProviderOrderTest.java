@@ -39,9 +39,7 @@ public final class ProviderOrderTest {
                 ProviderOrder.reconcile(List.of(), IntStream.range(0, 1000).boxed().toList()).size() == 64,
                 "arbitrarily large discovery never exceeds provider bound");
         var replaced = ProviderOrder.reconcile(full, List.of(100));
-        check(
-                replaced.size() == 64 && replaced.getLast() == 100 && replaced.getFirst() == 0,
-                "new provider reclaims the last unavailable address without disturbing priority");
+        check(replaced.equals(full), "new discovery cannot evict an address whose chunk may only be unloaded");
         check(ProviderOrder.reconcile(full, full).equals(full), "full current list does not lose providers");
         check(
                 ProviderOrder.reconcile(IntStream.range(0, 1000).boxed().toList(), List.of()).size() == 64,

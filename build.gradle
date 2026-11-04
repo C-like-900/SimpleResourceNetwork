@@ -186,13 +186,42 @@ if (providers.gradleProperty('srnIntegration').isPresent()) {
         dependsOn tasks.named('integrationTestModClasses')
         jvmArgs '-Djava.awt.headless=true'
         maxHeapSize = '2G'
-        standardInput = new ByteArrayInputStream('stop\n'.getBytes('UTF-8'))
+        standardInput = new ByteArrayInputStream(new byte[0])
         doFirst { file('Temp ChatGPT/server-smoke/integration-result.txt').delete() }
         doLast {
             def result = file('Temp ChatGPT/server-smoke/integration-result.txt')
             if (!result.isFile() || !result.getText('UTF-8').startsWith('PASS:')) {
                 throw new GradleException(
                         'Server integration checks failed; inspect Temp ChatGPT/server-smoke/integration-result.txt')
+            }
+        }
+    }
+}
+
+// A one-shot, headless builder/validator runs against an isolated copy of the user's world.
+// The builder has no registrations or artifacts in the shipped mod.
+if (providers.gradleProperty('srnDemo').isPresent()) {
+    def demo = sourceSets.create('demoWorldMod') {
+        java.srcDir 'src/demo/java'
+        resources.srcDir 'src/demo/resources'
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    def demoMod = neoForge.mods.create('srn_demo_world') { sourceSet demo }
+    def demoDirectory = providers.gradleProperty('srnDemoDirectory').getOrElse('endgame-server')
+    neoForge.runs.server.gameDirectory.set(layout.projectDirectory.dir("Temp ChatGPT/${demoDirectory}"))
+    neoForge.runs.server.loadedMods.set([neoForge.mods.getByName(mod_id), demoMod])
+    neoForge.runs.server.systemProperty('srn.demo.mode', providers.gradleProperty('srnDemoMode').getOrElse('verify'))
+    tasks.named('runServer', JavaExec) {
+        dependsOn tasks.named('demoWorldModClasses')
+        jvmArgs '-Djava.awt.headless=true'
+        maxHeapSize = '2G'
+        standardInput = new ByteArrayInputStream(new byte[0])
+        doFirst { file("Temp ChatGPT/${demoDirectory}/demo-result.txt").delete() }
+        doLast {
+            def result = file("Temp ChatGPT/${demoDirectory}/demo-result.txt")
+            if (!result.isFile() || !result.getText('UTF-8').startsWith('PASS:')) {
+                throw new GradleException('World demonstration failed; inspect Temp ChatGPT/endgame-server/demo-result.txt')
             }
         }
     }

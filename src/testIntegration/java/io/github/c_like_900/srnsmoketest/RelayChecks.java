@@ -18,6 +18,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.TagValueInput;
@@ -28,7 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Real block entities, bidirectional linking, front-only routing, server menu payment and actual component loot. */
+/** Real links, front-only routing, rejected obsolete local purchases and preserved legacy component loot. */
 final class RelayChecks {
     private final ServerLevel level;
     private int checks, fixture;
@@ -282,37 +283,30 @@ final class RelayChecks {
         var menu = new RelayMenu(97, player.getInventory(), relay);
         player.containerMenu = menu;
         check(
-                menu.priceCount() == RelayConfig.cost(1).size() && !menu.affordable(),
-                "survival menu shows complete normal price before purchase");
+                menu.priceCount() == 0 && !menu.affordable() && !menu.validPrice() && menu.slots.isEmpty(),
+                "obsolete relay menu has no prices or purchasable slots after centralizing development");
         var price = RelayConfig.cost(1);
-        for (int i = 0; i < price.size() - 1; i++) {
+        for (int i = 0; i < price.size(); i++) {
             player.getInventory().setItem(i, price.get(i).copy());
         }
         check(
-                !menu.clickMenuButton(player, 100)
-                        && relay.getUpgradeLevel() == 0
-                        && player.getInventory().getItem(0).getCount() == price.getFirst().getCount(),
-                "missing last material rolls back all earlier extractions and level");
-        player.getInventory().setItem(price.size() - 1, price.getLast().copy());
-        check(
-                menu.clickMenuButton(player, 100) && relay.getUpgradeLevel() == 1 && player.getInventory().isEmpty(),
-                "survival purchase atomically pays every material and credits only this relay");
-        check(
-                !menu.clickMenuButton(player, 100) && relay.getUpgradeLevel() == 1,
-                "replayed old-level purchase is rejected");
-        player.setGameMode(GameType.CREATIVE);
-        for (int stage = 2; stage <= 3; stage++) {
-            for (int i = 0; i < 20; i++) {
-                menu.broadcastChanges();
-            }
-            var costs = RelayConfig.cost(stage);
+                !menu.clickMenuButton(player, 100) && relay.getUpgradeLevel() == 0 && relay.getLinkCapacity() == 1,
+                "even a fully funded old survival packet cannot buy a local relay stage");
+        for (int i = 0; i < price.size(); i++) {
             check(
-                    menu.priceCount() == costs.size() && menu.affordable(),
-                    "creative keeps the configured price visible for stage " + stage);
-            check(
-                    menu.clickMenuButton(player, 100 + relay.getUpgradeLevel()) && player.getInventory().isEmpty(),
-                    "creative credits stage without resources " + stage);
+                    ItemStack.matches(player.getInventory().getItem(i), price.get(i)),
+                    "rejected obsolete payment preserves complete ingredient stack " + i);
         }
+        player.setGameMode(GameType.CREATIVE);
+        for (int stage = 0; stage <= 3; stage++) {
+            check(
+                    !menu.clickMenuButton(player, 100 + stage) && relay.getLinkCapacity() == 1,
+                    "creative cannot revive obsolete local purchase stage " + stage);
+        }
+        menu.broadcastChanges();
+        check(menu.priceCount() == 0 && !menu.affordable(), "creative also sees no obsolete per-block prices");
+        // Bootstrap only an entitlement that was already paid in an older world; new menus cannot create one.
+        relay.setUpgradeLevel(3);
         check(
                 relay.getLinkCapacity() == 8
                         && RelayConfig.cost(3).stream()
@@ -322,9 +316,9 @@ final class RelayChecks {
                                                         io.github.c_like_900.simpleresourcenetwork.antimatter
                                                                 .AntimatterFeature.ANTIMATTER
                                                                 .get())),
-                "advanced relay stage includes antimatter and opens eight connections");
+                "legacy paid stage remains recoverable with its historical capacity");
         var snapshot = relay.saveWithoutMetadata(level.registryAccess());
-        check(load(snapshot).getUpgradeLevel() == 3, "saved block data retains development");
+        check(load(snapshot).getUpgradeLevel() == 3, "saved unbound block retains its unmigrated legacy entitlement");
         AABB area = new AABB(pos).inflate(2);
         for (var old : level.getEntitiesOfClass(ItemEntity.class, area)) {
             old.discard();
@@ -334,12 +328,12 @@ final class RelayChecks {
         var drops = level.getEntitiesOfClass(ItemEntity.class, area);
         check(
                 drops.size() == 1 && drops.getFirst().getItem().getOrDefault(RelayFeature.LEVEL.get(), 0) == 3,
-                "actual loot copies the relay level component on pickup");
+                "actual loot preserves a previously paid, still unmigrated relay entitlement");
         var placed = relay(pos);
         placed.applyComponentsFromItemStack(drops.getFirst().getItem());
         check(
                 placed.getLinkCapacity() == 8 && placed.getConnectionCount() == 0,
-                "reinstalled relay retains upgrades without restoring obsolete world links");
+                "reinstalled legacy relay retains its entitlement without obsolete world links");
         player.containerMenu = player.inventoryMenu;
         check(!menu.clickMenuButton(player, 103), "old menu has no authority after closing and breaking its block");
     }

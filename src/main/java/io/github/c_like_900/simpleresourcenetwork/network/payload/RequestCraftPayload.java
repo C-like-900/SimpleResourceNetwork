@@ -10,12 +10,14 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
 /** Sent from client to server to request automated crafting of a specific pattern. */
-public record RequestCraftPayload(PatternData pattern, int count) implements CustomPacketPayload {
+public record RequestCraftPayload(int containerId, PatternData pattern, int count) implements CustomPacketPayload {
     public static final Type<RequestCraftPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "request_craft"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, RequestCraftPayload> STREAM_CODEC =
             StreamCodec.composite(
+                    ByteBufCodecs.VAR_INT,
+                    RequestCraftPayload::containerId,
                     PatternData.STREAM_CODEC,
                     RequestCraftPayload::pattern,
                     ByteBufCodecs.VAR_INT,

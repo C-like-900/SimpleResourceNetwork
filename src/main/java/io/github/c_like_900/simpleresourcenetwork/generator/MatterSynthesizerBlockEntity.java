@@ -5,6 +5,8 @@ import io.github.c_like_900.simpleresourcenetwork.network.AtomicResourcePayment;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
+import io.github.c_like_900.simpleresourcenetwork.progression.NetworkDevelopment;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -133,14 +135,24 @@ public final class MatterSynthesizerBlockEntity extends BlockEntity implements I
         if (level != null && level.isClientSide()) {
             return displayCycleTicks;
         }
-        return GeneratorConfig.cycleTicks();
+        return Math.max(
+                1,
+                (int)
+                        ((long) GeneratorConfig.cycleTicks()
+                                * NetworkDevelopment.effect(network, DevelopmentAttribute.SYNTHESIS_SPEED)
+                                / 100));
     }
 
     public int getEnergyPerItem() {
         if (level != null && level.isClientSide()) {
             return displayEnergyPerItem;
         }
-        return GeneratorConfig.energyPerItem();
+        return Math.max(
+                1,
+                (int)
+                        ((long) GeneratorConfig.energyPerItem()
+                                * (100 - NetworkDevelopment.effect(network, DevelopmentAttribute.SYNTHESIS_EFFICIENCY))
+                                / 100));
     }
 
     public boolean hasActiveNetwork() {
@@ -370,7 +382,19 @@ public final class MatterSynthesizerBlockEntity extends BlockEntity implements I
         if (!hasOutputSpace()) {
             return;
         }
-        int cost = getEnergyPerItem();
+        int unitCost = getEnergyPerItem();
+        int room = Math.min(64, sample.getMaxStackSize()) - output.getCount();
+        int energyBudget = (int) Math.min(Integer.MAX_VALUE, (long) getEnergy() + availableNetworkEnergy());
+        int amount =
+                Math.min(
+                        room,
+                        Math.min(
+                                NetworkDevelopment.effect(network, DevelopmentAttribute.SYNTHESIS_BATCH),
+                                energyBudget / unitCost));
+        if (amount <= 0) {
+            return;
+        }
+        int cost = amount * unitCost;
         try (Transaction transaction = Transaction.openRoot()) {
             journal.updateSnapshots(transaction);
             int local = energy.consume(Math.min(cost, getEnergy()), transaction);
@@ -384,9 +408,9 @@ public final class MatterSynthesizerBlockEntity extends BlockEntity implements I
                 }
             }
             if (output.isEmpty()) {
-                output = sample.copyWithCount(1);
+                output = sample.copyWithCount(amount);
             } else {
-                output.grow(1);
+                output.grow(amount);
             }
             progressTicks = 0;
             transaction.commit();

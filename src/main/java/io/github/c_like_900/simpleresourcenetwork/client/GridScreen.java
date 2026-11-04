@@ -896,7 +896,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                     return true;
                 } else if (clicked.storedCount > 0) {
                     int amount = (button == 1) ? 1 : clicked.stack.getMaxStackSize();
-                    ClientPacketDistributor.sendToServer(new GridActionPayload(clicked.stack, amount, true));
+                    ClientPacketDistributor.sendToServer(
+                            new GridActionPayload(menu.containerId, clicked.stack, amount, true));
                     return true;
                 }
             }
@@ -908,7 +909,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 && mouseY >= this.topPos + 33
                 && mouseY <= this.topPos + 33 + gridHeight) {
             if (!this.menu.getCarried().isEmpty()) {
-                ClientPacketDistributor.sendToServer(new GridActionPayload(ItemStack.EMPTY, 0, false));
+                ClientPacketDistributor.sendToServer(
+                        new GridActionPayload(menu.containerId, ItemStack.EMPTY, 0, false));
                 return true;
             }
         }
@@ -966,7 +968,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 List<IngredientRequirement> requirements = calculateIngredients(dialogPattern, orderCount);
                 boolean canCraftAll = hasAvailableIngredients(requirements);
                 if (canCraftAll) {
-                    ClientPacketDistributor.sendToServer(new RequestCraftPayload(dialogPattern, orderCount));
+                    ClientPacketDistributor.sendToServer(
+                            new RequestCraftPayload(menu.containerId, dialogPattern, orderCount));
                     Minecraft.getInstance()
                             .getSoundManager()
                             .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));

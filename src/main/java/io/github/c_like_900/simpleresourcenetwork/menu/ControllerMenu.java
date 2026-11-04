@@ -6,7 +6,10 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.UpgradeResourcePayment;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnapshotPayload;
-import io.github.c_like_900.simpleresourcenetwork.progression.*;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,7 +21,8 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Survival pays from available network storage and player inventory; creative requires no resources. */
 public class ControllerMenu extends AbstractContainerMenu {
@@ -30,9 +34,13 @@ public class ControllerMenu extends AbstractContainerMenu {
 
     public static final int UPGRADE_STRIDE = 32;
     public static final int FILTERS_BUTTON = 1024;
+    public static final int WIRELESS_MODE_BUTTON_BASE = 2048;
     private final ControllerBlockEntity blockEntity;
     private final Player player;
     private final ContainerLevelAccess access;
+    private WirelessTerminalSession wirelessSession;
+    private boolean isWireless;
+    private TerminalData clientTerminalData = TerminalData.LEGACY;
     private ControllerSnapshotPayload snapshot;
     private String message = "";
     private int ticks;
@@ -45,6 +53,27 @@ public class ControllerMenu extends AbstractContainerMenu {
                                 instanceof ControllerBlockEntity controller
                         ? controller
                         : null);
+        isWireless = extra.isReadable() && extra.readBoolean();
+        if (isWireless) {
+            clientTerminalData = TerminalData.STREAM_CODEC.decode(extra);
+        }
+    }
+
+    public ControllerMenu(
+            int id, Inventory inventory, ControllerBlockEntity controller, WirelessTerminalSession session) {
+        this(id, inventory, controller);
+        wirelessSession = session;
+        isWireless = true;
+    }
+
+    public boolean isWireless() {
+        return isWireless;
+    }
+
+    public TerminalData getTerminalData() {
+        return player.level().isClientSide()
+                ? clientTerminalData
+                : wirelessSession == null ? TerminalData.LEGACY : wirelessSession.getTerminalData();
     }
 
     public ControllerMenu(int id, Inventory inventory, ControllerBlockEntity controller) {
@@ -74,13 +103,22 @@ public class ControllerMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player requestingPlayer) {
         if (requestingPlayer.level().isClientSide()) {
-            return true;
+            return requestingPlayer == player;
         }
-        return requestingPlayer == player
-                && requestingPlayer.isAlive()
-                && !requestingPlayer.isSpectator()
-                && blockEntity != null
-                && !blockEntity.isRemoved()
+        if (requestingPlayer != player
+                || !requestingPlayer.isAlive()
+                || requestingPlayer.isSpectator()
+                || blockEntity == null
+                || blockEntity.isRemoved()) {
+            return false;
+        }
+        if (isWireless) {
+            return wirelessSession != null
+                    && wirelessSession.valid(requestingPlayer)
+                    && wirelessSession.network() != null
+                    && wirelessSession.network().getController() == blockEntity;
+        }
+        return blockEntity.getLevel() == requestingPlayer.level()
                 && requestingPlayer.level().getBlockEntity(blockEntity.getBlockPos()) == blockEntity
                 && stillValid(access, requestingPlayer, ModBlocks.CONTROLLER.get());
     }
@@ -93,8 +131,12 @@ public class ControllerMenu extends AbstractContainerMenu {
             return false;
         }
         if (button == FILTERS_BUTTON) {
-            FilterManagerMenu.open(serverPlayer, blockEntity);
+            FilterManagerMenu.open(serverPlayer, blockEntity, wirelessSession);
             return true;
+        }
+        // Upgrade ids encode the expected level and overlap the ordinary terminal tab button range.
+        if (isWireless && button >= WIRELESS_MODE_BUTTON_BASE && button <= WIRELESS_MODE_BUTTON_BASE + 5) {
+            return wirelessSession.switchMode(requestingPlayer, 100 + button - WIRELESS_MODE_BUTTON_BASE);
         }
         if (button < 0) {
             return false;

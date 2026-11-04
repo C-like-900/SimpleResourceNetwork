@@ -12,12 +12,14 @@ import net.minecraft.resources.Identifier;
 import java.util.List;
 
 /** Sent from server to client to synchronize all available craftable patterns. */
-public record SyncCraftablePayload(List<PatternData> patterns) implements CustomPacketPayload {
+public record SyncCraftablePayload(int containerId, List<PatternData> patterns) implements CustomPacketPayload {
     public static final Type<SyncCraftablePayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "sync_craftable"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, SyncCraftablePayload> STREAM_CODEC =
             StreamCodec.composite(
+                    ByteBufCodecs.VAR_INT,
+                    SyncCraftablePayload::containerId,
                     PatternData.STREAM_CODEC.apply(ByteBufCodecs.list()),
                     SyncCraftablePayload::patterns,
                     SyncCraftablePayload::new);

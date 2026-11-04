@@ -125,12 +125,12 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
         if (level == null) {
             return false;
         }
-        boolean signal = level.hasNeighborSignal(worldPosition);
-        return switch (redstoneMode) {
-            case REDSTONE_REQUIRES_SIGNAL -> signal;
-            case REDSTONE_REQUIRES_NO_SIGNAL -> !signal;
-            default -> true;
-        };
+        if (redstoneMode != REDSTONE_REQUIRES_SIGNAL && redstoneMode != REDSTONE_REQUIRES_NO_SIGNAL) {
+            return true;
+        }
+        var signal =
+                io.github.c_like_900.simpleresourcenetwork.network.LoadedRedstoneSignal.sample(level, worldPosition);
+        return signal.isPresent() && (redstoneMode == REDSTONE_REQUIRES_SIGNAL) == signal.get();
     }
 
     @Override
@@ -161,6 +161,9 @@ public class ExportBusBlockEntity extends BlockEntity implements INetworkNode, M
 
         Direction facing = getBlockState().getValue(ExportBusBlock.FACING);
         BlockPos targetPos = worldPosition.relative(facing);
+        if (!level.isLoaded(targetPos)) {
+            return;
+        }
 
         ResourceHandler<ItemResource> handler =
                 level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());

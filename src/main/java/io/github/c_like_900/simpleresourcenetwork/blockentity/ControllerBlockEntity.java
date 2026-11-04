@@ -6,6 +6,7 @@ import io.github.c_like_900.simpleresourcenetwork.block.ControllerBlock;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.item.UpgradeItem;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
@@ -17,7 +18,10 @@ import io.github.c_like_900.simpleresourcenetwork.progression.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
@@ -147,6 +151,8 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     private int filterRevision;
 
     private ResourceNetwork network;
+    private final List<ResourceNetwork.CraftJob> restoredJobs = new ArrayList<>();
+    private int restoredNextJobId = 1;
     private int tickCount = 0;
     private boolean hasConflict = false;
     private int lastDrain = 0;
@@ -190,6 +196,26 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
 
     public ControllerData getDevelopmentData() {
         return new ControllerData(development.levels(), development.filters(), energy.getEnergyStored());
+    }
+
+    /** Preserve a previously paid relay stage when its first loaded connection migrates to controller progression. */
+    public void migrateLegacyRelayDevelopment(int legacyLevel) {
+        if (level == null
+                || level.isClientSide()
+                || level.getServer() == null
+                || !level.getServer().isSameThread()
+                || isRemoved()
+                || Transaction.getLifecycle() != Transaction.Lifecycle.NONE) {
+            return;
+        }
+        int migrated = Math.clamp(legacyLevel, 0, 3);
+        if (getDevelopmentLevel(DevelopmentAttribute.RELAY_CONNECTIONS) >= migrated) {
+            return;
+        }
+        List<Integer> levels = new ArrayList<>(development.levels());
+        levels.set(DevelopmentAttribute.RELAY_CONNECTIONS.ordinal(), migrated);
+        development = new ControllerData(levels, development.filters(), development.energy());
+        setChanged();
     }
 
     public String purchaseDevelopment(DevelopmentAttribute branch, int expectedLevel) {
@@ -417,6 +443,11 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     public ResourceNetwork getNetwork() {
         if (network == null && level != null && !level.isClientSide()) {
             network = new ResourceNetwork(level, worldPosition);
+            network.setNextJobId(restoredNextJobId);
+            for (ResourceNetwork.CraftJob job : restoredJobs) {
+                network.getActiveJobsMap().put(job.jobId, job);
+            }
+            restoredJobs.clear();
         }
         return network;
     }
@@ -444,7 +475,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
 
         if (network == null || tickCount % NETWORK_REBUILD_INTERVAL_TICKS == 0) {
             if (network == null) {
-                network = new ResourceNetwork(level, worldPosition);
+                getNetwork();
             }
             NetworkGraph.rebuildNetwork(level, worldPosition, network);
         }
@@ -499,16 +530,34 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         output.putInt("energy", energy.getEnergyStored());
         output.store("ControllerDevelopment", ControllerData.CODEC, getDevelopmentData());
         output.putInt("FilterRevision", filterRevision);
-        if (network != null) {
-            output.putInt("NextJobId", network.getNextJobId());
-            java.util.Map<Integer, ResourceNetwork.CraftJob> jobs = network.getActiveJobsMap();
+        {
+            output.putInt("NextJobId", network != null ? network.getNextJobId() : restoredNextJobId);
+            var jobs = network != null ? network.getActiveJobsMap().values() : restoredJobs;
             output.putInt("ActiveJobsCount", jobs.size());
             int jobIndex = 0;
-            for (ResourceNetwork.CraftJob job : jobs.values()) {
+            for (ResourceNetwork.CraftJob job : jobs) {
                 output.putInt("JobId_" + jobIndex, job.jobId);
                 output.putInt("JobTotal_" + jobIndex, job.rootTotal);
                 output.putInt("JobRem_" + jobIndex, job.rootRemaining);
-                output.store("JobOutput_" + jobIndex, ItemStack.CODEC, job.rootOutput);
+                output.putBoolean("JobCancelled_" + jobIndex, job.cancelled);
+                output.store("JobOutput_" + jobIndex, PatternData.GHOST_STACK_CODEC, job.rootOutput);
+                output.putBoolean("JobParticipantsKnown_" + jobIndex, job.participantsKnown);
+                output.putInt("JobParticipants_" + jobIndex, job.participants.size());
+                int participantIndex = 0;
+                for (var participant : job.participants.entrySet()) {
+                    String key = "JobParticipant_" + jobIndex + "_" + participantIndex++;
+                    output.putString(key + "Dim", participant.getKey().dimension().identifier().toString());
+                    output.store(key + "Pos", BlockPos.CODEC, participant.getKey().pos());
+                    output.putInt(key + "RootWork", participant.getValue());
+                }
+                output.putInt("JobTakenCount_" + jobIndex, job.takenResources.size());
+                int resourceIndex = 0;
+                for (var resource : job.takenResources.entrySet()) {
+                    ItemStack sample = resource.getKey().stack();
+                    String key = "JobTaken_" + jobIndex + "_" + resourceIndex++;
+                    output.store(key + "Item", ItemStack.CODEC, sample.copyWithCount(1));
+                    output.putInt(key + "Count", resource.getValue());
+                }
                 jobIndex++;
             }
         }
@@ -537,22 +586,51 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         int savedEnergy = input.getIntOr("Energy", input.getIntOr("energy", saved != null ? saved.energy() : 0));
         energy.setEnergyDirectly(savedEnergy);
 
-        int savedNextJobId = input.getIntOr("NextJobId", 1);
-        int jobsCount = input.getIntOr("ActiveJobsCount", 0);
-        ResourceNetwork net = getNetwork();
-        if (net != null) {
-            net.setNextJobId(savedNextJobId);
-            for (int i = 0; i < jobsCount; i++) {
-                int jobId = input.getIntOr("JobId_" + i, 0);
-                int totalCount = input.getIntOr("JobTotal_" + i, 0);
-                int remainingCount = input.getIntOr("JobRem_" + i, totalCount);
-                java.util.Optional<ItemStack> savedOutput = input.read("JobOutput_" + i, ItemStack.CODEC);
-                if (jobId > 0 && savedOutput.isPresent() && !savedOutput.get().isEmpty()) {
-                    ResourceNetwork.CraftJob job = new ResourceNetwork.CraftJob(jobId, savedOutput.get(), totalCount);
-                    job.rootRemaining = remainingCount;
-                    net.getActiveJobsMap().put(jobId, job);
+        // Vanilla loads custom data before assigning the level. Retain it until getNetwork can create its owner.
+        restoredNextJobId = Math.max(1, input.getIntOr("NextJobId", 1));
+        restoredJobs.clear();
+        int jobsCount = Math.clamp(input.getIntOr("ActiveJobsCount", 0), 0, 4096);
+        for (int i = 0; i < jobsCount; i++) {
+            int jobId = input.getIntOr("JobId_" + i, 0);
+            int totalCount = input.getIntOr("JobTotal_" + i, 0);
+            int remainingCount = input.getIntOr("JobRem_" + i, totalCount);
+            java.util.Optional<ItemStack> savedOutput = input.read("JobOutput_" + i, PatternData.GHOST_STACK_CODEC);
+            if (jobId > 0 && totalCount > 0 && savedOutput.isPresent() && !savedOutput.get().isEmpty()) {
+                ResourceNetwork.CraftJob job = new ResourceNetwork.CraftJob(jobId, savedOutput.get(), totalCount);
+                job.rootRemaining = Math.clamp(remainingCount, 0, totalCount);
+                job.cancelled = input.getBooleanOr("JobCancelled_" + i, false);
+                job.participantsKnown = input.getBooleanOr("JobParticipantsKnown_" + i, false);
+                int participants = Math.clamp(input.getIntOr("JobParticipants_" + i, 0), 0, 4096);
+                for (int j = 0; j < participants; j++) {
+                    String key = "JobParticipant_" + i + "_" + j;
+                    Identifier dimension = Identifier.tryParse(input.getStringOr(key + "Dim", ""));
+                    var position = input.read(key + "Pos", BlockPos.CODEC);
+                    if (dimension != null && position.isPresent()) {
+                        job.participants.put(
+                                new NetworkGraph.NodeLocation(
+                                        ResourceKey.create(Registries.DIMENSION, dimension), position.get()),
+                                Math.max(0, input.getIntOr(key + "RootWork", 0)));
+                    }
                 }
+                int resources = Math.clamp(input.getIntOr("JobTakenCount_" + i, 0), 0, 4096);
+                for (int j = 0; j < resources; j++) {
+                    String key = "JobTaken_" + i + "_" + j;
+                    var sample = input.read(key + "Item", ItemStack.CODEC);
+                    int amount = input.getIntOr(key + "Count", 0);
+                    if (sample.isPresent() && !sample.get().isEmpty() && amount > 0) {
+                        job.addTakenResource(sample.get(), amount);
+                    }
+                }
+                restoredJobs.add(job);
             }
+        }
+        if (network != null) {
+            network.getActiveJobsMap().clear();
+            network.setNextJobId(restoredNextJobId);
+            for (ResourceNetwork.CraftJob job : restoredJobs) {
+                network.getActiveJobsMap().put(job.jobId, job);
+            }
+            restoredJobs.clear();
         }
     }
 

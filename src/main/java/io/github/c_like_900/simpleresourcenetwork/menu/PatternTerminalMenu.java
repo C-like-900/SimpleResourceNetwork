@@ -63,7 +63,7 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
     private static final int CLEAR_BUTTON = 1;
     private static final int TOGGLE_PROCESSING_BUTTON = 2;
     private static final int FIRST_WIRELESS_MODE_BUTTON = 100;
-    private static final int LAST_WIRELESS_MODE_BUTTON = 104;
+    private static final int LAST_WIRELESS_MODE_BUTTON = 105;
 
     private final PatternTerminalBlockEntity blockEntity;
     private final Container patternContainer = new SimpleContainer(PATTERN_CONTAINER_SLOTS);
@@ -287,9 +287,11 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
 
     @Override
     public void clicked(int slotId, int button, ContainerInput clickType, Player player) {
-        if (!player.level().isClientSide() && (player != owner || !stillValid(player))) {
+        if (!player.level().isClientSide()
+                && (player != owner || player.containerMenu != this || !stillValid(player))) {
             return;
         }
+        refreshFromBlockEntity();
         if (slotId >= 0 && slotId < GHOST_SLOT_COUNT) {
             boolean output = slotId >= GHOST_INPUT_SLOTS;
             if (!isProcessingMode() && (output || slotId >= CRAFTING_GRID_SLOTS)) {
@@ -474,9 +476,10 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (player.level().isClientSide() || player != owner || !stillValid(player)) {
+        if (player.level().isClientSide() || player != owner || player.containerMenu != this || !stillValid(player)) {
             return false;
         }
+        refreshFromBlockEntity();
         if (id >= FIRST_WIRELESS_MODE_BUTTON && id <= LAST_WIRELESS_MODE_BUTTON) {
             return wirelessSession != null && wirelessSession.switchMode(player, id);
         }
@@ -526,12 +529,13 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        if (player != owner || !stillValid(player)) {
+        if (player != owner || player.containerMenu != this || !stillValid(player)) {
             return ItemStack.EMPTY;
         }
         if (index < 0 || index >= slots.size()) {
             return ItemStack.EMPTY;
         }
+        refreshFromBlockEntity();
         ItemStack originalStack = ItemStack.EMPTY;
         Slot slot = this.slots.get(index);
 
@@ -583,20 +587,26 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        if (player != owner) {
+        if (player != owner || !player.isAlive() || player.isSpectator()) {
             return false;
         }
-        if (isWireless) {
-            return player.level().isClientSide()
-                    || wirelessSession != null && wirelessSession.valid(player) && wirelessSession.canMode(1);
+        if (player.level().isClientSide()) {
+            return true;
         }
-        return stillValid(
-                this.blockEntity != null
-                        ? net.minecraft.world.inventory.ContainerLevelAccess.create(
-                                blockEntity.getLevel(), blockEntity.getBlockPos())
-                        : net.minecraft.world.inventory.ContainerLevelAccess.NULL,
-                player,
-                ModBlocks.PATTERN_TERMINAL.get());
+        if (isWireless) {
+            return wirelessSession != null && wirelessSession.valid(player) && wirelessSession.canMode(1);
+        }
+        return blockEntity != null
+                && !blockEntity.isRemoved()
+                && blockEntity.getLevel() == player.level()
+                && player.level().getBlockEntity(blockEntity.getBlockPos()) == blockEntity
+                && stillValid(
+                        this.blockEntity != null
+                                ? net.minecraft.world.inventory.ContainerLevelAccess.create(
+                                        blockEntity.getLevel(), blockEntity.getBlockPos())
+                                : net.minecraft.world.inventory.ContainerLevelAccess.NULL,
+                        player,
+                        ModBlocks.PATTERN_TERMINAL.get());
     }
 
     public boolean isWireless() {
@@ -625,6 +635,13 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
 
     @Override
     public void broadcastChanges() {
+        refreshFromBlockEntity();
+        super.broadcastChanges();
+        syncEditorState();
+    }
+
+    /** Each action reads shared slots before mutation, including two packets processed within one server tick. */
+    private void refreshFromBlockEntity() {
         if (blockEntity != null && blockEntity.getLevel() != null && !blockEntity.getLevel().isClientSide()) {
             for (int i = 0; i < GHOST_INPUT_SLOTS; i++) {
                 ghostCraftContainer.setItem(i, blockEntity.getGhostSlot(i));
@@ -635,7 +652,9 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             patternContainer.setItem(INPUT_PATTERN_CONTAINER_SLOT, blockEntity.getInputPattern());
             patternContainer.setItem(OUTPUT_PATTERN_CONTAINER_SLOT, blockEntity.getOutputPattern());
         }
-        super.broadcastChanges();
+    }
+
+    private void syncEditorState() {
         if (owner instanceof ServerPlayer serverPlayer && blockEntity != null) {
             List<ItemStack> inputs = new ArrayList<>(GHOST_INPUT_SLOTS);
             List<ItemStack> outputs = new ArrayList<>(GHOST_OUTPUT_SLOTS);

@@ -21,7 +21,14 @@ public enum ControllerSection {
             "Связь",
             DevelopmentAttribute.LINK_RANGE,
             DevelopmentAttribute.TERMINAL_RANGE,
-            DevelopmentAttribute.WIRELESS_EFFICIENCY);
+            DevelopmentAttribute.WIRELESS_EFFICIENCY,
+            DevelopmentAttribute.RELAY_CONNECTIONS),
+    SYNTHESIS(
+            "Синтезатор",
+            DevelopmentAttribute.SYNTHESIS_SPEED,
+            DevelopmentAttribute.SYNTHESIS_BATCH,
+            DevelopmentAttribute.SYNTHESIS_EFFICIENCY),
+    CONDENSATION("Конденсатор", DevelopmentAttribute.CONDENSER_SPEED, DevelopmentAttribute.CONDENSER_YIELD);
 
     private final String label;
     private final List<DevelopmentAttribute> attributes;

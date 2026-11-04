@@ -69,6 +69,7 @@ import java.util.UUID;
 @Mod("srn_smoke_test")
 public final class ServerSmokeMod {
     private int checks;
+    private boolean finished;
 
     public ServerSmokeMod(IEventBus modEventBus) {
         modEventBus.addListener(CreativeEnergySourceChecks::registerCapabilities);
@@ -78,19 +79,35 @@ public final class ServerSmokeMod {
 
     private void started(ServerStartedEvent event) {
         MinecraftServer server = event.getServer();
-        String result;
         try {
             run(server);
-            result = "PASS: " + checks + " dedicated-server integration checks\n";
+            ChunkLifecycleChecks.start(
+                    server,
+                    additional -> {
+                        checks += additional;
+                        finish(server, null);
+                    },
+                    failure -> finish(server, failure));
         } catch (Throwable failure) {
+            finish(server, failure);
+        }
+    }
+
+    private void finish(MinecraftServer server, Throwable failure) {
+        if (finished) {
+            return;
+        }
+        finished = true;
+        String result = "PASS: " + checks + " dedicated-server integration checks\n";
+        if (failure != null) {
             StringWriter trace = new StringWriter();
             failure.printStackTrace(new PrintWriter(trace));
             result = "FAIL after " + checks + " checks\n" + trace;
         }
         try {
             Files.writeString(Path.of("integration-result.txt"), result);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
+        } catch (IOException writeFailure) {
+            throw new UncheckedIOException(writeFailure);
         }
         System.out.println("SRN_INTEGRATION_RESULT " + result);
         server.halt(false);
@@ -420,6 +437,9 @@ public final class ServerSmokeMod {
         checks += RelayChecks.run(level);
         checks += EntangledNetworkChecks.run(level);
         checks += ProcessingSequenceChecks.run(level);
+        checks += MultiplayerAdversarialChecks.run(level);
+        checks += WirelessControllerChecks.run(level);
+        checks += CentralMachineDevelopmentChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {
@@ -607,6 +627,9 @@ public final class ServerSmokeMod {
         encoder.setInputPattern(new ItemStack(ModItems.BLANK_PATTERN.get(), 2));
         encoder.setGhostSlot(0, new ItemStack(Items.OAK_LOG));
         PatternTerminalMenu editor = new PatternTerminalMenu(42, player.getInventory(), encoder);
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setHealth(player.getMaxHealth());
+        player.containerMenu = editor;
         check(editor.clickMenuButton(player, 0), "server encodes a valid crafting-table recipe from new editor");
         check(
                 encoder.getInputPattern().getCount() == 1
@@ -625,5 +648,6 @@ public final class ServerSmokeMod {
         editor.broadcastChanges();
         editor.clicked(80, 0, ContainerInput.THROW, player);
         check(encoder.getGhostSlot(80).isEmpty(), "Q clears a processing ghost cell without touching real items");
+        player.containerMenu = player.inventoryMenu;
     }
 }

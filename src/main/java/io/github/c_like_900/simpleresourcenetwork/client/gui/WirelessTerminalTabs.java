@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.client.gui;
 
+import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
@@ -44,15 +45,30 @@ public final class WirelessTerminalTabs {
             int panelHeight,
             int selected,
             TerminalData terminal) {
+        add(add, containerId, panelRight, panelTop, panelHeight, selected, terminal, 100);
+    }
+
+    public static void add(
+            Consumer<DarkButton> add,
+            int containerId,
+            int panelRight,
+            int panelTop,
+            int panelHeight,
+            int selected,
+            TerminalData terminal,
+            int actionBase) {
         ItemStack[] icons = {
             new ItemStack(terminal.canCraft() ? Items.CRAFTING_TABLE : Items.CHEST),
             new ItemStack(ModItems.CRAFTING_PATTERN.get()),
             new ItemStack(Items.CLOCK),
             new ItemStack(Items.REDSTONE),
-            new ItemStack(Items.ENDER_EYE)
+            new ItemStack(Items.ENDER_EYE),
+            new ItemStack(ModBlocks.CONTROLLER.get())
         };
-        String[] labels = {"Ресурсы", "Шаблоны", "Заказы автокрафта", "Развитие терминала", "Квантовые правила"};
-        boolean[] unlocked = {true, terminal.canPatterns(), terminal.canJobs(), true, true};
+        String[] labels = {
+            "Ресурсы", "Шаблоны", "Заказы автокрафта", "Развитие терминала", "Квантовые правила", "Контроллер"
+        };
+        boolean[] unlocked = {true, terminal.canPatterns(), terminal.canJobs(), true, true, true};
         int x = panelRight + PANEL_GAP;
         int bottomGroupHeight = BUTTON_HEIGHT + (RESOURCE_MODE_COUNT - 1) * BUTTON_STEP;
         int bottomGroupY = panelTop + panelHeight - VERTICAL_INSET - bottomGroupHeight;
@@ -73,7 +89,7 @@ public final class WirelessTerminalTabs {
                             b -> {
                                 var client = Minecraft.getInstance();
                                 if (client.gameMode != null) {
-                                    client.gameMode.handleInventoryButtonClick(containerId, 100 + mode);
+                                    client.gameMode.handleInventoryButtonClick(containerId, actionBase + mode);
                                 }
                             }) {
                         @Override

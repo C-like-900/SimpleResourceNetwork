@@ -54,12 +54,13 @@ public final class EntangledPatternStorageScreen extends AbstractContainerScreen
         for (int row = 0; row < 9 && start + row < rows.size(); row++) {
             int index = start + row, py = y + 26 + row * 24;
             ProviderAddress address = rows.get(index);
+            int targetNumber = menu.storage().providerTargetNumber(address);
             boolean online = menu.storage().isProviderConnected(address);
             g.fill(x + 183, py, x + 351, py + 22, 0xFF1C221C);
             text(
                     g,
                     clipped(
-                            (index + 1)
+                            (targetNumber == 0 ? "Авто" : targetNumber)
                                     + ". "
                                     + address.pos().getX()
                                     + " "
@@ -186,7 +187,10 @@ public final class EntangledPatternStorageScreen extends AbstractContainerScreen
                         font,
                         List.of(
                                 Component.translatable(
-                                        "gui.simple_resource_network.entangled_provider_number", index + 1),
+                                        "gui.simple_resource_network.entangled_provider_number",
+                                        menu.storage().providerTargetNumber(address) == 0
+                                                ? "Авто"
+                                                : menu.storage().providerTargetNumber(address)),
                                 Component.literal(address.dimension().identifier().toString()),
                                 Component.literal(address.pos().toShortString()),
                                 Component.translatable(

@@ -1,8 +1,10 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "particle": "minecraft:block/lime_concrete",
-    "green": "minecraft:block/emerald_block"
+    "particle": "simple_resource_network:block/cable_hub",
+    "body": "simple_resource_network:block/cable",
+    "hub": "simple_resource_network:block/cable_hub",
+    "green": "minecraft:block/green_terracotta"
   },
   "elements": [
     {
@@ -15,6 +17,38 @@
         11,
         11,
         11
+      ],
+      "faces": {
+        "down": {
+          "texture": "#hub"
+        },
+        "up": {
+          "texture": "#hub"
+        },
+        "north": {
+          "texture": "#hub"
+        },
+        "south": {
+          "texture": "#hub"
+        },
+        "west": {
+          "texture": "#hub"
+        },
+        "east": {
+          "texture": "#hub"
+        }
+      }
+    },
+    {
+      "from": [
+        4.875,
+        7,
+        4.875
+      ],
+      "to": [
+        11.125,
+        9,
+        11.125
       ],
       "faces": {
         "down": {

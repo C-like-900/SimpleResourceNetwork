@@ -22,9 +22,7 @@ public final class RelayBlockItem extends BlockItem {
             Consumer<Component> tooltip,
             TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
-        int level = RelayProgression.clampLevel(stack.getOrDefault(RelayFeature.LEVEL.get(), 0));
-        tooltip.accept(
-                Component.literal("§7Связей: §b" + RelayProgression.capacity(level) + " §7(уровень " + level + "/3)"));
-        tooltip.accept(Component.literal("§8ПКМ: развитие ретранслятора"));
+        tooltip.accept(Component.literal("§7Характеристики задаются контроллером сети"));
+        tooltip.accept(Component.literal("§8Связывайте ретрансляторы ключом"));
     }
 }

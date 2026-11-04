@@ -1,5 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.entangled;
 
+import io.github.c_like_900.simpleresourcenetwork.block.CrafterBlock;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.network.RelayChannel;
 
@@ -8,6 +10,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
@@ -108,6 +111,9 @@ public final class EntangledCableBlock extends Block {
     }
 
     private static boolean connects(BlockGetter level, BlockPos pos, Direction face) {
+        if (level instanceof Level world && !world.isLoaded(pos)) {
+            return false;
+        }
         BlockState state = level.getBlockState(pos);
         if (state.getBlock() instanceof EntangledCableBlock) {
             return true;
@@ -117,6 +123,9 @@ public final class EntangledCableBlock extends Block {
         }
         if (state.getBlock() instanceof EntangledPatternStorageBlock) {
             return state.getValue(EntangledPatternStorageBlock.FACING) == face;
+        }
+        if (level.getBlockEntity(pos) instanceof CrafterBlockEntity) {
+            return state.getValue(CrafterBlock.FACING) != face;
         }
         return level.getBlockEntity(pos) instanceof WirelessTransceiverBlockEntity relay
                 && relay.getRelayChannel() == RelayChannel.ENTANGLED;

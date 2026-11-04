@@ -1,5 +1,11 @@
 package io.github.c_like_900.simpleresourcenetwork.antimatter;
 
+import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
+import io.github.c_like_900.simpleresourcenetwork.progression.NetworkDevelopment;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -33,7 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Fixed-size, server-owned destruction buffer with exact credit conservation. */
-public final class AntimatterCondenserBlockEntity extends BlockEntity implements MenuProvider {
+public final class AntimatterCondenserBlockEntity extends BlockEntity implements MenuProvider, INetworkNode {
     public static final int INPUT_COUNT = AntimatterCondenserData.INPUT_COUNT;
     public static final int OUTPUT_SLOT = INPUT_COUNT;
     public static final int INVENTORY_SIZE = INPUT_COUNT + 1;
@@ -42,6 +48,7 @@ public final class AntimatterCondenserBlockEntity extends BlockEntity implements
     private long progress;
     private long required = AntimatterConfig.requiredItems();
     private boolean paused;
+    private @Nullable ResourceNetwork network;
     private final Container inventory = new MachineInventory();
     private final ResourceHandler<ItemResource> handler = new MachineHandler(null);
     private final ResourceHandler<ItemResource> topHandler = new MachineHandler(Direction.UP);
@@ -94,7 +101,7 @@ public final class AntimatterCondenserBlockEntity extends BlockEntity implements
 
     public boolean hasOutputSpace() {
         return output.isEmpty()
-                || (AntimatterCondenserData.isAntimatter(output)
+                || (ItemStack.isSameItemSameComponents(output, AntimatterFeature.ANTIMATTER.get().getDefaultInstance())
                         && output.getCount() < Math.min(64, output.getMaxStackSize()));
     }
 
@@ -105,26 +112,90 @@ public final class AntimatterCondenserBlockEntity extends BlockEntity implements
         }
     }
 
+    @Override
+    public @Nullable ResourceNetwork getNetwork() {
+        return network;
+    }
+
+    @Override
+    public void setNetwork(@Nullable ResourceNetwork network) {
+        this.network = network;
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && !level.isClientSide()) {
+            NetworkGraph.findControllerAndRebuild(level, worldPosition);
+        }
+    }
+
+    public int getItemsPerTick() {
+        return (int)
+                Math.min(
+                        32767,
+                        (long) AntimatterConfig.itemsPerTick()
+                                * NetworkDevelopment.effect(network, DevelopmentAttribute.CONDENSER_SPEED));
+    }
+
+    public int getCreditPerItem() {
+        return NetworkDevelopment.effect(network, DevelopmentAttribute.CONDENSER_YIELD);
+    }
+
+    private boolean passFinishedAntimatter() {
+        boolean moved = false;
+        for (ItemStack stack : inputs) {
+            if (!AntimatterCondenserData.isAntimatter(stack)
+                    || (!output.isEmpty() && !ItemStack.isSameItemSameComponents(stack, output))) {
+                continue;
+            }
+            int room = Math.min(64, stack.getMaxStackSize()) - output.getCount();
+            int amount = Math.min(room, stack.getCount());
+            if (amount <= 0) {
+                continue;
+            }
+            if (output.isEmpty()) {
+                output = stack.copyWithCount(amount);
+            } else {
+                output.grow(amount);
+            }
+            stack.shrink(amount);
+            moved = true;
+        }
+        return moved;
+    }
+
     public void serverTick() {
-        if (!onServerThread()
-                || paused
-                || !hasOutputSpace()
-                || Transaction.getLifecycle() != Transaction.Lifecycle.NONE) {
+        if (!onServerThread() || paused || Transaction.getLifecycle() != Transaction.Lifecycle.NONE) {
+            return;
+        }
+        boolean passed = passFinishedAntimatter();
+        if (passed) {
+            setChanged();
+        }
+        if (!hasOutputSpace()) {
             return;
         }
         int outputRoom = output.isEmpty() ? 64 : Math.min(64, output.getMaxStackSize()) - output.getCount();
         // Never destroy input that cannot be represented by an output item or the saved remainder.
         long creditRoom = outputRoom * required - progress;
-        int budget = (int) Math.min(AntimatterConfig.itemsPerTick(), creditRoom);
+        int credit = getCreditPerItem();
+        // Process only enough whole inputs for the available output. A fractional upgrade remainder is retained.
+        long neededInputs = (creditRoom + credit - 1) / credit;
+        long representableInputs = (creditRoom + required - 1) / credit;
+        int budget = (int) Math.min(getItemsPerTick(), Math.min(neededInputs, representableInputs));
         int consumed = 0;
         for (int slot = 0; slot < INPUT_COUNT && budget > 0; slot++) {
             ItemStack stack = inputs.get(slot);
+            if (AntimatterCondenserData.isAntimatter(stack)) {
+                continue;
+            }
             int amount = Math.min(budget, stack.getCount());
             if (amount == 0) {
                 continue;
             }
             stack.shrink(amount);
-            progress += amount;
+            progress += (long) amount * credit;
             budget -= amount;
             consumed += amount;
         }

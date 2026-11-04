@@ -5,10 +5,9 @@ import com.mojang.authlib.GameProfile;
 import io.github.c_like_900.simpleresourcenetwork.block.CrafterBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledFeature;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledPatternStorageBlockEntity;
-import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledProviderBlock;
-import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledProviderBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem;
@@ -51,7 +50,6 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -107,7 +105,6 @@ public final class ProcessingSequenceChecks {
 
         Fixture() {
             source = new BlockPos(5_000 + nextFixture++ * 32, 140, 5_000);
-            owner = UUID.nameUUIDFromBytes(("ProcessingChecks:" + source).getBytes(StandardCharsets.UTF_8));
             for (BlockPos pos : BlockPos.betweenClosed(source.offset(-4, -1, -1), source.offset(11, 3, 1))) {
                 level.getChunkAt(pos);
                 level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
@@ -130,14 +127,11 @@ public final class ProcessingSequenceChecks {
                 pedestals.add((PedestalEntity) level.getBlockEntity(target));
                 level.setBlock(
                         provider,
-                        EntangledFeature.PROVIDER_BLOCK
-                                .get()
-                                .defaultBlockState()
-                                .setValue(EntangledProviderBlock.FACING, Direction.UP),
+                        ModBlocks.CRAFTER.get().defaultBlockState().setValue(CrafterBlock.FACING, Direction.UP),
                         3);
-                ((EntangledProviderBlockEntity) level.getBlockEntity(provider)).setOwner(owner);
                 providers.add(provider);
             }
+            owner = ((CrafterBlockEntity) level.getBlockEntity(providers.getLast())).processingOwner();
             storage.refreshProviders();
         }
 
@@ -242,12 +236,10 @@ public final class ProcessingSequenceChecks {
                 "the interaction restores the cached actor's selected slot, inventory, sneak state and position");
         BlockPos centerProvider = fixture.providers.get(8);
         check(
-                level.getBlockState(centerProvider).getValue(EntangledProviderBlock.POWERED)
+                ((CrafterBlockEntity) level.getBlockEntity(centerProvider)).isEmittingRedstone()
                         && level.getBlockState(centerProvider).getSignal(level, centerProvider, Direction.DOWN) == 15
-                        && EntangledProviderBlockEntity.PULSE_TICKS == 4
-                        && level.getBlockTicks()
-                                .hasScheduledTick(centerProvider, EntangledFeature.PROVIDER_BLOCK.get()),
-                "the completed click starts a full-strength scheduled four-tick provider pulse");
+                        && ((CrafterBlockEntity) level.getBlockEntity(centerProvider)).processingPulseDuration() == 2,
+                "the completed click starts the ordinary provider's full-strength two-tick pulse");
         var waiting = roundTrip(sequence, buffer);
         sequence = waiting.sequence();
         buffer = waiting.buffer();
@@ -346,7 +338,7 @@ public final class ProcessingSequenceChecks {
                         && buffer.total() == 5,
                 "a throwing world interaction halts and preserves the offered item plus all later ingredients");
         check(
-                !level.getBlockState(fixture.providers.getFirst()).getValue(EntangledProviderBlock.POWERED),
+                !((CrafterBlockEntity) level.getBlockEntity(fixture.providers.getFirst())).isEmittingRedstone(),
                 "a failed action does not emit its success pulse");
         var restored = roundTrip(sequence, buffer);
         check(
@@ -394,17 +386,18 @@ public final class ProcessingSequenceChecks {
         check(
                 !sequence.advance(pattern, fixture.endpoints(), 64, buffer) && buffer.total() == 1,
                 "a persisted pulse blocks the next input without consuming its item");
-        for (int tick = 0; tick < 4; tick++) {
+        for (int tick = 0; tick < 2; tick++) {
             tickFixture(fixture);
         }
         check(
-                !level.getBlockState(fixture.providers.getFirst()).getValue(EntangledProviderBlock.POWERED)
+                !((CrafterBlockEntity) level.getBlockEntity(fixture.providers.getFirst())).isEmittingRedstone()
                         && !sequence.advance(pattern, fixture.endpoints(), 64, buffer),
                 "a complete low tick separates consecutive signals");
         tickFixture(fixture);
         check(
                 sequence.advance(pattern, fixture.endpoints(), 64, buffer)
-                        && level.getBlockState(fixture.providers.getFirst()).getValue(EntangledProviderBlock.POWERED)
+                        && ((CrafterBlockEntity) level.getBlockEntity(fixture.providers.getFirst()))
+                                .isEmittingRedstone()
                         && buffer.total() == 0,
                 "the second input produces a distinct rising edge on the same supplier");
     }
@@ -513,8 +506,8 @@ public final class ProcessingSequenceChecks {
         // Manual BE ticks need the same clock and falling pulse edges as actual server ticks.
         ((net.minecraft.world.level.storage.ServerLevelData) level.getLevelData()).setGameTime(level.getGameTime() + 1);
         for (BlockPos position : fixture.providers) {
-            if (level.getBlockEntity(position) instanceof EntangledProviderBlockEntity provider) {
-                provider.finishPulse();
+            if (level.getBlockEntity(position) instanceof CrafterBlockEntity provider) {
+                provider.serverTick();
             }
         }
         fixture.storage.serverTick();

@@ -601,7 +601,7 @@ public class TerminalSettingsScreen extends AbstractContainerScreen<TerminalSett
                 graphics,
                 page == Page.EDITOR
                         ? "Настройка правила " + (editIndex + 1)
-                        : page == Page.MODE ? "Режим автообмена" : "Беспроводной терминал",
+                        : page == Page.MODE ? "Режим автообмена" : "Беспроводной контроллер",
                 8,
                 7,
                 368,

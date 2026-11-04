@@ -218,7 +218,7 @@ public final class UnifiedTerminalChecks {
                 jobs.clickMenuButton(player, 100) && player.containerMenu instanceof GridMenu,
                 "orders tab returns to resources");
         grid = (GridMenu) player.containerMenu;
-        check(!grid.clickMenuButton(player, 105), "unknown mode rejected");
+        check(!grid.clickMenuButton(player, 106), "unknown mode rejected");
         player.setPos(120.5 + controller.getWirelessTerminalRange() + 20, 120, 121.5);
         check(
                 !grid.stillValid(player) && !grid.clickMenuButton(player, 101) && grid.getNetwork() == null,

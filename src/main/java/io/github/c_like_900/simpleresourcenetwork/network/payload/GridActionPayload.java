@@ -13,12 +13,15 @@ import net.minecraft.world.item.ItemStack;
  * Sent from client to server when player clicks in the Grid Terminal. isExtract = true -> player clicked an item to
  * extract isExtract = false -> player clicked the empty storage area to insert carried item
  */
-public record GridActionPayload(ItemStack stack, int amount, boolean isExtract) implements CustomPacketPayload {
+public record GridActionPayload(int containerId, ItemStack stack, int amount, boolean isExtract)
+        implements CustomPacketPayload {
     public static final Type<GridActionPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "grid_action"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, GridActionPayload> STREAM_CODEC =
             StreamCodec.composite(
+                    ByteBufCodecs.VAR_INT,
+                    GridActionPayload::containerId,
                     ItemStack.OPTIONAL_STREAM_CODEC,
                     GridActionPayload::stack,
                     ByteBufCodecs.VAR_INT,

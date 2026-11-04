@@ -1,7 +1,13 @@
 package io.github.c_like_900.simpleresourcenetwork.menu;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
-import io.github.c_like_900.simpleresourcenetwork.filter.*;
+import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
+import io.github.c_like_900.simpleresourcenetwork.filter.FilterPackets;
+import io.github.c_like_900.simpleresourcenetwork.filter.FilteredMenu;
+import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
+import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilterState;
+import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
+import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -13,7 +19,9 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 /** A configuration menu: it owns no items and cannot transfer or consume storage contents. */
 public class FilterManagerMenu extends AbstractContainerMenu implements FilteredMenu {
@@ -22,6 +30,9 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
     private final ControllerBlockEntity controller;
     private final Player owner;
     private final TerminalFilterState filterState = new TerminalFilterState();
+    private WirelessTerminalSession wirelessSession;
+    private boolean isWireless;
+    private TerminalData clientTerminalData = TerminalData.LEGACY;
 
     public FilterManagerMenu(int id, Inventory inventory, RegistryFriendlyByteBuf data) {
         this(
@@ -31,6 +42,10 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
                         ? be
                         : null);
         FilterFeature.readOpeningData(data, filterState);
+        isWireless = data.isReadable() && data.readBoolean();
+        if (isWireless) {
+            clientTerminalData = TerminalData.STREAM_CODEC.decode(data);
+        }
     }
 
     public FilterManagerMenu(int id, Inventory inventory, ControllerBlockEntity controller) {
@@ -40,13 +55,22 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
     }
 
     public static void open(ServerPlayer player, ControllerBlockEntity controller) {
-        if (controller.getLevel() != player.level()
-                || controller.isRemoved()
-                || player.distanceToSqr(
-                                controller.getBlockPos().getX() + .5,
-                                controller.getBlockPos().getY() + .5,
-                                controller.getBlockPos().getZ() + .5)
-                        > MAX_ACCESS_DISTANCE_SQUARED) {
+        open(player, controller, null);
+    }
+
+    public static void open(ServerPlayer player, ControllerBlockEntity controller, WirelessTerminalSession session) {
+        boolean remote = session != null;
+        if (controller == null || controller.isRemoved() || !player.isAlive() || player.isSpectator()) {
+            return;
+        }
+        if (remote
+                ? !session.valid(player) || session.network() == null || session.network().getController() != controller
+                : controller.getLevel() != player.level()
+                        || player.distanceToSqr(
+                                        controller.getBlockPos().getX() + .5,
+                                        controller.getBlockPos().getY() + .5,
+                                        controller.getBlockPos().getZ() + .5)
+                                > MAX_ACCESS_DISTANCE_SQUARED) {
             return;
         }
         var openedMenu =
@@ -59,14 +83,40 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
 
                             @Override
                             public AbstractContainerMenu createMenu(int id, Inventory inventory, Player ignored) {
-                                return new FilterManagerMenu(id, inventory, controller);
+                                var menu = new FilterManagerMenu(id, inventory, controller);
+                                menu.wirelessSession = session;
+                                menu.isWireless = remote;
+                                return menu;
                             }
                         },
                         buf -> {
                             buf.writeBlockPos(controller.getBlockPos());
                             FilterFeature.writeOpeningData(buf, controller);
+                            if (remote) {
+                                buf.writeBoolean(true);
+                                TerminalData.STREAM_CODEC.encode(
+                                        buf, WirelessTerminalItem.modeOpeningData(session.getTerminalData()));
+                            }
                         });
         FilterFeature.syncOpenedMenu(player, openedMenu, controller);
+    }
+
+    public boolean isWireless() {
+        return isWireless;
+    }
+
+    public TerminalData getTerminalData() {
+        return owner.level().isClientSide()
+                ? clientTerminalData
+                : wirelessSession == null ? TerminalData.LEGACY : wirelessSession.getTerminalData();
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int button) {
+        return player.containerMenu == this
+                && stillValid(player)
+                && wirelessSession != null
+                && wirelessSession.switchMode(player, button);
     }
 
     @Override
@@ -82,10 +132,21 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
     @Override
     public boolean stillValid(Player player) {
         if (player.level().isClientSide()) {
-            return true;
+            return player == owner;
+        }
+        if (isWireless) {
+            return player == owner
+                    && controller != null
+                    && !controller.isRemoved()
+                    && wirelessSession != null
+                    && wirelessSession.valid(player)
+                    && wirelessSession.network() != null
+                    && wirelessSession.network().getController() == controller;
         }
         return controller != null
                 && player == owner
+                && player.isAlive()
+                && !player.isSpectator()
                 && !controller.isRemoved()
                 && controller.getLevel() == player.level()
                 && player.level().getBlockEntity(controller.getBlockPos()) == controller
@@ -105,7 +166,7 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
     }
 
     public void handleEdit(ServerPlayer player, FilterPackets.Edit packet) {
-        if (player.containerMenu != this || !stillValid(player)) {
+        if (packet.containerId() != containerId || player.containerMenu != this || !stillValid(player)) {
             return;
         }
         if (packet.expectedRevision() != controller.getFilterRevision()) {

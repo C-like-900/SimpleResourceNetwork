@@ -1,12 +1,18 @@
 package io.github.c_like_900.simpleresourcenetwork.entangled;
 
+import io.github.c_like_900.simpleresourcenetwork.block.CrafterBlock;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.network.RelayChannel;
+import io.github.c_like_900.simpleresourcenetwork.network.RelayChannelSource;
 import io.github.c_like_900.simpleresourcenetwork.processing.ProcessingEndpoint;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.entity.BlockEntity;
+
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
@@ -27,9 +33,7 @@ public final class EntangledTopology {
         if (!level.isLoaded(first)) {
             return found;
         }
-        var firstState = level.getBlockState(first);
-        if (firstState.getBlock() instanceof EntangledProviderBlock
-                && firstState.getValue(EntangledProviderBlock.FACING) == output.getOpposite()) {
+        if (providerFacing(level.getBlockEntity(first)) == output.getOpposite()) {
             return found;
         }
         var queue = new ArrayDeque<Visit>();
@@ -43,9 +47,8 @@ public final class EntangledTopology {
                 continue;
             }
             var state = world.getBlockState(pos);
-            if (state.getBlock() instanceof EntangledProviderBlock
-                    && world.getBlockEntity(pos) instanceof EntangledProviderBlockEntity) {
-                Direction facing = state.getValue(EntangledProviderBlock.FACING);
+            Direction facing = providerFacing(world.getBlockEntity(pos));
+            if (facing != null) {
                 BlockPos target = pos.relative(facing);
                 if (world.isLoaded(target)) {
                     found.put(
@@ -67,10 +70,8 @@ public final class EntangledTopology {
                 if (!world.isLoaded(adjacent)) {
                     continue;
                 }
-                var adjacentState = world.getBlockState(adjacent);
                 // An attachment's machine-facing side is not a cable port.
-                if (adjacentState.getBlock() instanceof EntangledProviderBlock
-                        && adjacentState.getValue(EntangledProviderBlock.FACING) == direction.getOpposite()) {
+                if (providerFacing(world.getBlockEntity(adjacent)) == direction.getOpposite()) {
                     continue;
                 }
                 queue.add(new Visit(world, adjacent));
@@ -85,5 +86,16 @@ public final class EntangledTopology {
             }
         }
         return found;
+    }
+
+    /** Ordinary crafters provide the processing faces; the former attachment ID remains readable in old worlds. */
+    public static @Nullable Direction providerFacing(@Nullable BlockEntity entity) {
+        if (entity instanceof CrafterBlockEntity && !(entity instanceof RelayChannelSource)) {
+            return entity.getBlockState().getValue(CrafterBlock.FACING);
+        }
+        if (entity instanceof EntangledProviderBlockEntity) {
+            return entity.getBlockState().getValue(EntangledProviderBlock.FACING);
+        }
+        return null;
     }
 }

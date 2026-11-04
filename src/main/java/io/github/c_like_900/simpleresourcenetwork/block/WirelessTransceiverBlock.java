@@ -6,6 +6,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -93,7 +94,13 @@ public class WirelessTransceiverBlock extends Block implements EntityBlock {
         if (!level.isClientSide()
                 && player instanceof ServerPlayer serverPlayer
                 && level.getBlockEntity(pos) instanceof WirelessTransceiverBlockEntity relay) {
-            serverPlayer.openMenu(relay, pos);
+            serverPlayer.sendOverlayMessage(
+                    Component.literal(
+                            "Связи: "
+                                    + relay.getConnectionCount()
+                                    + "/"
+                                    + relay.getLinkCapacity()
+                                    + ". Улучшения: контроллер → Связь."));
         }
         return InteractionResult.SUCCESS;
     }

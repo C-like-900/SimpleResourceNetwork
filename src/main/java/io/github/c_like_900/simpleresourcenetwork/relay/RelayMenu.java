@@ -2,7 +2,6 @@ package io.github.c_like_900.simpleresourcenetwork.relay;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
-import io.github.c_like_900.simpleresourcenetwork.network.UpgradeResourcePayment;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,17 +10,11 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.SimpleContainerData;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.transfer.item.ItemResource;
-import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
-import net.neoforged.neoforge.transfer.transaction.Transaction;
-
-import java.util.List;
 
 /** Prices and availability are synchronized by vanilla slots/data; clients never supply material lists or levels. */
 public final class RelayMenu extends AbstractContainerMenu {
-    public static final int WIDTH = 330, HEIGHT = 258;
+    public static final int WIDTH = 330, HEIGHT = 104;
     private final WirelessTransceiverBlockEntity relay;
     private final Player owner;
     private final SimpleContainer prices = new SimpleContainer(9);
@@ -42,20 +35,6 @@ public final class RelayMenu extends AbstractContainerMenu {
         super(RelayFeature.MENU.get(), id);
         this.relay = relay;
         owner = inventory.player;
-        for (int i = 0; i < 9; i++) {
-            addSlot(
-                    new Slot(prices, i, 12, 48 + 18 * i) {
-                        @Override
-                        public boolean mayPlace(ItemStack stack) {
-                            return false;
-                        }
-
-                        @Override
-                        public boolean mayPickup(Player player) {
-                            return false;
-                        }
-                    });
-        }
         addDataSlots(data);
         if (owner instanceof ServerPlayer serverPlayer && relay != null) {
             refresh(serverPlayer);
@@ -136,26 +115,6 @@ public final class RelayMenu extends AbstractContainerMenu {
         for (int i = 0; i < 9; i++) {
             data.set(8 + i, 0);
         }
-        if (level() >= RelayProgression.MAX_LEVEL) {
-            return;
-        }
-        try {
-            List<ItemStack> costs = RelayConfig.cost(level() + 1);
-            ResourceNetwork network = paymentNetwork();
-            data.set(3, costs.size());
-            data.set(6, 1);
-            for (int i = 0; i < costs.size(); i++) {
-                prices.setItem(i, costs.get(i).copy());
-                data.set(
-                        8 + i,
-                        Math.min(
-                                32767,
-                                UpgradeResourcePayment.countAvailable(network, player, ItemResource.of(costs.get(i)))));
-            }
-            data.set(4, player.isCreative() || UpgradeResourcePayment.canAfford(costs, network, player) ? 1 : 0);
-        } catch (IllegalArgumentException invalid) {
-            /* invalid server configuration disables the button */
-        }
     }
 
     @Override
@@ -168,66 +127,8 @@ public final class RelayMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int button) {
-        if (!(player instanceof ServerPlayer serverPlayer)
-                || player.containerMenu != this
-                || !stillValid(player)
-                || button != 100 + relay.getUpgradeLevel()
-                || relay.getUpgradeLevel() >= RelayProgression.MAX_LEVEL
-                || Transaction.getLifecycle() != Transaction.Lifecycle.NONE) {
-            return false;
-        }
-        int previous = relay.getUpgradeLevel();
-        boolean creative = player.isCreative();
-        ResourceNetwork network = paymentNetwork();
-        final List<ItemStack> costs;
-        try {
-            costs = RelayConfig.cost(previous + 1);
-        } catch (IllegalArgumentException invalid) {
-            return false;
-        }
-        try (Transaction transaction = Transaction.openRoot()) {
-            try {
-                if (!creative && !UpgradeResourcePayment.consume(costs, network, serverPlayer, transaction)) {
-                    return false;
-                }
-                if (!stillValid(player)
-                        || player.containerMenu != this
-                        || player.isCreative() != creative
-                        || relay.getUpgradeLevel() != previous
-                        || paymentNetwork() != network) {
-                    return false;
-                }
-                var journal =
-                        new SnapshotJournal<Integer>() {
-                            @Override
-                            protected Integer createSnapshot() {
-                                return relay.getUpgradeLevel();
-                            }
-
-                            @Override
-                            protected void revertToSnapshot(Integer snapshot) {
-                                relay.setUpgradeLevel(snapshot);
-                            }
-                        };
-                journal.updateSnapshots(transaction);
-                relay.setUpgradeLevel(previous + 1);
-                if (!stillValid(player)
-                        || player.containerMenu != this
-                        || player.isCreative() != creative
-                        || relay.getUpgradeLevel() != previous + 1
-                        || paymentNetwork() != network) {
-                    return false;
-                }
-            } catch (RuntimeException unavailable) {
-                return false;
-            }
-            transaction.commit();
-        }
-        relay.notifyUpgradeChanged();
-        player.getInventory().setChanged();
-        refresh(serverPlayer);
-        super.broadcastChanges();
-        return true;
+        // Old menu packets cannot buy per-block upgrades after migration to controller development.
+        return false;
     }
 
     @Override
