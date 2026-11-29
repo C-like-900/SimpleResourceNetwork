@@ -405,6 +405,22 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return effect(DevelopmentAttribute.WIRELESS_EFFICIENCY, "wirelessDiscount") / PERCENT_SCALE;
     }
 
+    public double getGatewayDiscount() {
+        return effect(DevelopmentAttribute.GATEWAY_EFFICIENCY, "gatewayDiscount") / PERCENT_SCALE;
+    }
+
+    public int getEffectiveGatewayDrain() {
+        if (network == null) {
+            return 0;
+        }
+        int rawDrain = network.getGatewayDrain();
+        double discount = getGatewayDiscount();
+        if (discount > 0.0) {
+            return (int) Math.round(rawDrain * (1.0 - discount));
+        }
+        return rawDrain;
+    }
+
     public int getEffectiveWirelessDrain() {
         if (network == null) {
             return 0;
@@ -496,7 +512,8 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
 
         double nodeDrain = network != null ? network.getFunctionalEnergyDrain() : CONTROLLER_ONLY_ENERGY_DRAIN;
         int wirelessDrain = getEffectiveWirelessDrain();
-        double baseDrain = nodeDrain + wirelessDrain;
+        int gatewayDrain = getEffectiveGatewayDrain();
+        double baseDrain = nodeDrain + wirelessDrain + gatewayDrain;
         int finalDrain = DevelopmentEnergy.finalDrain(baseDrain, getEnergyDiscount());
         lastDrain = finalDrain;
 

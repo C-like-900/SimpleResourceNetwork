@@ -69,7 +69,8 @@ public final class ControllerDataTest {
                                 SYNTHESIS_BATCH,
                                 SYNTHESIS_EFFICIENCY,
                                 CONDENSER_SPEED,
-                                CONDENSER_YIELD ->
+                                CONDENSER_YIELD,
+                                GATEWAY_EFFICIENCY ->
                                 0;
                         case PATTERN_CAPACITY -> 2;
                         case INTERFACE_BATCH -> 4;
@@ -102,9 +103,9 @@ public final class ControllerDataTest {
                 "actual block NBT codec retains all fields");
         JsonObject encoded = encode(source);
         check(
-                encoded.get("schema").getAsInt() == 4 && !encoded.has("levels"),
-                "new saves exclusively use keyed schema 4");
-        check(encoded.getAsJsonObject("attributes").size() == 24, "all twenty-four attributes are persisted");
+                encoded.get("schema").getAsInt() == 5 && !encoded.has("levels"),
+                "new saves exclusively use keyed schema 5");
+        check(encoded.getAsJsonObject("attributes").size() == 25, "all twenty-five attributes are persisted");
         // Key order is deliberately reversed: decoding must never depend on map iteration order.
         JsonObject reversed = new JsonObject();
         List<DevelopmentAttribute> attributes = new ArrayList<>(List.of(DevelopmentAttribute.values()));
@@ -150,6 +151,16 @@ public final class ControllerDataTest {
         check(
                 decode(schemaThree).equals(positional),
                 "schema three preserves old18 attributes and grants no new upgrades");
+        JsonObject schemaFour = encode(positional);
+        schemaFour.addProperty("schema", 4);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            if (attribute.ordinal() >= 24) {
+                schemaFour.getAsJsonObject("attributes").remove(attribute.key());
+            }
+        }
+        check(
+                decode(schemaFour).equals(positional),
+                "schema four preserves old 24 attributes and grants no new gateway efficiency");
         schemaTwo.getAsJsonObject("attributes").remove("wireless_efficiency");
         schemaTwo.getAsJsonObject("attributes").addProperty("unknown_storage", 5);
         rejects(schemaTwo, "schema two unknown keys cannot replace a known legacy key");
@@ -183,7 +194,7 @@ public final class ControllerDataTest {
         invalidSchema.getAsJsonObject("attributes").addProperty("unknown", 1);
         rejects(invalidSchema, "unknown key rejected");
         invalidSchema = encode(ControllerData.EMPTY);
-        invalidSchema.addProperty("schema", 5);
+        invalidSchema.addProperty("schema", 6);
         rejects(invalidSchema, "future schema rejected instead of losing levels");
         invalidSchema = encode(ControllerData.EMPTY);
         invalidSchema.addProperty("energy", -1);
@@ -232,10 +243,10 @@ public final class ControllerDataTest {
 
     private static void independentAttributes() {
         check(
-                DevelopmentBranch.COUNT == 9 && DevelopmentAttribute.values().length == 24,
-                "nine families contain twenty-four independent attributes");
+                DevelopmentBranch.COUNT == 9 && DevelopmentAttribute.values().length == 25,
+                "nine families contain twenty-five independent attributes");
         check(
-                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 24,
+                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 25,
                 "stable attribute keys are unique");
         for (DevelopmentAttribute changed : DevelopmentAttribute.values()) {
             List<Integer> levels = new ArrayList<>(ControllerData.EMPTY.levels());

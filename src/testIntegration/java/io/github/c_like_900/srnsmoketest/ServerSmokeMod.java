@@ -440,6 +440,7 @@ public final class ServerSmokeMod {
         checks += MultiplayerAdversarialChecks.run(level);
         checks += WirelessControllerChecks.run(level);
         checks += CentralMachineDevelopmentChecks.run(level);
+        checks += GatewayChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

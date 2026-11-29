@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
+import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.menu.StorageBusMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.FilterMatching;
@@ -180,7 +181,11 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         if (!level.isLoaded(targetPos)) {
             return null;
         }
-        if (level.getBlockEntity(targetPos) instanceof INetworkStorageEndpoint endpoint) {
+        BlockEntity targetEntity = level.getBlockEntity(targetPos);
+        if (targetEntity instanceof NetworkGatewayBlockEntity gateway && gateway.getNetwork() == this.network) {
+            return null;
+        }
+        if (targetEntity instanceof INetworkStorageEndpoint endpoint) {
             return endpoint.getItemHandler();
         }
 
@@ -202,7 +207,11 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         if (!level.isLoaded(targetPos)) {
             return null;
         }
-        if (level.getBlockEntity(targetPos) instanceof INetworkStorageEndpoint) {
+        BlockEntity targetEntity = level.getBlockEntity(targetPos);
+        if (targetEntity instanceof NetworkGatewayBlockEntity gateway && gateway.getNetwork() == this.network) {
+            return null;
+        }
+        if (targetEntity instanceof INetworkStorageEndpoint) {
             return targetPos;
         }
         if (level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite()) != null

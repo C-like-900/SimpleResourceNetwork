@@ -16,7 +16,11 @@ public enum ControllerSection {
             DevelopmentAttribute.CRAFTING_SPEED,
             DevelopmentAttribute.CRAFTING_BATCH,
             DevelopmentAttribute.PATTERN_CAPACITY),
-    INTERFACES("Интерфейсы", DevelopmentAttribute.INTERFACE_SPEED, DevelopmentAttribute.INTERFACE_BATCH),
+    INTERFACES(
+            "Интерфейсы",
+            DevelopmentAttribute.INTERFACE_SPEED,
+            DevelopmentAttribute.INTERFACE_BATCH,
+            DevelopmentAttribute.GATEWAY_EFFICIENCY),
     WIRELESS(
             "Связь",
             DevelopmentAttribute.LINK_RANGE,

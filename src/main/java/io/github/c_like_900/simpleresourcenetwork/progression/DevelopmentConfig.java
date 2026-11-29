@@ -99,6 +99,7 @@ public final class DevelopmentConfig {
         table(builder, "synthesisDiscount", new int[] {0, 10, 20, 30, 40, 50}, 0, 90);
         table(builder, "condenserSpeed", new int[] {1, 2, 4, 8, 16, 32}, 1, 1024);
         table(builder, "condenserYield", new int[] {1, 2, 3, 4, 6, 8}, 1, 1024);
+        table(builder, "gatewayDiscount", new int[] {0, 20, 40, 60, 75, 90}, 0, 95);
         builder.pop();
         SPEC = builder.build();
     }
@@ -303,6 +304,7 @@ public final class DevelopmentConfig {
             case SYNTHESIS_EFFICIENCY -> "Расход энергии −" + value + "%";
             case CONDENSER_SPEED -> "Скорость: ×" + value + " от базовой";
             case CONDENSER_YIELD -> value + " ед. вклада за предмет";
+            case GATEWAY_EFFICIENCY -> "Расход шлюзов −" + value + "%";
         };
     }
 }

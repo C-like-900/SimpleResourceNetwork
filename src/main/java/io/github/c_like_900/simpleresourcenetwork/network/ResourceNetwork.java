@@ -9,6 +9,7 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEnti
 import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord;
@@ -20,6 +21,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
@@ -30,6 +32,13 @@ public class ResourceNetwork {
     public static final int MAX_CRAFT_REQUEST_COUNT = 1000;
     private static final int MAX_CRAFT_PLAN_STEPS = 1024;
     private static final int MAX_CRAFT_DEPENDENCY_DEPTH = 64;
+    private static final int GATEWAY_CACHE_TTL_TICKS = 5;
+    private static final int GATEWAY_ENERGY_PER_BLOCK = 16;
+    private static final ThreadLocal<Set<ResourceNetwork>> ACTIVE_GATEWAY_TRAVERSAL =
+            ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));
+
+    public record GatewaySlot(ItemResource resource, long amount) {}
+
     private final Level level;
     private final BlockPos controllerPos;
     private final Set<BlockPos> connectedNodes = new HashSet<>();
@@ -41,6 +50,25 @@ public class ResourceNetwork {
     private final List<InterfaceBlockEntity> interfaces = new ArrayList<>();
     private final List<WirelessTransceiverBlockEntity> transceivers = new ArrayList<>();
     private final List<PatternStorageBlockEntity> patternStorages = new ArrayList<>();
+    private final List<NetworkGatewayBlockEntity> gateways = new ArrayList<>();
+    private List<GatewaySlot> gatewaySnapshotCache = List.of();
+    private long gatewayCacheTick = Long.MIN_VALUE;
+    private boolean gatewayCacheDirty = true;
+    private final SnapshotJournal<Boolean> gatewayCacheJournal =
+            new SnapshotJournal<>() {
+                @Override
+                protected Boolean createSnapshot() {
+                    return Boolean.TRUE;
+                }
+
+                @Override
+                protected void revertToSnapshot(Boolean snapshot) {}
+
+                @Override
+                protected void onRootCommit(Boolean snapshot) {
+                    invalidateGatewayCache();
+                }
+            };
     private boolean active = true;
 
     public ResourceNetwork(Level level, BlockPos controllerPos) {
@@ -162,6 +190,18 @@ public class ResourceNetwork {
         return (int) patternStorages.stream().filter(pattern -> pattern != null && !pattern.isRemoved()).count();
     }
 
+    public int getGatewayCount() {
+        return (int) gateways.stream().filter(gateway -> gateway != null && !gateway.isRemoved()).count();
+    }
+
+    public int getGatewayDrain() {
+        return getGatewayCount() * GATEWAY_ENERGY_PER_BLOCK;
+    }
+
+    public void invalidateGatewayCache() {
+        gatewayCacheDirty = true;
+    }
+
     public List<PatternStorageBlockEntity> getPatternStorages() {
         return Collections.unmodifiableList(patternStorages);
     }
@@ -184,6 +224,9 @@ public class ResourceNetwork {
         interfaces.clear();
         patternStorages.clear();
         transceivers.clear();
+        gateways.clear();
+        gatewaySnapshotCache = List.of();
+        gatewayCacheDirty = true;
     }
 
     public void addNode(INetworkNode node) {
@@ -223,6 +266,11 @@ public class ResourceNetwork {
                 patternStorages.add(storage);
             }
         }
+        if (node instanceof NetworkGatewayBlockEntity gateway) {
+            if (!gateways.contains(gateway)) {
+                gateways.add(gateway);
+            }
+        }
     }
 
     public void removeNode(INetworkNode node) {
@@ -249,6 +297,9 @@ public class ResourceNetwork {
         }
         if (node instanceof PatternStorageBlockEntity storage) {
             patternStorages.remove(storage);
+        }
+        if (node instanceof NetworkGatewayBlockEntity gateway) {
+            gateways.remove(gateway);
         }
     }
 
@@ -1102,25 +1153,138 @@ public class ResourceNetwork {
         if (!active) {
             return Collections.emptyList();
         }
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return Collections.emptyList();
+        }
+        try {
+            List<AtomicResourcePayment.Source<ItemResource>> sources = storagePaymentSources();
+            Set<ItemResource> resources = new LinkedHashSet<>();
+            for (var source : sources) {
+                for (int slot = 0; slot < source.handler().size(); slot++) {
+                    ItemResource resource = source.handler().getResource(slot);
+                    if (resource != null && !resource.isEmpty() && source.permitsExtraction().test(resource)) {
+                        resources.add(resource);
+                    }
+                }
+            }
+            List<ItemStack> stored = new ArrayList<>();
+            for (ItemResource resource : resources) {
+                int count = AtomicResourcePayment.count(sources, resource);
+                if (count > 0) {
+                    stored.add(resource.toStack(count));
+                }
+            }
+            return stored;
+        } finally {
+            traversal.remove(this);
+        }
+    }
 
-        List<AtomicResourcePayment.Source<ItemResource>> sources = storagePaymentSources();
-        Set<ItemResource> resources = new LinkedHashSet<>();
-        for (var source : sources) {
-            for (int slot = 0; slot < source.handler().size(); slot++) {
-                ItemResource resource = source.handler().getResource(slot);
-                if (resource != null && !resource.isEmpty() && source.permitsExtraction().test(resource)) {
-                    resources.add(resource);
+    /**
+     * Returns a cached single-pass snapshot of all extractable items for Network Gateways. Refreshes at most once per
+     * cache window or after committed transfers, avoiding repeated network scans per virtual slot.
+     */
+    public List<GatewaySlot> getGatewaySlots() {
+        if (!canAccessUpgradeResources()) {
+            return List.of();
+        }
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return List.of();
+        }
+        try {
+            long now = level.getGameTime();
+            if (!gatewayCacheDirty && now - gatewayCacheTick < GATEWAY_CACHE_TTL_TICKS) {
+                return gatewaySnapshotCache;
+            }
+            if (Transaction.getLifecycle() != Transaction.Lifecycle.NONE) {
+                return buildReadOnlyGatewaySlots();
+            }
+            Map<ItemResource, Long> totals = new LinkedHashMap<>();
+            try (Transaction transaction = Transaction.openRoot()) {
+                try {
+                    for (AtomicResourcePayment.Source<ItemResource> source : storagePaymentSources()) {
+                        ResourceHandler<ItemResource> handler = source.handler();
+                        for (int slot = 0, size = handler.size(); slot < size; slot++) {
+                            ItemResource resource = handler.getResource(slot);
+                            if (resource == null || resource.isEmpty() || !source.permitsExtraction().test(resource)) {
+                                continue;
+                            }
+                            while (resource.equals(handler.getResource(slot))) {
+                                long before = handler.getAmountAsLong(slot);
+                                if (before <= 0) {
+                                    break;
+                                }
+                                int requested = (int) Math.min(before, Integer.MAX_VALUE);
+                                int extracted = handler.extract(slot, resource, requested, transaction);
+                                if (extracted == 0) {
+                                    break;
+                                }
+                                if (extracted < 0 || extracted > requested || handler.getAmountAsLong(slot) >= before) {
+                                    throw new IllegalStateException(
+                                            "Resource handler did not apply a valid tentative extraction");
+                                }
+                                totals.merge(resource, (long) extracted, Long::sum);
+                            }
+                        }
+                    }
+                } catch (RuntimeException unavailableHandler) {
+                    return gatewaySnapshotCache;
+                }
+            }
+            List<GatewaySlot> built = new ArrayList<>(totals.size());
+            for (Map.Entry<ItemResource, Long> entry : totals.entrySet()) {
+                if (entry.getValue() > 0) {
+                    built.add(new GatewaySlot(entry.getKey(), entry.getValue()));
+                }
+            }
+            gatewaySnapshotCache = List.copyOf(built);
+            gatewayCacheTick = now;
+            gatewayCacheDirty = false;
+            return gatewaySnapshotCache;
+        } finally {
+            traversal.remove(this);
+        }
+    }
+
+    /** Fallback when a caller queries gateway slots inside an already-open transaction before cache warm-up. */
+    private List<GatewaySlot> buildReadOnlyGatewaySlots() {
+        Map<ItemResource, Long> totals = new LinkedHashMap<>();
+        Set<ResourceHandler<ItemResource>> visitedHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<InventoryLocation> visitedInventories = new HashSet<>();
+        for (IStorageNode node : storageNodes) {
+            if (!isAvailableStorage(node)) {
+                continue;
+            }
+            ResourceHandler<ItemResource> handler = node.getItemHandler();
+            if (handler == null || !visitedHandlers.add(handler)) {
+                continue;
+            }
+            BlockPos canonicalPos = node.getCanonicalTargetPos();
+            InventoryLocation location =
+                    new InventoryLocation(node.getLevel(), canonicalPos != null ? canonicalPos : node.getBlockPos());
+            if (!visitedInventories.add(location)) {
+                continue;
+            }
+            for (int slot = 0, size = handler.size(); slot < size; slot++) {
+                ItemResource resource = handler.getResource(slot);
+                if (resource == null || resource.isEmpty() || !node.canExtract(resource.toStack())) {
+                    continue;
+                }
+                long amount = handler.getAmountAsLong(slot);
+                if (amount > 0) {
+                    totals.merge(resource, amount, Long::sum);
                 }
             }
         }
-        List<ItemStack> stored = new ArrayList<>();
-        for (ItemResource resource : resources) {
-            int count = AtomicResourcePayment.count(sources, resource);
-            if (count > 0) {
-                stored.add(resource.toStack(count));
+        List<GatewaySlot> built = new ArrayList<>(totals.size());
+        for (Map.Entry<ItemResource, Long> entry : totals.entrySet()) {
+            if (entry.getValue() > 0) {
+                built.add(new GatewaySlot(entry.getKey(), entry.getValue()));
             }
         }
-        return stored;
+        return List.copyOf(built);
     }
 
     /**
@@ -1147,34 +1311,56 @@ public class ResourceNetwork {
             return stack.copy();
         }
         ItemResource resource = ItemResource.of(stack);
-        int remaining = stack.getCount();
-        Set<ResourceHandler<ItemResource>> visitedHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (IStorageNode node : storageNodes) {
-            if (!isAvailableStorage(node) || !node.canInsert(resource.toStack(remaining))) {
-                continue;
-            }
-            BlockPos canonical = node.getCanonicalTargetPos();
-            if (canonical != null && !node.getLevel().isLoaded(canonical)) {
-                continue;
-            }
-            ResourceHandler<ItemResource> handler = node.getItemHandler();
-            if (handler == null || !visitedHandlers.add(handler)) {
-                continue;
-            }
-            // Faces may expose different slots. The shared transaction sees prior insertions
-            // through aliases, so retaining those views cannot overfill the inventory.
-            for (int slot = 0, size = handler.size(); slot < size && remaining > 0; slot++) {
-                int inserted = handler.insert(slot, resource, remaining, transaction);
-                if (inserted < 0 || inserted > remaining) {
-                    throw new IllegalStateException("Storage handler returned an invalid insertion amount");
-                }
-                remaining -= inserted;
-            }
-            if (remaining == 0) {
-                break;
-            }
-        }
+        int inserted = insertResource(resource, stack.getCount(), transaction);
+        int remaining = stack.getCount() - inserted;
         return remaining == 0 ? ItemStack.EMPTY : resource.toStack(remaining);
+    }
+
+    /** Inserts an {@link ItemResource} directly under an existing transaction, returning the accepted count. */
+    public int insertResource(ItemResource resource, int amount, TransactionContext transaction) {
+        if (!canAccessUpgradeResources() || resource == null || resource.isEmpty() || amount <= 0) {
+            return 0;
+        }
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return 0;
+        }
+        try {
+            int remaining = amount;
+            Set<ResourceHandler<ItemResource>> visitedHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (IStorageNode node : storageNodes) {
+                if (!isAvailableStorage(node) || !node.canInsert(resource.toStack(remaining))) {
+                    continue;
+                }
+                BlockPos canonical = node.getCanonicalTargetPos();
+                if (canonical != null && !node.getLevel().isLoaded(canonical)) {
+                    continue;
+                }
+                ResourceHandler<ItemResource> handler = node.getItemHandler();
+                if (handler == null || !visitedHandlers.add(handler)) {
+                    continue;
+                }
+                // Faces may expose different slots. The shared transaction sees prior insertions
+                // through aliases, so retaining those views cannot overfill the inventory.
+                for (int slot = 0, size = handler.size(); slot < size && remaining > 0; slot++) {
+                    int inserted = handler.insert(slot, resource, remaining, transaction);
+                    if (inserted < 0 || inserted > remaining) {
+                        throw new IllegalStateException("Storage handler returned an invalid insertion amount");
+                    }
+                    remaining -= inserted;
+                }
+                if (remaining == 0) {
+                    break;
+                }
+            }
+            int totalInserted = amount - remaining;
+            if (totalInserted > 0) {
+                gatewayCacheJournal.updateSnapshots(transaction);
+            }
+            return totalInserted;
+        } finally {
+            traversal.remove(this);
+        }
     }
 
     /**
@@ -1199,33 +1385,55 @@ public class ResourceNetwork {
         if (!canAccessUpgradeResources() || target.isEmpty() || amount <= 0) {
             return ItemStack.EMPTY;
         }
-        int remaining = amount;
         ItemResource resource = ItemResource.of(target);
-        Set<ResourceHandler<ItemResource>> visitedHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (IStorageNode node : storageNodes) {
-            if (!isAvailableStorage(node) || !node.canExtract(target)) {
-                continue;
-            }
-            ResourceHandler<ItemResource> handler = node.getItemHandler();
-            if (handler == null || !visitedHandlers.add(handler)) {
-                continue;
-            }
-            for (int slot = 0; slot < handler.size() && remaining > 0; slot++) {
-                // Plain, named and enchanted variants remain separate network entries.
-                if (!resource.equals(handler.getResource(slot))) {
+        int extracted = extractResource(resource, amount, transaction);
+        return extracted == 0 ? ItemStack.EMPTY : resource.toStack(extracted);
+    }
+
+    /** Extracts an {@link ItemResource} directly under an existing transaction, returning the extracted count. */
+    public int extractResource(ItemResource resource, int amount, TransactionContext transaction) {
+        if (!canAccessUpgradeResources() || resource == null || resource.isEmpty() || amount <= 0) {
+            return 0;
+        }
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return 0;
+        }
+        try {
+            int remaining = amount;
+            ItemStack filterTarget = resource.toStack();
+            Set<ResourceHandler<ItemResource>> visitedHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (IStorageNode node : storageNodes) {
+                if (!isAvailableStorage(node) || !node.canExtract(filterTarget)) {
                     continue;
                 }
-                int extracted = handler.extract(slot, resource, remaining, transaction);
-                if (extracted < 0 || extracted > remaining) {
-                    throw new IllegalStateException("Storage handler returned an invalid extraction amount");
+                ResourceHandler<ItemResource> handler = node.getItemHandler();
+                if (handler == null || !visitedHandlers.add(handler)) {
+                    continue;
                 }
-                remaining -= extracted;
+                for (int slot = 0; slot < handler.size() && remaining > 0; slot++) {
+                    // Plain, named and enchanted variants remain separate network entries.
+                    if (!resource.equals(handler.getResource(slot))) {
+                        continue;
+                    }
+                    int extracted = handler.extract(slot, resource, remaining, transaction);
+                    if (extracted < 0 || extracted > remaining) {
+                        throw new IllegalStateException("Storage handler returned an invalid extraction amount");
+                    }
+                    remaining -= extracted;
+                }
+                if (remaining == 0) {
+                    break;
+                }
             }
-            if (remaining == 0) {
-                break;
+            int totalExtracted = amount - remaining;
+            if (totalExtracted > 0) {
+                gatewayCacheJournal.updateSnapshots(transaction);
             }
+            return totalExtracted;
+        } finally {
+            traversal.remove(this);
         }
-        return remaining == amount ? ItemStack.EMPTY : resource.toStack(amount - remaining);
     }
 
     /** Helper key for grouping identical items in network summary. */

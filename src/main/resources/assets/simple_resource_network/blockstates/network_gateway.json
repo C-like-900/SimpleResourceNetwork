@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "mode=extract": {
+      "model": "simple_resource_network:block/network_gateway_extract"
+    },
+    "mode=insert": {
+      "model": "simple_resource_network:block/network_gateway_insert"
+    }
+  }
+}

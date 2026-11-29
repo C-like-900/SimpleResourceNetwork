@@ -145,7 +145,13 @@ public enum DevelopmentAttribute {
             "Вклад сырья",
             "Единиц вклада за один переработанный предмет",
             DevelopmentBranch.CONDENSATION,
-            "condenserYield");
+            "condenserYield"),
+    GATEWAY_EFFICIENCY(
+            "gateway_efficiency",
+            "Экономичность шлюза",
+            "Снижение энергопотребления сетевых шлюзов",
+            DevelopmentBranch.INTERFACES,
+            "gatewayDiscount");
 
     public static final int COUNT = values().length;
     private final String key, label, description, effectTable;

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "H": "minecraft:hopper",
+    "E": "minecraft:ender_pearl",
+    "N": "simple_resource_network:interface",
+    "C": "simple_resource_network:cable"
+  },
+  "pattern": [
+    "IHI",
+    "CNC",
+    "IEI"
+  ],
+  "result": {
+    "id": "simple_resource_network:network_gateway"
+  }
+}

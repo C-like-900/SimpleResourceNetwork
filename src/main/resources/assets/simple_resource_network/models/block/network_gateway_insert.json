@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "simple_resource_network:block/network_gateway_insert"
+  }
+}

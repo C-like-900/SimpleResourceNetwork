@@ -11,6 +11,7 @@
     "simple_resource_network:crafter",
     "simple_resource_network:autocraft_terminal",
     "simple_resource_network:interface",
+    "simple_resource_network:network_gateway",
     "simple_resource_network:wireless_transceiver",
     "simple_resource_network:dimensional_transceiver",
     "simple_resource_network:pattern_storage",
