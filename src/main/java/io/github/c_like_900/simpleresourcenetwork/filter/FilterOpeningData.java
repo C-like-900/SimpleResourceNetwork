@@ -23,8 +23,24 @@ public final class FilterOpeningData {
             for (TerminalFilter.Rule rule : filter.rules()) {
                 upperBound += RULE_HEADER_BUDGET + rule.value().length() * UTF8_BYTES_PER_CODE_UNIT;
             }
+            if (filter.expression().isPresent()) {
+                upperBound += groupByteUpperBound(filter.expression().get());
+            }
         }
         return upperBound <= INLINE_BUDGET;
+    }
+
+    private static int groupByteUpperBound(TerminalFilter.FilterGroup group) {
+        int bytes = RULE_HEADER_BUDGET;
+        for (TerminalFilter.FilterNode node : group.children()) {
+            bytes +=
+                    switch (node) {
+                        case TerminalFilter.FilterNode.Condition condition ->
+                                RULE_HEADER_BUDGET + condition.rule().value().length() * UTF8_BYTES_PER_CODE_UNIT;
+                        case TerminalFilter.FilterNode.Group nested -> groupByteUpperBound(nested.group());
+                    };
+        }
+        return bytes;
     }
 
     public static void write(RegistryFriendlyByteBuf buffer, FilterPackets.Snapshot snapshot) {

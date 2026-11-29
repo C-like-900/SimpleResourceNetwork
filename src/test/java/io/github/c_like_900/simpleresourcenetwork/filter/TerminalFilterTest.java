@@ -215,6 +215,191 @@ public class TerminalFilterTest {
         check(
                 GridViewport.clampOffset(Integer.MAX_VALUE, Integer.MAX_VALUE, 9, 4) == 238609291,
                 "row count does not overflow for large resource lists");
+
+        var gemsAndNotSwords =
+                TerminalFilter.withExpression(
+                        UUID.randomUUID().toString(),
+                        "Драгоценности без мечей",
+                        "minecraft:diamond",
+                        0,
+                        new TerminalFilter.FilterGroup(
+                                true,
+                                false,
+                                List.of(
+                                        new TerminalFilter.FilterNode.Condition(
+                                                rule(TerminalFilter.RuleType.TAG, "c:gems", false)),
+                                        new TerminalFilter.FilterNode.Condition(
+                                                rule(TerminalFilter.RuleType.TAG, "minecraft:swords", true)))));
+        check(
+                gemsAndNotSwords.matchesIdentifier("minecraft:diamond", tags("c:gems")),
+                "AND expression with negated condition matches diamond gem");
+        check(
+                !gemsAndNotSwords.matchesIdentifier("minecraft:diamond_sword", tags("c:gems", "minecraft:swords")),
+                "AND expression with negated condition excludes diamond sword");
+        check(
+                !gemsAndNotSwords.matchesIdentifier("minecraft:iron_ingot", tags("c:ingots")),
+                "AND expression excludes non-gem item");
+
+        var nestedNegatedGroup =
+                TerminalFilter.withExpression(
+                        UUID.randomUUID().toString(),
+                        "Не (драгоценности и мечи)",
+                        "minecraft:iron_ingot",
+                        1,
+                        new TerminalFilter.FilterGroup(
+                                true,
+                                false,
+                                List.of(
+                                        new TerminalFilter.FilterNode.Condition(
+                                                rule(TerminalFilter.RuleType.MOD, "minecraft", false)),
+                                        new TerminalFilter.FilterNode.Group(
+                                                new TerminalFilter.FilterGroup(
+                                                        false,
+                                                        true,
+                                                        List.of(
+                                                                new TerminalFilter.FilterNode.Condition(
+                                                                        rule(
+                                                                                TerminalFilter.RuleType.TAG,
+                                                                                "c:gems",
+                                                                                false)),
+                                                                new TerminalFilter.FilterNode.Condition(
+                                                                        rule(
+                                                                                TerminalFilter.RuleType.TAG,
+                                                                                "minecraft:swords",
+                                                                                false))))))));
+        check(
+                nestedNegatedGroup.matchesIdentifier("minecraft:iron_ingot", tags("c:ingots")),
+                "NOT(gems OR swords) keeps iron ingot");
+        check(
+                !nestedNegatedGroup.matchesIdentifier("minecraft:diamond", tags("c:gems")),
+                "NOT(gems OR swords) rejects diamond gem");
+        check(
+                !nestedNegatedGroup.matchesIdentifier("minecraft:iron_sword", tags("minecraft:swords")),
+                "NOT(gems OR swords) rejects iron sword");
+
+        var legacyEffective =
+                TerminalFilter.withExpression(
+                        foodExcluded.id(),
+                        foodExcluded.name(),
+                        foodExcluded.icon(),
+                        foodExcluded.order(),
+                        foodExcluded.effectiveExpression());
+        check(
+                legacyEffective.matchesIdentifier("minecraft:stone", tags("c:building_blocks"))
+                        && !legacyEffective.matchesIdentifier("minecraft:bread", tags("c:foods")),
+                "legacy flat rules convert faithfully via effectiveExpression");
+
+        var attrFilter =
+                TerminalFilter.withExpression(
+                        UUID.randomUUID().toString(),
+                        "Снаряжение",
+                        "minecraft:diamond_pickaxe",
+                        2,
+                        new TerminalFilter.FilterGroup(
+                                false,
+                                false,
+                                List.of(
+                                        new TerminalFilter.FilterNode.Condition(
+                                                rule(TerminalFilter.RuleType.ATTRIBUTE, "tool", false)),
+                                        new TerminalFilter.FilterNode.Group(
+                                                new TerminalFilter.FilterGroup(
+                                                        true,
+                                                        true,
+                                                        List.of(
+                                                                new TerminalFilter.FilterNode.Condition(
+                                                                        rule(
+                                                                                TerminalFilter.RuleType.TAG,
+                                                                                "c:gems",
+                                                                                false))))))));
+        var encodedExpr = TerminalFilter.CODEC.encodeStart(JsonOps.INSTANCE, attrFilter).result().orElseThrow();
+        var decodedExpr = TerminalFilter.CODEC.parse(JsonOps.INSTANCE, encodedExpr).result().orElseThrow();
+        check(decodedExpr.equals(attrFilter), "FilterGroup and ATTRIBUTE rule round-trip through CODEC");
+
+        var packetBuf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        FilterPackets.Edit.STREAM_CODEC.encode(
+                packetBuf, new FilterPackets.Edit(7, 3, FilterPackets.Edit.UPSERT, attrFilter.id(), attrFilter, 0));
+        FilterPackets.Edit decodedPacket = FilterPackets.Edit.STREAM_CODEC.decode(packetBuf);
+        check(
+                attrFilter.equals(decodedPacket.filter()),
+                "FilterGroup and ATTRIBUTE rule round-trip through FilterPackets.Edit.STREAM_CODEC");
+
+        TerminalFilter.FilterGroup deepGroup =
+                new TerminalFilter.FilterGroup(
+                        false,
+                        false,
+                        List.of(
+                                new TerminalFilter.FilterNode.Condition(
+                                        rule(TerminalFilter.RuleType.ITEM, "minecraft:stone", false))));
+        for (int depth = 1; depth <= TerminalFilter.MAX_GROUP_DEPTH; depth++) {
+            deepGroup =
+                    new TerminalFilter.FilterGroup(
+                            false, false, List.of(new TerminalFilter.FilterNode.Group(deepGroup)));
+        }
+        var tooDeepFilter =
+                TerminalFilter.withExpression(
+                        UUID.randomUUID().toString(), "Глубокий", "minecraft:stone", 0, deepGroup);
+        check(
+                TerminalFilter.CODEC.encodeStart(JsonOps.INSTANCE, tooDeepFilter).error().isPresent(),
+                "excessive FilterGroup nesting depth is rejected on encode");
+
+        JsonObject rawLeafGroup = new JsonObject();
+        rawLeafGroup.add("children", new JsonArray());
+        JsonObject rawDeepGroup = rawLeafGroup;
+        for (int depth = 0; depth < TerminalFilter.MAX_GROUP_DEPTH; depth++) {
+            JsonObject node = new JsonObject();
+            node.add("group", rawDeepGroup);
+            JsonArray children = new JsonArray();
+            children.add(node);
+            JsonObject parent = new JsonObject();
+            parent.add("children", children);
+            rawDeepGroup = parent;
+        }
+        JsonObject rawDeepFilter = new JsonObject();
+        rawDeepFilter.addProperty("id", UUID.randomUUID().toString());
+        rawDeepFilter.addProperty("name", "Глубокий");
+        rawDeepFilter.addProperty("icon", "minecraft:stone");
+        rawDeepFilter.add("expression", rawDeepGroup);
+        check(
+                TerminalFilter.CODEC.parse(JsonOps.INSTANCE, rawDeepFilter).error().isPresent(),
+                "excessive FilterGroup nesting depth is rejected on decode");
+
+        List<TerminalFilter.FilterNode> tooManyConditions = new ArrayList<>();
+        for (int i = 0; i <= TerminalFilter.MAX_RULES; i++) {
+            tooManyConditions.add(
+                    new TerminalFilter.FilterNode.Condition(
+                            rule(TerminalFilter.RuleType.ITEM, "minecraft:stone", false)));
+        }
+        var oversizedExprFilter =
+                TerminalFilter.withExpression(
+                        UUID.randomUUID().toString(),
+                        "Слишком много",
+                        "minecraft:stone",
+                        0,
+                        new TerminalFilter.FilterGroup(false, false, tooManyConditions));
+        check(
+                TerminalFilter.CODEC.encodeStart(JsonOps.INSTANCE, oversizedExprFilter).error().isPresent(),
+                "oversized FilterGroup condition count is rejected on encode");
+
+        JsonArray rawManyNodes = new JsonArray();
+        for (int i = 0; i <= TerminalFilter.MAX_RULES; i++) {
+            JsonObject rawRule = new JsonObject();
+            rawRule.addProperty("type", "item");
+            rawRule.addProperty("value", "minecraft:stone");
+            JsonObject rawNode = new JsonObject();
+            rawNode.add("rule", rawRule);
+            rawManyNodes.add(rawNode);
+        }
+        JsonObject rawOversizedGroup = new JsonObject();
+        rawOversizedGroup.add("children", rawManyNodes);
+        JsonObject rawOversizedFilter = new JsonObject();
+        rawOversizedFilter.addProperty("id", UUID.randomUUID().toString());
+        rawOversizedFilter.addProperty("name", "Слишком много");
+        rawOversizedFilter.addProperty("icon", "minecraft:stone");
+        rawOversizedFilter.add("expression", rawOversizedGroup);
+        check(
+                TerminalFilter.CODEC.parse(JsonOps.INSTANCE, rawOversizedFilter).error().isPresent(),
+                "oversized FilterGroup condition count is rejected on decode");
+
         System.out.println("PASS: " + checks + " terminal filter semantic, codec-limit, and player-isolation checks");
     }
 }

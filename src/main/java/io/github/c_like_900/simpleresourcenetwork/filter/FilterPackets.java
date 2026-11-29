@@ -105,9 +105,33 @@ public final class FilterPackets {
         buffer.writeVarInt(filter.order());
         buffer.writeVarInt(filter.rules().size());
         for (TerminalFilter.Rule rule : filter.rules()) {
-            buffer.writeVarInt(rule.type().ordinal());
-            buffer.writeUtf(rule.value(), TerminalFilter.MAX_IDENTIFIER);
-            buffer.writeBoolean(rule.exclude());
+            writeRule(buffer, rule);
+        }
+        buffer.writeBoolean(filter.expression().isPresent());
+        filter.expression().ifPresent(group -> writeGroup(buffer, group));
+    }
+
+    private static void writeRule(RegistryFriendlyByteBuf buffer, TerminalFilter.Rule rule) {
+        buffer.writeVarInt(rule.type().ordinal());
+        buffer.writeUtf(rule.value(), TerminalFilter.MAX_IDENTIFIER);
+        buffer.writeBoolean(rule.exclude());
+    }
+
+    private static void writeGroup(RegistryFriendlyByteBuf buffer, TerminalFilter.FilterGroup group) {
+        buffer.writeBoolean(group.matchAll());
+        buffer.writeBoolean(group.exclude());
+        buffer.writeVarInt(group.children().size());
+        for (TerminalFilter.FilterNode node : group.children()) {
+            switch (node) {
+                case TerminalFilter.FilterNode.Condition condition -> {
+                    buffer.writeByte(0);
+                    writeRule(buffer, condition.rule());
+                }
+                case TerminalFilter.FilterNode.Group nested -> {
+                    buffer.writeByte(1);
+                    writeGroup(buffer, nested.group());
+                }
+            }
         }
     }
 
@@ -119,13 +143,46 @@ public final class FilterPackets {
         int count = boundedCount(buffer, TerminalFilter.MAX_RULES);
         List<TerminalFilter.Rule> rules = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            int type = boundedCount(buffer, TerminalFilter.RuleType.values().length - 1);
-            rules.add(
-                    new TerminalFilter.Rule(
-                            TerminalFilter.RuleType.values()[type],
-                            buffer.readUtf(TerminalFilter.MAX_IDENTIFIER),
-                            buffer.readBoolean()));
+            rules.add(readRule(buffer));
+        }
+        if (buffer.readBoolean()) {
+            int[] remainingNodes = {TerminalFilter.MAX_RULES};
+            TerminalFilter.FilterGroup group = readGroup(buffer, 1, remainingNodes);
+            return new TerminalFilter(id, name, icon, order, rules, java.util.Optional.of(group));
         }
         return new TerminalFilter(id, name, icon, order, rules);
+    }
+
+    private static TerminalFilter.Rule readRule(RegistryFriendlyByteBuf buffer) {
+        int type = boundedCount(buffer, TerminalFilter.RuleType.values().length - 1);
+        return new TerminalFilter.Rule(
+                TerminalFilter.RuleType.values()[type],
+                buffer.readUtf(TerminalFilter.MAX_IDENTIFIER),
+                buffer.readBoolean());
+    }
+
+    private static TerminalFilter.FilterGroup readGroup(
+            RegistryFriendlyByteBuf buffer, int depth, int[] remainingNodes) {
+        if (depth > TerminalFilter.MAX_GROUP_DEPTH) {
+            throw new IllegalArgumentException("Terminal filter group nesting exceeds limit");
+        }
+        boolean matchAll = buffer.readBoolean();
+        boolean exclude = buffer.readBoolean();
+        int count = boundedCount(buffer, TerminalFilter.MAX_RULES);
+        List<TerminalFilter.FilterNode> children = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            byte kind = buffer.readByte();
+            if (kind == 0) {
+                if (--remainingNodes[0] < 0) {
+                    throw new IllegalArgumentException("Terminal filter expression exceeds rule limit");
+                }
+                children.add(new TerminalFilter.FilterNode.Condition(readRule(buffer)));
+            } else if (kind == 1) {
+                children.add(new TerminalFilter.FilterNode.Group(readGroup(buffer, depth + 1, remainingNodes)));
+            } else {
+                throw new IllegalArgumentException("Unknown terminal filter node kind: " + kind);
+            }
+        }
+        return new TerminalFilter.FilterGroup(matchAll, exclude, children);
     }
 }

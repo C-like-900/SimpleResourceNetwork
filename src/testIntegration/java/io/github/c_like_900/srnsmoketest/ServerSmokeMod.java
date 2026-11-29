@@ -441,6 +441,7 @@ public final class ServerSmokeMod {
         checks += WirelessControllerChecks.run(level);
         checks += CentralMachineDevelopmentChecks.run(level);
         checks += GatewayChecks.run(level);
+        checks += FilterSystemChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

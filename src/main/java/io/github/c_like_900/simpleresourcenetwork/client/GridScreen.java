@@ -60,7 +60,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     private static final int MAX_INGREDIENT_EXPANSIONS = 50;
     private static final int KEY_ESCAPE = 256;
 
-    private static final int CONTENT_X = 96;
+    private static final int CONTENT_X = 0;
     private static final int CONTENT_WIDTH = 186;
 
     public enum SortMode {
@@ -205,12 +205,18 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 new TerminalFilterSidebar(
                         menu.terminalFilterState(),
                         font,
-                        leftPos + 2,
-                        topPos + 4,
-                        90,
-                        imageHeight - 8,
+                        leftPos - TerminalFilterSidebar.BOOKMARK_WIDTH + 1,
+                        topPos + 6,
+                        TerminalFilterSidebar.BOOKMARK_WIDTH,
+                        imageHeight - 12,
                         false,
-                        () -> scrollOffset = 0);
+                        () -> scrollOffset = 0,
+                        () -> {
+                            if (minecraft != null && minecraft.gameMode != null) {
+                                minecraft.gameMode.handleInventoryButtonClick(
+                                        menu.containerId, GridMenu.OPEN_FILTERS_BUTTON);
+                            }
+                        });
 
         int inventoryStartX = CONTENT_X + 7;
         int inventoryStartY = inventoryStartY();
@@ -295,6 +301,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     @Override
     protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
         return super.hasClickedOutside(mouseX, mouseY, left, top)
+                && (filterSidebar == null || !filterSidebar.containsPoint(mouseX, mouseY))
                 && (!menu.isWireless()
                         || !WirelessTerminalTabs.containsColumn(mouseX, mouseY, left + imageWidth, top, imageHeight));
     }
@@ -370,7 +377,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         }
 
         // Display categories do not alter the unfiltered storage and recipe lists used by planning.
-        list.removeIf(entry -> !menu.terminalFilterState().matches(entry.stack()));
+        var level = minecraft != null ? minecraft.level : null;
+        list.removeIf(entry -> !menu.terminalFilterState().matches(entry.stack(), level));
 
         // Tab filter
         if (currentTab == TabFilter.STORED) {

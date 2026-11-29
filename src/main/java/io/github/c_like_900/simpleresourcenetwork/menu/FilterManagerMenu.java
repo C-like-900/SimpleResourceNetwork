@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.menu;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.GridBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterPackets;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilteredMenu;
@@ -9,6 +10,7 @@ import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilterState;
 import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,21 +18,28 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
+
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** A configuration menu: it owns no items and cannot transfer or consume storage contents. */
+/** A configuration menu: exposes player inventory for sampling without modifying or consuming items. */
 public class FilterManagerMenu extends AbstractContainerMenu implements FilteredMenu {
     private static final double MAX_ACCESS_DISTANCE_SQUARED = 64.0;
+    private static final int MAIN_INVENTORY_ROWS = 3;
+    private static final int INVENTORY_COLUMNS = 9;
+    private static final int SLOT_SPACING = 18;
 
     private final ControllerBlockEntity controller;
     private final Player owner;
     private final TerminalFilterState filterState = new TerminalFilterState();
     private WirelessTerminalSession wirelessSession;
+    private @Nullable BlockPos gridAccessPos;
     private boolean isWireless;
     private TerminalData clientTerminalData = TerminalData.LEGACY;
 
@@ -45,6 +54,8 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
         isWireless = data.isReadable() && data.readBoolean();
         if (isWireless) {
             clientTerminalData = TerminalData.STREAM_CODEC.decode(data);
+        } else if (data.isReadable() && data.readBoolean()) {
+            gridAccessPos = data.readBlockPos();
         }
     }
 
@@ -52,6 +63,23 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
         super(FilterFeature.FILTER_MANAGER.get(), id);
         this.controller = controller;
         this.owner = inventory.player;
+        addPlayerInventorySlots(inventory);
+    }
+
+    private void addPlayerInventorySlots(Inventory playerInventory) {
+        for (int row = 0; row < MAIN_INVENTORY_ROWS; row++) {
+            for (int col = 0; col < INVENTORY_COLUMNS; col++) {
+                addSlot(
+                        new Slot(
+                                playerInventory,
+                                col + row * INVENTORY_COLUMNS + 9,
+                                8 + col * SLOT_SPACING,
+                                182 + row * SLOT_SPACING));
+            }
+        }
+        for (int col = 0; col < INVENTORY_COLUMNS; col++) {
+            addSlot(new Slot(playerInventory, col, 8 + col * SLOT_SPACING, 239));
+        }
     }
 
     public static void open(ServerPlayer player, ControllerBlockEntity controller) {
@@ -73,6 +101,35 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
                                 > MAX_ACCESS_DISTANCE_SQUARED) {
             return;
         }
+        openInternal(player, controller, session, null);
+    }
+
+    public static void openFromGrid(ServerPlayer player, ControllerBlockEntity controller, GridBlockEntity grid) {
+        if (controller == null
+                || controller.isRemoved()
+                || grid == null
+                || grid.isRemoved()
+                || !player.isAlive()
+                || player.isSpectator()
+                || grid.getLevel() != player.level()
+                || grid.getNetwork() == null
+                || grid.getNetwork().getController() != controller
+                || player.distanceToSqr(
+                                grid.getBlockPos().getX() + .5,
+                                grid.getBlockPos().getY() + .5,
+                                grid.getBlockPos().getZ() + .5)
+                        > MAX_ACCESS_DISTANCE_SQUARED) {
+            return;
+        }
+        openInternal(player, controller, null, grid.getBlockPos());
+    }
+
+    private static void openInternal(
+            ServerPlayer player,
+            ControllerBlockEntity controller,
+            @Nullable WirelessTerminalSession session,
+            @Nullable BlockPos gridPos) {
+        boolean remote = session != null;
         var openedMenu =
                 player.openMenu(
                         new MenuProvider() {
@@ -86,16 +143,22 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
                                 var menu = new FilterManagerMenu(id, inventory, controller);
                                 menu.wirelessSession = session;
                                 menu.isWireless = remote;
+                                menu.gridAccessPos = gridPos;
                                 return menu;
                             }
                         },
                         buf -> {
                             buf.writeBlockPos(controller.getBlockPos());
                             FilterFeature.writeOpeningData(buf, controller);
+                            buf.writeBoolean(remote);
                             if (remote) {
-                                buf.writeBoolean(true);
                                 TerminalData.STREAM_CODEC.encode(
                                         buf, WirelessTerminalItem.modeOpeningData(session.getTerminalData()));
+                            } else {
+                                buf.writeBoolean(gridPos != null);
+                                if (gridPos != null) {
+                                    buf.writeBlockPos(gridPos);
+                                }
                             }
                         });
         FilterFeature.syncOpenedMenu(player, openedMenu, controller);
@@ -125,7 +188,7 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
     }
 
     @Override
-    public ItemStack quickMoveStack(Player player, int slot) {
+    public ItemStack quickMoveStack(Player player, int index) {
         return ItemStack.EMPTY;
     }
 
@@ -134,21 +197,30 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
         if (player.level().isClientSide()) {
             return player == owner;
         }
+        if (controller == null
+                || controller.isRemoved()
+                || player != owner
+                || !player.isAlive()
+                || player.isSpectator()) {
+            return false;
+        }
         if (isWireless) {
-            return player == owner
-                    && controller != null
-                    && !controller.isRemoved()
-                    && wirelessSession != null
+            return wirelessSession != null
                     && wirelessSession.valid(player)
                     && wirelessSession.network() != null
                     && wirelessSession.network().getController() == controller;
         }
-        return controller != null
-                && player == owner
-                && player.isAlive()
-                && !player.isSpectator()
-                && !controller.isRemoved()
-                && controller.getLevel() == player.level()
+        if (gridAccessPos != null) {
+            return player.level().isLoaded(gridAccessPos)
+                    && player.level().getBlockEntity(gridAccessPos) instanceof GridBlockEntity grid
+                    && !grid.isRemoved()
+                    && grid.getNetwork() != null
+                    && grid.getNetwork().getController() == controller
+                    && player.distanceToSqr(
+                                    gridAccessPos.getX() + .5, gridAccessPos.getY() + .5, gridAccessPos.getZ() + .5)
+                            <= MAX_ACCESS_DISTANCE_SQUARED;
+        }
+        return controller.getLevel() == player.level()
                 && player.level().getBlockEntity(controller.getBlockPos()) == controller
                 && player.distanceToSqr(
                                 controller.getBlockPos().getX() + .5,
@@ -222,7 +294,7 @@ public class FilterManagerMenu extends AbstractContainerMenu implements Filtered
         List<TerminalFilter> normalized = new ArrayList<>();
         for (int i = 0; i < next.size(); i++) {
             TerminalFilter f = next.get(i);
-            normalized.add(new TerminalFilter(f.id(), f.name(), f.icon(), i, f.rules()));
+            normalized.add(new TerminalFilter(f.id(), f.name(), f.icon(), i, f.rules(), f.expression()));
         }
         Optional<String> error = TerminalFilter.validateAll(normalized);
         if (error.isPresent()) {

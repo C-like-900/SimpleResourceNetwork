@@ -378,8 +378,7 @@ public final class ClientSmokeMod {
                 }
                 case OPEN_FILTER_DELETE_PAGE -> {
                     captureScreenshot("filter-manager");
-                    pressScreenButton("Настройки…");
-                    pressScreenButton("Удалить категорию…");
+                    pressScreenButton("Удалить");
                     check(
                             readField(minecraft.gui.screen(), "page").toString().equals("DELETE"),
                             "category delete page opens");

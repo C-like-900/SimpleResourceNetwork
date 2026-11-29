@@ -66,6 +66,7 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
     public static final int RESULT_SLOT = PLAYER_INVENTORY_SLOTS;
     public static final int CRAFT_START = RESULT_SLOT + 1;
     public static final int CRAFT_END = CRAFT_START + CRAFTING_GRID_WIDTH * CRAFTING_GRID_WIDTH;
+    public static final int OPEN_FILTERS_BUTTON = 200;
     private final TransientCraftingContainer craftSlots =
             new TransientCraftingContainer(this, CRAFTING_GRID_WIDTH, CRAFTING_GRID_WIDTH);
     private final ResultContainer resultSlots = new ResultContainer();
@@ -545,9 +546,24 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        return player.containerMenu == this
-                && stillValid(player)
-                && wirelessSession != null
-                && wirelessSession.switchMode(player, id);
+        if (player.containerMenu != this || !stillValid(player)) {
+            return false;
+        }
+        if (id == OPEN_FILTERS_BUTTON && player instanceof ServerPlayer serverPlayer) {
+            ResourceNetwork net = getNetwork();
+            ControllerBlockEntity controller = net == null ? null : net.getController();
+            if (controller != null) {
+                if (isWireless && wirelessSession != null) {
+                    FilterManagerMenu.open(serverPlayer, controller, wirelessSession);
+                    return true;
+                }
+                if (blockEntity != null) {
+                    FilterManagerMenu.openFromGrid(serverPlayer, controller, blockEntity);
+                    return true;
+                }
+            }
+            return false;
+        }
+        return wirelessSession != null && wirelessSession.switchMode(player, id);
     }
 }
