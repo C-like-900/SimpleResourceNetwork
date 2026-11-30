@@ -5,6 +5,7 @@ import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTab
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterPackets;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterPresets;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterTagLabels;
+import io.github.c_like_900.simpleresourcenetwork.filter.FilterWildcard;
 import io.github.c_like_900.simpleresourcenetwork.filter.ItemAttribute;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
 import io.github.c_like_900.simpleresourcenetwork.menu.FilterManagerMenu;
@@ -681,16 +682,65 @@ public class FilterManagerScreen extends AbstractContainerScreen<FilterManagerMe
     }
 
     private List<Choice> matchingChoices() {
-        String query = searchQuery.strip().toLowerCase(Locale.ROOT);
-        return query.isEmpty()
-                ? choices
-                : choices.stream()
-                        .filter(
-                                choice ->
-                                        choice.value().contains(query)
-                                                || choice.name().toLowerCase(Locale.ROOT).contains(query)
-                                                || choice.detail().toLowerCase(Locale.ROOT).contains(query))
-                        .toList();
+        String rawQuery = searchQuery.strip().toLowerCase(Locale.ROOT);
+        String query = stripRulePrefix(rawQuery);
+        List<Choice> matched =
+                query.isEmpty()
+                        ? choices
+                        : choices.stream()
+                                .filter(
+                                        choice ->
+                                                FilterWildcard.matchesSearch(query, choice.value())
+                                                        || FilterWildcard.matchesSearch(query, choice.name())
+                                                        || FilterWildcard.matchesSearch(query, choice.detail()))
+                                .toList();
+        if (!pickingIcon && pickerType != TerminalFilter.RuleType.ATTRIBUTE && FilterWildcard.hasWildcard(query)) {
+            boolean allowColon = pickerType != TerminalFilter.RuleType.MOD;
+            if (FilterWildcard.isValidRulePattern(query, allowColon)) {
+                int exactMatches = countExactWildcardMatches(query);
+                ItemStack iconStack = matched.isEmpty() ? new ItemStack(Items.NAME_TAG) : matched.getFirst().icon();
+                String prefix =
+                        pickerType == TerminalFilter.RuleType.TAG
+                                ? "#"
+                                : pickerType == TerminalFilter.RuleType.MOD ? "@" : "";
+                Choice wildcardChoice =
+                        new Choice(
+                                pickerType,
+                                query,
+                                "+ Шаблон: " + prefix + query + " (совпад.: " + exactMatches + ")",
+                                "Добавить правило-шаблон " + prefix + query + " (точное совпадение по маске *)",
+                                iconStack);
+                List<Choice> combined = new ArrayList<>(matched.size() + 1);
+                combined.add(wildcardChoice);
+                combined.addAll(matched);
+                return combined;
+            }
+        }
+        return matched;
+    }
+
+    private String stripRulePrefix(String query) {
+        if (!pickingIcon && pickerType == TerminalFilter.RuleType.TAG && query.startsWith("#")) {
+            return query.substring(1);
+        }
+        if (!pickingIcon && pickerType == TerminalFilter.RuleType.MOD && query.startsWith("@")) {
+            return query.substring(1);
+        }
+        return query;
+    }
+
+    private int countExactWildcardMatches(String pattern) {
+        int count = 0;
+        for (Choice choice : choices) {
+            boolean matches =
+                    pickerType == TerminalFilter.RuleType.MOD
+                            ? FilterWildcard.matchesGlob(pattern, choice.value())
+                            : FilterWildcard.matchesIdentifierOrPath(pattern, choice.value());
+            if (matches) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private void saveCurrent() {
@@ -1517,9 +1567,18 @@ public class FilterManagerScreen extends AbstractContainerScreen<FilterManagerMe
                 ItemAttribute attr = ItemAttribute.byId(rule.value());
                 yield attr != null ? attr.label() : rule.value();
             }
-            case TAG -> FilterTagLabels.tagLabel(rule.value());
-            case MOD -> "Мод: " + FilterTagLabels.modDisplayName(rule.value());
+            case TAG ->
+                    FilterWildcard.hasWildcard(rule.value())
+                            ? "Шаблон тега: #" + rule.value()
+                            : FilterTagLabels.tagLabel(rule.value());
+            case MOD ->
+                    FilterWildcard.hasWildcard(rule.value())
+                            ? "Шаблон мода: @" + rule.value()
+                            : "Мод: " + FilterTagLabels.modDisplayName(rule.value());
             case ITEM -> {
+                if (FilterWildcard.hasWildcard(rule.value())) {
+                    yield "Шаблон ID: " + rule.value();
+                }
                 Identifier id = Identifier.tryParse(rule.value());
                 yield id == null || !BuiltInRegistries.ITEM.containsKey(id)
                         ? rule.value()

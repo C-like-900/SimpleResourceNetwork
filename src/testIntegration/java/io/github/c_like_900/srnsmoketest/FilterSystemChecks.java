@@ -9,6 +9,7 @@ import io.github.c_like_900.simpleresourcenetwork.filter.FilterPackets;
 import io.github.c_like_900.simpleresourcenetwork.filter.ItemAttribute;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilterState;
+import io.github.c_like_900.simpleresourcenetwork.filter.TerminalSearch;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.menu.FilterManagerMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
@@ -219,6 +220,46 @@ final class FilterSystemChecks {
                 controller.getTerminalFilters().stream()
                         .anyMatch(f -> f.id().equals(exprFilter.id()) && f.expression().isPresent()),
                 "FilterManagerMenu persists ATTRIBUTE + FilterGroup edit to controller");
+
+        // Wildcard * tag/item rule + server validation + live ItemStack search
+        var wildcardFilter =
+                TerminalFilter.withExpression(
+                        UUID.randomUUID().toString(),
+                        "Стержни*",
+                        "minecraft:stick",
+                        1,
+                        new TerminalFilter.FilterGroup(
+                                false,
+                                false,
+                                List.of(
+                                        new TerminalFilter.FilterNode.Condition(
+                                                new TerminalFilter.Rule(TerminalFilter.RuleType.TAG, "*rod*", false)),
+                                        new TerminalFilter.FilterNode.Condition(
+                                                new TerminalFilter.Rule(
+                                                        TerminalFilter.RuleType.ITEM, "*_rod", false)))));
+        check(
+                wildcardFilter.matches(new ItemStack(Items.STICK), level)
+                        && wildcardFilter.matches(new ItemStack(Items.END_ROD), level)
+                        && !wildcardFilter.matches(new ItemStack(Items.STONE), level),
+                "wildcard rule matches live sticks via #*rod* tag and end_rod via *_rod id");
+        check(
+                TerminalSearch.matches(new ItemStack(Items.STICK), "#*rod")
+                        && TerminalSearch.matches(new ItemStack(Items.BLAZE_ROD), "#*rod")
+                        && TerminalSearch.matches(new ItemStack(Items.END_ROD), "*rod")
+                        && TerminalSearch.matches(new ItemStack(ModBlocks.CABLE.get()), "@simple*"),
+                "TerminalSearch handles live ItemStack #*rod, *rod, and @mod*");
+        filterMenu.handleEdit(
+                player,
+                new FilterPackets.Edit(
+                        12,
+                        controller.getFilterRevision(),
+                        FilterPackets.Edit.UPSERT,
+                        wildcardFilter.id(),
+                        wildcardFilter,
+                        1));
+        check(
+                controller.getTerminalFilters().stream().anyMatch(f -> f.id().equals(wildcardFilter.id())),
+                "FilterManagerMenu validates and persists wildcard rule with *");
         player.containerMenu = player.inventoryMenu;
     }
 }

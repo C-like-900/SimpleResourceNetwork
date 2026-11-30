@@ -102,6 +102,11 @@ public record TerminalFilter(
                 ItemAttribute attribute = ItemAttribute.byId(value);
                 return attribute != null && attribute.matches(stack, level);
             }
+            if (type == RuleType.TAG && FilterWildcard.hasWildcard(value)) {
+                return stack.typeHolder()
+                        .tags()
+                        .anyMatch(tag -> FilterWildcard.matchesIdentifierOrPath(value, tag.location().toString()));
+            }
             return matchesIdentifier(
                     BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
                     tag -> {
@@ -112,11 +117,24 @@ public record TerminalFilter(
 
         public boolean matchesIdentifier(String itemId, Predicate<String> tagMembership) {
             return switch (type) {
-                case ITEM -> value.equals(itemId);
-                case MOD -> itemId.startsWith(value + ":");
+                case ITEM ->
+                        FilterWildcard.hasWildcard(value)
+                                ? FilterWildcard.matchesIdentifierOrPath(value, itemId)
+                                : value.equals(itemId);
+                case MOD ->
+                        FilterWildcard.hasWildcard(value)
+                                ? FilterWildcard.matchesGlob(value, FilterWildcard.namespaceOf(itemId))
+                                : itemId.startsWith(value + ":");
                 case TAG -> tagMembership.test(value);
                 case ATTRIBUTE -> false;
             };
+        }
+
+        public boolean matchesSnapshot(String itemId, Collection<String> itemTags) {
+            if (type == RuleType.TAG && FilterWildcard.hasWildcard(value)) {
+                return itemTags.stream().anyMatch(tag -> FilterWildcard.matchesIdentifierOrPath(value, tag));
+            }
+            return matchesIdentifier(itemId, itemTags::contains);
         }
     }
 
@@ -411,6 +429,26 @@ public record TerminalFilter(
         return !hasInclusion || included;
     }
 
+    /** Pure snapshot variant supporting wildcard tag patterns across a concrete tag collection. */
+    public boolean matchesSnapshot(String itemId, Collection<String> itemTags) {
+        if (expression.isPresent()) {
+            return expression.get().matches(rule -> rule.matchesSnapshot(itemId, itemTags), true);
+        }
+        boolean hasInclusion = false;
+        boolean included = false;
+        for (Rule rule : rules) {
+            if (rule.exclude()) {
+                if (rule.matchesSnapshot(itemId, itemTags)) {
+                    return false;
+                }
+            } else {
+                hasInclusion = true;
+                included |= rule.matchesSnapshot(itemId, itemTags);
+            }
+        }
+        return !hasInclusion || included;
+    }
+
     public int totalConditionCount() {
         return expression.map(FilterGroup::totalNodes).orElse(rules.size());
     }
@@ -493,6 +531,11 @@ public record TerminalFilter(
             return Optional.empty();
         }
         if (rule.type() == RuleType.MOD) {
+            if (FilterWildcard.hasWildcard(rule.value())) {
+                return FilterWildcard.isValidRulePattern(rule.value(), false)
+                        ? Optional.empty()
+                        : Optional.of("Некорректный шаблон мода (допустимы a-z, 0-9, _, -, ., *).");
+            }
             if (!rule.value().matches("[a-z0-9_.-]{1,64}")) {
                 return Optional.of("Некорректный идентификатор мода.");
             }
@@ -500,6 +543,11 @@ public record TerminalFilter(
                 return Optional.of("У выбранного мода нет зарегистрированных предметов.");
             }
             return Optional.empty();
+        }
+        if (FilterWildcard.hasWildcard(rule.value())) {
+            return FilterWildcard.isValidRulePattern(rule.value(), true)
+                    ? Optional.empty()
+                    : Optional.of("Некорректный шаблон с * (допустимы a-z, 0-9, :, /, _, -, ., *).");
         }
         Identifier ruleId = Identifier.tryParse(rule.value());
         if (ruleId == null) {

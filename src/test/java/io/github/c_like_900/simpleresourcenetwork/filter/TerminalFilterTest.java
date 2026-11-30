@@ -400,6 +400,65 @@ public class TerminalFilterTest {
                 TerminalFilter.CODEC.parse(JsonOps.INSTANCE, rawOversizedFilter).error().isPresent(),
                 "oversized FilterGroup condition count is rejected on decode");
 
+        // Wildcard matching in TerminalFilter.Rule & TerminalSearch
+        check(
+                FilterWildcard.matchesGlob("*rod*", "c:rods/wooden")
+                        && FilterWildcard.matchesGlob("minecraft:*_rod", "minecraft:lightning_rod")
+                        && !FilterWildcard.matchesGlob("minecraft:*_rod", "c:rods"),
+                "glob matcher handles leading/trailing/middle wildcards accurately");
+        check(
+                FilterWildcard.isValidRulePattern("*rod*", true)
+                        && FilterWildcard.isValidRulePattern("simple_*", false)
+                        && !FilterWildcard.isValidRulePattern("***", true)
+                        && !FilterWildcard.isValidRulePattern("bad:ns*", false),
+                "rule wildcard validator enforces safe pattern bounds");
+
+        var wildcardTagFilter =
+                TerminalFilter.withExpression(
+                        UUID.randomUUID().toString(),
+                        "Стержни и палки",
+                        "minecraft:stick",
+                        0,
+                        new TerminalFilter.FilterGroup(
+                                false,
+                                false,
+                                List.of(
+                                        new TerminalFilter.FilterNode.Condition(
+                                                rule(TerminalFilter.RuleType.TAG, "*rod*", false)),
+                                        new TerminalFilter.FilterNode.Condition(
+                                                rule(TerminalFilter.RuleType.ITEM, "*_rod", false)))));
+        check(
+                wildcardTagFilter.matchesSnapshot("minecraft:stick", List.of("c:rods", "c:rods/wooden")),
+                "wildcard tag *rod* matches c:rods");
+        check(
+                wildcardTagFilter.matchesSnapshot("minecraft:lightning_rod", List.of()),
+                "wildcard item *_rod matches minecraft:lightning_rod");
+        check(
+                !wildcardTagFilter.matchesSnapshot("minecraft:stone", List.of("c:stones")),
+                "wildcard filter rejects unrelated stone");
+
+        check(
+                TerminalSearch.matchesSnapshot(
+                        "#*rod", "Палка", "minecraft:stick", "Minecraft", List.of("c:rods", "c:rods/wooden"), t -> t),
+                "terminal search #*rod matches #c:rods tag");
+        check(
+                TerminalSearch.matchesSnapshot(
+                        "*rod", "Громоотвод", "minecraft:lightning_rod", "Minecraft", List.of(), t -> t),
+                "terminal search *rod matches lightning_rod item id");
+        check(
+                TerminalSearch.matchesSnapshot(
+                        "@simple* #*cable*",
+                        "Кабель",
+                        "simple_resource_network:cable",
+                        "Simple Resource Network",
+                        List.of("simple_resource_network:cables"),
+                        t -> t),
+                "combined @mod and #*tag* search matches both tokens");
+        check(
+                !TerminalSearch.matchesSnapshot(
+                        "@create #*rod", "Палка", "minecraft:stick", "Minecraft", List.of("c:rods"), t -> t),
+                "multi-token search requires all tokens to match");
+
         System.out.println("PASS: " + checks + " terminal filter semantic, codec-limit, and player-isolation checks");
     }
 }

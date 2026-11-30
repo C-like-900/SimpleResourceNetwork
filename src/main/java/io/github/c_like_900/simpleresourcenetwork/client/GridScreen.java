@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.GridViewport;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.TerminalFilterSidebar;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
+import io.github.c_like_900.simpleresourcenetwork.filter.TerminalSearch;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.SlotPositioner;
@@ -14,6 +15,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -238,10 +240,17 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         // Search bar: x = leftPos + 60, y = topPos + 4, width = 118
         this.searchBox =
                 new EditBox(this.font, contentLeft() + 60, this.topPos + 4, 118, 11, Component.literal("Search"));
-        this.searchBox.setMaxLength(30);
+        this.searchBox.setMaxLength(64);
         this.searchBox.setBordered(false);
         this.searchBox.setVisible(true);
         this.searchBox.setTextColor(0xFFFFFF);
+        this.searchBox.setTooltip(
+                Tooltip.create(
+                        Component.literal(
+                                "Поиск по названию или ID\n"
+                                        + "#тег — поиск по тегам\n"
+                                        + "@мод — поиск по моду\n"
+                                        + "* — любые символы (напр. #*rod)")));
         this.addRenderableWidget(this.searchBox);
 
         // Top Toolbar right above the item grid (y = topPos + 18)
@@ -389,11 +398,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
         // Search filter
         if (searchBox != null && !searchBox.getValue().trim().isEmpty()) {
-            String filter = searchBox.getValue().trim().toLowerCase();
-            list =
-                    list.stream()
-                            .filter(e -> e.stack.getHoverName().getString().toLowerCase().contains(filter))
-                            .collect(Collectors.toList());
+            String filter = searchBox.getValue().trim();
+            list = list.stream().filter(e -> TerminalSearch.matches(e.stack, filter)).collect(Collectors.toList());
         }
 
         // Sorting
