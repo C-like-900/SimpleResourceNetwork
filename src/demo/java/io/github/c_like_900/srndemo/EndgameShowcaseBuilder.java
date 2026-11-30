@@ -23,6 +23,10 @@ import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyF
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledFeature;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledPatternStorageBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
+import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
+import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayMode;
+import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlock;
+import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorConfig;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerBlockEntity;
@@ -77,8 +81,10 @@ import net.minecraft.world.item.component.WrittenBookContent;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -117,6 +123,153 @@ public final class EndgameShowcaseBuilder {
     private EndgameShowcaseBuilder() {}
 
     /** Call on the server thread of a disposable world copy with the legacy datapack disabled. */
+    /**
+     * Adds new feature stands and updated terminal filter examples to an existing exhibition world non-destructively.
+     */
+    private static ControllerBlockEntity findLiveController(ServerLevel level) {
+        for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(16, -60, 16), new BlockPos(60, -45, 60))) {
+            if (level.getBlockEntity(pos) instanceof ControllerBlockEntity controller) {
+                return controller;
+            }
+        }
+        throw new IllegalStateException(
+                "No ControllerBlockEntity found in exhibition bounds (16..60, -60..-45, 16..60)");
+    }
+
+    /**
+     * Adds new feature stands and updated terminal filter examples to an existing exhibition world non-destructively.
+     */
+    public static String patchShowcase(MinecraftServer server) throws IOException {
+        requireServerThread(server);
+        ServerLevel level = server.overworld();
+        loadBounds(level, 16, 60, 16, 60);
+        ATTACHMENTS.clear();
+
+        ControllerBlockEntity controller = findLiveController(level);
+        BlockPos controllerPos = controller.getBlockPos();
+        // Merge updated example filters preserving any user-created filters on the controller.
+        List<TerminalFilter> mergedFilters = new ArrayList<>(controller.getTerminalFilters());
+        for (TerminalFilter preset : sharedFilters()) {
+            boolean exists = mergedFilters.stream().anyMatch(existing -> existing.id().equals(preset.id()));
+            if (!exists) {
+                mergedFilters.add(preset);
+            } else if (preset.expression().isPresent()) {
+                mergedFilters.replaceAll(existing -> existing.id().equals(preset.id()) ? preset : existing);
+            }
+        }
+        // Preserve player development levels while upgrading GATEWAY_EFFICIENCY to max.
+        List<Integer> upgradedLevels = new ArrayList<>();
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            int current = controller.getDevelopmentLevel(attribute);
+            upgradedLevels.add(
+                    attribute == DevelopmentAttribute.GATEWAY_EFFICIENCY
+                            ? DevelopmentConfig.maxLevel(attribute)
+                            : current);
+        }
+        CompoundTag ctrlTag = new CompoundTag();
+        ctrlTag.put(
+                "ControllerDevelopment",
+                ControllerData.CODEC
+                        .encodeStart(
+                                RegistryOps.create(NbtOps.INSTANCE, level.registryAccess()),
+                                new ControllerData(upgradedLevels, mergedFilters, controller.getFilterRevision() + 1))
+                        .getOrThrow());
+        controller.loadWithComponents(
+                TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), ctrlTag));
+
+        // Ensure cable gantry segment at X=58 spans Z=25..28
+        line(level, new BlockPos(58, GANTRY, 24), new BlockPos(58, GANTRY, 30), ModBlocks.CABLE.get());
+
+        // Clear only the compact gateway exhibit slots (X=55..56, Z=25..28) and add both gateway modes + hoppers
+        BlockPos extractGw = new BlockPos(55, DECK + 1, 25);
+        put(
+                level,
+                extractGw,
+                GatewayFeature.BLOCK.get().defaultBlockState().setValue(NetworkGatewayBlock.MODE, GatewayMode.EXTRACT));
+        connect(level, extractGw);
+        BlockPos extractHopperPos = new BlockPos(55, DECK, 25);
+        put(level, extractHopperPos, Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.EAST));
+        Container extractHopper = entity(level, extractHopperPos, HopperBlockEntity.class);
+        for (int slot = 0; slot < 5; slot++) {
+            extractHopper.setItem(slot, new ItemStack(Items.COBBLESTONE, 1));
+        }
+        ItemStack[] extractBarrelContents = new ItemStack[27];
+        extractBarrelContents[0] = new ItemStack(Items.COBBLESTONE, 1);
+        for (int slot = 1; slot < 27; slot++) {
+            extractBarrelContents[slot] = new ItemStack(Items.PAPER, 1);
+        }
+        barrel(level, new BlockPos(56, DECK, 25), extractBarrelContents);
+
+        BlockPos insertGw = new BlockPos(55, DECK, 28);
+        put(
+                level,
+                insertGw,
+                GatewayFeature.BLOCK.get().defaultBlockState().setValue(NetworkGatewayBlock.MODE, GatewayMode.INSERT));
+        connect(level, insertGw);
+        put(
+                level,
+                new BlockPos(56, DECK, 28),
+                Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.WEST));
+        barrel(level, new BlockPos(56, DECK + 1, 28), new ItemStack(Items.COBBLESTONE, 32));
+        billboard(level, 55.5, -52.0, 26.8, 90, 1.0, "Сетевой шлюз (ПКМ: режим)\nВыдача (вниз) | Приём (сбоку)");
+
+        controller.getEnergyStorage().setEnergyDirectly(controller.getEnergyStorage().getMaxEnergyStored());
+        NetworkGraph.rebuildNetwork(level, controllerPos, controller.getNetwork());
+        controller.serverTick();
+        for (Attachment attachment : ATTACHMENTS) {
+            BlockState state = attachment.level().getBlockState(attachment.pos());
+            attachment.level().updateNeighborsAt(attachment.pos(), state.getBlock());
+        }
+        String summary =
+                "Patched endgame showcase with Network Gateway stands (X=55..56, Z=25..28) and updated filters.\n";
+        Files.writeString(reportPath(server, "srn-endgame-patch.txt"), summary, StandardCharsets.UTF_8);
+        return summary;
+    }
+
+    /** Verifies non-destructively patched Network Gateway stands and updated filters after real ticks. */
+    public static String verifyPatch(MinecraftServer server) throws IOException {
+        requireServerThread(server);
+        ServerLevel level = server.overworld();
+        loadBounds(level, 16, 60, 16, 60);
+        StringBuilder report = new StringBuilder("# SRN live patch verification\n");
+        List<String> failures = new ArrayList<>();
+        ControllerBlockEntity controller = findLiveController(level);
+        check(
+                report,
+                failures,
+                "gateway efficiency upgraded to max",
+                controller.getDevelopmentLevel(DevelopmentAttribute.GATEWAY_EFFICIENCY)
+                        == DevelopmentConfig.maxLevel(DevelopmentAttribute.GATEWAY_EFFICIENCY));
+        NetworkGatewayBlockEntity extractGateway =
+                entity(level, new BlockPos(55, DECK + 1, 25), NetworkGatewayBlockEntity.class);
+        NetworkGatewayBlockEntity insertGateway =
+                entity(level, new BlockPos(55, DECK, 28), NetworkGatewayBlockEntity.class);
+        Container extractBarrel = (Container) level.getBlockEntity(new BlockPos(56, DECK, 25));
+        Container insertBarrel = (Container) level.getBlockEntity(new BlockPos(56, DECK + 1, 28));
+        check(
+                report,
+                failures,
+                "gateway extract pulled cobblestone into barrel",
+                extractGateway.getMode() == GatewayMode.EXTRACT && extractBarrel.getItem(0).getCount() > 1);
+        check(
+                report,
+                failures,
+                "gateway insert drained cobblestone barrel into network",
+                insertGateway.getMode() == GatewayMode.INSERT && insertBarrel.getItem(0).getCount() < 32);
+        check(
+                report,
+                failures,
+                "controller persisted updated semantic and negated-group filters",
+                controller.getTerminalFilters().stream()
+                        .anyMatch(f -> f.expression().isPresent() && f.name().equals("Без угля и алмазов")));
+        Path path = reportPath(server, "srn-endgame-verification.txt");
+        Files.writeString(path, report, StandardCharsets.UTF_8);
+        if (!failures.isEmpty()) {
+            throw new IllegalStateException("Patch verification failed: " + failures + "; report: " + path);
+        }
+        return report.toString();
+    }
+
     public static String build(MinecraftServer server) throws IOException {
         requireServerThread(server);
         ServerLevel level = server.overworld();
@@ -453,6 +606,39 @@ public final class EndgameShowcaseBuilder {
         billboard(level, 45.5, -53.1, 27.4, 0, 0.95, "Импорт: железо\nЗемля остаётся");
         billboard(level, 51.5, -53.1, 27.4, 0, 0.95, "Экспорт: доски\nВключи рычаг");
         billboard(level, 51.5, -53.0, 32.4, 0, 1.2, "Набор и книга в бочке\nВ предмете включается квант");
+
+        // Network Gateway showcase: Extract mode (top -> hopper -> barrel) & Insert mode (barrel -> hopper -> gateway)
+        BlockPos extractGw = new BlockPos(55, DECK + 1, 25);
+        put(
+                level,
+                extractGw,
+                GatewayFeature.BLOCK.get().defaultBlockState().setValue(NetworkGatewayBlock.MODE, GatewayMode.EXTRACT));
+        connect(level, extractGw);
+        BlockPos extractHopperPos = new BlockPos(55, DECK, 25);
+        put(level, extractHopperPos, Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.EAST));
+        Container extractHopper = entity(level, extractHopperPos, HopperBlockEntity.class);
+        for (int slot = 0; slot < 5; slot++) {
+            extractHopper.setItem(slot, new ItemStack(Items.COBBLESTONE, 1));
+        }
+        ItemStack[] extractBarrelContents = new ItemStack[27];
+        extractBarrelContents[0] = new ItemStack(Items.COBBLESTONE, 1);
+        for (int slot = 1; slot < 27; slot++) {
+            extractBarrelContents[slot] = new ItemStack(Items.PAPER, 1);
+        }
+        barrel(level, new BlockPos(56, DECK, 25), extractBarrelContents);
+
+        BlockPos insertGw = new BlockPos(55, DECK, 28);
+        put(
+                level,
+                insertGw,
+                GatewayFeature.BLOCK.get().defaultBlockState().setValue(NetworkGatewayBlock.MODE, GatewayMode.INSERT));
+        connect(level, insertGw);
+        put(
+                level,
+                new BlockPos(56, DECK, 28),
+                Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.WEST));
+        barrel(level, new BlockPos(56, DECK + 1, 28), new ItemStack(Items.COBBLESTONE, 32));
+        billboard(level, 55.5, -52.0, 26.8, 90, 1.0, "Сетевой шлюз (ПКМ: режим)\nВыдача (вниз) | Приём (сбоку)");
     }
 
     private static void craftingGallery(ServerLevel level) {
@@ -965,20 +1151,70 @@ public final class EndgameShowcaseBuilder {
                                 new TerminalFilter.Rule(TerminalFilter.RuleType.ITEM, "minecraft:gold_ingot", false),
                                 new TerminalFilter.Rule(TerminalFilter.RuleType.ITEM, "minecraft:diamond", false),
                                 new TerminalFilter.Rule(TerminalFilter.RuleType.ITEM, "minecraft:raw_iron", false))),
+                TerminalFilter.withExpression(
+                        "e203b681-1b17-4057-9549-877897476304",
+                        "Драгоценности без мечей",
+                        "minecraft:diamond",
+                        1,
+                        new TerminalFilter.FilterGroup(
+                                true,
+                                false,
+                                List.of(
+                                        new TerminalFilter.FilterNode.Condition(
+                                                new TerminalFilter.Rule(TerminalFilter.RuleType.TAG, "c:gems", false)),
+                                        new TerminalFilter.FilterNode.Condition(
+                                                new TerminalFilter.Rule(
+                                                        TerminalFilter.RuleType.ATTRIBUTE, "sword", true))))),
                 new TerminalFilter(
                         "e203b681-1b17-4057-9549-877897476302",
                         "Стройка",
                         "minecraft:oak_log",
-                        1,
+                        2,
                         List.of(
                                 new TerminalFilter.Rule(TerminalFilter.RuleType.TAG, "minecraft:logs", false),
                                 new TerminalFilter.Rule(TerminalFilter.RuleType.ITEM, "minecraft:oak_planks", false),
                                 new TerminalFilter.Rule(TerminalFilter.RuleType.ITEM, "minecraft:glass", false))),
+                TerminalFilter.withExpression(
+                        "e203b681-1b17-4057-9549-877897476305",
+                        "Без угля и алмазов",
+                        "minecraft:chest",
+                        3,
+                        new TerminalFilter.FilterGroup(
+                                true,
+                                false,
+                                List.of(
+                                        new TerminalFilter.FilterNode.Group(
+                                                new TerminalFilter.FilterGroup(
+                                                        false,
+                                                        true,
+                                                        List.of(
+                                                                new TerminalFilter.FilterNode.Condition(
+                                                                        new TerminalFilter.Rule(
+                                                                                TerminalFilter.RuleType.ITEM,
+                                                                                "minecraft:diamond",
+                                                                                false)),
+                                                                new TerminalFilter.FilterNode.Condition(
+                                                                        new TerminalFilter.Rule(
+                                                                                TerminalFilter.RuleType.ITEM,
+                                                                                "minecraft:coal",
+                                                                                false)))))))),
+                TerminalFilter.withExpression(
+                        "e203b681-1b17-4057-9549-877897476306",
+                        "Топливо",
+                        "minecraft:coal",
+                        4,
+                        new TerminalFilter.FilterGroup(
+                                false,
+                                false,
+                                List.of(
+                                        new TerminalFilter.FilterNode.Condition(
+                                                new TerminalFilter.Rule(
+                                                        TerminalFilter.RuleType.ATTRIBUTE, "fuel", false))))),
                 new TerminalFilter(
                         "e203b681-1b17-4057-9549-877897476303",
                         "SRN",
                         "simple_resource_network:cable",
-                        2,
+                        5,
                         List.of(
                                 new TerminalFilter.Rule(
                                         TerminalFilter.RuleType.MOD, "simple_resource_network", false))));
@@ -1169,6 +1405,28 @@ public final class EndgameShowcaseBuilder {
                 "import filter leaves dirt",
                 source.getItem(1).is(Items.DIRT) && source.getItem(1).getCount() == 12);
         check(report, failures, "import moved only allowed iron", source.getItem(0).isEmpty());
+        NetworkGatewayBlockEntity extractGateway =
+                entity(level, new BlockPos(55, DECK + 1, 25), NetworkGatewayBlockEntity.class);
+        NetworkGatewayBlockEntity insertGateway =
+                entity(level, new BlockPos(55, DECK, 28), NetworkGatewayBlockEntity.class);
+        Container extractBarrel = (Container) level.getBlockEntity(new BlockPos(56, DECK, 25));
+        Container insertBarrel = (Container) level.getBlockEntity(new BlockPos(56, DECK + 1, 28));
+        check(
+                report,
+                failures,
+                "gateway extract pulled cobblestone into barrel",
+                extractGateway.getMode() == GatewayMode.EXTRACT && extractBarrel.getItem(0).getCount() > 1);
+        check(
+                report,
+                failures,
+                "gateway insert drained cobblestone barrel into network",
+                insertGateway.getMode() == GatewayMode.INSERT && insertBarrel.getItem(0).isEmpty());
+        check(
+                report,
+                failures,
+                "controller persisted updated semantic and negated-group filters",
+                controller.getTerminalFilters().stream()
+                        .anyMatch(f -> f.expression().isPresent() && f.name().equals("Без угля и алмазов")));
         verifyRelay(level, RESOURCE_HUB, RelayChannel.NETWORK, 3, report, failures);
         verifyRelay(level, ORANGE_HUB, RelayChannel.CRAFTING, 2, report, failures);
         verifyRelay(level, GREEN_HUB, RelayChannel.ENTANGLED, 3, report, failures);

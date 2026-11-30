@@ -20,6 +20,7 @@ public final class DemoWorldMod {
     private static final int VALIDATE_TICKS = 900;
     private MinecraftServer server;
     private boolean building;
+    private boolean patching;
     private boolean finished;
     private int ticks;
 
@@ -35,10 +36,11 @@ public final class DemoWorldMod {
                 throw new IllegalStateException("Prepared world copy missing");
             }
             String mode = System.getProperty("srn.demo.mode", "verify");
-            if (!mode.equals("build") && !mode.equals("verify")) {
+            if (!mode.equals("build") && !mode.equals("verify") && !mode.equals("patch")) {
                 throw new IllegalArgumentException("Unknown showcase mode: " + mode);
             }
             building = mode.equals("build");
+            patching = mode.equals("patch");
             var nether = server.getLevel(net.minecraft.world.level.Level.NETHER);
             if (nether != null) {
                 // One explicitly documented demo ticket keeps the dimensional exhibit available.
@@ -51,6 +53,8 @@ public final class DemoWorldMod {
             }
             if (building) {
                 EndgameShowcaseBuilder.build(server);
+            } else if (patching) {
+                EndgameShowcaseBuilder.patchShowcase(server);
             }
             System.out.println("SRN_DEMO: " + mode + " prepared; waiting for real server ticks");
         } catch (Throwable failure) {
@@ -67,7 +71,12 @@ public final class DemoWorldMod {
             if (building && ticks == SETTLE_TICKS) {
                 EndgameShowcaseBuilder.startDemonstrations(server);
             }
-            if (ticks == (building ? VALIDATE_TICKS : SETTLE_TICKS)) {
+            if (patching && ticks == SETTLE_TICKS) {
+                EndgameShowcaseBuilder.verifyPatch(server);
+                finish(null);
+                return;
+            }
+            if (!patching && ticks == (building ? VALIDATE_TICKS : SETTLE_TICKS)) {
                 EndgameShowcaseBuilder.verify(server);
                 finish(null);
             }
@@ -83,7 +92,7 @@ public final class DemoWorldMod {
         finished = true;
         String result =
                 "PASS: endgame showcase "
-                        + (building ? "build" : "restart verification")
+                        + (building ? "build" : patching ? "patch" : "restart verification")
                         + "; real server ticks="
                         + ticks
                         + "\n";
