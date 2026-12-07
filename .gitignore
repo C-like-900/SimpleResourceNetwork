@@ -53,6 +53,7 @@ src/generated/
 
 # Runs
 runs/
+run/
 
 # Scratch files
 scratch/
@@ -60,3 +61,5 @@ scratch/
 # Local build helpers and world backups
 Temp ChatGPT/
 backups/
+demo/
+src/demo/
