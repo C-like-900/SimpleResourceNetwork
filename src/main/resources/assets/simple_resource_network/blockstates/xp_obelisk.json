@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "simple_resource_network:block/xp_obelisk"
+    }
+  }
+}

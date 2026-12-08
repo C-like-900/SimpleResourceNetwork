@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": "minecraft:emerald",
+    "B": "minecraft:glass_bottle",
+    "I": "minecraft:iron_ingot",
+    "C": "simple_resource_network:cable"
+  },
+  "pattern": [
+    " E ",
+    "IBI",
+    "ICI"
+  ],
+  "result": {
+    "id": "simple_resource_network:xp_obelisk"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "parent": "simple_resource_network:block/energy_cell_base",
+  "textures": {
+    "led1": "minecraft:block/sea_lantern",
+    "led2": "minecraft:block/sea_lantern",
+    "led3": "minecraft:block/sea_lantern",
+    "led4": "minecraft:block/sea_lantern",
+    "led5": "minecraft:block/sea_lantern"
+  }
+}

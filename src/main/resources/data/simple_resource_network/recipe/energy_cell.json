@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "K": "minecraft:copper_ingot",
+    "R": "minecraft:redstone_block",
+    "G": "minecraft:gold_ingot",
+    "C": "simple_resource_network:cable"
+  },
+  "pattern": [
+    "KGK",
+    "RCR",
+    "KRK"
+  ],
+  "result": {
+    "id": "simple_resource_network:energy_cell"
+  }
+}

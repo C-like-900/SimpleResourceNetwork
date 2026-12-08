@@ -25,6 +25,8 @@
     "simple_resource_network:entangled_provider",
     "simple_resource_network:entangled_cable",
     "simple_resource_network:fluid_drawer",
-    "simple_resource_network:fluid_vault"
+    "simple_resource_network:fluid_vault",
+    "simple_resource_network:energy_cell",
+    "simple_resource_network:xp_obelisk"
   ]
 }

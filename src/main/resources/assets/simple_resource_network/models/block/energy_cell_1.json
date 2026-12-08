@@ -1,0 +1,6 @@
+{
+  "parent": "simple_resource_network:block/energy_cell_base",
+  "textures": {
+    "led1": "minecraft:block/orange_concrete"
+  }
+}

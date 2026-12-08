@@ -7,7 +7,9 @@ import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.client.ClientModEvents;
 import io.github.c_like_900.simpleresourcenetwork.client.DisplayRenderTypes;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
+import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledFeature;
+import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskFeature;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
 import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
@@ -78,6 +80,8 @@ public class SimpleResourceNetwork {
         EntangledFeature.register(modEventBus);
         GatewayFeature.register(modEventBus);
         FluidFeature.register(modEventBus);
+        EnergyCellFeature.register(modEventBus);
+        XpObeliskFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -90,6 +94,8 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(TerminalMenus::registerPayloads);
         modEventBus.addListener(PatternEditorFeature::registerPayloads);
         modEventBus.addListener(FluidFeature::registerPayloads);
+        modEventBus.addListener(EnergyCellFeature::registerPayloads);
+        modEventBus.addListener(XpObeliskFeature::registerPayloads);
         modEventBus.addListener(this::registerCapabilities);
         modEventBus.addListener(DevelopmentConfig::onConfigLoading);
         modEventBus.addListener(TerminalConfig::onConfigLoading);
@@ -123,6 +129,7 @@ public class SimpleResourceNetwork {
         EntangledFeature.registerCapabilities(event);
         GatewayFeature.registerCapabilities(event);
         FluidFeature.registerCapabilities(event);
+        EnergyCellFeature.registerCapabilities(event);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

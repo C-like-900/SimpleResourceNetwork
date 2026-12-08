@@ -1,0 +1,8 @@
+{
+  "parent": "simple_resource_network:block/energy_cell_base",
+  "textures": {
+    "led1": "minecraft:block/emerald_block",
+    "led2": "minecraft:block/emerald_block",
+    "led3": "minecraft:block/emerald_block"
+  }
+}

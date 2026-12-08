@@ -1,7 +1,9 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.antimatter.client.AntimatterClient;
+import io.github.c_like_900.simpleresourcenetwork.energycell.client.EnergyCellClient;
 import io.github.c_like_900.simpleresourcenetwork.entangled.client.EntangledClient;
+import io.github.c_like_900.simpleresourcenetwork.experience.client.XpObeliskClient;
 import io.github.c_like_900.simpleresourcenetwork.fluid.client.FluidClient;
 import io.github.c_like_900.simpleresourcenetwork.generator.client.GeneratorClient;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
@@ -21,6 +23,8 @@ public class ClientModEvents {
         AntimatterClient.registerScreens(event);
         StorageClient.registerScreens(event);
         FluidClient.registerScreens(event);
+        EnergyCellClient.registerScreens(event);
+        XpObeliskClient.registerScreens(event);
         TerminalClient.registerScreens(event);
         EntangledClient.registerScreens(event);
         event.register(RelayFeature.MENU.get(), RelayScreen::new);
@@ -46,6 +50,7 @@ public class ClientModEvents {
         io.github.c_like_900.simpleresourcenetwork.monitor.MonitorClient.registerRenderers(event);
         GeneratorClient.registerRenderers(event);
         FluidClient.registerRenderers(event);
+        XpObeliskClient.registerRenderers(event);
         event.registerBlockEntityRenderer(
                 io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities.STORAGE_DRAWER.get(),
                 StorageDrawerRenderer::new);

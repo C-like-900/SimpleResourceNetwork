@@ -443,6 +443,7 @@ public final class ServerSmokeMod {
         checks += GatewayChecks.run(level);
         checks += FilterSystemChecks.run(level);
         checks += FluidStorageChecks.run(level);
+        checks += EnergyAndXpStorageChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {
