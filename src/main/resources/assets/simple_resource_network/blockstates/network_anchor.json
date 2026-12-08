@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "simple_resource_network:block/network_anchor"
+    },
+    "lit=true": {
+      "model": "simple_resource_network:block/network_anchor_lit"
+    }
+  }
+}

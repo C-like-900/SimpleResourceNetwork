@@ -2,6 +2,9 @@ package io.github.c_like_900.simpleresourcenetwork;
 
 import com.mojang.logging.LogUtils;
 
+import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorChunkLoader;
+import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorConfig;
+import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorFeature;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterConfig;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.client.ClientModEvents;
@@ -60,6 +63,10 @@ public class SimpleResourceNetwork {
         ModBlocks.BLOCKS.register(modEventBus);
         modContainer.registerConfig(
                 net.neoforged.fml.config.ModConfig.Type.SERVER, RelayConfig.SPEC, "simple_resource_network-relay.toml");
+        modContainer.registerConfig(
+                net.neoforged.fml.config.ModConfig.Type.SERVER,
+                AnchorConfig.SPEC,
+                "simple_resource_network-anchor.toml");
         ModItems.ITEMS.register(modEventBus);
         ModDataComponents.DATA_COMPONENTS.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
@@ -76,6 +83,7 @@ public class SimpleResourceNetwork {
         RelayFeature.register(modEventBus);
         EntangledFeature.register(modEventBus);
         GatewayFeature.register(modEventBus);
+        AnchorFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -87,6 +95,9 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(MonitorFeature::registerPayloads);
         modEventBus.addListener(TerminalMenus::registerPayloads);
         modEventBus.addListener(PatternEditorFeature::registerPayloads);
+        modEventBus.addListener(AnchorFeature::registerPayloads);
+        modEventBus.addListener(AnchorFeature::registerTicketControllers);
+        AnchorChunkLoader.registerEvents();
         modEventBus.addListener(this::registerCapabilities);
         modEventBus.addListener(DevelopmentConfig::onConfigLoading);
         modEventBus.addListener(TerminalConfig::onConfigLoading);

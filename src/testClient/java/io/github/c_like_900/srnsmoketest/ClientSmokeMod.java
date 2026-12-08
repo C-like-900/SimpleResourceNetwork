@@ -163,7 +163,10 @@ public final class ClientSmokeMod {
         VERIFY_WORLD_PICK_AND_RESTOCK,
         PRESS_EXISTING_WORLD_PICK,
         VERIFY_EXISTING_WORLD_PICK,
-        VERIFY_WORLD_PICK_FALLBACK_AND_FINISH;
+        VERIFY_WORLD_PICK_FALLBACK_AND_OPEN_ANCHOR,
+        VERIFY_NETWORK_ANCHOR_AND_TOGGLE_ON,
+        VERIFY_NETWORK_ANCHOR_OVERLAY_ON_AND_TOGGLE_OFF,
+        VERIFY_NETWORK_ANCHOR_OVERLAY_OFF_AND_FINISH;
 
         static SmokeStep at(int index) {
             SmokeStep[] steps = values();
@@ -183,6 +186,7 @@ public final class ClientSmokeMod {
     private final SynthesizerClientChecks synthesizerChecks = new SynthesizerClientChecks();
     private final BulkStorageClientChecks bulkStorageChecks = new BulkStorageClientChecks();
     private final NetworkBlockPickClientChecks blockPickChecks = new NetworkBlockPickClientChecks();
+    private final NetworkAnchorClientChecks anchorChecks = new NetworkAnchorClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -595,9 +599,22 @@ public final class ClientSmokeMod {
                 }
                 case PRESS_EXISTING_WORLD_PICK -> blockPickChecks.pressExisting();
                 case VERIFY_EXISTING_WORLD_PICK -> blockPickChecks.verifyExistingAndRemoveTerminal();
-                case VERIFY_WORLD_PICK_FALLBACK_AND_FINISH -> {
+                case VERIFY_WORLD_PICK_FALLBACK_AND_OPEN_ANCHOR -> {
                     blockPickChecks.verifyVanillaFallback();
                     checks += blockPickChecks.getCheckCount();
+                    anchorChecks.createFixture();
+                }
+                case VERIFY_NETWORK_ANCHOR_AND_TOGGLE_ON -> {
+                    anchorChecks.verifyOpenAndToggleOn();
+                    captureScreenshot("network-anchor");
+                }
+                case VERIFY_NETWORK_ANCHOR_OVERLAY_ON_AND_TOGGLE_OFF -> {
+                    anchorChecks.verifyOverlayOnAndToggleOff();
+                    captureScreenshot("network-anchor-overlay-on");
+                }
+                case VERIFY_NETWORK_ANCHOR_OVERLAY_OFF_AND_FINISH -> {
+                    anchorChecks.verifyOverlayOffAndCleanup();
+                    checks += anchorChecks.getCheckCount();
                     finish(minecraft, null);
                 }
                 default -> throw new AssertionError("Unexpected smoke step");

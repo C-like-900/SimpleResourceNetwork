@@ -442,6 +442,7 @@ public final class ServerSmokeMod {
         checks += CentralMachineDevelopmentChecks.run(level);
         checks += GatewayChecks.run(level);
         checks += FilterSystemChecks.run(level);
+        checks += NetworkAnchorChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {
