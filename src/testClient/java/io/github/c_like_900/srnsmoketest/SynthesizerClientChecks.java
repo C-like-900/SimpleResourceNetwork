@@ -7,11 +7,13 @@ import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerBlo
 import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerData;
 import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerMenu;
 import io.github.c_like_900.simpleresourcenetwork.generator.client.MatterSynthesizerRenderState;
+import io.github.c_like_900.simpleresourcenetwork.generator.client.MatterSynthesizerRenderer;
 import io.github.c_like_900.simpleresourcenetwork.generator.client.MatterSynthesizerScreen;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -212,6 +214,14 @@ final class SynthesizerClientChecks {
         var state = renderState();
         check(!state.sample.isEmpty(), "world renderer resolves the selected resource model");
         check(state.running, "world renderer sees an active powered synthesizer");
+        check(
+                MatterSynthesizerRenderer.itemLightCoords(state) == LightCoordsUtil.FULL_BRIGHT,
+                "active synthesizer illuminates its floating sample at full brightness");
+        state.running = false;
+        check(
+                MatterSynthesizerRenderer.itemLightCoords(state) == state.lightCoords
+                        && LightCoordsUtil.sky(state.lightCoords) == 15,
+                "idle synthesizer sample uses surrounding world light instead of a darkened constant");
         previousAngleX = state.angleX;
         previousAngleY = state.angleY;
         previousAngleZ = state.angleZ;

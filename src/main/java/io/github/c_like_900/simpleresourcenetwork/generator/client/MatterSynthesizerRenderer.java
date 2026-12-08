@@ -13,14 +13,13 @@ import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 public final class MatterSynthesizerRenderer
         implements BlockEntityRenderer<MatterSynthesizerBlockEntity, MatterSynthesizerRenderState> {
-    private static final int FULL_BRIGHT = 0x00F000F0;
-    private static final int IDLE_LIGHT = 0x00600060;
     private static final double ROTATION_X_TICKS = 157.0;
     private static final double ROTATION_Y_TICKS = 113.0;
     private static final double ROTATION_Z_TICKS = 211.0;
@@ -48,6 +47,13 @@ public final class MatterSynthesizerRenderer
             ModelFeatureRenderer.CrumblingOverlay crumblingOverlay) {
         BlockEntityRenderState.extractBase(entity, state, crumblingOverlay);
         state.running = entity.isRunning();
+        if (entity.getLevel() != null) {
+            // The sample floats near the top of the plinth; take the brighter light of this block and the space above.
+            state.lightCoords =
+                    LightCoordsUtil.max(
+                            state.lightCoords,
+                            LightCoordsUtil.getLightCoords(entity.getLevel(), entity.getBlockPos().above()));
+        }
         ItemStack sample = entity.getSample();
         if (sample.isEmpty() || entity.getLevel() == null) {
             state.sample.clear();
@@ -70,6 +76,10 @@ public final class MatterSynthesizerRenderer
         return (float) (time % period / period * 360.0);
     }
 
+    public static int itemLightCoords(MatterSynthesizerRenderState state) {
+        return state.running ? LightCoordsUtil.FULL_BRIGHT : state.lightCoords;
+    }
+
     @Override
     public void submit(
             MatterSynthesizerRenderState state,
@@ -85,7 +95,7 @@ public final class MatterSynthesizerRenderer
         poses.mulPose(Axis.YP.rotationDegrees(state.angleY));
         poses.mulPose(Axis.ZP.rotationDegrees(state.angleZ));
         poses.scale(ITEM_SCALE, ITEM_SCALE, ITEM_SCALE);
-        state.sample.submit(poses, collector, state.running ? FULL_BRIGHT : IDLE_LIGHT, OverlayTexture.NO_OVERLAY, 0);
+        state.sample.submit(poses, collector, itemLightCoords(state), OverlayTexture.NO_OVERLAY, 0);
         poses.popPose();
     }
 }
