@@ -31,15 +31,18 @@ public final class FluidFormat {
         return "/ " + formatAmount(millibuckets);
     }
 
-    public static String compactCellAmount(int millibuckets) {
-        int clamped = Math.max(0, millibuckets);
+    public static String compactCellAmount(long millibuckets) {
+        long clamped = Math.max(0L, millibuckets);
         if (clamped < BUCKET_MB) {
             return clamped + "m";
         }
         if (clamped < KILO_BUCKET_MB) {
-            return (clamped / 1_000) + "B";
+            return (clamped / BUCKET_MB) + "B";
         }
-        return (clamped / 1_000_000) + "kB";
+        if (clamped < MEGA_BUCKET_MB) {
+            return (clamped / KILO_BUCKET_MB) + "kB";
+        }
+        return (clamped / MEGA_BUCKET_MB) + "MB";
     }
 
     public static float fill(long amount, long capacity) {

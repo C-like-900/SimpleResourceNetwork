@@ -9,9 +9,11 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.SyncCraftablePayload;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.SyncGridItemsPayload;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.SyncNetworkResourcesPayload;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
 import net.minecraft.core.BlockPos;
@@ -33,7 +35,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.access.ItemAccess;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -74,6 +83,8 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
     private TerminalData clientTerminalData = TerminalData.LEGACY;
     private List<ItemStack> clientStoredItems = new ArrayList<>();
     private List<PatternData> clientCraftablePatterns = new ArrayList<>();
+    private List<ResourceNetwork.FluidEntry> clientStoredFluids = List.of();
+    private List<ResourceNetwork.PoolSummary> clientNetworkPools = List.of();
     private int syncTicks = 0;
 
     // Client constructor
@@ -299,6 +310,65 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
         this.clientCraftablePatterns = patterns;
     }
 
+    public void setClientNetworkResources(
+            List<ResourceNetwork.FluidEntry> fluids, List<ResourceNetwork.PoolSummary> pools) {
+        this.clientStoredFluids = fluids == null ? List.of() : List.copyOf(fluids);
+        this.clientNetworkPools = pools == null ? List.of() : List.copyOf(pools);
+    }
+
+    public List<ResourceNetwork.FluidEntry> getStoredFluids() {
+        if (this.player.level().isClientSide()) {
+            return clientStoredFluids;
+        }
+        ResourceNetwork net = getNetwork();
+        return net != null ? net.getAllStoredFluids() : List.of();
+    }
+
+    public List<ResourceNetwork.PoolSummary> getNetworkPools() {
+        if (this.player.level().isClientSide()) {
+            return clientNetworkPools;
+        }
+        ResourceNetwork net = getNetwork();
+        return net != null ? collectNetworkPools(net) : List.of();
+    }
+
+    public static List<ResourceNetwork.PoolSummary> collectNetworkPools(ResourceNetwork net) {
+        if (net == null) {
+            return List.of();
+        }
+        ControllerBlockEntity controller = net.getController();
+        ResourceNetwork.PoolSummary cellEnergy = net.getPoolSummary(NetworkPoolType.ENERGY);
+        long controllerStored =
+                controller != null && !controller.isRemoved() ? controller.getEnergyStorage().getEnergyStored() : 0L;
+        long controllerCapacity =
+                controller != null && !controller.isRemoved() ? controller.getEnergyStorage().getMaxEnergyStored() : 0L;
+        long totalEnergyStored = addSaturated(controllerStored, cellEnergy.stored());
+        long totalEnergyCapacity = addSaturated(controllerCapacity, cellEnergy.capacity());
+        long energyRate = cellEnergy.netRatePerTick();
+        if (controller != null && !controller.isRemoved() && cellEnergy.nodeCount() == 0) {
+            energyRate = -controller.getLastDrain();
+        }
+        ResourceNetwork.PoolSummary combinedEnergy =
+                new ResourceNetwork.PoolSummary(
+                        NetworkPoolType.ENERGY,
+                        totalEnergyStored,
+                        totalEnergyCapacity,
+                        energyRate,
+                        cellEnergy.nodeCount());
+        return List.of(
+                combinedEnergy,
+                net.getPoolSummary(NetworkPoolType.EXPERIENCE),
+                net.getPoolSummary(NetworkPoolType.SOURCE),
+                net.getPoolSummary(NetworkPoolType.SOULS));
+    }
+
+    private static long addSaturated(long a, long b) {
+        if (b <= 0L) {
+            return a;
+        }
+        return Long.MAX_VALUE - a < b ? Long.MAX_VALUE : a + b;
+    }
+
     public List<ItemStack> getStoredItems() {
         if (this.player.level().isClientSide()) {
             return clientStoredItems;
@@ -347,6 +417,9 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
             List<PatternData> patterns = canRequestCraft() ? net.getAllAvailablePatterns() : List.of();
             PacketDistributor.sendToPlayer(serverPlayer, new SyncGridItemsPayload(containerId, items));
             PacketDistributor.sendToPlayer(serverPlayer, new SyncCraftablePayload(containerId, patterns));
+            PacketDistributor.sendToPlayer(
+                    serverPlayer,
+                    new SyncNetworkResourcesPayload(containerId, net.getAllStoredFluids(), collectNetworkPools(net)));
         }
     }
 
@@ -400,6 +473,128 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
                 carried.grow(extracted.getCount());
             }
         }
+    }
+
+    /** Server-authoritative bucket/tank click inside GridScreen's Resources tab. */
+    public boolean handleFluidClick(ServerPlayer serverPlayer, FluidResource targetFluid, int button) {
+        if (serverPlayer != player
+                || serverPlayer.containerMenu != this
+                || !stillValid(serverPlayer)
+                || (button != 0 && button != 1)) {
+            return false;
+        }
+        ResourceNetwork net = getNetwork();
+        if (net == null || !net.isActive()) {
+            return false;
+        }
+        ItemAccess cursorAccess = ItemAccess.forPlayerCursor(serverPlayer, this).oneByOne();
+        ResourceHandler<FluidResource> itemFluid = cursorAccess.getCapability(Capabilities.Fluid.ITEM);
+        if (itemFluid == null) {
+            return false;
+        }
+        FluidResource safeTarget = targetFluid == null ? FluidResource.EMPTY : targetFluid;
+        FluidResource moved = FluidResource.EMPTY;
+        boolean filledItem = false;
+        try (Transaction transaction = Transaction.openRoot()) {
+            if (safeTarget.isEmpty()) {
+                moved = drainItemIntoNetwork(itemFluid, net, transaction);
+            } else if (button == 1) {
+                if (fillItemFromNetwork(itemFluid, net, safeTarget, transaction)) {
+                    moved = safeTarget;
+                    filledItem = true;
+                } else {
+                    moved = drainItemIntoNetwork(itemFluid, net, transaction);
+                }
+            } else {
+                moved = drainItemIntoNetwork(itemFluid, net, transaction);
+                if (moved.isEmpty() && fillItemFromNetwork(itemFluid, net, safeTarget, transaction)) {
+                    moved = safeTarget;
+                    filledItem = true;
+                }
+            }
+            if (moved.isEmpty()) {
+                return false;
+            }
+            transaction.commit();
+        }
+        FluidUtil.triggerSoundAndGameEvent(
+                moved, serverPlayer.level(), serverPlayer.position(), serverPlayer, filledItem);
+        syncToPlayer(serverPlayer);
+        broadcastChanges();
+        return true;
+    }
+
+    private static FluidResource drainItemIntoNetwork(
+            ResourceHandler<FluidResource> itemFluid, ResourceNetwork net, TransactionContext tx) {
+        for (int slot = 0, size = itemFluid.size(); slot < size; slot++) {
+            FluidResource resource = itemFluid.getResource(slot);
+            if (resource == null || resource.isEmpty()) {
+                continue;
+            }
+            int available = (int) Math.min(Integer.MAX_VALUE, itemFluid.getAmountAsLong(slot));
+            if (available <= 0) {
+                continue;
+            }
+            int canAccept;
+            try (Transaction probe = Transaction.open(tx)) {
+                canAccept = net.insertFluid(resource, available, probe);
+            }
+            if (canAccept <= 0) {
+                continue;
+            }
+            try (Transaction attempt = Transaction.open(tx)) {
+                int extracted = itemFluid.extract(slot, resource, canAccept, attempt);
+                if (extracted > 0) {
+                    int inserted = net.insertFluid(resource, extracted, attempt);
+                    if (inserted == extracted) {
+                        attempt.commit();
+                        return resource;
+                    }
+                }
+            }
+        }
+        return FluidResource.EMPTY;
+    }
+
+    private static boolean fillItemFromNetwork(
+            ResourceHandler<FluidResource> itemFluid,
+            ResourceNetwork net,
+            FluidResource targetFluid,
+            TransactionContext tx) {
+        if (targetFluid.isEmpty()) {
+            return false;
+        }
+        int transferable;
+        try (Transaction probe = Transaction.open(tx)) {
+            int available = net.extractFluid(targetFluid, Integer.MAX_VALUE, probe);
+            transferable = available > 0 ? insertIntoFluidHandler(itemFluid, targetFluid, available, probe) : 0;
+        }
+        if (transferable <= 0) {
+            return false;
+        }
+        try (Transaction attempt = Transaction.open(tx)) {
+            int extracted = net.extractFluid(targetFluid, transferable, attempt);
+            if (extracted == transferable) {
+                int inserted = insertIntoFluidHandler(itemFluid, targetFluid, extracted, attempt);
+                if (inserted == extracted) {
+                    attempt.commit();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static int insertIntoFluidHandler(
+            ResourceHandler<FluidResource> handler, FluidResource resource, int amount, TransactionContext tx) {
+        int remaining = amount;
+        for (int slot = 0, size = handler.size(); slot < size && remaining > 0; slot++) {
+            int inserted = handler.insert(slot, resource, remaining, tx);
+            if (inserted > 0) {
+                remaining -= inserted;
+            }
+        }
+        return amount - remaining;
     }
 
     @Override

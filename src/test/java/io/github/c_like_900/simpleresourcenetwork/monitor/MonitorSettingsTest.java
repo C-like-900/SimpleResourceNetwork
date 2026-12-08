@@ -29,7 +29,19 @@ public final class MonitorSettingsTest {
         fails(
                 () -> new MonitorSettings(java.util.Collections.nCopies(9, MonitorSettings.widget(0, 0))),
                 "oversize widget list");
-        fails(() -> new MonitorSettings.Widget(9, 0, "minecraft:stone", ""), "source bound");
+        fails(() -> new MonitorSettings.Widget(MonitorSettings.SOURCE_COUNT, 0, "minecraft:stone", ""), "source bound");
+        MonitorSettings specialized =
+                new MonitorSettings(
+                        List.of(
+                                MonitorSettings.widget(MonitorSettings.FLUID, MonitorSettings.BAR),
+                                MonitorSettings.widget(MonitorSettings.TOTAL_ENERGY, MonitorSettings.BAR),
+                                MonitorSettings.widget(MonitorSettings.EXPERIENCE, MonitorSettings.ICON),
+                                MonitorSettings.widget(MonitorSettings.SOURCE, MonitorSettings.LABEL),
+                                MonitorSettings.widget(MonitorSettings.SOULS, MonitorSettings.ICON)));
+        var specializedJson = MonitorSettings.CODEC.encodeStart(JsonOps.INSTANCE, specialized).getOrThrow();
+        check(
+                specialized.equals(MonitorSettings.CODEC.parse(JsonOps.INSTANCE, specializedJson).getOrThrow()),
+                "specialized resource sources round-trip");
         fails(() -> new MonitorSettings.Widget(0, 4, "minecraft:stone", ""), "style bound");
         fails(() -> new MonitorSettings.Widget(0, 0, "minecraft:stone", "\n"), "multiline label");
         fails(() -> new MonitorSettings.Widget(0, 0, "minecraft:stone", "", 0), "zero target");

@@ -15,9 +15,7 @@ import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -86,15 +84,12 @@ public class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEntity, 
         }
         for (MonitorSnapshot.Row row : state.snapshot.rows()) {
             ItemStackRenderState icon = new ItemStackRenderState();
-            Identifier id = Identifier.tryParse(row.item());
-            if (row.style() == MonitorSettings.ICON && id != null && BuiltInRegistries.ITEM.containsKey(id)) {
-                itemModelResolver.updateForTopItem(
-                        icon,
-                        new ItemStack(BuiltInRegistries.ITEM.getValue(id)),
-                        ItemDisplayContext.GUI,
-                        entity.getLevel(),
-                        null,
-                        0);
+            if (row.style() == MonitorSettings.ICON) {
+                ItemStack iconStack = MonitorSamples.iconStack(row.item());
+                if (!iconStack.isEmpty()) {
+                    itemModelResolver.updateForTopItem(
+                            icon, iconStack, ItemDisplayContext.GUI, entity.getLevel(), null, 0);
+                }
             }
             state.icons.add(icon);
         }
@@ -223,7 +218,7 @@ public class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEntity, 
             poses.popPose();
             textX = x + 20;
         }
-        String label = row.label().isEmpty() ? MonitorSamples.itemName(row.item()) : row.label();
+        String label = row.label().isEmpty() ? MonitorSamples.displayName(row.item()) : row.label();
         String line = label + ": " + row.value();
         text(poses, collector, line, textX, y, x + rowWidth - textX, COLOR_TEXT);
         if (row.style() == MonitorSettings.BAR) {

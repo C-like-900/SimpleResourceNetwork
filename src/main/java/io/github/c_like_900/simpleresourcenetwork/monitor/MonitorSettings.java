@@ -8,6 +8,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.material.Fluids;
 
 import java.util.List;
 
@@ -20,7 +21,7 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
     public static final int LABEL_MAX_LENGTH = 48;
     public static final int DEFAULT_PROGRESS_TARGET = 64;
     public static final int MAX_WIDGETS = 8;
-    public static final int SOURCE_COUNT = 9;
+    public static final int SOURCE_COUNT = 14;
     public static final int STYLE_COUNT = 4;
     public static final int STATUS = 0,
             ENERGY = 1,
@@ -30,7 +31,12 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
             QUEUE = 5,
             PROGRESS = 6,
             CAPACITY = 7,
-            DRAIN = 8;
+            DRAIN = 8,
+            FLUID = 9,
+            TOTAL_ENERGY = 10,
+            EXPERIENCE = 11,
+            SOURCE = 12,
+            SOULS = 13;
     public static final int LABEL = 0, ICON = 1, LIST = 2, BAR = 3;
 
     public record Widget(int source, int style, String item, String label, int target) {
@@ -133,7 +139,14 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
                 .allMatch(
                         widget -> {
                             Identifier id = Identifier.tryParse(widget.item());
-                            return id != null && BuiltInRegistries.ITEM.containsKey(id);
+                            if (id == null) {
+                                return false;
+                            }
+                            if (widget.source() == FLUID) {
+                                return BuiltInRegistries.FLUID.containsKey(id)
+                                        && BuiltInRegistries.FLUID.getValue(id) != Fluids.EMPTY;
+                            }
+                            return BuiltInRegistries.ITEM.containsKey(id);
                         });
     }
 
@@ -158,7 +171,19 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
     }
 
     public static Widget widget(int source, int style) {
-        return new Widget(source, style, source == ITEM ? "minecraft:iron_ingot" : "minecraft:redstone", "");
+        return new Widget(source, style, defaultItemForSource(source), "");
+    }
+
+    public static String defaultItemForSource(int source) {
+        return switch (source) {
+            case ITEM -> "minecraft:iron_ingot";
+            case FLUID -> "minecraft:water";
+            case TOTAL_ENERGY -> "simple_resource_network:energy_cell";
+            case EXPERIENCE -> "simple_resource_network:xp_obelisk";
+            case SOURCE -> "simple_resource_network:source_vessel";
+            case SOULS -> "simple_resource_network:soul_phylactery";
+            default -> "minecraft:redstone";
+        };
     }
 
     public void write(RegistryFriendlyByteBuf buffer) {

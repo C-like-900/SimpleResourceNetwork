@@ -1,27 +1,46 @@
 package io.github.c_like_900.simpleresourcenetwork.monitor;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.experience.XpMath;
+import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
+import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFormat;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /** One inventory/job scan per network per second, shared by all of its monitor panels. */
-final class MonitorSamples {
-    private record Sample(long time, Map<String, Long> items, List<ActiveCraftRecord> jobs) {}
+public final class MonitorSamples {
+    public static final String FLUID_ICON_PREFIX = "fluid:";
+
+    private record Sample(long time, Map<String, Long> items, Map<String, Long> fluids, List<ActiveCraftRecord> jobs) {}
 
     private static final int CACHE_LIFETIME_TICKS = 20;
     private static final int MAX_LISTED_JOBS = 3;
     private static final int PERCENT_FACTOR = 100;
+    private static final double MILLIBUCKETS_PER_BUCKET = 1_000.0;
+    private static final double SOURCE_PER_JAR = 10_000.0;
     private static final Map<ResourceNetwork, Sample> CACHE = new WeakHashMap<>();
 
     private MonitorSamples() {}
 
-    static MonitorSnapshot collect(ResourceNetwork network, MonitorSettings settings) {
+    public static MonitorSnapshot collect(ResourceNetwork network, MonitorSettings settings) {
         ControllerBlockEntity controller = network.getController();
         if (controller == null || controller.isRemoved()) {
             return MonitorSnapshot.offline("Контроллер недоступен");
@@ -38,7 +57,12 @@ final class MonitorSamples {
         if (sample == null
                 || currentGameTime - sample.time() >= CACHE_LIFETIME_TICKS
                 || currentGameTime < sample.time()) {
-            sample = new Sample(currentGameTime, new HashMap<>(), List.copyOf(network.getActiveCraftJobs()));
+            sample =
+                    new Sample(
+                            currentGameTime,
+                            new HashMap<>(),
+                            new HashMap<>(),
+                            List.copyOf(network.getActiveCraftJobs()));
             CACHE.put(network, sample);
         }
         List<ActiveCraftRecord> jobs = sample.jobs();
@@ -150,6 +174,85 @@ final class MonitorSamples {
                     detail = controller.getLastDrain() + " FE/t";
                     ratio = Math.clamp((float) controller.getLastDrain() / widget.target(), 0, 1);
                 }
+                case MonitorSettings.FLUID -> {
+                    // An empty fluid label is localized on the client from the prefixed fluid icon ID.
+                    long amount =
+                            sample.fluids()
+                                    .computeIfAbsent(
+                                            widget.item(),
+                                            id -> {
+                                                Identifier parsed = Identifier.tryParse(id);
+                                                return parsed == null ? 0L : network.getMonitorFluidAmount(parsed);
+                                            });
+                    value = FluidFormat.formatAmount(amount);
+                    detail = String.format(Locale.ROOT, "%,d mB (%s)", amount, value);
+                    ratio = Math.clamp((float) ((double) amount / (widget.target() * MILLIBUCKETS_PER_BUCKET)), 0f, 1f);
+                    icon = FLUID_ICON_PREFIX + widget.item();
+                }
+                case MonitorSettings.TOTAL_ENERGY -> {
+                    if (label.isEmpty()) {
+                        label = "Вся энергия";
+                    }
+                    ResourceNetwork.PoolSummary energyPool = network.getPoolSummary(NetworkPoolType.ENERGY);
+                    long stored = addSaturated(controller.getEnergyStorage().getEnergyStored(), energyPool.stored());
+                    long capacity =
+                            addSaturated(controller.getEnergyStorage().getMaxEnergyStored(), energyPool.capacity());
+                    value = compact(stored) + " / " + compact(capacity) + " FE";
+                    detail =
+                            String.format(
+                                    Locale.ROOT, "%,d / %,d FE (ячеек: %d)", stored, capacity, energyPool.nodeCount());
+                    ratio = capacity > 0 ? Math.clamp((float) ((double) stored / (double) capacity), 0f, 1f) : 0f;
+                }
+                case MonitorSettings.EXPERIENCE -> {
+                    if (label.isEmpty()) {
+                        label = "Опыт";
+                    }
+                    ResourceNetwork.PoolSummary xpPool = network.getPoolSummary(NetworkPoolType.EXPERIENCE);
+                    int levels = XpMath.levelForXp(xpPool.stored());
+                    value = levels + " ур. (" + compact(xpPool.stored()) + " XP)";
+                    detail =
+                            String.format(
+                                    Locale.ROOT, "%d ур. · %,d / %,d XP", levels, xpPool.stored(), xpPool.capacity());
+                    ratio =
+                            xpPool.capacity() > 0
+                                    ? Math.clamp(
+                                            (float) ((double) xpPool.stored() / (double) xpPool.capacity()), 0f, 1f)
+                                    : 0f;
+                }
+                case MonitorSettings.SOURCE -> {
+                    if (label.isEmpty()) {
+                        label = "Исток";
+                    }
+                    ResourceNetwork.PoolSummary sourcePool = network.getPoolSummary(NetworkPoolType.SOURCE);
+                    value = compact(sourcePool.stored()) + " / " + compact(sourcePool.capacity());
+                    detail =
+                            String.format(
+                                    Locale.ROOT,
+                                    "%,d / %,d Source (%.1f кувш.)",
+                                    sourcePool.stored(),
+                                    sourcePool.capacity(),
+                                    sourcePool.stored() / SOURCE_PER_JAR);
+                    ratio =
+                            sourcePool.capacity() > 0
+                                    ? Math.clamp(
+                                            (float) ((double) sourcePool.stored() / (double) sourcePool.capacity()),
+                                            0f,
+                                            1f)
+                                    : 0f;
+                }
+                case MonitorSettings.SOULS -> {
+                    if (label.isEmpty()) {
+                        label = "Души";
+                    }
+                    ResourceNetwork.PoolSummary soulPool = network.getPoolSummary(NetworkPoolType.SOULS);
+                    value = compact(soulPool.stored()) + " / " + compact(soulPool.capacity());
+                    detail = String.format(Locale.ROOT, "%,d / %,d душ", soulPool.stored(), soulPool.capacity());
+                    ratio =
+                            soulPool.capacity() > 0
+                                    ? Math.clamp(
+                                            (float) ((double) soulPool.stored() / (double) soulPool.capacity()), 0f, 1f)
+                                    : 0f;
+                }
                 default -> {
                     if (label.isEmpty()) {
                         label = "Состояние";
@@ -167,11 +270,66 @@ final class MonitorSamples {
         return new MonitorSnapshot(status, true, rows);
     }
 
-    static String itemName(String value) {
+    public static String itemName(String value) {
         Identifier id = Identifier.tryParse(value);
         return id == null || !BuiltInRegistries.ITEM.containsKey(id)
                 ? "Неизвестный предмет"
                 : new ItemStack(BuiltInRegistries.ITEM.getValue(id)).getHoverName().getString();
+    }
+
+    public static String fluidName(String value) {
+        Identifier id = Identifier.tryParse(value);
+        if (id == null || !BuiltInRegistries.FLUID.containsKey(id)) {
+            return "Неизвестная жидкость";
+        }
+        Fluid fluid = BuiltInRegistries.FLUID.getValue(id);
+        if (fluid == Fluids.EMPTY) {
+            return "Неизвестная жидкость";
+        }
+        return FluidResource.of(fluid).getHoverName().getString();
+    }
+
+    public static String displayName(String iconId) {
+        if (iconId != null && iconId.startsWith(FLUID_ICON_PREFIX)) {
+            return fluidName(iconId.substring(FLUID_ICON_PREFIX.length()));
+        }
+        return itemName(iconId == null ? "" : iconId);
+    }
+
+    public static ItemStack iconStack(String iconId) {
+        if (iconId == null || iconId.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        if (iconId.startsWith(FLUID_ICON_PREFIX)) {
+            return fluidIconStack(iconId.substring(FLUID_ICON_PREFIX.length()));
+        }
+        Identifier id = Identifier.tryParse(iconId);
+        return id == null || !BuiltInRegistries.ITEM.containsKey(id)
+                ? ItemStack.EMPTY
+                : new ItemStack(BuiltInRegistries.ITEM.getValue(id));
+    }
+
+    public static ItemStack fluidIconStack(String fluidId) {
+        Identifier id = Identifier.tryParse(fluidId);
+        if (id == null || !BuiltInRegistries.FLUID.containsKey(id)) {
+            return ItemStack.EMPTY;
+        }
+        Fluid fluid = BuiltInRegistries.FLUID.getValue(id);
+        if (fluid == Fluids.EMPTY) {
+            return ItemStack.EMPTY;
+        }
+        Item bucket = fluid.getBucket();
+        if (bucket != Items.AIR) {
+            return new ItemStack(bucket);
+        }
+        return new ItemStack(FluidFeature.DRAWER_ITEM.get());
+    }
+
+    private static long addSaturated(long a, long b) {
+        if (b <= 0L) {
+            return a;
+        }
+        return Long.MAX_VALUE - a < b ? Long.MAX_VALUE : a + b;
     }
 
     private static String compact(long value) {

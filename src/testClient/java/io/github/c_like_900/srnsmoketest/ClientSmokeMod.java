@@ -852,7 +852,7 @@ public final class ClientSmokeMod {
                                                 && button.getHeight() == 21
                                                 && button.getX() > container.getLeftPos())
                         .toList();
-        check(tabs.size() == 5, "wireless menu has five mode buttons");
+        check(tabs.size() == 6, "wireless menu has six mode buttons");
         int x = tabs.getFirst().getX();
         check(x > container.getLeftPos() + container.getImageWidth(), "mode buttons stay outside the main panel");
         check(
@@ -864,8 +864,10 @@ public final class ClientSmokeMod {
                                                 && button.getY() >= 0
                                                 && button.getY() + button.getHeight() <= screen.height),
                 "wireless buttons share a visible right-hand column");
-        check(tabs.get(4).getY() - tabs.get(3).getY() == 23, "development and quantum settings form the top group");
-        check(tabs.get(4).getY() + 21 < tabs.getFirst().getY(), "settings and resource modes have a visible gap");
+        check(
+                tabs.get(4).getY() - tabs.get(3).getY() == 23 && tabs.get(5).getY() - tabs.get(4).getY() == 23,
+                "development, quantum and controller buttons form the top group");
+        check(tabs.get(5).getY() + 21 < tabs.getFirst().getY(), "settings and resource modes have a visible gap");
         for (int index = 1; index < 3; index++) {
             check(
                     tabs.get(index).getY() - tabs.get(index - 1).getY() == 23,

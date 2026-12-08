@@ -12,7 +12,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /** Handles payload registration and packet execution for Simple Resource Network. */
 public class ModNetworking {
-    private static final String PROTOCOL_VERSION = "12";
+    private static final String PROTOCOL_VERSION = "13";
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
@@ -54,6 +54,16 @@ public class ModNetworking {
 
         registrar.playToServer(
                 CancelCraftPayload.TYPE, CancelCraftPayload.STREAM_CODEC, ModNetworking::handleCancelCraft);
+
+        registrar.playToClient(
+                SyncNetworkResourcesPayload.TYPE,
+                SyncNetworkResourcesPayload.STREAM_CODEC,
+                ModNetworking::handleSyncNetworkResources);
+
+        registrar.playToServer(
+                TerminalFluidClickPayload.TYPE,
+                TerminalFluidClickPayload.STREAM_CODEC,
+                ModNetworking::handleTerminalFluidClick);
     }
 
     public static void handleSyncGridItems(SyncGridItemsPayload payload, IPayloadContext context) {
@@ -127,6 +137,28 @@ public class ModNetworking {
                                 && autoMenu.containerId == payload.containerId()) {
                             autoMenu.handleCancelCraft(payload.jobId(), payload.crafterPos(), serverPlayer);
                         }
+                    }
+                });
+    }
+
+    public static void handleSyncNetworkResources(SyncNetworkResourcesPayload payload, IPayloadContext context) {
+        context.enqueueWork(
+                () -> {
+                    if (context.player().containerMenu instanceof GridMenu menu
+                            && menu.containerId == payload.containerId()) {
+                        menu.setClientNetworkResources(payload.fluids(), payload.pools());
+                    }
+                });
+    }
+
+    public static void handleTerminalFluidClick(TerminalFluidClickPayload payload, IPayloadContext context) {
+        context.enqueueWork(
+                () -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.containerMenu instanceof GridMenu menu
+                            && menu.containerId == payload.containerId()
+                            && menu.stillValid(serverPlayer)) {
+                        menu.handleFluidClick(serverPlayer, payload.fluid(), payload.button());
                     }
                 });
     }

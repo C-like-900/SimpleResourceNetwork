@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.monitor;
 
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
+import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorNavigation.Page;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,9 +16,14 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -40,6 +46,10 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
 
     private static final int OVERVIEW_VISIBLE_ROWS = 4;
     private static final int ITEM_VISIBLE_ROWS = 6;
+    private static final int SOURCE_ROWS_PER_COL = 7;
+    private static final int SOURCE_COL_WIDTH = 160;
+    private static final int SOURCE_COL_GAP = 8;
+    private static final int SOURCE_ROW_HEIGHT = 22;
     private static final int KEY_ESCAPE = 256;
     private static final int MIN_SCALE_PERCENT = 50;
     private static final int SCALE_RANGE_PERCENT = 250;
@@ -55,18 +65,28 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         "Очередь крафта",
         "Прогресс крафта",
         "Ёмкость энергии",
-        "Расход энергии"
+        "Расход энергии",
+        "Количество жидкости",
+        "Общая энергия",
+        "Запас опыта",
+        "Запас истока",
+        "Запас душ"
     };
     private static final String[] SOURCE_HELP = {
         "Работа сети, питание и ошибки контроллера",
-        "Количество FE в энергобуфере",
+        "Количество FE в энергобуфере контроллера",
         "Количество выбранного предмета во всех хранилищах",
         "Число подключённых устройств",
         "Текущие заказы автокрафта",
         "Число ожидающих заданий",
         "Общий прогресс заказов",
-        "Максимальный запас FE",
-        "Расход сети в FE за тик"
+        "Максимальный запас FE контроллера",
+        "Расход сети в FE за тик",
+        "Объём выбранной жидкости во всех резервуарах и хранилищах",
+        "Суммарный запас FE в контроллере и всех энергоячейках",
+        "Уровни и очки опыта во всех обелисках сети",
+        "Магический исток во всех сосудах сети",
+        "Запас душ во всех филактериях сети"
     };
     private static final String[] STYLES = {
         "Подпись и значение", "Иконка предмета", "Строка списка", "Полоса прогресса"
@@ -98,7 +118,9 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
     private EditBox targetBox;
     private EditBox searchBox;
     private List<Choice> allItemChoices;
+    private List<Choice> allFluidChoices;
     private List<Choice> matchingItemChoices = List.of();
+    private boolean lastQueryFluid;
     private String query;
     private String message = "";
 
@@ -237,10 +259,11 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         if (needsTarget()) {
             targetBox = box(228, needsItem() ? 182 : 158, 112, "Полная шкала при", 10);
             targetBox.setValue(Integer.toString(editedWidget.target()));
-            targetBox.setTooltip(
-                    Tooltip.create(
-                            Component.literal(
-                                    "Положительное число. Цель 128 означает полную шкалу при 128 предметах.")));
+            String targetTip =
+                    isFluidSource()
+                            ? "Положительное число в вёдрах (1 B = 1 000 mB). Цель 64 = полная шкала при 64 B."
+                            : "Положительное число. Цель 128 означает полную шкалу при 128 предметах.";
+            targetBox.setTooltip(Tooltip.create(Component.literal(targetTip)));
         }
         button(
                 "Отмена",
@@ -292,18 +315,31 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
     }
 
     private void itemWidgets() {
-        searchBox = box(12, 30, 328, "Поиск предмета", 64);
-        searchBox.setHint(Component.literal("Название или идентификатор предмета"));
+        boolean fluidMode = isFluidSource();
+        searchBox = box(12, 30, 328, fluidMode ? "Поиск жидкости" : "Поиск предмета", 64);
+        searchBox.setHint(
+                Component.literal(
+                        fluidMode ? "Название или идентификатор жидкости" : "Название или идентификатор предмета"));
         searchBox.setResponder(s -> itemOffset = 0);
         button("Назад", 8, 214, 100, () -> show(Page.EDITOR));
+        ItemStack held = inventory.player.getMainHandItem();
+        FluidStack heldFluid = fluidMode && !held.isEmpty() ? FluidUtil.getFirstStackContained(held) : FluidStack.EMPTY;
         button(
                                 "Из руки",
                                 120,
                                 214,
                                 116,
                                 () -> {
-                                    ItemStack held = inventory.player.getMainHandItem();
-                                    if (!held.isEmpty()) {
+                                    if (fluidMode) {
+                                        if (!heldFluid.isEmpty()) {
+                                            editedWidget =
+                                                    editedWidget.withItem(
+                                                            BuiltInRegistries.FLUID
+                                                                    .getKey(heldFluid.getFluid())
+                                                                    .toString());
+                                            show(Page.EDITOR);
+                                        }
+                                    } else if (!held.isEmpty()) {
                                         editedWidget =
                                                 editedWidget.withItem(
                                                         BuiltInRegistries.ITEM.getKey(held.getItem()).toString());
@@ -311,7 +347,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                                     }
                                 })
                         .active =
-                !inventory.player.getMainHandItem().isEmpty();
+                fluidMode ? !heldFluid.isEmpty() : !held.isEmpty();
         button("<", 248, 214, 42, () -> itemOffset = Math.max(0, itemOffset - ITEM_VISIBLE_ROWS));
         button(
                 ">",
@@ -321,7 +357,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                 () ->
                         itemOffset =
                                 Math.min(
-                                        Math.max(0, matchingItems().size() - ITEM_VISIBLE_ROWS),
+                                        Math.max(0, matchingChoices().size() - ITEM_VISIBLE_ROWS),
                                         itemOffset + ITEM_VISIBLE_ROWS));
     }
 
@@ -383,14 +419,21 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         return widget;
     }
 
+    private boolean isFluidSource() {
+        return editedWidget != null && editedWidget.source() == MonitorSettings.FLUID;
+    }
+
     private boolean needsItem() {
-        return editedWidget.source() == MonitorSettings.ITEM || editedWidget.style() == MonitorSettings.ICON;
+        return editedWidget.source() == MonitorSettings.ITEM
+                || editedWidget.source() == MonitorSettings.FLUID
+                || editedWidget.style() == MonitorSettings.ICON;
     }
 
     private boolean needsTarget() {
         return editedWidget.style() == MonitorSettings.BAR
                 && switch (editedWidget.source()) {
                     case MonitorSettings.ITEM,
+                            MonitorSettings.FLUID,
                             MonitorSettings.DEVICES,
                             MonitorSettings.QUEUE,
                             MonitorSettings.CAPACITY,
@@ -429,7 +472,26 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         init();
     }
 
-    private List<Choice> matchingItems() {
+    private List<Choice> matchingChoices() {
+        boolean fluidMode = isFluidSource();
+        List<Choice> catalog = fluidMode ? allFluids() : allItems();
+        String value = searchBox == null ? "" : searchBox.getValue().strip().toLowerCase(Locale.ROOT);
+        if (fluidMode != lastQueryFluid || !value.equals(query)) {
+            lastQueryFluid = fluidMode;
+            query = value;
+            matchingItemChoices =
+                    catalog.stream()
+                            .filter(
+                                    choice ->
+                                            value.isEmpty()
+                                                    || choice.name().toLowerCase(Locale.ROOT).contains(value)
+                                                    || choice.id().contains(value))
+                            .toList();
+        }
+        return matchingItemChoices;
+    }
+
+    private List<Choice> allItems() {
         if (allItemChoices == null) {
             allItemChoices = new ArrayList<>();
             BuiltInRegistries.ITEM.forEach(
@@ -446,19 +508,31 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
             allItemChoices.sort(
                     Comparator.comparing(Choice::name, String.CASE_INSENSITIVE_ORDER).thenComparing(Choice::id));
         }
-        String value = searchBox == null ? "" : searchBox.getValue().strip().toLowerCase(Locale.ROOT);
-        if (!value.equals(query)) {
-            query = value;
-            matchingItemChoices =
-                    allItemChoices.stream()
-                            .filter(
-                                    choice ->
-                                            value.isEmpty()
-                                                    || choice.name().toLowerCase(Locale.ROOT).contains(value)
-                                                    || choice.id().contains(value))
-                            .toList();
+        return allItemChoices;
+    }
+
+    private List<Choice> allFluids() {
+        if (allFluidChoices == null) {
+            allFluidChoices = new ArrayList<>();
+            BuiltInRegistries.FLUID.forEach(
+                    fluid -> {
+                        if (fluid != Fluids.EMPTY && fluid.isSource(fluid.defaultFluidState())) {
+                            Item bucket = fluid.getBucket();
+                            ItemStack icon =
+                                    bucket != Items.AIR
+                                            ? new ItemStack(bucket)
+                                            : new ItemStack(FluidFeature.DRAWER_ITEM.get());
+                            allFluidChoices.add(
+                                    new Choice(
+                                            BuiltInRegistries.FLUID.getKey(fluid).toString(),
+                                            FluidResource.of(fluid).getHoverName().getString(),
+                                            icon));
+                        }
+                    });
+            allFluidChoices.sort(
+                    Comparator.comparing(Choice::name, String.CASE_INSENSITIVE_ORDER).thenComparing(Choice::id));
         }
-        return matchingItemChoices;
+        return allFluidChoices;
     }
 
     @Override
@@ -497,7 +571,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                     for (var row : snapshot.rows()) {
                         lines.add(
                                 Component.literal(
-                                        (row.label().isEmpty() ? MonitorSamples.itemName(row.item()) : row.label())
+                                        (row.label().isEmpty() ? MonitorSamples.displayName(row.item()) : row.label())
                                                 + ": "
                                                 + row.detail()));
                     }
@@ -507,22 +581,21 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
             }
             case EDITOR -> {
                 if (needsItem()) {
-                    Identifier id = Identifier.tryParse(editedWidget.item());
+                    boolean fluidMode = isFluidSource();
                     ItemStack stack =
-                            id == null
-                                    ? ItemStack.EMPTY
-                                    : BuiltInRegistries.ITEM
-                                            .getOptional(id)
-                                            .map(ItemStack::new)
-                                            .orElse(ItemStack.EMPTY);
+                            fluidMode
+                                    ? MonitorSamples.fluidIconStack(editedWidget.item())
+                                    : MonitorSamples.iconStack(editedWidget.item());
+                    String chosenName =
+                            fluidMode
+                                    ? MonitorSamples.fluidName(editedWidget.item())
+                                    : MonitorSamples.itemName(editedWidget.item());
                     graphics.item(stack, leftPos + 14, topPos + 159);
-                    text(graphics, MonitorSamples.itemName(editedWidget.item()), 36, 163, 204, COLOR_TEXT);
+                    text(graphics, chosenName, 36, 163, 204, COLOR_TEXT);
                     if (inside(mouseX, mouseY, 12, 156, 232, 22)) {
                         tooltip(
                                 graphics,
-                                List.of(
-                                        Component.literal(MonitorSamples.itemName(editedWidget.item())),
-                                        Component.literal(editedWidget.item())),
+                                List.of(Component.literal(chosenName), Component.literal(editedWidget.item())),
                                 mouseX,
                                 mouseY);
                     }
@@ -549,16 +622,25 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                         case MonitorSettings.PROGRESS -> "65%";
                         case MonitorSettings.CAPACITY -> "50 000 FE";
                         case MonitorSettings.DRAIN -> "80 FE/т";
+                        case MonitorSettings.FLUID -> "32 B";
+                        case MonitorSettings.TOTAL_ENERGY -> "1.25M / 2.00M FE";
+                        case MonitorSettings.EXPERIENCE -> "45 ур. (4.1k XP)";
+                        case MonitorSettings.SOURCE -> "42.0k / 50.0k";
+                        case MonitorSettings.SOULS -> "320 / 1 000";
                         default -> "Сеть активна";
                     };
+            String icon =
+                    row.source() == MonitorSettings.FLUID ? MonitorSamples.FLUID_ICON_PREFIX + row.item() : row.item();
             String label = row.label();
             if (label.isEmpty()) {
                 label =
-                        row.source() == MonitorSettings.ITEM
-                                ? MonitorSamples.itemName(row.item())
-                                : SOURCES[row.source()];
+                        switch (row.source()) {
+                            case MonitorSettings.ITEM -> MonitorSamples.itemName(row.item());
+                            case MonitorSettings.FLUID -> MonitorSamples.fluidName(row.item());
+                            default -> SOURCES[row.source()];
+                        };
             }
-            samples.add(new MonitorSnapshot.Row(label, value, row.item(), .65f, row.style()));
+            samples.add(new MonitorSnapshot.Row(label, value, icon, .65f, row.style()));
         }
         return new MonitorSnapshot("Сеть активна", true, samples);
     }
@@ -608,15 +690,17 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                 graphics.fill(x - 2, y - 2, x + boxWidth + 2, y + (int) cell.height() - 2, 0xFF17212A);
             }
             int textX = x;
-            Identifier item = Identifier.tryParse(row.item());
-            if (row.style() == MonitorSettings.ICON && item != null && BuiltInRegistries.ITEM.containsKey(item)) {
-                graphics.pose().pushMatrix();
-                graphics.pose().translate(x, y).scale(.875f, .875f);
-                graphics.item(new ItemStack(BuiltInRegistries.ITEM.getValue(item)), 0, 0);
-                graphics.pose().popMatrix();
-                textX += 20;
+            if (row.style() == MonitorSettings.ICON) {
+                ItemStack iconStack = MonitorSamples.iconStack(row.item());
+                if (!iconStack.isEmpty()) {
+                    graphics.pose().pushMatrix();
+                    graphics.pose().translate(x, y).scale(.875f, .875f);
+                    graphics.item(iconStack, 0, 0);
+                    graphics.pose().popMatrix();
+                    textX += 20;
+                }
             }
-            String name = row.label().isEmpty() ? MonitorSamples.itemName(row.item()) : row.label();
+            String name = row.label().isEmpty() ? MonitorSamples.displayName(row.item()) : row.label();
             graphics.text(
                     font,
                     Component.literal(fit(name + ": " + row.value(), x + boxWidth - textX)),
@@ -663,16 +747,13 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                     y + 3,
                     310,
                     COLOR_TEXT);
-            text(
-                    graphics,
-                    STYLES[widget.style()]
-                            + (widget.source() == MonitorSettings.ITEM
-                                    ? " · " + MonitorSamples.itemName(widget.item())
-                                    : ""),
-                    14,
-                    y + 14,
-                    310,
-                    COLOR_SECONDARY_TEXT);
+            String targetSuffix =
+                    switch (widget.source()) {
+                        case MonitorSettings.ITEM -> " · " + MonitorSamples.itemName(widget.item());
+                        case MonitorSettings.FLUID -> " · " + MonitorSamples.fluidName(widget.item());
+                        default -> "";
+                    };
+            text(graphics, STYLES[widget.style()] + targetSuffix, 14, y + 14, 310, COLOR_SECONDARY_TEXT);
             text(graphics, ">", 330, y + 8, 10, 0xFF80CBD2);
             if (hover) {
                 List<Component> lines =
@@ -682,7 +763,9 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                                         Component.literal(SOURCES[widget.source()] + " · " + STYLES[widget.style()]),
                                         Component.literal(
                                                 widget.label().isEmpty() ? "Автоматическая подпись" : widget.label())));
-                if (widget.source() == MonitorSettings.ITEM || widget.style() == MonitorSettings.ICON) {
+                if (widget.source() == MonitorSettings.FLUID) {
+                    lines.add(Component.literal(MonitorSamples.fluidName(widget.item()) + " · " + widget.item()));
+                } else if (widget.source() == MonitorSettings.ITEM || widget.style() == MonitorSettings.ICON) {
                     lines.add(Component.literal(MonitorSamples.itemName(widget.item()) + " · " + widget.item()));
                 }
                 tooltip(graphics, lines, mouseX, mouseY);
@@ -691,23 +774,51 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
     }
 
     private void drawChoices(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        int count = page == Page.SOURCE ? SOURCES.length : STYLES.length, rowHeight = page == Page.SOURCE ? 18 : 36;
+        if (page == Page.SOURCE) {
+            for (int i = 0; i < SOURCES.length; i++) {
+                int col = i / SOURCE_ROWS_PER_COL;
+                int row = i % SOURCE_ROWS_PER_COL;
+                int x = 12 + col * (SOURCE_COL_WIDTH + SOURCE_COL_GAP);
+                int y = 40 + row * SOURCE_ROW_HEIGHT;
+                boolean current = editedWidget.source() == i;
+                boolean hover = inside(mouseX, mouseY, x, y, SOURCE_COL_WIDTH, SOURCE_ROW_HEIGHT - 2);
+                graphics.fill(
+                        leftPos + x,
+                        topPos + y,
+                        leftPos + x + SOURCE_COL_WIDTH,
+                        topPos + y + SOURCE_ROW_HEIGHT - 2,
+                        choiceBackground(current, hover));
+                String name = SOURCES[i];
+                String help = SOURCE_HELP[i];
+                text(
+                        graphics,
+                        (current ? "> " : "  ") + name,
+                        x + 4,
+                        y + 6,
+                        SOURCE_COL_WIDTH - 8,
+                        current ? 0xFF83DEE2 : COLOR_TEXT);
+                if (hover) {
+                    tooltip(graphics, List.of(Component.literal(name), Component.literal(help)), mouseX, mouseY);
+                }
+            }
+            return;
+        }
+        int count = STYLES.length;
+        int rowHeight = 36;
         for (int i = 0; i < count; i++) {
             int y = 40 + i * rowHeight;
-            boolean current = (page == Page.SOURCE ? editedWidget.source() : editedWidget.style()) == i,
-                    hover = inside(mouseX, mouseY, 12, y, 328, rowHeight - 1);
+            boolean current = editedWidget.style() == i;
+            boolean hover = inside(mouseX, mouseY, 12, y, 328, rowHeight - 1);
             graphics.fill(
                     leftPos + 12,
                     topPos + y,
                     leftPos + 340,
                     topPos + y + rowHeight - 1,
                     choiceBackground(current, hover));
-            String name = page == Page.SOURCE ? SOURCES[i] : STYLES[i],
-                    help = page == Page.SOURCE ? SOURCE_HELP[i] : STYLE_HELP[i];
+            String name = STYLES[i];
+            String help = STYLE_HELP[i];
             text(graphics, (current ? "> " : "  ") + name, 18, y + 4, 310, current ? 0xFF83DEE2 : COLOR_TEXT);
-            if (page == Page.STYLE) {
-                text(graphics, help, 30, y + 18, 304, COLOR_SECONDARY_TEXT);
-            }
+            text(graphics, help, 30, y + 18, 304, COLOR_SECONDARY_TEXT);
             if (hover) {
                 tooltip(graphics, List.of(Component.literal(name), Component.literal(help)), mouseX, mouseY);
             }
@@ -715,7 +826,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
     }
 
     private void drawItems(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        var items = matchingItems();
+        var items = matchingChoices();
         itemOffset = Math.clamp(itemOffset, 0, Math.max(0, items.size() - ITEM_VISIBLE_ROWS));
         for (int i = 0; i < ITEM_VISIBLE_ROWS && i + itemOffset < items.size(); i++) {
             Choice item = items.get(i + itemOffset);
@@ -736,7 +847,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         text(
                 graphics,
                 items.isEmpty()
-                        ? "Предметы не найдены"
+                        ? (isFluidSource() ? "Жидкости не найдены" : "Предметы не найдены")
                         : (itemOffset + 1)
                                 + "–"
                                 + Math.min(itemOffset + ITEM_VISIBLE_ROWS, items.size())
@@ -760,7 +871,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                     case EDITOR -> addingRow ? "Новая строка" : "Настройка строки " + (selectedRowIndex + 1);
                     case SOURCE -> "Выберите источник данных";
                     case STYLE -> "Выберите вид отображения";
-                    case ITEM -> "Выберите предмет для строки";
+                    case ITEM -> isFluidSource() ? "Выберите жидкость для строки" : "Выберите предмет для строки";
                     case PREVIEW -> "Вид и масштаб · предпросмотр";
                 };
         var anchor = menu.getAnchor();
@@ -780,7 +891,12 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
             label(graphics, "Как показывать", 12, 68, 328);
             label(graphics, "Подпись · необязательно", 12, 108, 328);
             if (needsItem()) {
-                label(graphics, "Предмет для подсчёта / иконки", 12, 146, 328);
+                label(
+                        graphics,
+                        isFluidSource() ? "Жидкость для подсчёта" : "Предмет для подсчёта / иконки",
+                        12,
+                        146,
+                        328);
             }
             if (needsTarget()) {
                 label(graphics, "Полная шкала при", 12, needsItem() ? 187 : 163, 210);
@@ -813,7 +929,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
             for (var row : anchor.getSnapshot().rows()) {
                 lines.add(
                         Component.literal(
-                                (row.label().isEmpty() ? MonitorSamples.itemName(row.item()) : row.label())
+                                (row.label().isEmpty() ? MonitorSamples.displayName(row.item()) : row.label())
                                         + ": "
                                         + row.detail()));
             }
@@ -869,20 +985,51 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                 }
                 return true;
             }
-            if (page == Page.SOURCE || page == Page.STYLE) {
-                int rowHeight = page == Page.SOURCE ? 18 : 36,
-                        count = page == Page.SOURCE ? SOURCES.length : STYLES.length;
+            if (page == Page.SOURCE) {
+                for (int i = 0; i < SOURCES.length; i++) {
+                    int col = i / SOURCE_ROWS_PER_COL;
+                    int row = i % SOURCE_ROWS_PER_COL;
+                    int x = 12 + col * (SOURCE_COL_WIDTH + SOURCE_COL_GAP);
+                    int y = 40 + row * SOURCE_ROW_HEIGHT;
+                    if (inside(event.x(), event.y(), x, y, SOURCE_COL_WIDTH, SOURCE_ROW_HEIGHT - 2)) {
+                        int previousSource = editedWidget.source();
+                        editedWidget = editedWidget.withSource(i);
+                        if (i == MonitorSettings.FLUID && previousSource != MonitorSettings.FLUID) {
+                            Identifier currentId = Identifier.tryParse(editedWidget.item());
+                            boolean validFluid =
+                                    currentId != null
+                                            && BuiltInRegistries.FLUID.containsKey(currentId)
+                                            && BuiltInRegistries.FLUID.getValue(currentId) != Fluids.EMPTY;
+                            if (!validFluid) {
+                                editedWidget = editedWidget.withItem(MonitorSettings.defaultItemForSource(i));
+                            }
+                        } else if (i != MonitorSettings.FLUID
+                                && (previousSource == MonitorSettings.FLUID
+                                        || i == MonitorSettings.TOTAL_ENERGY
+                                        || i == MonitorSettings.EXPERIENCE
+                                        || i == MonitorSettings.SOURCE
+                                        || i == MonitorSettings.SOULS)) {
+                            editedWidget = editedWidget.withItem(MonitorSettings.defaultItemForSource(i));
+                        }
+                        show(Page.EDITOR);
+                        return true;
+                    }
+                }
+            }
+            if (page == Page.STYLE) {
+                int rowHeight = 36;
+                int count = STYLES.length;
                 if (inside(event.x(), event.y(), 12, 40, 328, rowHeight * count)) {
                     int index = (int) (event.y() - topPos - 40) / rowHeight;
-                    editedWidget = page == Page.SOURCE ? editedWidget.withSource(index) : editedWidget.withStyle(index);
+                    editedWidget = editedWidget.withStyle(index);
                     show(Page.EDITOR);
                     return true;
                 }
             }
             if (page == Page.ITEM && inside(event.x(), event.y(), 12, 54, 328, 138)) {
                 int index = itemOffset + (int) (event.y() - topPos - 54) / 23;
-                if (index < matchingItems().size()) {
-                    editedWidget = editedWidget.withItem(matchingItems().get(index).id());
+                if (index < matchingChoices().size()) {
+                    editedWidget = editedWidget.withItem(matchingChoices().get(index).id());
                     show(Page.EDITOR);
                 }
                 return true;
@@ -903,7 +1050,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                     Math.clamp(
                             itemOffset + (scrollY < 0 ? 1 : -1),
                             0,
-                            Math.max(0, matchingItems().size() - ITEM_VISIBLE_ROWS));
+                            Math.max(0, matchingChoices().size() - ITEM_VISIBLE_ROWS));
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);

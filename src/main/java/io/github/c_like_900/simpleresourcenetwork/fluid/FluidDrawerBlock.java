@@ -81,7 +81,7 @@ public final class FluidDrawerBlock extends Block implements EntityBlock {
         if (player.isShiftKeyDown() && stack.isEmpty()) {
             return toggleLock(level, pos, player, drawer);
         }
-        if (!stack.isEmpty() && FluidUtil.interactWithFluidHandler(player, hand, pos, drawer.getFluidHandler())) {
+        if (!stack.isEmpty() && FluidUtil.interactWithFluidHandler(player, hand, level, pos, hit.getDirection())) {
             return InteractionResult.SUCCESS;
         }
         return useWithoutItem(state, level, pos, player, hit);

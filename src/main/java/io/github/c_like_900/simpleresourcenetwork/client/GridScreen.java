@@ -4,12 +4,18 @@ import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.GridViewport;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.TerminalFilterSidebar;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
+import io.github.c_like_900.simpleresourcenetwork.experience.XpMath;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalSearch;
+import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFormat;
+import io.github.c_like_900.simpleresourcenetwork.fluid.client.FluidVisuals;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.SlotPositioner;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
+import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.GridActionPayload;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.RequestCraftPayload;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.TerminalFluidClickPayload;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -20,6 +26,8 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -27,6 +35,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -107,7 +116,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     public enum TabFilter {
         ALL("Все"),
         STORED("Склад"),
-        CRAFTABLE("Крафт");
+        CRAFTABLE("Крафт"),
+        RESOURCES("Ресурсы");
 
         private final String label;
 
@@ -254,7 +264,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         this.addRenderableWidget(this.searchBox);
 
         // Top Toolbar right above the item grid (y = topPos + 18)
-        // 1. Tab filter button [ Все ] / [ Склад ] / [ Крафт ]
+        // 1. Tab filter button [ Все ] / [ Склад ] / [ Крафт ] / [ Ресурсы ]
         this.tabFilterButton =
                 this.addRenderableWidget(
                         DarkButton.builder(
@@ -262,12 +272,12 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                                         b -> {
                                             currentTab = currentTab.next();
                                             if (currentTab == TabFilter.CRAFTABLE && !menu.canRequestCraft()) {
-                                                currentTab = TabFilter.ALL;
+                                                currentTab = currentTab.next();
                                             }
                                             b.setMessage(Component.literal(currentTab.getLabel()));
                                             scrollOffset = 0;
                                         })
-                                .bounds(contentLeft() + 7, this.topPos + 18, 48, 13)
+                                .bounds(contentLeft() + 7, this.topPos + 18, 50, 13)
                                 .build());
 
         // 2. Sorting mode button [ По кол-ву ] / [ По имени ] / [ По моду ]
@@ -279,7 +289,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                                             sortMode = sortMode.next();
                                             b.setMessage(Component.literal(sortMode.getLabel()));
                                         })
-                                .bounds(contentLeft() + 58, this.topPos + 18, 70, 13)
+                                .bounds(contentLeft() + 59, this.topPos + 18, 69, 13)
                                 .build());
 
         // 3. Sorting direction button [ ⏷ Убыв. ] / [ ⏶ Возр. ]
@@ -607,7 +617,11 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         extractor.fill(x + 58, y + 3, x + 179, y + 16, 0xFF18181C);
         extractor.outline(x + 58, y + 3, 121, 13, 0xFF5A5A62);
 
-        List<DisplayEntry> entries = drawStorageGridFrame(extractor, mouseX, mouseY, x, y);
+        List<DisplayEntry> entries =
+                currentTab == TabFilter.RESOURCES ? List.of() : drawStorageGridFrame(extractor, mouseX, mouseY, x, y);
+        if (currentTab == TabFilter.RESOURCES) {
+            drawResourcesView(extractor, mouseX, mouseY, x, y);
+        }
 
         // These positions match the real menu slots, including the optional crafting section.
         int inventoryStartX = x + 7;
@@ -629,7 +643,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             extractor.outline(sx, hotbarY - 1, 18, 18, COLOR_SLOT_BORDER);
         }
 
-        drawStoredItems(extractor, entries, x, y);
+        if (currentTab != TabFilter.RESOURCES) {
+            drawStoredItems(extractor, entries, x, y);
+        }
     }
 
     private void renderCraftDialog(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
@@ -817,6 +833,11 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             return;
         }
 
+        if (currentTab == TabFilter.RESOURCES) {
+            extractResourcesTooltip(extractor, mouseX, mouseY);
+            return;
+        }
+
         if (this.menu.getCarried().isEmpty()) {
             List<DisplayEntry> entries = getFilteredEntries();
             int startIndex = scrollOffset * ITEMS_PER_ROW;
@@ -871,6 +892,13 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             this.isScrolling = true;
             updateScrollFromMouse(mouseY);
             return true;
+        }
+
+        if (currentTab == TabFilter.RESOURCES) {
+            if (handleResourcesClick(mouseX, mouseY, button)) {
+                return true;
+            }
+            return super.mouseClicked(event, doubleClick);
         }
 
         // Grid slots click (col 0..8, itemX = leftPos + 8 + col * SLOT_PITCH)
@@ -1021,18 +1049,23 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     }
 
     private void updateScrollFromMouse(double mouseY) {
-        List<DisplayEntry> items = getFilteredEntries();
-        int totalRows = (int) Math.ceil((double) items.size() / ITEMS_PER_ROW);
-        int maxScrollOffset = Math.max(0, totalRows - this.visibleRows);
+        int totalRows;
+        int shownRows;
+        if (currentTab == TabFilter.RESOURCES) {
+            shownRows = Math.max(1, fluidVisibleRows());
+            totalRows = (int) Math.ceil((double) getFilteredFluids().size() / ITEMS_PER_ROW);
+        } else {
+            shownRows = this.visibleRows;
+            totalRows = (int) Math.ceil((double) getFilteredEntries().size() / ITEMS_PER_ROW);
+        }
+        int maxScrollOffset = Math.max(0, totalRows - shownRows);
         if (maxScrollOffset <= 0) {
             this.scrollOffset = 0;
             return;
         }
         int scrollbarY = this.topPos + 33;
         int scrollbarHeight = this.visibleRows * SLOT_PITCH + 2;
-        int thumbHeight =
-                Math.max(
-                        16, (int) ((float) this.visibleRows / Math.max(this.visibleRows, totalRows) * scrollbarHeight));
+        int thumbHeight = Math.max(16, (int) ((float) shownRows / Math.max(shownRows, totalRows) * scrollbarHeight));
         int availableHeight = scrollbarHeight - thumbHeight;
         if (availableHeight <= 0) {
             return;
@@ -1059,8 +1092,14 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             return true;
         }
 
-        List<DisplayEntry> items = getFilteredEntries();
-        int maxRows = Math.max(0, (int) Math.ceil((double) items.size() / ITEMS_PER_ROW) - this.visibleRows);
+        int maxRows;
+        if (currentTab == TabFilter.RESOURCES) {
+            int shownRows = Math.max(1, fluidVisibleRows());
+            maxRows = Math.max(0, (int) Math.ceil((double) getFilteredFluids().size() / ITEMS_PER_ROW) - shownRows);
+        } else {
+            List<DisplayEntry> items = getFilteredEntries();
+            maxRows = Math.max(0, (int) Math.ceil((double) items.size() / ITEMS_PER_ROW) - this.visibleRows);
+        }
 
         if (scrollY > 0) {
             scrollOffset = Math.max(0, scrollOffset - 1);
@@ -1192,5 +1231,418 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
     private int contentLeft() {
         return this.leftPos + CONTENT_X;
+    }
+
+    private boolean showPoolCards() {
+        return this.visibleRows >= 3;
+    }
+
+    private int poolCardHeight() {
+        return this.visibleRows >= 4 ? 19 : 16;
+    }
+
+    private int poolAreaHeight() {
+        return showPoolCards() ? (poolCardHeight() * 2 + 6) : 0;
+    }
+
+    private int fluidGridOffsetY() {
+        return 34 + poolAreaHeight();
+    }
+
+    private int fluidVisibleRows() {
+        int gridHeight = this.visibleRows * SLOT_PITCH + 2;
+        int available = gridHeight - poolAreaHeight() - 2;
+        return Math.max(0, available / SLOT_PITCH);
+    }
+
+    private List<ResourceNetwork.FluidEntry> getFilteredFluids() {
+        List<ResourceNetwork.FluidEntry> list = new ArrayList<>(menu.getStoredFluids());
+        if (searchBox != null && !searchBox.getValue().trim().isEmpty()) {
+            String filter = searchBox.getValue().trim();
+            list.removeIf(entry -> !TerminalSearch.matchesFluid(entry.resource(), filter));
+        }
+        Comparator<ResourceNetwork.FluidEntry> comparator =
+                switch (sortMode) {
+                    case COUNT -> Comparator.comparingLong(ResourceNetwork.FluidEntry::amount);
+                    case NAME ->
+                            Comparator.comparing(
+                                    e -> e.resource().getHoverName().getString(), String.CASE_INSENSITIVE_ORDER);
+                    case MOD ->
+                            Comparator.comparing(
+                                    e -> BuiltInRegistries.FLUID.getKey(e.resource().getFluid()).getNamespace(),
+                                    String.CASE_INSENSITIVE_ORDER);
+                };
+        if (sortDirection == SortDirection.DESCENDING) {
+            comparator = comparator.reversed();
+        }
+        if (sortMode != SortMode.NAME) {
+            comparator =
+                    comparator.thenComparing(
+                            e -> e.resource().getHoverName().getString(), String.CASE_INSENSITIVE_ORDER);
+        }
+        list.sort(comparator);
+        int rows = Math.max(1, fluidVisibleRows());
+        scrollOffset = GridViewport.clampOffset(scrollOffset, list.size(), ITEMS_PER_ROW, rows);
+        return list;
+    }
+
+    private ResourceNetwork.PoolSummary findPool(NetworkPoolType type) {
+        for (ResourceNetwork.PoolSummary summary : menu.getNetworkPools()) {
+            if (summary.type() == type) {
+                return summary;
+            }
+        }
+        return new ResourceNetwork.PoolSummary(type, 0L, 0L, 0L, 0);
+    }
+
+    private void drawResourcesView(GuiGraphicsExtractor extractor, int mouseX, int mouseY, int x, int y) {
+        int gridHeight = this.visibleRows * SLOT_PITCH + 2;
+        int gridTop = y + 33;
+        extractor.fill(x + 6, gridTop, x + 170, gridTop + gridHeight, COLOR_SLOT);
+        extractor.outline(x + 6, gridTop, 164, gridHeight, 0xFF3E3E44);
+
+        if (showPoolCards()) {
+            NetworkPoolType[] order = {
+                NetworkPoolType.ENERGY, NetworkPoolType.EXPERIENCE, NetworkPoolType.SOURCE, NetworkPoolType.SOULS
+            };
+            int cardH = poolCardHeight();
+            int cardW = 79;
+            for (int i = 0; i < order.length; i++) {
+                int col = i % 2;
+                int row = i / 2;
+                int cx = x + 8 + col * (cardW + 2);
+                int cy = gridTop + 2 + row * (cardH + 2);
+                drawPoolCard(extractor, mouseX, mouseY, cx, cy, cardW, cardH, findPool(order[i]));
+            }
+            int dividerY = gridTop + poolAreaHeight() - 1;
+            extractor.fill(x + 8, dividerY, x + 168, dividerY + 1, 0xFF353D47);
+        }
+
+        List<ResourceNetwork.FluidEntry> fluids = getFilteredFluids();
+        int fRows = fluidVisibleRows();
+        int fluidTop = y + fluidGridOffsetY();
+        for (int row = 0; row < fRows; row++) {
+            for (int col = 0; col < ITEMS_PER_ROW; col++) {
+                int sx = x + 7 + col * SLOT_PITCH;
+                int sy = fluidTop + row * SLOT_PITCH;
+                extractor.outline(sx, sy, 18, 18, 0xFF2C2C34);
+            }
+        }
+
+        int startIndex = scrollOffset * ITEMS_PER_ROW;
+        int maxCells = ITEMS_PER_ROW * fRows;
+        for (int i = 0; i < maxCells; i++) {
+            int idx = startIndex + i;
+            if (idx >= fluids.size()) {
+                break;
+            }
+            ResourceNetwork.FluidEntry entry = fluids.get(idx);
+            int col = i % ITEMS_PER_ROW;
+            int row = i / ITEMS_PER_ROW;
+            int sx = x + 8 + col * SLOT_PITCH;
+            int sy = fluidTop + 1 + row * SLOT_PITCH;
+            TextureAtlasSprite sprite = FluidVisuals.stillSprite(entry.resource());
+            if (sprite != null) {
+                extractor.blitSprite(
+                        RenderPipelines.GUI_TEXTURED, sprite, sx, sy, 16, 16, FluidVisuals.tintColor(entry.resource()));
+            } else {
+                extractor.fill(sx, sy, sx + 16, sy + 16, FluidVisuals.accentColor(entry.resource()));
+            }
+            extractor.fill(sx + 1, sy + 1, sx + 3, sy + 15, 0x33D8F4FF);
+            if (mouseX >= sx && mouseX < sx + 16 && mouseY >= sy && mouseY < sy + 16) {
+                extractor.fill(sx, sy, sx + 16, sy + 16, 0x44FFFFFF);
+            }
+            String countText = FluidFormat.compactCellAmount(entry.amount());
+            var pose = extractor.pose();
+            pose.pushMatrix();
+            float scale = 0.65f;
+            float sw = this.font.width(countText) * scale;
+            pose.translate(sx + 16 - sw, sy + 16 - 9 * scale);
+            pose.scale(scale, scale);
+            extractor.text(this.font, Component.literal(countText), 0, 0, 0xFFFFFFFF, true);
+            pose.popMatrix();
+        }
+
+        if (fluids.isEmpty() && fRows >= 1) {
+            String hint =
+                    searchBox != null && !searchBox.getValue().trim().isEmpty()
+                            ? "Жидкости не найдены"
+                            : "Нет жидкостей в сети";
+            int tw = this.font.width(hint);
+            extractor.text(
+                    this.font,
+                    Component.literal(hint),
+                    x + 6 + (164 - tw) / 2,
+                    fluidTop + Math.max(4, (fRows * SLOT_PITCH - 8) / 2),
+                    COLOR_MUTED_TEXT,
+                    false);
+        }
+
+        // Scrollbar matching storage grid geometry
+        int scrollbarX = x + 172;
+        int scrollbarY = gridTop;
+        int scrollbarWidth = 8;
+        int scrollbarHeight = gridHeight;
+        extractor.fill(scrollbarX, scrollbarY, scrollbarX + scrollbarWidth, scrollbarY + scrollbarHeight, 0xFF141416);
+        extractor.outline(scrollbarX, scrollbarY, scrollbarWidth, scrollbarHeight, COLOR_SLOT_BORDER);
+
+        int shownRows = Math.max(1, fRows);
+        int totalRows = (int) Math.ceil((double) fluids.size() / ITEMS_PER_ROW);
+        int maxScrollOffset = Math.max(0, totalRows - shownRows);
+        int thumbHeight = Math.max(16, (int) ((float) shownRows / Math.max(shownRows, totalRows) * scrollbarHeight));
+        int thumbY =
+                scrollbarY
+                        + (maxScrollOffset > 0
+                                ? (int) ((float) scrollOffset / maxScrollOffset * (scrollbarHeight - thumbHeight))
+                                : 0);
+        if (maxScrollOffset > 0) {
+            boolean thumbHover =
+                    mouseX >= scrollbarX
+                            && mouseX <= scrollbarX + scrollbarWidth
+                            && mouseY >= thumbY
+                            && mouseY <= thumbY + thumbHeight;
+            int thumbBg = (isScrolling || thumbHover) ? 0xFF555562 : 0xFF3A3A44;
+            int thumbBorder = (isScrolling || thumbHover) ? 0xFF888899 : 0xFF50505A;
+            extractor.fill(scrollbarX + 1, thumbY, scrollbarX + scrollbarWidth - 1, thumbY + thumbHeight, thumbBg);
+            extractor.outline(scrollbarX + 1, thumbY, scrollbarWidth - 2, thumbHeight, thumbBorder);
+        } else {
+            extractor.fill(
+                    scrollbarX + 1,
+                    scrollbarY + 1,
+                    scrollbarX + scrollbarWidth - 1,
+                    scrollbarY + thumbHeight,
+                    0xFF202024);
+            extractor.outline(scrollbarX + 1, scrollbarY + 1, scrollbarWidth - 2, thumbHeight, 0xFF2D2D33);
+        }
+    }
+
+    private void drawPoolCard(
+            GuiGraphicsExtractor extractor,
+            int mouseX,
+            int mouseY,
+            int cx,
+            int cy,
+            int w,
+            int h,
+            ResourceNetwork.PoolSummary pool) {
+        int accent = poolAccentColor(pool.type());
+        boolean hovered = mouseX >= cx && mouseX < cx + w && mouseY >= cy && mouseY < cy + h;
+        extractor.fill(cx, cy, cx + w, cy + h, hovered ? 0xFF202833 : 0xFF151920);
+        extractor.outline(cx, cy, w, h, hovered ? accent : 0xFF333B46);
+        extractor.fill(cx + 1, cy + 1, cx + 3, cy + h - 1, accent);
+
+        String title = poolShortTitle(pool.type());
+        String value = poolShortValue(pool);
+        var pose = extractor.pose();
+        pose.pushMatrix();
+        float scale = 0.75f;
+        pose.translate(cx + 5, cy + (h >= 19 ? 3 : 2));
+        pose.scale(scale, scale);
+        extractor.text(this.font, Component.literal(title), 0, 0, accent, false);
+        pose.popMatrix();
+
+        pose.pushMatrix();
+        float vw = this.font.width(value) * scale;
+        pose.translate(cx + w - 3 - vw, cy + (h >= 19 ? 3 : 2));
+        pose.scale(scale, scale);
+        extractor.text(
+                this.font, Component.literal(value), 0, 0, pool.capacity() > 0 ? 0xFFE8EEF5 : COLOR_MUTED_TEXT, false);
+        pose.popMatrix();
+
+        int barY = cy + h - 4;
+        int barLeft = cx + 5;
+        int barW = w - 8;
+        extractor.fill(barLeft, barY, barLeft + barW, barY + 2, 0xFF262E38);
+        if (pool.capacity() > 0L && pool.stored() > 0L) {
+            float ratio = Math.clamp((float) ((double) pool.stored() / (double) pool.capacity()), 0f, 1f);
+            int fillW = Math.max(1, Math.round(barW * ratio));
+            extractor.fill(barLeft, barY, barLeft + fillW, barY + 2, accent);
+        }
+    }
+
+    private boolean handleResourcesClick(double mouseX, double mouseY, int button) {
+        if (button != 0 && button != 1) {
+            return false;
+        }
+        int x = contentLeft();
+        int fluidTop = this.topPos + fluidGridOffsetY();
+        int fRows = fluidVisibleRows();
+        if (fRows <= 0) {
+            return false;
+        }
+        int fluidBottom = fluidTop + fRows * SLOT_PITCH;
+        if (mouseX < x + 6 || mouseX > x + 170 || mouseY < fluidTop || mouseY > fluidBottom) {
+            return false;
+        }
+        List<ResourceNetwork.FluidEntry> fluids = getFilteredFluids();
+        int startIndex = scrollOffset * ITEMS_PER_ROW;
+        int maxCells = ITEMS_PER_ROW * fRows;
+        for (int i = 0; i < maxCells; i++) {
+            int idx = startIndex + i;
+            if (idx >= fluids.size()) {
+                break;
+            }
+            int col = i % ITEMS_PER_ROW;
+            int row = i / ITEMS_PER_ROW;
+            int sx = x + 8 + col * SLOT_PITCH;
+            int sy = fluidTop + 1 + row * SLOT_PITCH;
+            if (mouseX >= sx && mouseX < sx + 16 && mouseY >= sy && mouseY < sy + 16) {
+                ClientPacketDistributor.sendToServer(
+                        new TerminalFluidClickPayload(menu.containerId, fluids.get(idx).resource(), button));
+                return true;
+            }
+        }
+        if (!this.menu.getCarried().isEmpty()) {
+            ClientPacketDistributor.sendToServer(
+                    new TerminalFluidClickPayload(menu.containerId, FluidResource.EMPTY, button));
+            return true;
+        }
+        return false;
+    }
+
+    private void extractResourcesTooltip(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
+        int x = contentLeft();
+        int gridTop = this.topPos + 33;
+        if (showPoolCards()) {
+            NetworkPoolType[] order = {
+                NetworkPoolType.ENERGY, NetworkPoolType.EXPERIENCE, NetworkPoolType.SOURCE, NetworkPoolType.SOULS
+            };
+            int cardH = poolCardHeight();
+            int cardW = 79;
+            for (int i = 0; i < order.length; i++) {
+                int col = i % 2;
+                int row = i / 2;
+                int cx = x + 8 + col * (cardW + 2);
+                int cy = gridTop + 2 + row * (cardH + 2);
+                if (mouseX >= cx && mouseX < cx + cardW && mouseY >= cy && mouseY < cy + cardH) {
+                    extractor.setTooltipForNextFrame(
+                            this.font, buildPoolTooltip(findPool(order[i])), Optional.empty(), mouseX, mouseY);
+                    return;
+                }
+            }
+        }
+        int fluidTop = this.topPos + fluidGridOffsetY();
+        int fRows = fluidVisibleRows();
+        List<ResourceNetwork.FluidEntry> fluids = getFilteredFluids();
+        int startIndex = scrollOffset * ITEMS_PER_ROW;
+        int maxCells = ITEMS_PER_ROW * fRows;
+        for (int i = 0; i < maxCells; i++) {
+            int idx = startIndex + i;
+            if (idx >= fluids.size()) {
+                break;
+            }
+            int col = i % ITEMS_PER_ROW;
+            int row = i / ITEMS_PER_ROW;
+            int sx = x + 8 + col * SLOT_PITCH;
+            int sy = fluidTop + 1 + row * SLOT_PITCH;
+            if (mouseX >= sx && mouseX < sx + 16 && mouseY >= sy && mouseY < sy + 16) {
+                ResourceNetwork.FluidEntry entry = fluids.get(idx);
+                List<Component> lines = new ArrayList<>();
+                lines.add(entry.resource().getHoverName());
+                lines.add(
+                        Component.literal(
+                                        String.format(
+                                                Locale.ROOT,
+                                                "%,d mB (%s)",
+                                                entry.amount(),
+                                                FluidFormat.formatAmount(entry.amount())))
+                                .withStyle(ChatFormatting.AQUA));
+                lines.add(
+                        Component.literal("ЛКМ ведром — залить / набрать · ПКМ — набрать")
+                                .withStyle(ChatFormatting.DARK_GRAY));
+                extractor.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
+                return;
+            }
+        }
+    }
+
+    private static List<Component> buildPoolTooltip(ResourceNetwork.PoolSummary pool) {
+        List<Component> lines = new ArrayList<>();
+        switch (pool.type()) {
+            case ENERGY -> {
+                lines.add(Component.literal("Общая энергия сети").withStyle(ChatFormatting.AQUA));
+                lines.add(
+                        Component.literal(String.format(Locale.ROOT, "%,d / %,d FE", pool.stored(), pool.capacity()))
+                                .withStyle(ChatFormatting.WHITE));
+                String rate = (pool.netRatePerTick() >= 0 ? "+" : "") + pool.netRatePerTick() + " FE/t";
+                lines.add(
+                        Component.literal("Баланс: " + rate + " · Энергоячеек: " + pool.nodeCount())
+                                .withStyle(ChatFormatting.GRAY));
+            }
+            case EXPERIENCE -> {
+                int levels = XpMath.levelForXp(pool.stored());
+                lines.add(Component.literal("Опыт сети").withStyle(ChatFormatting.GREEN));
+                lines.add(
+                        Component.literal(
+                                        String.format(
+                                                Locale.ROOT,
+                                                "%d ур. · %,d / %,d XP",
+                                                levels,
+                                                pool.stored(),
+                                                pool.capacity()))
+                                .withStyle(ChatFormatting.WHITE));
+                lines.add(Component.literal("Обелисков опыта: " + pool.nodeCount()).withStyle(ChatFormatting.GRAY));
+            }
+            case SOURCE -> {
+                lines.add(Component.literal("Исток сети (Ars Nouveau)").withStyle(ChatFormatting.LIGHT_PURPLE));
+                lines.add(
+                        Component.literal(
+                                        String.format(
+                                                Locale.ROOT,
+                                                "%,d / %,d Source (%.1f кувш.)",
+                                                pool.stored(),
+                                                pool.capacity(),
+                                                pool.stored() / 10_000.0))
+                                .withStyle(ChatFormatting.WHITE));
+                lines.add(Component.literal("Сосудов истока: " + pool.nodeCount()).withStyle(ChatFormatting.GRAY));
+            }
+            case SOULS -> {
+                lines.add(Component.literal("Души сети (IF: Souls)").withStyle(ChatFormatting.DARK_AQUA));
+                lines.add(
+                        Component.literal(String.format(Locale.ROOT, "%,d / %,d душ", pool.stored(), pool.capacity()))
+                                .withStyle(ChatFormatting.WHITE));
+                lines.add(Component.literal("Филактерий: " + pool.nodeCount()).withStyle(ChatFormatting.GRAY));
+            }
+        }
+        return lines;
+    }
+
+    private static int poolAccentColor(NetworkPoolType type) {
+        return switch (type) {
+            case ENERGY -> 0xFF3EC8D8;
+            case EXPERIENCE -> 0xFF5BE374;
+            case SOURCE -> 0xFFC77CFF;
+            case SOULS -> 0xFF49E5D2;
+        };
+    }
+
+    private static String poolShortTitle(NetworkPoolType type) {
+        return switch (type) {
+            case ENERGY -> "FE";
+            case EXPERIENCE -> "XP";
+            case SOURCE -> "Исток";
+            case SOULS -> "Души";
+        };
+    }
+
+    private static String poolShortValue(ResourceNetwork.PoolSummary pool) {
+        if (pool.type() == NetworkPoolType.EXPERIENCE) {
+            return XpMath.levelForXp(pool.stored()) + " ур.";
+        }
+        return compactPoolAmount(pool.stored());
+    }
+
+    private static String compactPoolAmount(long value) {
+        long clamped = Math.max(0L, value);
+        if (clamped >= 1_000_000_000L) {
+            return String.format(Locale.ROOT, "%.1fG", clamped / 1_000_000_000.0);
+        }
+        if (clamped >= 1_000_000L) {
+            return String.format(Locale.ROOT, "%.1fM", clamped / 1_000_000.0);
+        }
+        if (clamped >= 10_000L) {
+            return String.format(Locale.ROOT, "%.1fk", clamped / 1_000.0);
+        }
+        return Long.toString(clamped);
     }
 }

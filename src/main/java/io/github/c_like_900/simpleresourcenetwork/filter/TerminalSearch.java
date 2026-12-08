@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.filter;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 
 import java.util.Collection;
 import java.util.Locale;
@@ -80,6 +81,71 @@ public final class TerminalSearch {
         return FilterWildcard.matchesSearch(token, itemName)
                 || FilterWildcard.matchesSearch(token, itemId)
                 || FilterWildcard.matchesSearch(token, FilterWildcard.pathOf(itemId));
+    }
+
+    /** Evaluates the same space-separated AND search syntax ({@code #tag}, {@code @mod}, {@code *}) against a fluid. */
+    public static boolean matchesFluid(FluidResource fluid, String rawQuery) {
+        if (rawQuery == null || rawQuery.isBlank()) {
+            return true;
+        }
+        if (fluid == null || fluid.isEmpty()) {
+            return false;
+        }
+        Identifier key = BuiltInRegistries.FLUID.getKey(fluid.getFluid());
+        String fluidName = fluid.getHoverName().getString();
+        String fluidId = key.toString();
+        String namespace = key.getNamespace();
+        String modName = FilterTagLabels.modDisplayName(namespace);
+
+        String trimmed = rawQuery.trim().toLowerCase(Locale.ROOT);
+        int start = 0;
+        int len = trimmed.length();
+        while (start < len) {
+            while (start < len && Character.isWhitespace(trimmed.charAt(start))) {
+                start++;
+            }
+            if (start >= len) {
+                break;
+            }
+            int end = start;
+            while (end < len && !Character.isWhitespace(trimmed.charAt(end))) {
+                end++;
+            }
+            String token = trimmed.substring(start, end);
+            if (token.startsWith("#")) {
+                String query = token.substring(1);
+                if (!query.isEmpty()) {
+                    boolean tagMatch =
+                            fluid.typeHolder()
+                                    .tags()
+                                    .anyMatch(
+                                            tagKey -> {
+                                                String tagId = tagKey.location().toString();
+                                                String tagPath = tagKey.location().getPath();
+                                                return FilterWildcard.matchesSearch(query, tagId)
+                                                        || FilterWildcard.matchesSearch(query, tagPath)
+                                                        || FilterWildcard.matchesSearch(
+                                                                query, FilterTagLabels.tagLabel(tagId));
+                                            });
+                    if (!tagMatch) {
+                        return false;
+                    }
+                }
+            } else if (token.startsWith("@")) {
+                String query = token.substring(1);
+                if (!query.isEmpty()
+                        && !FilterWildcard.matchesSearch(query, namespace)
+                        && !FilterWildcard.matchesSearch(query, modName)) {
+                    return false;
+                }
+            } else if (!FilterWildcard.matchesSearch(token, fluidName)
+                    && !FilterWildcard.matchesSearch(token, fluidId)
+                    && !FilterWildcard.matchesSearch(token, FilterWildcard.pathOf(fluidId))) {
+                return false;
+            }
+            start = end;
+        }
+        return true;
     }
 
     /** Pure snapshot variant used by unit tests without ItemStack construction. */
