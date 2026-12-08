@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "L": "minecraft:soul_lantern",
+    "S": "minecraft:soul_sand",
+    "C": "simple_resource_network:cable"
+  },
+  "pattern": [
+    "ILI",
+    "SLS",
+    "ICI"
+  ],
+  "result": {
+    "id": "simple_resource_network:soul_phylactery"
+  }
+}

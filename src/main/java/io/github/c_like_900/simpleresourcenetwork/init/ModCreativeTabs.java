@@ -5,6 +5,7 @@ import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledFeature;
+import io.github.c_like_900.simpleresourcenetwork.essence.EssenceFeature;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskFeature;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
 import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
@@ -62,6 +63,8 @@ public class ModCreativeTabs {
                                                 output.accept(FluidFeature.VAULT_ITEM.get());
                                                 output.accept(EnergyCellFeature.ITEM.get());
                                                 output.accept(XpObeliskFeature.ITEM.get());
+                                                output.accept(EssenceFeature.SOURCE_ITEM.get());
+                                                output.accept(EssenceFeature.SOUL_ITEM.get());
 
                                                 // Legacy upgrade IDs remain registered solely for old-save migration.
 

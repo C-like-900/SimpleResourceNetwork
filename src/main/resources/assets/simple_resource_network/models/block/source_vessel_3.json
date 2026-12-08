@@ -1,0 +1,8 @@
+{
+  "parent": "simple_resource_network:block/source_vessel_base",
+  "textures": {
+    "core1": "minecraft:block/amethyst_block",
+    "core2": "minecraft:block/amethyst_block",
+    "core3": "minecraft:block/amethyst_block"
+  }
+}

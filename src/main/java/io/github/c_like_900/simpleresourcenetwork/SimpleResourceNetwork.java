@@ -9,6 +9,7 @@ import io.github.c_like_900.simpleresourcenetwork.client.DisplayRenderTypes;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledFeature;
+import io.github.c_like_900.simpleresourcenetwork.essence.EssenceFeature;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskFeature;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
@@ -82,6 +83,7 @@ public class SimpleResourceNetwork {
         FluidFeature.register(modEventBus);
         EnergyCellFeature.register(modEventBus);
         XpObeliskFeature.register(modEventBus);
+        EssenceFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -96,6 +98,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(FluidFeature::registerPayloads);
         modEventBus.addListener(EnergyCellFeature::registerPayloads);
         modEventBus.addListener(XpObeliskFeature::registerPayloads);
+        modEventBus.addListener(EssenceFeature::registerPayloads);
         modEventBus.addListener(this::registerCapabilities);
         modEventBus.addListener(DevelopmentConfig::onConfigLoading);
         modEventBus.addListener(TerminalConfig::onConfigLoading);

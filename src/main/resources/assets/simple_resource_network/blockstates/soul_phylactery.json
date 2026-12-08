@@ -1,0 +1,9 @@
+{
+  "variants": {
+    "fill_level=0": {"model": "simple_resource_network:block/soul_phylactery_0"},
+    "fill_level=1": {"model": "simple_resource_network:block/soul_phylactery_1"},
+    "fill_level=2": {"model": "simple_resource_network:block/soul_phylactery_2"},
+    "fill_level=3": {"model": "simple_resource_network:block/soul_phylactery_3"},
+    "fill_level=4": {"model": "simple_resource_network:block/soul_phylactery_4"}
+  }
+}

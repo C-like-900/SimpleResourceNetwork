@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "A": "minecraft:amethyst_block",
+    "S": "minecraft:glass",
+    "C": "simple_resource_network:cable"
+  },
+  "pattern": [
+    "GAG",
+    "SAS",
+    "GCG"
+  ],
+  "result": {
+    "id": "simple_resource_network:source_vessel"
+  }
+}

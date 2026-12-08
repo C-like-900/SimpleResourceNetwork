@@ -27,6 +27,8 @@
     "simple_resource_network:fluid_drawer",
     "simple_resource_network:fluid_vault",
     "simple_resource_network:energy_cell",
-    "simple_resource_network:xp_obelisk"
+    "simple_resource_network:xp_obelisk",
+    "simple_resource_network:source_vessel",
+    "simple_resource_network:soul_phylactery"
   ]
 }

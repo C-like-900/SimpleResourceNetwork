@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.client.AntimatterClient;
 import io.github.c_like_900.simpleresourcenetwork.energycell.client.EnergyCellClient;
 import io.github.c_like_900.simpleresourcenetwork.entangled.client.EntangledClient;
+import io.github.c_like_900.simpleresourcenetwork.essence.client.EssenceClient;
 import io.github.c_like_900.simpleresourcenetwork.experience.client.XpObeliskClient;
 import io.github.c_like_900.simpleresourcenetwork.fluid.client.FluidClient;
 import io.github.c_like_900.simpleresourcenetwork.generator.client.GeneratorClient;
@@ -25,6 +26,7 @@ public class ClientModEvents {
         FluidClient.registerScreens(event);
         EnergyCellClient.registerScreens(event);
         XpObeliskClient.registerScreens(event);
+        EssenceClient.registerScreens(event);
         TerminalClient.registerScreens(event);
         EntangledClient.registerScreens(event);
         event.register(RelayFeature.MENU.get(), RelayScreen::new);

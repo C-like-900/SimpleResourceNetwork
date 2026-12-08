@@ -1,0 +1,7 @@
+{
+  "parent": "simple_resource_network:block/soul_phylactery_base",
+  "textures": {
+    "soul1": "minecraft:block/sea_lantern",
+    "soul2": "minecraft:block/sea_lantern"
+  }
+}

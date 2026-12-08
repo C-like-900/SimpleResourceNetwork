@@ -1,0 +1,9 @@
+{
+  "variants": {
+    "fill_level=0": {"model": "simple_resource_network:block/source_vessel_0"},
+    "fill_level=1": {"model": "simple_resource_network:block/source_vessel_1"},
+    "fill_level=2": {"model": "simple_resource_network:block/source_vessel_2"},
+    "fill_level=3": {"model": "simple_resource_network:block/source_vessel_3"},
+    "fill_level=4": {"model": "simple_resource_network:block/source_vessel_4"}
+  }
+}
