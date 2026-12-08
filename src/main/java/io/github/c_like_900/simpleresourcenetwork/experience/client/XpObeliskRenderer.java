@@ -25,7 +25,7 @@ public final class XpObeliskRenderer implements BlockEntityRenderer<XpObeliskBlo
     private static final double BOB_TICKS = 60.0;
     private static final float BASE_HEIGHT = 0.88f;
     private static final float BOB_HEIGHT = 0.045f;
-    private static final ItemStack XP_ICON = new ItemStack(Items.EXPERIENCE_BOTTLE);
+    private ItemStack xpIcon;
 
     private final ItemModelResolver itemModelResolver;
 
@@ -59,8 +59,10 @@ public final class XpObeliskRenderer implements BlockEntityRenderer<XpObeliskBlo
         float fill = Math.clamp((float) ((double) xp / capacity), 0f, 1f);
         state.luminous = xp > 0L;
         state.scale = 0.34f + 0.14f * fill;
-        itemModelResolver.updateForTopItem(
-                state.crystal, XP_ICON, ItemDisplayContext.FIXED, entity.getLevel(), null, 0);
+        if (xpIcon == null) {
+            xpIcon = new ItemStack(Items.EXPERIENCE_BOTTLE);
+        }
+        itemModelResolver.updateForTopItem(state.crystal, xpIcon, ItemDisplayContext.FIXED, entity.getLevel(), null, 0);
         double time = entity.getLevel().getGameTime() + (double) partialTick;
         state.angleY = (float) (time % ROTATION_TICKS / ROTATION_TICKS * 360.0);
         state.bob = (float) Math.sin(time % BOB_TICKS / BOB_TICKS * Math.TAU) * BOB_HEIGHT;
