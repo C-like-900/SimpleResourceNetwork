@@ -1,0 +1,152 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "minecraft:block/polished_deepslate",
+    "chassis": "minecraft:block/deepslate_tiles",
+    "frame": "minecraft:block/polished_deepslate",
+    "dark": "minecraft:block/obsidian",
+    "core": "minecraft:block/polished_blackstone",
+    "accent": "simple_resource_network:block/casing"
+  },
+  "elements": [
+    {
+      "from": [1, 0, 1],
+      "to": [15, 2, 15],
+      "faces": {
+        "down": { "texture": "#chassis" },
+        "up": { "texture": "#chassis" },
+        "north": { "texture": "#chassis" },
+        "south": { "texture": "#chassis" },
+        "west": { "texture": "#chassis" },
+        "east": { "texture": "#chassis" }
+      }
+    },
+    {
+      "from": [1, 14, 1],
+      "to": [15, 16, 15],
+      "faces": {
+        "down": { "texture": "#chassis" },
+        "up": { "texture": "#chassis" },
+        "north": { "texture": "#chassis" },
+        "south": { "texture": "#chassis" },
+        "west": { "texture": "#chassis" },
+        "east": { "texture": "#chassis" }
+      }
+    },
+    {
+      "from": [1.5, 2, 1.5],
+      "to": [3.5, 14, 3.5],
+      "faces": {
+        "north": { "texture": "#frame" },
+        "south": { "texture": "#frame" },
+        "west": { "texture": "#frame" },
+        "east": { "texture": "#frame" }
+      }
+    },
+    {
+      "from": [12.5, 2, 1.5],
+      "to": [14.5, 14, 3.5],
+      "faces": {
+        "north": { "texture": "#frame" },
+        "south": { "texture": "#frame" },
+        "west": { "texture": "#frame" },
+        "east": { "texture": "#frame" }
+      }
+    },
+    {
+      "from": [1.5, 2, 12.5],
+      "to": [3.5, 14, 14.5],
+      "faces": {
+        "north": { "texture": "#frame" },
+        "south": { "texture": "#frame" },
+        "west": { "texture": "#frame" },
+        "east": { "texture": "#frame" }
+      }
+    },
+    {
+      "from": [12.5, 2, 12.5],
+      "to": [14.5, 14, 14.5],
+      "faces": {
+        "north": { "texture": "#frame" },
+        "south": { "texture": "#frame" },
+        "west": { "texture": "#frame" },
+        "east": { "texture": "#frame" }
+      }
+    },
+    {
+      "from": [5, 2, 5],
+      "to": [11, 4, 11],
+      "faces": {
+        "up": { "texture": "#dark" },
+        "north": { "texture": "#dark" },
+        "south": { "texture": "#dark" },
+        "west": { "texture": "#dark" },
+        "east": { "texture": "#dark" }
+      }
+    },
+    {
+      "from": [5, 12, 5],
+      "to": [11, 14, 11],
+      "faces": {
+        "down": { "texture": "#dark" },
+        "north": { "texture": "#dark" },
+        "south": { "texture": "#dark" },
+        "west": { "texture": "#dark" },
+        "east": { "texture": "#dark" }
+      }
+    },
+    {
+      "from": [5.5, 5.5, 5.5],
+      "to": [10.5, 10.5, 10.5],
+      "faces": {
+        "up": { "texture": "#core" },
+        "down": { "texture": "#core" },
+        "north": { "texture": "#core" },
+        "south": { "texture": "#core" },
+        "west": { "texture": "#core" },
+        "east": { "texture": "#core" }
+      }
+    },
+    {
+      "from": [4.75, 7.25, 4.75],
+      "to": [11.25, 8.75, 5.5],
+      "faces": {
+        "up": { "texture": "#accent" },
+        "down": { "texture": "#accent" },
+        "north": { "texture": "#accent" },
+        "west": { "texture": "#accent" },
+        "east": { "texture": "#accent" }
+      }
+    },
+    {
+      "from": [4.75, 7.25, 10.5],
+      "to": [11.25, 8.75, 11.25],
+      "faces": {
+        "up": { "texture": "#accent" },
+        "down": { "texture": "#accent" },
+        "south": { "texture": "#accent" },
+        "west": { "texture": "#accent" },
+        "east": { "texture": "#accent" }
+      }
+    },
+    {
+      "from": [4.75, 7.25, 5.5],
+      "to": [5.5, 8.75, 10.5],
+      "faces": {
+        "up": { "texture": "#accent" },
+        "down": { "texture": "#accent" },
+        "west": { "texture": "#accent" }
+      }
+    },
+    {
+      "from": [10.5, 7.25, 5.5],
+      "to": [11.25, 8.75, 10.5],
+      "faces": {
+        "up": { "texture": "#accent" },
+        "down": { "texture": "#accent" },
+        "east": { "texture": "#accent" }
+      }
+    }
+  ]
+}
