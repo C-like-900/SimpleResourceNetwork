@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "K": "minecraft:copper_ingot",
+    "D": "simple_resource_network:fluid_drawer",
+    "C": "simple_resource_network:cable"
+  },
+  "pattern": [
+    "IKI",
+    "KDK",
+    "ICI"
+  ],
+  "result": {
+    "id": "simple_resource_network:fluid_vault"
+  }
+}

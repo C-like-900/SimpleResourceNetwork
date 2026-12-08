@@ -385,6 +385,55 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return Math.clamp(effect(DevelopmentAttribute.STORAGE_CELL_CAPACITY, "storageCellCapacity"), 1, 4096);
     }
 
+    public int getFluidDrawerCapacityMb() {
+        return (int)
+                Math.min(
+                        Integer.MAX_VALUE,
+                        (long) Math.max(1, effect(DevelopmentAttribute.FLUID_DRAWER_CAPACITY, "fluidDrawerBuckets"))
+                                * 1000L);
+    }
+
+    public int getFluidVaultSlots() {
+        return Math.clamp(effect(DevelopmentAttribute.FLUID_VAULT_SLOTS, "fluidVaultSlots"), 1, 54);
+    }
+
+    public int getFluidVaultCellCapacityMb() {
+        return (int)
+                Math.min(
+                        Integer.MAX_VALUE,
+                        (long)
+                                        Math.max(
+                                                1,
+                                                effect(
+                                                        DevelopmentAttribute.FLUID_VAULT_CELL_CAPACITY,
+                                                        "fluidVaultCellBuckets"))
+                                * 1000L);
+    }
+
+    public long getEnergyCellCapacity() {
+        return Math.max(10_000L, effect(DevelopmentAttribute.ENERGY_CELL_CAPACITY, "energyCellCapacity"));
+    }
+
+    public int getEnergyCellTransfer() {
+        return Math.max(100, effect(DevelopmentAttribute.ENERGY_CELL_TRANSFER, "energyCellTransfer"));
+    }
+
+    public long getXpStorageCapacity() {
+        return Math.max(1_000L, effect(DevelopmentAttribute.XP_STORAGE_CAPACITY, "xpStorageCapacity"));
+    }
+
+    public long getSourceStorageCapacity() {
+        return Math.max(10_000L, effect(DevelopmentAttribute.SOURCE_STORAGE_CAPACITY, "sourceStorageCapacity"));
+    }
+
+    public long getSoulStorageCapacity() {
+        return Math.max(100L, effect(DevelopmentAttribute.SOUL_STORAGE_CAPACITY, "soulStorageCapacity"));
+    }
+
+    public int getEssenceCollectRadius() {
+        return Math.clamp(effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, "essenceCollectRadius"), 2, 64);
+    }
+
     public double getEnergyDiscount() {
         return effect(DevelopmentAttribute.ENERGY_EFFICIENCY, "energyDiscount") / PERCENT_SCALE;
     }

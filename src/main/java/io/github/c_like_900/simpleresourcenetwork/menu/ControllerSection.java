@@ -6,9 +6,25 @@ import java.util.List;
 
 /** Sidebar categories are presentation only; legacy branch identifiers and saved levels stay stable. */
 public enum ControllerSection {
-    ENERGY("Энергия", DevelopmentAttribute.ENERGY_CAPACITY, DevelopmentAttribute.ENERGY_EFFICIENCY),
+    ENERGY(
+            "Энергия",
+            DevelopmentAttribute.ENERGY_CAPACITY,
+            DevelopmentAttribute.ENERGY_EFFICIENCY,
+            DevelopmentAttribute.ENERGY_CELL_CAPACITY,
+            DevelopmentAttribute.ENERGY_CELL_TRANSFER),
     DRAWERS("Ящики", DevelopmentAttribute.DRAWER_CAPACITY, DevelopmentAttribute.DRAWER_EFFICIENCY),
     STORAGE("Хранилище", DevelopmentAttribute.STORAGE_SLOTS, DevelopmentAttribute.STORAGE_CELL_CAPACITY),
+    FLUIDS(
+            "Жидкости",
+            DevelopmentAttribute.FLUID_DRAWER_CAPACITY,
+            DevelopmentAttribute.FLUID_VAULT_SLOTS,
+            DevelopmentAttribute.FLUID_VAULT_CELL_CAPACITY),
+    ESSENCES(
+            "Эссенции",
+            DevelopmentAttribute.XP_STORAGE_CAPACITY,
+            DevelopmentAttribute.SOURCE_STORAGE_CAPACITY,
+            DevelopmentAttribute.SOUL_STORAGE_CAPACITY,
+            DevelopmentAttribute.ESSENCE_COLLECT_RADIUS),
     IMPORT("Импорт", DevelopmentAttribute.IMPORT_SPEED, DevelopmentAttribute.IMPORT_BATCH),
     EXPORT("Экспорт", DevelopmentAttribute.EXPORT_SPEED, DevelopmentAttribute.EXPORT_BATCH),
     CRAFTING(

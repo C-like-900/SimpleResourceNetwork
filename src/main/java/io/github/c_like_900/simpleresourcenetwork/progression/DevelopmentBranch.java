@@ -10,7 +10,9 @@ public enum DevelopmentBranch {
     INTERFACES("interfaces", "Интерфейсы"),
     WIRELESS("wireless", "Связь"),
     SYNTHESIS("synthesis", "Синтезатор"),
-    CONDENSATION("condensation", "Конденсатор");
+    CONDENSATION("condensation", "Конденсатор"),
+    FLUIDS("fluids", "Жидкости"),
+    ESSENCES("essences", "Эссенции");
 
     public static final int COUNT = values().length;
     public static final int LEVEL_LIMIT = 5;

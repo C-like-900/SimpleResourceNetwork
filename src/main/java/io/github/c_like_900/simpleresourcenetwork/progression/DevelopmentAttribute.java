@@ -151,7 +151,61 @@ public enum DevelopmentAttribute {
             "Экономичность шлюза",
             "Снижение энергопотребления сетевых шлюзов",
             DevelopmentBranch.INTERFACES,
-            "gatewayDiscount");
+            "gatewayDiscount"),
+    ENERGY_CELL_CAPACITY(
+            "energy_cell_capacity",
+            "Ёмкость энергоячеек",
+            "Вместимость каждой энергоячейки сети",
+            DevelopmentBranch.ENERGY,
+            "energyCellCapacity"),
+    ENERGY_CELL_TRANSFER(
+            "energy_cell_transfer",
+            "Мощность энергоячеек",
+            "Максимальный ввод и вывод энергии за такт",
+            DevelopmentBranch.ENERGY,
+            "energyCellTransfer"),
+    FLUID_DRAWER_CAPACITY(
+            "fluid_drawer_capacity",
+            "Ёмкость резервуаров",
+            "Вместимость каждого резервуара жидкости",
+            DevelopmentBranch.FLUIDS,
+            "fluidDrawerBuckets"),
+    FLUID_VAULT_SLOTS(
+            "fluid_vault_slots",
+            "Ячейки гидрохранилища",
+            "Число доступных ячеек гидрохранилища",
+            DevelopmentBranch.FLUIDS,
+            "fluidVaultSlots"),
+    FLUID_VAULT_CELL_CAPACITY(
+            "fluid_vault_cell_capacity",
+            "Ёмкость ячейки жидкости",
+            "Вместимость каждой ячейки гидрохранилища",
+            DevelopmentBranch.FLUIDS,
+            "fluidVaultCellBuckets"),
+    XP_STORAGE_CAPACITY(
+            "xp_storage_capacity",
+            "Ёмкость обелисков опыта",
+            "Максимальный запас очков опыта в обелиске",
+            DevelopmentBranch.ESSENCES,
+            "xpStorageCapacity"),
+    SOURCE_STORAGE_CAPACITY(
+            "source_storage_capacity",
+            "Ёмкость сосудов истока",
+            "Максимальный запас истока в каждом сосуде",
+            DevelopmentBranch.ESSENCES,
+            "sourceStorageCapacity"),
+    SOUL_STORAGE_CAPACITY(
+            "soul_storage_capacity",
+            "Ёмкость филактерий",
+            "Максимальный запас душ в каждой филактерии",
+            DevelopmentBranch.ESSENCES,
+            "soulStorageCapacity"),
+    ESSENCE_COLLECT_RADIUS(
+            "essence_collect_radius",
+            "Радиус сбора эссенций",
+            "Радиус магнита опыта, жатвы душ и обмена истоком",
+            DevelopmentBranch.ESSENCES,
+            "essenceCollectRadius");
 
     public static final int COUNT = values().length;
     private final String key, label, description, effectTable;
@@ -189,7 +243,7 @@ public enum DevelopmentAttribute {
         return switch (this) {
             case PATTERN_CAPACITY -> 2;
             case RELAY_CONNECTIONS -> 3;
-            case STORAGE_SLOTS -> 3;
+            case STORAGE_SLOTS, FLUID_VAULT_SLOTS -> 3;
             case INTERFACE_SPEED, INTERFACE_BATCH -> 4;
             default -> 5;
         };

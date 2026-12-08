@@ -32,7 +32,7 @@ public class ControllerMenu extends AbstractContainerMenu {
     private static final int STATUS_ACTIVE = 1;
     private static final int STATUS_CONFLICT = 2;
 
-    public static final int UPGRADE_STRIDE = 32;
+    public static final int UPGRADE_STRIDE = 64;
     public static final int FILTERS_BUTTON = 1024;
     public static final int WIRELESS_MODE_BUTTON_BASE = 2048;
     private final ControllerBlockEntity blockEntity;

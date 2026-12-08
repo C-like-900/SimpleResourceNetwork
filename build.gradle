@@ -157,7 +157,8 @@ def regressionMains = [
         'util.DrawerDisplayTest',
         'filter.TerminalFilterTest',
         'client.gui.HudCardAnchorTest',
-        'entangled.ProviderOrderTest'
+        'entangled.ProviderOrderTest',
+        'fluid.FluidFormatTest'
 ]
 regressionMains.each { suite ->
     def suiteName = suite.substring(suite.lastIndexOf('.') + 1)

@@ -16,9 +16,12 @@ import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceR
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentEnergy;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
 import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
@@ -39,11 +42,20 @@ public class ResourceNetwork {
 
     public record GatewaySlot(ItemResource resource, long amount) {}
 
+    public record FluidEntry(FluidResource resource, long amount) {}
+
+    public record PoolSummary(NetworkPoolType type, long stored, long capacity, long netRatePerTick, int nodeCount) {}
+
+    private record ResolvedFluidEndpoint(
+            NetworkGraph.NodeLocation location, int priority, ResourceHandler<FluidResource> handler) {}
+
     private final Level level;
     private final BlockPos controllerPos;
     private final Set<BlockPos> connectedNodes = new HashSet<>();
     private final Set<INetworkNode> allNodes = new HashSet<>();
     private final List<IStorageNode> storageNodes = new ArrayList<>();
+    private final List<IFluidStorageNode> fluidStorageNodes = new ArrayList<>();
+    private final List<INetworkPoolNode> poolNodes = new ArrayList<>();
     private final List<ImportBusBlockEntity> importBuses = new ArrayList<>();
     private final List<ExportBusBlockEntity> exportBuses = new ArrayList<>();
     private final List<CrafterBlockEntity> crafters = new ArrayList<>();
@@ -129,7 +141,9 @@ public class ResourceNetwork {
     public double getFunctionalEnergyDrain() {
         int drawers = 0;
         for (INetworkNode node : allNodes) {
-            if (node instanceof INetworkStorageEndpoint) {
+            if (node instanceof INetworkStorageEndpoint
+                    || node instanceof IFluidStorageNode
+                    || node instanceof INetworkPoolNode) {
                 drawers++;
             }
         }
@@ -218,6 +232,8 @@ public class ResourceNetwork {
         connectedNodes.clear();
         connectedNodes.add(controllerPos);
         storageNodes.clear();
+        fluidStorageNodes.clear();
+        poolNodes.clear();
         importBuses.clear();
         exportBuses.clear();
         crafters.clear();
@@ -235,6 +251,16 @@ public class ResourceNetwork {
         node.setNetwork(this);
         if (node instanceof IStorageNode storageNode && !(node instanceof INetworkStorageEndpoint)) {
             addStorageNode(storageNode);
+        }
+        if (node instanceof IFluidStorageNode fluidNode) {
+            if (!fluidStorageNodes.contains(fluidNode)) {
+                fluidStorageNodes.add(fluidNode);
+            }
+        }
+        if (node instanceof INetworkPoolNode poolNode) {
+            if (!poolNodes.contains(poolNode)) {
+                poolNodes.add(poolNode);
+            }
         }
         if (node instanceof ImportBusBlockEntity importBus) {
             if (!importBuses.contains(importBus)) {
@@ -279,6 +305,12 @@ public class ResourceNetwork {
         node.setNetwork(null);
         if (node instanceof IStorageNode storageNode) {
             storageNodes.remove(storageNode);
+        }
+        if (node instanceof IFluidStorageNode fluidNode) {
+            fluidStorageNodes.remove(fluidNode);
+        }
+        if (node instanceof INetworkPoolNode poolNode) {
+            poolNodes.remove(poolNode);
         }
         if (node instanceof ImportBusBlockEntity importBus) {
             importBuses.remove(importBus);
@@ -1464,5 +1496,222 @@ public class ResourceNetwork {
         public int hashCode() {
             return Objects.hash(stack.getItem(), stack.getComponents());
         }
+    }
+
+    public List<FluidEntry> getAllStoredFluids() {
+        if (!active) {
+            return List.of();
+        }
+        Map<FluidResource, Long> totals = new LinkedHashMap<>();
+        for (ResolvedFluidEndpoint endpoint : resolveFluidEndpoints(true)) {
+            ResourceHandler<FluidResource> handler = endpoint.handler();
+            try {
+                for (int slot = 0, size = handler.size(); slot < size; slot++) {
+                    FluidResource resource = handler.getResource(slot);
+                    if (resource == null || resource.isEmpty()) {
+                        continue;
+                    }
+                    long amount = handler.getAmountAsLong(slot);
+                    if (amount > 0) {
+                        totals.merge(resource, amount, ResourceNetwork::addSaturated);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Skip unavailable third-party fluid handlers instead of breaking network aggregation.
+            }
+        }
+        List<FluidEntry> entries = new ArrayList<>(totals.size());
+        for (Map.Entry<FluidResource, Long> entry : totals.entrySet()) {
+            entries.add(new FluidEntry(entry.getKey(), entry.getValue()));
+        }
+        entries.sort(
+                Comparator.comparingLong(FluidEntry::amount)
+                        .reversed()
+                        .thenComparing(e -> BuiltInRegistries.FLUID.getKey(e.resource().getFluid()).toString()));
+        return List.copyOf(entries);
+    }
+
+    public long getMonitorFluidAmount(Identifier fluidId) {
+        if (!active || fluidId == null) {
+            return 0L;
+        }
+        long total = 0L;
+        for (FluidEntry entry : getAllStoredFluids()) {
+            if (fluidId.equals(BuiltInRegistries.FLUID.getKey(entry.resource().getFluid()))) {
+                total = addSaturated(total, entry.amount());
+            }
+        }
+        return total;
+    }
+
+    public int insertFluid(FluidResource resource, int amount, TransactionContext transaction) {
+        if (!active || resource == null || resource.isEmpty() || amount <= 0) {
+            return 0;
+        }
+        int remaining = amount;
+        for (ResolvedFluidEndpoint endpoint : resolveFluidEndpoints(true)) {
+            ResourceHandler<FluidResource> handler = endpoint.handler();
+            try {
+                for (int slot = 0, size = handler.size(); slot < size && remaining > 0; slot++) {
+                    int inserted = handler.insert(slot, resource, remaining, transaction);
+                    if (inserted < 0 || inserted > remaining) {
+                        throw new IllegalStateException("Fluid handler returned an invalid insertion amount");
+                    }
+                    remaining -= inserted;
+                }
+            } catch (RuntimeException ignored) {
+                // Skip broken external fluid handlers; transaction handles atomic consistency.
+            }
+            if (remaining == 0) {
+                break;
+            }
+        }
+        return amount - remaining;
+    }
+
+    public int extractFluid(FluidResource resource, int amount, TransactionContext transaction) {
+        if (!active || resource == null || resource.isEmpty() || amount <= 0) {
+            return 0;
+        }
+        int remaining = amount;
+        for (ResolvedFluidEndpoint endpoint : resolveFluidEndpoints(false)) {
+            ResourceHandler<FluidResource> handler = endpoint.handler();
+            try {
+                for (int slot = 0, size = handler.size(); slot < size && remaining > 0; slot++) {
+                    int extracted = handler.extract(slot, resource, remaining, transaction);
+                    if (extracted < 0 || extracted > remaining) {
+                        throw new IllegalStateException("Fluid handler returned an invalid extraction amount");
+                    }
+                    remaining -= extracted;
+                }
+            } catch (RuntimeException ignored) {
+                // Skip broken external fluid handlers.
+            }
+            if (remaining == 0) {
+                break;
+            }
+        }
+        return amount - remaining;
+    }
+
+    public boolean isFluidStorageExposed(Level targetLevel, BlockPos targetPos) {
+        if (!active || targetLevel == null || targetPos == null) {
+            return false;
+        }
+        NetworkGraph.NodeLocation location = new NetworkGraph.NodeLocation(targetLevel.dimension(), targetPos);
+        for (ResolvedFluidEndpoint endpoint : resolveFluidEndpoints(true)) {
+            if (location.equals(endpoint.location())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public PoolSummary getPoolSummary(NetworkPoolType type) {
+        if (!active || type == null) {
+            return new PoolSummary(type == null ? NetworkPoolType.ENERGY : type, 0L, 0L, 0L, 0);
+        }
+        long stored = 0L;
+        long capacity = 0L;
+        long netRate = 0L;
+        int count = 0;
+        Set<NetworkGraph.NodeLocation> seen = new HashSet<>();
+        for (INetworkPoolNode node : poolNodes) {
+            if (node == null
+                    || node.getNetwork() != this
+                    || node.getPoolType() != type
+                    || node.getLevel() == null
+                    || !node.getLevel().isLoaded(node.getBlockPos())) {
+                continue;
+            }
+            if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
+                continue;
+            }
+            NetworkGraph.NodeLocation loc =
+                    new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
+            if (!seen.add(loc)) {
+                continue;
+            }
+            stored = addSaturated(stored, Math.max(0L, node.getPoolStored()));
+            capacity = addSaturated(capacity, Math.max(0L, node.getPoolCapacity()));
+            netRate = addSignedSaturated(netRate, node.getPoolNetRatePerTick());
+            count++;
+        }
+        return new PoolSummary(type, stored, capacity, netRate, count);
+    }
+
+    private List<ResolvedFluidEndpoint> resolveFluidEndpoints(boolean highestPriorityFirst) {
+        List<ResolvedFluidEndpoint> endpoints = new ArrayList<>();
+        Set<NetworkGraph.NodeLocation> seenLocations = new HashSet<>();
+        Set<ResourceHandler<FluidResource>> seenHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        // Collect native fluid nodes first, then storage buses pointing at external or native tanks.
+        List<IFluidStorageNode> nativeNodes = new ArrayList<>(fluidStorageNodes);
+        nativeNodes.sort(
+                highestPriorityFirst
+                        ? Comparator.comparingInt(IFluidStorageNode::getFluidPriority).reversed()
+                        : Comparator.comparingInt(IFluidStorageNode::getFluidPriority));
+        for (IFluidStorageNode node : nativeNodes) {
+            if (node == null
+                    || node.getNetwork() != this
+                    || node.getLevel() == null
+                    || !node.getLevel().isLoaded(node.getBlockPos())) {
+                continue;
+            }
+            if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
+                continue;
+            }
+            ResourceHandler<FluidResource> handler = node.getFluidHandler();
+            if (handler == null) {
+                continue;
+            }
+            NetworkGraph.NodeLocation loc =
+                    new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
+            if (seenLocations.add(loc) && seenHandlers.add(handler)) {
+                endpoints.add(new ResolvedFluidEndpoint(loc, node.getFluidPriority(), handler));
+            }
+        }
+
+        for (IStorageNode node : storageNodes) {
+            if (!(node instanceof StorageBusBlockEntity bus)
+                    || bus.getNetwork() != this
+                    || bus.isRemoved()
+                    || bus.getLevel() == null
+                    || !bus.getLevel().isLoaded(bus.getBlockPos())) {
+                continue;
+            }
+            BlockPos targetPos = bus.getFluidTargetPos();
+            ResourceHandler<FluidResource> handler = bus.getFluidHandler();
+            if (targetPos == null || handler == null) {
+                continue;
+            }
+            NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(bus.getLevel().dimension(), targetPos);
+            if (seenLocations.add(loc) && seenHandlers.add(handler)) {
+                endpoints.add(new ResolvedFluidEndpoint(loc, bus.getPriority(), handler));
+            }
+        }
+
+        endpoints.sort(
+                highestPriorityFirst
+                        ? Comparator.comparingInt(ResolvedFluidEndpoint::priority).reversed()
+                        : Comparator.comparingInt(ResolvedFluidEndpoint::priority));
+        return endpoints;
+    }
+
+    private static long addSaturated(long a, long b) {
+        if (b <= 0L) {
+            return a;
+        }
+        return Long.MAX_VALUE - a < b ? Long.MAX_VALUE : a + b;
+    }
+
+    private static long addSignedSaturated(long a, long b) {
+        if (b > 0L && Long.MAX_VALUE - a < b) {
+            return Long.MAX_VALUE;
+        }
+        if (b < 0L && Long.MIN_VALUE - a > b) {
+            return Long.MIN_VALUE;
+        }
+        return a + b;
     }
 }

@@ -23,6 +23,8 @@
     "simple_resource_network:antimatter_condenser",
     "simple_resource_network:entangled_pattern_storage",
     "simple_resource_network:entangled_provider",
-    "simple_resource_network:entangled_cable"
+    "simple_resource_network:entangled_cable",
+    "simple_resource_network:fluid_drawer",
+    "simple_resource_network:fluid_vault"
   ]
 }

@@ -27,6 +27,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 
 import org.jetbrains.annotations.Nullable;
@@ -219,6 +220,41 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
             return targetPos;
         }
         return null;
+    }
+
+    @Nullable
+    public ResourceHandler<FluidResource> getFluidHandler() {
+        if (level == null || level.isClientSide()) {
+            return null;
+        }
+        Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
+        BlockPos targetPos = worldPosition.relative(facing);
+        if (!level.isLoaded(targetPos)) {
+            return null;
+        }
+        BlockEntity targetEntity = level.getBlockEntity(targetPos);
+        if (targetEntity instanceof NetworkGatewayBlockEntity gateway && gateway.getNetwork() == this.network) {
+            return null;
+        }
+        ResourceHandler<FluidResource> handler =
+                level.getCapability(Capabilities.Fluid.BLOCK, targetPos, facing.getOpposite());
+        if (handler == null) {
+            handler = level.getCapability(Capabilities.Fluid.BLOCK, targetPos, null);
+        }
+        return handler;
+    }
+
+    @Nullable
+    public BlockPos getFluidTargetPos() {
+        if (level == null) {
+            return null;
+        }
+        Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
+        BlockPos targetPos = worldPosition.relative(facing);
+        if (!level.isLoaded(targetPos)) {
+            return null;
+        }
+        return getFluidHandler() != null ? targetPos : null;
     }
 
     @Nullable

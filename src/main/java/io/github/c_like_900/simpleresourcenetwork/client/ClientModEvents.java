@@ -2,6 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.antimatter.client.AntimatterClient;
 import io.github.c_like_900.simpleresourcenetwork.entangled.client.EntangledClient;
+import io.github.c_like_900.simpleresourcenetwork.fluid.client.FluidClient;
 import io.github.c_like_900.simpleresourcenetwork.generator.client.GeneratorClient;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
@@ -19,6 +20,7 @@ public class ClientModEvents {
         GeneratorClient.registerScreens(event);
         AntimatterClient.registerScreens(event);
         StorageClient.registerScreens(event);
+        FluidClient.registerScreens(event);
         TerminalClient.registerScreens(event);
         EntangledClient.registerScreens(event);
         event.register(RelayFeature.MENU.get(), RelayScreen::new);
@@ -43,6 +45,7 @@ public class ClientModEvents {
             net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         io.github.c_like_900.simpleresourcenetwork.monitor.MonitorClient.registerRenderers(event);
         GeneratorClient.registerRenderers(event);
+        FluidClient.registerRenderers(event);
         event.registerBlockEntityRenderer(
                 io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities.STORAGE_DRAWER.get(),
                 StorageDrawerRenderer::new);

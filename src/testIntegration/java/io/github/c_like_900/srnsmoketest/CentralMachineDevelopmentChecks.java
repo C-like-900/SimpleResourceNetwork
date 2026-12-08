@@ -153,17 +153,27 @@ final class CentralMachineDevelopmentChecks {
                         + " zero");
         var encoded = ControllerData.CODEC.encodeStart(JsonOps.INSTANCE, migrated).getOrThrow().getAsJsonObject();
         check(
-                encoded.get("schema").getAsInt() == 5
+                encoded.get("schema").getAsInt() == 6
                         && encoded.getAsJsonObject("attributes").size() == DevelopmentAttribute.COUNT
                         && !encoded.has("levels")
                         && ControllerData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow().equals(migrated),
-                "migrated controller re-encodes as the complete keyed schema5 and round-trips without loss");
-        var schema4 = encoded.deepCopy();
+                "migrated controller re-encodes as the complete keyed schema6 and round-trips without loss");
+        var schema5 = encoded.deepCopy();
+        schema5.addProperty("schema", 5);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            if (attribute.ordinal() >= 25) {
+                schema5.getAsJsonObject("attributes").remove(attribute.key());
+            }
+        }
+        check(
+                ControllerData.CODEC.parse(JsonOps.INSTANCE, schema5).getOrThrow().equals(migrated),
+                "schema5 preserves twenty-five attributes and initializes new fluid and essence tracks to zero");
+        var schema4 = schema5.deepCopy();
         schema4.addProperty("schema", 4);
         schema4.getAsJsonObject("attributes").remove(DevelopmentAttribute.GATEWAY_EFFICIENCY.key());
         check(
                 ControllerData.CODEC.parse(JsonOps.INSTANCE, schema4).getOrThrow().equals(migrated),
-                "schema4 preserves twenty-four attributes and initializes gateway efficiency to zero");
+                "schema4 preserves twenty-four attributes and initializes gateway, fluid and essence tracks to zero");
         var schema2 = old.deepCopy();
         schema2.addProperty("schema", 2);
         schema2.getAsJsonObject("attributes").remove(DevelopmentAttribute.STORAGE_SLOTS.key());

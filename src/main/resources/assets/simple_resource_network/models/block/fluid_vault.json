@@ -1,0 +1,91 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": true,
+  "textures": {
+    "particle": "minecraft:block/polished_deepslate",
+    "frame": "minecraft:block/polished_deepslate",
+    "casing": "minecraft:block/deepslate_tiles",
+    "valve": "minecraft:block/cut_copper",
+    "glass": "minecraft:block/cyan_stained_glass",
+    "pipe": "minecraft:block/iron_block"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 0],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": {"texture": "#frame"},
+        "south": {"texture": "#casing"},
+        "west": {"texture": "#casing"},
+        "east": {"texture": "#casing"},
+        "up": {"texture": "#frame"},
+        "down": {"texture": "#frame"}
+      }
+    },
+    {
+      "from": [1.5, 1.5, -0.05],
+      "to": [14.5, 5, 0.5],
+      "faces": {
+        "north": {"texture": "#glass"}
+      }
+    },
+    {
+      "from": [1.5, 6.25, -0.05],
+      "to": [14.5, 9.75, 0.5],
+      "faces": {
+        "north": {"texture": "#glass"}
+      }
+    },
+    {
+      "from": [1.5, 11, -0.05],
+      "to": [14.5, 14.5, 0.5],
+      "faces": {
+        "north": {"texture": "#glass"}
+      }
+    },
+    {
+      "from": [5, 2.75, -0.2],
+      "to": [11, 3.75, 0],
+      "faces": {
+        "north": {"texture": "#valve"},
+        "up": {"texture": "#valve"},
+        "down": {"texture": "#valve"},
+        "west": {"texture": "#valve"},
+        "east": {"texture": "#valve"}
+      }
+    },
+    {
+      "from": [5, 7.5, -0.2],
+      "to": [11, 8.5, 0],
+      "faces": {
+        "north": {"texture": "#valve"},
+        "up": {"texture": "#valve"},
+        "down": {"texture": "#valve"},
+        "west": {"texture": "#valve"},
+        "east": {"texture": "#valve"}
+      }
+    },
+    {
+      "from": [5, 12.25, -0.2],
+      "to": [11, 13.25, 0],
+      "faces": {
+        "north": {"texture": "#valve"},
+        "up": {"texture": "#valve"},
+        "down": {"texture": "#valve"},
+        "west": {"texture": "#valve"},
+        "east": {"texture": "#valve"}
+      }
+    },
+    {
+      "from": [2, 15.5, 2],
+      "to": [14, 16.1, 14],
+      "faces": {
+        "up": {"texture": "#pipe"},
+        "north": {"texture": "#valve"},
+        "south": {"texture": "#valve"},
+        "west": {"texture": "#valve"},
+        "east": {"texture": "#valve"}
+      }
+    }
+  ]
+}

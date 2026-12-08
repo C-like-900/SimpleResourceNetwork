@@ -52,6 +52,7 @@ public final class DevelopmentConfig {
                             attribute.defaultMaximum(),
                             0,
                             attribute == DevelopmentAttribute.STORAGE_SLOTS
+                                            || attribute == DevelopmentAttribute.FLUID_VAULT_SLOTS
                                             || attribute == DevelopmentAttribute.RELAY_CONNECTIONS
                                     ? 3
                                     : MAX_ATTRIBUTE_LEVEL));
@@ -100,6 +101,40 @@ public final class DevelopmentConfig {
         table(builder, "condenserSpeed", new int[] {1, 2, 4, 8, 16, 32}, 1, 1024);
         table(builder, "condenserYield", new int[] {1, 2, 3, 4, 6, 8}, 1, 1024);
         table(builder, "gatewayDiscount", new int[] {0, 20, 40, 60, 75, 90}, 0, 95);
+        table(
+                builder,
+                "energyCellCapacity",
+                new int[] {1_000_000, 4_000_000, 16_000_000, 64_000_000, 256_000_000, 1_000_000_000},
+                10_000,
+                MAX_STORAGE_CAPACITY);
+        table(
+                builder,
+                "energyCellTransfer",
+                new int[] {4_000, 16_000, 64_000, 256_000, 1_000_000, 4_000_000},
+                100,
+                100_000_000);
+        table(builder, "fluidDrawerBuckets", new int[] {32, 128, 512, 2_048, 8_192, 32_768}, 1, 1_000_000);
+        table(builder, "fluidVaultSlots", new int[] {27, 36, 45, 54, 54, 54}, 27, 54);
+        table(builder, "fluidVaultCellBuckets", new int[] {16, 64, 256, 1_024, 4_096, 16_384}, 1, 1_000_000);
+        table(
+                builder,
+                "xpStorageCapacity",
+                new int[] {10_000, 50_000, 250_000, 1_000_000, 5_000_000, 25_000_000},
+                1_000,
+                MAX_STORAGE_CAPACITY);
+        table(
+                builder,
+                "sourceStorageCapacity",
+                new int[] {50_000, 200_000, 1_000_000, 5_000_000, 25_000_000, 100_000_000},
+                10_000,
+                MAX_STORAGE_CAPACITY);
+        table(
+                builder,
+                "soulStorageCapacity",
+                new int[] {1_000, 4_000, 16_000, 64_000, 256_000, 1_000_000},
+                100,
+                MAX_STORAGE_CAPACITY);
+        table(builder, "essenceCollectRadius", new int[] {4, 6, 8, 12, 16, 24}, 2, 64);
         builder.pop();
         SPEC = builder.build();
     }
@@ -237,6 +272,22 @@ public final class DevelopmentConfig {
                                     "amethyst_shard",
                                     "blaze_powder",
                                     "echo_shard");
+                    case FLUIDS ->
+                            List.of(
+                                    "copper_ingot",
+                                    "iron_ingot",
+                                    "lapis_lazuli",
+                                    "prismarine_shard",
+                                    "quartz",
+                                    "prismarine_crystals");
+                    case ESSENCES ->
+                            List.of(
+                                    "lapis_lazuli",
+                                    "glowstone_dust",
+                                    "soul_lantern",
+                                    "quartz",
+                                    "echo_shard",
+                                    "ender_eye");
                 };
         int entryCount =
                 switch (level) {
@@ -275,6 +326,8 @@ public final class DevelopmentConfig {
                     case WIRELESS -> "minecraft:ender_pearl=" + (1 << level);
                     case SYNTHESIS -> "minecraft:blaze_powder=" + (1 << level);
                     case CONDENSATION -> "minecraft:obsidian=" + (1 << level);
+                    case FLUIDS -> "minecraft:glass=" + (1 << level);
+                    case ESSENCES -> "minecraft:amethyst_block=" + (1 << level);
                 };
         return List.of(material, secondary);
     }
@@ -305,6 +358,15 @@ public final class DevelopmentConfig {
             case CONDENSER_SPEED -> "Скорость: ×" + value + " от базовой";
             case CONDENSER_YIELD -> value + " ед. вклада за предмет";
             case GATEWAY_EFFICIENCY -> "Расход шлюзов −" + value + "%";
+            case ENERGY_CELL_CAPACITY -> String.format("%,d FE на ячейку", value);
+            case ENERGY_CELL_TRANSFER -> String.format("%,d FE/т", value);
+            case FLUID_DRAWER_CAPACITY -> String.format("%,d вёдер на резервуар", value);
+            case FLUID_VAULT_SLOTS -> value + " ячеек";
+            case FLUID_VAULT_CELL_CAPACITY -> String.format("%,d вёдер на ячейку", value);
+            case XP_STORAGE_CAPACITY -> String.format("%,d XP на обелиск", value);
+            case SOURCE_STORAGE_CAPACITY -> String.format("%,d истока на сосуд", value);
+            case SOUL_STORAGE_CAPACITY -> String.format("%,d душ на филактерию", value);
+            case ESSENCE_COLLECT_RADIUS -> value + " блоков";
         };
     }
 }
