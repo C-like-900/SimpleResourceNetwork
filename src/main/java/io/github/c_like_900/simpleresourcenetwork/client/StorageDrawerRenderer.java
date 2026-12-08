@@ -80,7 +80,7 @@ public class StorageDrawerRenderer implements BlockEntityRenderer<StorageDrawerB
         if (!entity.getStoredResource().isEmpty()) {
             ItemStack stack = entity.getStoredResource().toStack(1);
             itemModelResolver.updateForTopItem(
-                    state.itemRenderState, stack, ItemDisplayContext.FIXED, entity.getLevel(), null, 0);
+                    state.itemRenderState, stack, ItemDisplayContext.GUI, entity.getLevel(), null, 0);
         } else {
             state.itemRenderState.clear();
         }
@@ -132,11 +132,12 @@ public class StorageDrawerRenderer implements BlockEntityRenderer<StorageDrawerB
 
     private void submitStoredItem(
             StorageDrawerRenderState state, PoseStack poseStack, SubmitNodeCollector submitNodeCollector) {
-        // 1. Render 3D item hovering on front face
+        // Render flat 2D GUI-style icon flushed against the drawer's front display plane.
         if (!state.itemRenderState.isEmpty()) {
             poseStack.pushPose();
-            poseStack.translate(0.0f, 0.10f, 0.505f);
+            poseStack.translate(0.0f, 0.11f, 0.506f);
             poseStack.scale(0.38f, 0.38f, 0.38f);
+            poseStack.last().pose().scale(1f, 1f, 0.01f);
             state.itemRenderState.submit(poseStack, submitNodeCollector, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
             poseStack.popPose();
         }
@@ -147,7 +148,7 @@ public class StorageDrawerRenderer implements BlockEntityRenderer<StorageDrawerB
         // 2. Render text count
         if (state.countText != null && !state.countText.isEmpty()) {
             poseStack.pushPose();
-            poseStack.translate(-40f / DISPLAY_PIXELS_PER_BLOCK, -0.15f, 0.515f);
+            poseStack.translate(-40f / DISPLAY_PIXELS_PER_BLOCK, -0.15f, 0.506f);
             float scale = 1f / DISPLAY_PIXELS_PER_BLOCK;
             poseStack.scale(scale, -scale, scale);
             quad(poseStack, submitNodeCollector, 0, 0, DISPLAY_WIDTH, 27, COLOR_DISPLAY_SURFACE);
@@ -198,7 +199,7 @@ public class StorageDrawerRenderer implements BlockEntityRenderer<StorageDrawerB
         // 3. Render lock icon if locked
         if (state.isLocked) {
             poseStack.pushPose();
-            poseStack.translate(0.25f, 0.34f, 0.515f);
+            poseStack.translate(0.25f, 0.34f, 0.506f);
             float scale = 1f / DISPLAY_PIXELS_PER_BLOCK;
             poseStack.scale(scale, -scale, scale);
             // A geometric padlock also works with fonts that lack emoji glyphs.

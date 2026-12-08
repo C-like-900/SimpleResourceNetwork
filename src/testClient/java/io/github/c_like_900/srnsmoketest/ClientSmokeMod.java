@@ -841,14 +841,18 @@ public final class ClientSmokeMod {
     private void selectWirelessTab(int buttonId) {
         var minecraft = Minecraft.getInstance();
         var screen = minecraft.gui.screen();
+        var container = (AbstractContainerScreen<?>) screen;
         var tabs =
                 screen.children().stream()
                         .filter(DarkButton.class::isInstance)
                         .map(DarkButton.class::cast)
-                        .filter(button -> button.getWidth() == 20 && button.getHeight() == 21)
+                        .filter(
+                                button ->
+                                        button.getWidth() == 20
+                                                && button.getHeight() == 21
+                                                && button.getX() > container.getLeftPos())
                         .toList();
         check(tabs.size() == 5, "wireless menu has five mode buttons");
-        var container = (AbstractContainerScreen<?>) screen;
         int x = tabs.getFirst().getX();
         check(x > container.getLeftPos() + container.getImageWidth(), "mode buttons stay outside the main panel");
         check(

@@ -91,7 +91,7 @@ public class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEntity, 
                 itemModelResolver.updateForTopItem(
                         icon,
                         new ItemStack(BuiltInRegistries.ITEM.getValue(id)),
-                        ItemDisplayContext.FIXED,
+                        ItemDisplayContext.GUI,
                         entity.getLevel(),
                         null,
                         0);
@@ -215,8 +215,10 @@ public class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEntity, 
         float textX = x;
         if (row.style() == MonitorSettings.ICON && index < state.icons.size() && !state.icons.get(index).isEmpty()) {
             poses.pushPose();
-            poses.translate(x + 8, y + 6, .25f);
+            poses.translate(x + 8, y + 6, .10f);
             poses.scale(14, -14, 14);
+            // Flatten only the vertex Z depth into the display plane while keeping normals intact for GUI lighting.
+            poses.last().pose().scale(1f, 1f, 0.01f);
             state.icons.get(index).submit(poses, collector, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
             poses.popPose();
             textX = x + 20;
