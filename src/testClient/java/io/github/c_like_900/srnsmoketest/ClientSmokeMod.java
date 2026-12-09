@@ -28,12 +28,12 @@ import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerLayout;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
-import io.github.c_like_900.simpleresourcenetwork.menu.ControllerSection;
 import io.github.c_like_900.simpleresourcenetwork.menu.CrafterMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.FilterManagerMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.PatternStorageMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.PatternTerminalMenu;
+import io.github.c_like_900.simpleresourcenetwork.menu.UpgradeTreeLayout;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorBlock;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
@@ -330,22 +330,33 @@ public final class ClientSmokeMod {
                     openController();
                 }
                 case SELECT_CRAFTING_BRANCH -> {
-                    captureScreenshot("controller-energy-branches");
-                    clickController(
-                            16,
-                            ControllerLayout.NAV_Y
-                                    + ControllerSection.CRAFTING.ordinal() * ControllerLayout.NAV_STEP
-                                    + 5);
+                    captureScreenshot("controller-tree-center");
+                    // Zoom all the way out to view the complete radial tree, then test mouse-drag panning.
+                    zoomControllerTree(-6);
                     check(
-                            readField(minecraft.gui.screen(), "group") == ControllerSection.CRAFTING,
-                            "controller selects crafting subsystem");
+                            (float) readField(minecraft.gui.screen(), "zoom") < 0.50f,
+                            "mouse wheel zooms out to full radial tree overview");
                 }
                 case SELECT_CRAFTING_SPEED -> {
-                    captureScreenshot("controller-crafting-branches");
-                    clickController(132, 82);
+                    captureScreenshot("controller-tree-zoomed-out");
+                    dragControllerTree(200, 140, 160, 110);
+                    check(
+                            Math.abs((double) readField(minecraft.gui.screen(), "panX")) > 1.0
+                                    || Math.abs((double) readField(minecraft.gui.screen(), "panY")) > 1.0,
+                            "dragging with left mouse button pans the upgrade tree");
+                    pressScreenButton("Центр");
+                    check(
+                            Math.abs((double) readField(minecraft.gui.screen(), "panX")) < 0.01
+                                    && Math.abs((double) readField(minecraft.gui.screen(), "panY")) < 0.01
+                                    && Math.abs(
+                                                    (float) readField(minecraft.gui.screen(), "zoom")
+                                                            - UpgradeTreeLayout.DEFAULT_ZOOM)
+                                            < 0.01f,
+                            "center button resets tree pan and zoom to controller core");
+                    clickControllerTreeNode(DevelopmentAttribute.CRAFTING_SPEED);
                     check(
                             readField(minecraft.gui.screen(), "selected") == DevelopmentAttribute.CRAFTING_SPEED,
-                            "speed track opens independently");
+                            "clicking crafting speed node opens side upgrade inspector");
                 }
                 case SELECT_PATTERN_CAPACITY -> {
                     captureScreenshot("controller-speed-costs");
@@ -353,11 +364,11 @@ public final class ClientSmokeMod {
                     minecraft.gui.screen().keyPressed(new KeyEvent(ESCAPE_KEY, 0, 0));
                     check(
                             readField(minecraft.gui.screen(), "selected") == null,
-                            "Esc returns to tracks without closing controller");
-                    clickController(132, 176);
+                            "Esc closes upgrade inspector without closing controller");
+                    clickControllerTreeNode(DevelopmentAttribute.PATTERN_CAPACITY);
                     check(
                             readField(minecraft.gui.screen(), "selected") == DevelopmentAttribute.PATTERN_CAPACITY,
-                            "pattern capacity is a separate track");
+                            "clicking pattern capacity node opens its independent inspector");
                 }
                 case OPEN_GRID -> {
                     captureScreenshot("controller-pattern-costs");
@@ -529,32 +540,22 @@ public final class ClientSmokeMod {
                     captureScreenshot("synthesizer-in-world-rotated");
                     checks += synthesizerChecks.getCheckCount();
                     openController();
+                    // Jump across the map via minimap into the north-east storage branch and select STORAGE_SLOTS.
                     clickController(
-                            16,
-                            ControllerLayout.NAV_Y
-                                    + ControllerSection.DRAWERS.ordinal() * ControllerLayout.NAV_STEP
-                                    + 5);
+                            ControllerLayout.TREE_X + ControllerLayout.MINIMAP_MARGIN + 38,
+                            ControllerLayout.TREE_Y
+                                    + ControllerLayout.TREE_HEIGHT
+                                    - ControllerLayout.MINIMAP_MARGIN
+                                    - ControllerLayout.MINIMAP_HEIGHT
+                                    + 12);
                     check(
-                            readField(minecraft.gui.screen(), "group") == ControllerSection.DRAWERS,
-                            "drawers have their own sidebar category");
-                    scrollControllerNavigation(-1);
-                    clickController(
-                            16,
-                            ControllerLayout.NAV_Y
-                                    + (ControllerLayout.NAV_VISIBLE_ROWS - 1) * ControllerLayout.NAV_STEP
-                                    + 5);
+                            (double) readField(minecraft.gui.screen(), "panX") > 30.0
+                                    && (double) readField(minecraft.gui.screen(), "panY") < -20.0,
+                            "clicking minimap jumps directly to the north-east storage sector");
+                    clickControllerTreeNode(DevelopmentAttribute.STORAGE_SLOTS);
                     check(
-                            readField(minecraft.gui.screen(), "group") == ControllerSection.WIRELESS,
-                            "scrolling makes the last subsystem reachable with matching hit testing");
-                    scrollControllerNavigation(1);
-                    clickController(
-                            16,
-                            ControllerLayout.NAV_Y
-                                    + ControllerSection.STORAGE.ordinal() * ControllerLayout.NAV_STEP
-                                    + 5);
-                    check(
-                            readField(minecraft.gui.screen(), "group") == ControllerSection.STORAGE,
-                            "bulk storage remains a separate sidebar category");
+                            readField(minecraft.gui.screen(), "selected") == DevelopmentAttribute.STORAGE_SLOTS,
+                            "storage slots node opens in inspector after minimap jump");
                 }
                 case CAPTURE_STORAGE_BRANCHES_AND_OPEN_BULK_STORAGE -> {
                     captureScreenshot("controller-storage-branches");
@@ -706,21 +707,61 @@ public final class ClientSmokeMod {
 
     private void clickController(int x, int y) {
         Screen screen = Minecraft.getInstance().gui.screen();
-        screen.mouseClicked(
-                new MouseButtonEvent(
-                        (screen.width - ControllerLayout.WIDTH) / 2d + x,
-                        (screen.height - ControllerLayout.HEIGHT) / 2d + y,
-                        new MouseButtonInfo(0, 0)),
-                false);
+        double sx = (screen.width - ControllerLayout.WIDTH) / 2d + x;
+        double sy = (screen.height - ControllerLayout.HEIGHT) / 2d + y;
+        var event = new MouseButtonEvent(sx, sy, new MouseButtonInfo(0, 0));
+        screen.mouseClicked(event, false);
+        screen.mouseReleased(event);
     }
 
-    private void scrollControllerNavigation(double vertical) {
+    private void dragControllerTree(int fromX, int fromY, int toX, int toY) {
         Screen screen = Minecraft.getInstance().gui.screen();
-        screen.mouseScrolled(
-                (screen.width - ControllerLayout.WIDTH) / 2d + ControllerLayout.NAV_X + 16,
-                (screen.height - ControllerLayout.HEIGHT) / 2d + ControllerLayout.NAV_Y + 6,
-                0,
-                vertical);
+        double left = (screen.width - ControllerLayout.WIDTH) / 2d;
+        double top = (screen.height - ControllerLayout.HEIGHT) / 2d;
+        screen.mouseClicked(new MouseButtonEvent(left + fromX, top + fromY, new MouseButtonInfo(0, 0)), false);
+        screen.mouseDragged(
+                new MouseButtonEvent(left + toX, top + toY, new MouseButtonInfo(0, 0)), toX - fromX, toY - fromY);
+        screen.mouseReleased(new MouseButtonEvent(left + toX, top + toY, new MouseButtonInfo(0, 0)));
+    }
+
+    private void zoomControllerTree(int steps) {
+        Screen screen = Minecraft.getInstance().gui.screen();
+        double sx = (screen.width - ControllerLayout.WIDTH) / 2d + ControllerLayout.TREE_X + 120;
+        double sy = (screen.height - ControllerLayout.HEIGHT) / 2d + ControllerLayout.TREE_Y + 90;
+        int count = Math.abs(steps);
+        double dir = steps >= 0 ? 1.0 : -1.0;
+        for (int i = 0; i < count; i++) {
+            screen.mouseScrolled(sx, sy, 0, dir);
+        }
+    }
+
+    private void clickControllerTreeNode(DevelopmentAttribute attribute) {
+        Screen screen = Minecraft.getInstance().gui.screen();
+        var node = UpgradeTreeLayout.nodeOf(attribute);
+        double panX = (double) readField(screen, "panX");
+        double panY = (double) readField(screen, "panY");
+        float zoom = (float) readField(screen, "zoom");
+        boolean inspectorOpen = readField(screen, "selected") != null;
+        int viewW = ControllerLayout.treeWidth(inspectorOpen);
+        double left = (screen.width - ControllerLayout.WIDTH) / 2d;
+        double top = (screen.height - ControllerLayout.HEIGHT) / 2d;
+        // Center pan on node if outside current tree viewport, then click its exact projected screen position.
+        double sx = UpgradeTreeLayout.worldToScreenX(node.x(), panX, zoom, (int) left + ControllerLayout.TREE_X, viewW);
+        double sy =
+                UpgradeTreeLayout.worldToScreenY(
+                        node.y(), panY, zoom, (int) top + ControllerLayout.TREE_Y, ControllerLayout.TREE_HEIGHT);
+        if (sx < left + ControllerLayout.TREE_X + 10
+                || sx > left + ControllerLayout.TREE_X + viewW - 10
+                || sy < top + ControllerLayout.TREE_Y + 10
+                || sy > top + ControllerLayout.TREE_Y + ControllerLayout.TREE_HEIGHT - 10) {
+            setField(screen, "panX", (double) node.x());
+            setField(screen, "panY", (double) node.y());
+            sx = left + ControllerLayout.TREE_X + viewW / 2.0;
+            sy = top + ControllerLayout.TREE_Y + ControllerLayout.TREE_HEIGHT / 2.0;
+        }
+        var event = new MouseButtonEvent(sx, sy, new MouseButtonInfo(0, 0));
+        screen.mouseClicked(event, false);
+        screen.mouseReleased(event);
     }
 
     private void openController() {
@@ -729,17 +770,37 @@ public final class ClientSmokeMod {
         var menu = new ControllerMenu(CONTROLLER_MENU_ID, inventory, (ControllerBlockEntity) null);
         List<DevelopmentView> branches = new ArrayList<>();
         for (var branch : DevelopmentAttribute.values()) {
+            int max = DevelopmentConfig.maxLevel(branch);
+            int level =
+                    switch (branch) {
+                        case ENERGY_CAPACITY -> 2;
+                        case DRAWER_CAPACITY, IMPORT_SPEED -> max;
+                        case FLUID_DRAWER_CAPACITY -> 3;
+                        default -> 0;
+                    };
+            boolean affordable = branch == DevelopmentAttribute.CRAFTING_SPEED;
+            List<DevelopmentView.Cost> costs =
+                    level >= max
+                            ? List.of()
+                            : DevelopmentConfig.cost(branch, level + 1).stream()
+                                    .map(
+                                            s ->
+                                                    new DevelopmentView.Cost(
+                                                            s,
+                                                            s.getCount(),
+                                                            affordable ? s.getCount() : s.is(Items.IRON_BLOCK) ? 3 : 0))
+                                    .toList();
             branches.add(
                     new DevelopmentView(
-                            0,
-                            DevelopmentConfig.maxLevel(branch),
-                            DevelopmentConfig.describe(branch, 0),
-                            DevelopmentConfig.describe(branch, 1),
-                            DevelopmentConfig.cost(branch, 1).stream()
-                                    .map(s -> new DevelopmentView.Cost(s, s.getCount(), s.is(Items.IRON_BLOCK) ? 3 : 0))
-                                    .toList(),
-                            false,
-                            "Недостаточно ресурсов"));
+                            level,
+                            max,
+                            DevelopmentConfig.describe(branch, level),
+                            level >= max ? "Максимальный уровень" : DevelopmentConfig.describe(branch, level + 1),
+                            costs,
+                            affordable,
+                            level >= max
+                                    ? "Достигнут максимум"
+                                    : affordable ? "Ресурсов сети и инвентаря хватает" : "Недостаточно ресурсов"));
         }
         menu.applySnapshot(new ControllerSnapshotPayload(CONTROLLER_MENU_ID, 32489, 50000, 923, 40, 1, branches, ""));
         minecraft.gui.setScreen(new ControllerScreen(menu, inventory, Component.literal("Контроллер")));
