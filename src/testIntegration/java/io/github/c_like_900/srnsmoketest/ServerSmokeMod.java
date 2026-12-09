@@ -446,6 +446,7 @@ public final class ServerSmokeMod {
         checks += EnergyAndXpStorageChecks.run(level);
         checks += EssenceStorageChecks.run(level);
         checks += MonitorAndTerminalResourceChecks.run(level);
+        checks += NetworkAnchorChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

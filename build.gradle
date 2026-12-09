@@ -105,13 +105,21 @@ neoForge {
             programArgument '--nogui'
             systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
         }
-        data {
-            data()
+        clientData {
+            clientData()
             programArguments.addAll(
-                    '--mod', mod_id,
-                    '--all',
-                    '--output', file('src/generated/resources/').getAbsolutePath(),
-                    '--existing', file('src/main/resources/').getAbsolutePath())
+                '--mod', mod_id,
+                '--all',
+                '--output', file('src/generated/resources/').getAbsolutePath(),
+                '--existing', file('src/main/resources/').getAbsolutePath())
+        }
+        serverData {
+            serverData()
+            programArguments.addAll(
+                '--mod', mod_id,
+                '--all',
+                '--output', file('src/generated/resources/').getAbsolutePath(),
+                '--existing', file('src/main/resources/').getAbsolutePath())
         }
     }
 
@@ -159,7 +167,8 @@ def regressionMains = [
         'client.gui.HudCardAnchorTest',
         'entangled.ProviderOrderTest',
         'fluid.FluidFormatTest',
-        'experience.XpMathTest'
+        'experience.XpMathTest',
+        'anchor.AnchorEnergyTest'
 ]
 regressionMains.each { suite ->
     def suiteName = suite.substring(suite.lastIndexOf('.') + 1)

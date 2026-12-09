@@ -1,5 +1,8 @@
 package io.github.c_like_900.simpleresourcenetwork.network;
 
+import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorConfig;
+import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorEnergyCalculator;
+import io.github.c_like_900.simpleresourcenetwork.anchor.NetworkAnchorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CableBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
@@ -21,7 +24,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
@@ -67,6 +72,8 @@ public class ResourceNetwork {
     private final List<WirelessTransceiverBlockEntity> transceivers = new ArrayList<>();
     private final List<PatternStorageBlockEntity> patternStorages = new ArrayList<>();
     private final List<NetworkGatewayBlockEntity> gateways = new ArrayList<>();
+    private final List<NetworkAnchorBlockEntity> anchors = new ArrayList<>();
+    private final Map<ResourceKey<Level>, Set<ChunkPos>> networkChunks = new LinkedHashMap<>();
     private List<GatewaySlot> gatewaySnapshotCache = List.of();
     private long gatewayCacheTick = Long.MIN_VALUE;
     private boolean gatewayCacheDirty = true;
@@ -122,6 +129,13 @@ public class ResourceNetwork {
                 if (t != null && !t.isRemoved() && t.getLevel() != null && !t.getLevel().isClientSide()) {
                     t.setChanged();
                     t.getLevel().sendBlockUpdated(t.getBlockPos(), t.getBlockState(), t.getBlockState(), 3);
+                }
+            }
+            if (!active) {
+                for (NetworkAnchorBlockEntity anchor : List.copyOf(anchors)) {
+                    if (anchor != null && !anchor.isRemoved()) {
+                        anchor.onNetworkDeactivated();
+                    }
                 }
             }
         }
@@ -216,6 +230,80 @@ public class ResourceNetwork {
         return getGatewayCount() * GATEWAY_ENERGY_PER_BLOCK;
     }
 
+    public void recordNetworkChunk(ResourceKey<Level> dimension, BlockPos pos) {
+        if (dimension == null || pos == null) {
+            return;
+        }
+        networkChunks.computeIfAbsent(dimension, ignored -> new LinkedHashSet<>()).add(ChunkPos.containing(pos));
+    }
+
+    public Map<ResourceKey<Level>, Set<ChunkPos>> getNetworkChunks() {
+        Map<ResourceKey<Level>, Set<ChunkPos>> copy = new LinkedHashMap<>();
+        for (Map.Entry<ResourceKey<Level>, Set<ChunkPos>> entry : networkChunks.entrySet()) {
+            copy.put(entry.getKey(), Collections.unmodifiableSet(entry.getValue()));
+        }
+        return Collections.unmodifiableMap(copy);
+    }
+
+    public int getNetworkChunkCount() {
+        int total = 0;
+        for (Set<ChunkPos> chunks : networkChunks.values()) {
+            total += chunks.size();
+        }
+        return total;
+    }
+
+    public int getCappedAnchorChunkCount() {
+        return Math.min(getNetworkChunkCount(), AnchorConfig.maxChunksPerAnchor());
+    }
+
+    public List<NetworkAnchorBlockEntity> getAnchorsSnapshot() {
+        return List.copyOf(anchors);
+    }
+
+    public NetworkAnchorBlockEntity getPrimaryAnchor() {
+        NetworkAnchorBlockEntity best = null;
+        for (NetworkAnchorBlockEntity candidate : anchors) {
+            if (candidate == null || candidate.isRemoved() || candidate.getLevel() == null) {
+                continue;
+            }
+            if (best == null || compareAnchors(candidate, best) < 0) {
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
+    private static int compareAnchors(NetworkAnchorBlockEntity first, NetworkAnchorBlockEntity second) {
+        int dimCompare =
+                first.getLevel()
+                        .dimension()
+                        .identifier()
+                        .toString()
+                        .compareTo(second.getLevel().dimension().identifier().toString());
+        if (dimCompare != 0) {
+            return dimCompare;
+        }
+        BlockPos posA = first.getBlockPos();
+        BlockPos posB = second.getBlockPos();
+        int xCompare = Integer.compare(posA.getX(), posB.getX());
+        if (xCompare != 0) {
+            return xCompare;
+        }
+        int yCompare = Integer.compare(posA.getY(), posB.getY());
+        if (yCompare != 0) {
+            return yCompare;
+        }
+        return Integer.compare(posA.getZ(), posB.getZ());
+    }
+
+    public int getAnchorDrain() {
+        if (getPrimaryAnchor() == null) {
+            return 0;
+        }
+        return AnchorEnergyCalculator.calculateDrain(getCappedAnchorChunkCount());
+    }
+
     public void invalidateGatewayCache() {
         gatewayCacheDirty = true;
     }
@@ -225,6 +313,17 @@ public class ResourceNetwork {
     }
 
     public void clear() {
+        List<NetworkAnchorBlockEntity> previousAnchors = List.copyOf(anchors);
+        clearForRebuild();
+        for (NetworkAnchorBlockEntity anchor : previousAnchors) {
+            if (anchor != null && !anchor.isRemoved()) {
+                anchor.onNetworkDeactivated();
+            }
+        }
+    }
+
+    /** Resets graph membership prior to a rebuild without spuriously dropping active anchor chunk tickets. */
+    public void clearForRebuild() {
         for (INetworkNode node : allNodes) {
             if (node != null && node != getController()) {
                 if (node.getNetwork() == this) {
@@ -245,6 +344,8 @@ public class ResourceNetwork {
         patternStorages.clear();
         transceivers.clear();
         gateways.clear();
+        anchors.clear();
+        networkChunks.clear();
         gatewaySnapshotCache = List.of();
         gatewayCacheDirty = true;
     }
@@ -301,6 +402,11 @@ public class ResourceNetwork {
                 gateways.add(gateway);
             }
         }
+        if (node instanceof NetworkAnchorBlockEntity anchor) {
+            if (!anchors.contains(anchor)) {
+                anchors.add(anchor);
+            }
+        }
     }
 
     public void removeNode(INetworkNode node) {
@@ -336,6 +442,12 @@ public class ResourceNetwork {
         }
         if (node instanceof NetworkGatewayBlockEntity gateway) {
             gateways.remove(gateway);
+        }
+        if (node instanceof NetworkAnchorBlockEntity anchor) {
+            anchors.remove(anchor);
+            if (!anchor.isRemoved()) {
+                anchor.onNetworkDeactivated();
+            }
         }
     }
 

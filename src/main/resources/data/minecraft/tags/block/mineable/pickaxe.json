@@ -29,6 +29,7 @@
     "simple_resource_network:energy_cell",
     "simple_resource_network:xp_obelisk",
     "simple_resource_network:source_vessel",
-    "simple_resource_network:soul_phylactery"
+    "simple_resource_network:soul_phylactery",
+    "simple_resource_network:network_anchor"
   ]
 }

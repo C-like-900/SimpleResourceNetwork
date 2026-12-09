@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.network;
 
+import io.github.c_like_900.simpleresourcenetwork.anchor.NetworkAnchorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.PatternStorageBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
@@ -51,7 +52,8 @@ public class NetworkGraph {
 
         IS_REBUILDING.set(true);
         try {
-            network.clear();
+            List<NetworkAnchorBlockEntity> previousAnchors = network.getAnchorsSnapshot();
+            network.clearForRebuild();
 
             MinecraftServer server = level.getServer();
             NodeLocation rootLocation = new NodeLocation(level.dimension(), controllerPos);
@@ -157,8 +159,26 @@ public class NetworkGraph {
             }
 
             if (hasConflict) {
+                Set<NetworkAnchorBlockEntity> affectedAnchors = new LinkedHashSet<>(previousAnchors);
+                affectedAnchors.addAll(network.getAnchorsSnapshot());
                 network.clear();
                 network.setActive(false);
+                for (NetworkAnchorBlockEntity anchor : affectedAnchors) {
+                    if (anchor != null && !anchor.isRemoved()) {
+                        anchor.onConflictDetected();
+                    }
+                }
+            } else {
+                for (NodeLocation location : visited) {
+                    network.recordNetworkChunk(location.dimension(), location.pos());
+                }
+                for (NetworkAnchorBlockEntity previousAnchor : previousAnchors) {
+                    if (previousAnchor != null
+                            && !previousAnchor.isRemoved()
+                            && previousAnchor.getNetwork() != network) {
+                        previousAnchor.onNetworkDeactivated();
+                    }
+                }
             }
         } finally {
             IS_REBUILDING.set(false);

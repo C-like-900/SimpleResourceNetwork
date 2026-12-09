@@ -102,5 +102,7 @@
   "gui.simple_resource_network.entangled_provider_number": "Provider %s",
   "gui.simple_resource_network.entangled_connected": "Connected",
   "gui.simple_resource_network.entangled_disconnected": "Unavailable: check cables and chunk loading",
-  "gui.simple_resource_network.entangled_order_help": "Providers are tried in order. Use the arrows to change priority."
+  "gui.simple_resource_network.entangled_order_help": "Providers are tried in order. Use the arrows to change priority.",
+  "block.simple_resource_network.network_anchor": "Network Anchor",
+  "gui.simple_resource_network.network_anchor": "Network Anchor"
 }

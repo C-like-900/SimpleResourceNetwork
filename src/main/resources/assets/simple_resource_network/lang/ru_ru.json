@@ -102,5 +102,7 @@
   "gui.simple_resource_network.entangled_provider_number": "Поставщик %s",
   "gui.simple_resource_network.entangled_connected": "Подключён",
   "gui.simple_resource_network.entangled_disconnected": "Недоступен: проверьте трубы и загрузку чанка",
-  "gui.simple_resource_network.entangled_order_help": "Рецепт проверяет поставщиков по порядку. Стрелки меняют приоритет."
+  "gui.simple_resource_network.entangled_order_help": "Рецепт проверяет поставщиков по порядку. Стрелки меняют приоритет.",
+  "block.simple_resource_network.network_anchor": "Сетевой якорь",
+  "gui.simple_resource_network.network_anchor": "Сетевой якорь"
 }

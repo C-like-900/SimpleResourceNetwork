@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.init;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorFeature;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
@@ -46,6 +47,7 @@ public class ModCreativeTabs {
                                                 output.accept(ModBlocks.AUTOCRAFT_TERMINAL.get());
                                                 output.accept(ModBlocks.INTERFACE.get());
                                                 output.accept(GatewayFeature.ITEM.get());
+                                                output.accept(AnchorFeature.ITEM.get());
                                                 output.accept(ModBlocks.WIRELESS_TRANSCEIVER.get());
                                                 output.accept(ModBlocks.DIMENSIONAL_TRANSCEIVER.get());
                                                 output.accept(ModBlocks.PATTERN_STORAGE.get());
