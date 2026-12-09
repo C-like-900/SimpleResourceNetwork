@@ -8,6 +8,8 @@ import io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.CrafterMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 import io.github.c_like_900.simpleresourcenetwork.network.RelayChannel;
 import io.github.c_like_900.simpleresourcenetwork.network.RelayChannelSource;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
@@ -44,6 +46,7 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.energy.EnergyHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.ItemUtil;
 import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
@@ -86,6 +89,9 @@ public class CrafterBlockEntity extends BlockEntity
     private static final int DATA_TOTAL = 3;
     private static final int DATA_STATUS = 4;
     private static final int DATA_PATTERN_CAPACITY = 5;
+    private static final int DATA_ENERGY_MODE = 6;
+    private static final int DATA_ENERGY_UPGRADE_LEVEL = 7;
+    private static final int CONTROLLER_ENERGY_RESERVE_MIN = 100;
     private static final int STATUS_IDLE = 0;
     private static final int STATUS_CRAFTING = 1;
     private static final int STATUS_WAITING_FOR_RESOURCES = 2;
@@ -203,6 +209,31 @@ public class CrafterBlockEntity extends BlockEntity
 
     private boolean executingProcessingInteraction;
     private int earlyProcessingOutput;
+    private CrafterEnergyMode energyMode = CrafterEnergyMode.OFF;
+
+    private final ContainerData energyDataAccess =
+            new ContainerData() {
+                @Override
+                public int get(int index) {
+                    return switch (index) {
+                        case 0 -> energyMode.id();
+                        case 1 -> getEnergyTransferUpgradeLevel();
+                        default -> 0;
+                    };
+                }
+
+                @Override
+                public void set(int index, int value) {
+                    if (index == 0) {
+                        energyMode = CrafterEnergyMode.byId(value);
+                    }
+                }
+
+                @Override
+                public int getCount() {
+                    return 2;
+                }
+            };
 
     private final ContainerData dataAccess =
             new ContainerData() {
@@ -215,6 +246,8 @@ public class CrafterBlockEntity extends BlockEntity
                         case DATA_TOTAL -> totalCount;
                         case DATA_STATUS -> getStatusCode();
                         case DATA_PATTERN_CAPACITY -> getActivePatternSlots();
+                        case DATA_ENERGY_MODE -> energyMode.id();
+                        case DATA_ENERGY_UPGRADE_LEVEL -> getEnergyTransferUpgradeLevel();
                         default -> 0;
                     };
                 }
@@ -225,6 +258,7 @@ public class CrafterBlockEntity extends BlockEntity
                         case DATA_PROGRESS -> progress = value;
                         case DATA_REMAINING -> remainingCount = value;
                         case DATA_TOTAL -> totalCount = value;
+                        case DATA_ENERGY_MODE -> energyMode = CrafterEnergyMode.byId(value);
                     }
                 }
 
@@ -351,6 +385,167 @@ public class CrafterBlockEntity extends BlockEntity
     public int getActivePatternSlots() {
         ControllerBlockEntity controller = network != null ? network.getController() : null;
         return controller != null ? controller.getCraftingPatternSlots() : INITIAL_PATTERN_SLOTS;
+    }
+
+    public ContainerData getEnergyDataAccess() {
+        return energyDataAccess;
+    }
+
+    public CrafterEnergyMode getEnergyMode() {
+        return energyMode;
+    }
+
+    public void setEnergyMode(CrafterEnergyMode mode) {
+        CrafterEnergyMode resolved = mode == null ? CrafterEnergyMode.OFF : mode;
+        if (this.energyMode != resolved) {
+            this.energyMode = resolved;
+            setChanged();
+        }
+    }
+
+    public int getEnergyTransferUpgradeLevel() {
+        ControllerBlockEntity controller = activeController();
+        return controller == null ? 0 : controller.getCrafterEnergyTransferLevel();
+    }
+
+    public int getEnergyTransferRate() {
+        ControllerBlockEntity controller = activeController();
+        return controller == null ? 0 : controller.getCrafterEnergyTransferRate();
+    }
+
+    public boolean isEnergyTransferUnlocked() {
+        ControllerBlockEntity controller = activeController();
+        return controller != null && controller.isCrafterEnergyTransferUnlocked();
+    }
+
+    public boolean cycleEnergyMode() {
+        if (level == null || level.isClientSide() || !isEnergyTransferUnlocked()) {
+            return false;
+        }
+        energyMode = energyMode.next();
+        setChanged();
+        return true;
+    }
+
+    @Nullable
+    private ControllerBlockEntity activeController() {
+        return network != null && network.isActive() ? network.getController() : null;
+    }
+
+    protected boolean shouldSupplyEnergyNow() {
+        return switch (energyMode) {
+            case OFF -> false;
+            case ALWAYS -> true;
+            case WHILE_WORKING -> isBusy() && !processingSequence.hasFailed();
+        };
+    }
+
+    private void tickEnergyTransfer() {
+        if (!(level instanceof ServerLevel)
+                || network == null
+                || !network.isActive()
+                || Transaction.getLifecycle() != Transaction.Lifecycle.NONE) {
+            return;
+        }
+        ControllerBlockEntity controller = network.getController();
+        if (controller == null || !controller.isCrafterEnergyTransferUnlocked()) {
+            return;
+        }
+        if (!shouldSupplyEnergyNow()) {
+            return;
+        }
+        int ratePerEndpoint = controller.getCrafterEnergyTransferRate();
+        if (ratePerEndpoint <= 0) {
+            return;
+        }
+        List<ProcessingEndpoint> endpoints = getProcessingEndpoints();
+        if (endpoints.isEmpty()) {
+            return;
+        }
+        Set<NetworkGraph.NodeLocation> suppliedTargets = new HashSet<>();
+        for (ProcessingEndpoint endpoint : endpoints) {
+            ServerLevel targetLevel = endpoint.level();
+            BlockPos targetPos = endpoint.targetPos();
+            if (targetLevel == null || targetPos == null || !targetLevel.isLoaded(targetPos)) {
+                continue;
+            }
+            NetworkGraph.NodeLocation targetLocation =
+                    new NetworkGraph.NodeLocation(targetLevel.dimension(), targetPos);
+            if (!suppliedTargets.add(targetLocation)) {
+                continue;
+            }
+            supplyEnergyToEndpoint(controller, targetLevel, targetPos, endpoint.targetFace(), ratePerEndpoint);
+        }
+    }
+
+    private void supplyEnergyToEndpoint(
+            ControllerBlockEntity controller,
+            ServerLevel targetLevel,
+            BlockPos targetPos,
+            Direction targetFace,
+            int maxTransfer) {
+        BlockEntity targetBe = targetLevel.getBlockEntity(targetPos);
+        // Prevent self-feeding loops back into the same network or batteries read via a StorageBus.
+        if (targetBe instanceof INetworkNode node && node.getNetwork() == network) {
+            return;
+        }
+        if (network.isStorageBusEnergyTarget(targetLevel, targetPos)) {
+            return;
+        }
+        EnergyHandler targetEnergy = targetLevel.getCapability(Capabilities.Energy.BLOCK, targetPos, targetFace);
+        if (targetEnergy == null && targetFace != null) {
+            targetEnergy = targetLevel.getCapability(Capabilities.Energy.BLOCK, targetPos, null);
+        }
+        if (targetEnergy == null) {
+            return;
+        }
+        int demand;
+        try (Transaction simulation = Transaction.openRoot()) {
+            demand = Math.min(maxTransfer, targetEnergy.insert(maxTransfer, simulation));
+        } catch (RuntimeException ignored) {
+            return;
+        }
+        if (demand <= 0) {
+            return;
+        }
+
+        int pulledFromPool = (int) Math.min(demand, Math.max(0L, network.extractPool(NetworkPoolType.ENERGY, demand)));
+        int remainingDemand = demand - pulledFromPool;
+        int pulledFromController = 0;
+        if (remainingDemand > 0) {
+            int reserve = Math.max(CONTROLLER_ENERGY_RESERVE_MIN, controller.getLastDrain() * 2);
+            int available = Math.max(0, controller.getEnergyStorage().getEnergyStored() - reserve);
+            int toPull = Math.min(remainingDemand, available);
+            if (toPull > 0) {
+                pulledFromController = controller.getEnergyStorage().extractEnergy(toPull, false);
+            }
+        }
+        int totalPulled = pulledFromPool + pulledFromController;
+        if (totalPulled <= 0) {
+            return;
+        }
+
+        int delivered = 0;
+        try (Transaction commitTx = Transaction.openRoot()) {
+            delivered = targetEnergy.insert(totalPulled, commitTx);
+            if (delivered > 0) {
+                commitTx.commit();
+            }
+        } catch (RuntimeException ignored) {
+            delivered = 0;
+        }
+
+        int unaccepted = Math.max(0, totalPulled - delivered);
+        if (unaccepted > 0) {
+            int toController = Math.min(unaccepted, pulledFromController);
+            if (toController > 0) {
+                int returned = controller.getEnergyStorage().receiveEnergy(toController, false);
+                unaccepted -= returned;
+            }
+            if (unaccepted > 0) {
+                network.insertPool(NetworkPoolType.ENERGY, unaccepted);
+            }
+        }
     }
 
     public ItemStackHandler getReturnInventory() {
@@ -1771,6 +1966,8 @@ public class CrafterBlockEntity extends BlockEntity
             return;
         }
 
+        tickEnergyTransfer();
+
         boolean busy = isBusy();
         boolean stateCrafting = getBlockState().getValue(CrafterBlock.CRAFTING);
 
@@ -2156,6 +2353,7 @@ public class CrafterBlockEntity extends BlockEntity
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         processingSequence.save(output);
+        output.putString("EnergySupplyMode", energyMode.key());
         output.putInt("ProcessingPulseTicks", redstonePulseTicks);
         for (int i = 0; i < patternInventory.getSlots(); i++) {
             ItemStack stack = patternInventory.getStackInSlot(i);
@@ -2211,6 +2409,7 @@ public class CrafterBlockEntity extends BlockEntity
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
+        this.energyMode = CrafterEnergyMode.byKey(input.getStringOr("EnergySupplyMode", CrafterEnergyMode.OFF.key()));
         this.redstonePulseTicks = Math.clamp(input.getIntOr("ProcessingPulseTicks", 0), 0, REDSTONE_PULSE_TICKS);
         this.emittingRedstone = redstonePulseTicks > 0;
         for (int i = 0; i < patternInventory.getSlots(); i++) {

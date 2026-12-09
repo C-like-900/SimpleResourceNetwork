@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.entangled;
 
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterEnergyMode;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.menu.PatternStoragePagination;
 import io.github.c_like_900.simpleresourcenetwork.menu.SlotPositioner;
@@ -8,6 +9,8 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.SlotItemHandler;
@@ -20,9 +23,12 @@ public final class EntangledPatternStorageMenu extends AbstractContainerMenu {
     public static final int PATTERN_SLOTS = 108;
     public static final int RETURN_START = PATTERN_SLOTS;
     public static final int PLAYER_START = RETURN_START + 9;
-    // Vanilla's menu-button packet carries a signed byte: 64 providers need precisely IDs 0..127.
+    // 64 providers use button IDs 0..127; energy mode cycling uses a separate positive ID.
     public static final int ORDER_BUTTON_START = 0;
+    public static final int CYCLE_ENERGY_MODE_BUTTON = 256;
+    private static final int ENERGY_DATA_COUNT = 2;
     private final EntangledPatternStorageBlockEntity storage;
+    private final ContainerData energyData;
     private int patternPage;
     private int providerPage;
     private List<Integer> slotOrder = List.of();
@@ -31,12 +37,24 @@ public final class EntangledPatternStorageMenu extends AbstractContainerMenu {
         this(
                 id,
                 inventory,
-                (EntangledPatternStorageBlockEntity) inventory.player.level().getBlockEntity(data.readBlockPos()));
+                (EntangledPatternStorageBlockEntity) inventory.player.level().getBlockEntity(data.readBlockPos()),
+                new SimpleContainerData(ENERGY_DATA_COUNT));
     }
 
     public EntangledPatternStorageMenu(int id, Inventory inventory, EntangledPatternStorageBlockEntity storage) {
+        this(
+                id,
+                inventory,
+                storage,
+                storage != null ? storage.getEnergyDataAccess() : new SimpleContainerData(ENERGY_DATA_COUNT));
+    }
+
+    private EntangledPatternStorageMenu(
+            int id, Inventory inventory, EntangledPatternStorageBlockEntity storage, ContainerData energyData) {
         super(EntangledFeature.STORAGE_MENU.get(), id);
         this.storage = storage;
+        this.energyData = energyData;
+        addDataSlots(energyData);
         for (int slot = 0; slot < PATTERN_SLOTS; slot++) {
             int relative = slot % 54;
             addSlot(
@@ -71,6 +89,18 @@ public final class EntangledPatternStorageMenu extends AbstractContainerMenu {
 
     public EntangledPatternStorageBlockEntity storage() {
         return storage;
+    }
+
+    public CrafterEnergyMode getEnergyMode() {
+        return CrafterEnergyMode.byId(energyData.get(0));
+    }
+
+    public int getEnergyTransferUpgradeLevel() {
+        return Math.max(0, energyData.get(1));
+    }
+
+    public boolean isEnergyTransferUnlocked() {
+        return getEnergyTransferUpgradeLevel() > 0;
     }
 
     public int patternPage() {
@@ -129,6 +159,13 @@ public final class EntangledPatternStorageMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int button) {
+        if (button == CYCLE_ENERGY_MODE_BUTTON) {
+            if (stillValid(player) && storage != null && storage.cycleEnergyMode()) {
+                broadcastChanges();
+                return true;
+            }
+            return false;
+        }
         int offset = button - ORDER_BUTTON_START;
         return stillValid(player)
                 && offset >= 0

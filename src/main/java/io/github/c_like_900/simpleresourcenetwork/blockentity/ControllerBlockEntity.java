@@ -458,6 +458,18 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return effect(DevelopmentAttribute.PATTERN_CAPACITY, "patternCapacity");
     }
 
+    public int getCrafterEnergyTransferLevel() {
+        return getDevelopmentLevel(DevelopmentAttribute.CRAFTER_ENERGY_TRANSFER);
+    }
+
+    public int getCrafterEnergyTransferRate() {
+        return Math.max(0, effect(DevelopmentAttribute.CRAFTER_ENERGY_TRANSFER, "crafterEnergyTransfer"));
+    }
+
+    public boolean isCrafterEnergyTransferUnlocked() {
+        return getCrafterEnergyTransferLevel() > 0 && getCrafterEnergyTransferRate() > 0;
+    }
+
     public int getInterfaceBatchSize() {
         return effect(DevelopmentAttribute.INTERFACE_BATCH, "interfaceBatch");
     }

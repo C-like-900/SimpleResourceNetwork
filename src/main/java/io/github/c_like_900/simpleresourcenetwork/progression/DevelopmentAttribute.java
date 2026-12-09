@@ -223,7 +223,13 @@ public enum DevelopmentAttribute {
             "Ёмкость ячейки газа",
             "Вместимость каждой ячейки газохранилища",
             DevelopmentBranch.GASES,
-            "gasVaultCellBuckets");
+            "gasVaultCellBuckets"),
+    CRAFTER_ENERGY_TRANSFER(
+            "crafter_energy_transfer",
+            "Питание механизмов",
+            "Передача энергии поставщиками шаблонов подключённым механизмам",
+            DevelopmentBranch.CRAFTING,
+            "crafterEnergyTransfer");
 
     public static final int COUNT = values().length;
     private final String key, label, description, effectTable;

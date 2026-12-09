@@ -73,6 +73,7 @@ public final class ServerSmokeMod {
 
     public ServerSmokeMod(IEventBus modEventBus) {
         modEventBus.addListener(CreativeEnergySourceChecks::registerCapabilities);
+        modEventBus.addListener(CrafterEnergyTransferChecks::registerCapabilities);
         ProcessingSequenceChecks.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(this::started);
     }
@@ -448,6 +449,7 @@ public final class ServerSmokeMod {
         checks += EssenceStorageChecks.run(level);
         checks += MonitorAndTerminalResourceChecks.run(level);
         checks += NetworkAnchorChecks.run(level);
+        checks += CrafterEnergyTransferChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

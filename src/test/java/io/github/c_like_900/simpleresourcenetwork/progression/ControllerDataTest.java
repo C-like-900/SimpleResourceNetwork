@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterEnergyMode;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
 
 import net.minecraft.nbt.NbtOps;
@@ -26,6 +27,7 @@ public final class ControllerDataTest {
         independentAttributes();
         independentEffects();
         energyAccounting();
+        crafterEnergyModes();
         System.out.println("ControllerData: " + assertions + " assertions passed");
     }
 
@@ -82,7 +84,8 @@ public final class ControllerDataTest {
                                 ESSENCE_COLLECT_RADIUS,
                                 GAS_DRAWER_CAPACITY,
                                 GAS_VAULT_SLOTS,
-                                GAS_VAULT_CELL_CAPACITY ->
+                                GAS_VAULT_CELL_CAPACITY,
+                                CRAFTER_ENERGY_TRANSFER ->
                                 0;
                         case PATTERN_CAPACITY -> 2;
                         case INTERFACE_BATCH -> 4;
@@ -115,9 +118,9 @@ public final class ControllerDataTest {
                 "actual block NBT codec retains all fields");
         JsonObject encoded = encode(source);
         check(
-                encoded.get("schema").getAsInt() == 7 && !encoded.has("levels"),
-                "new saves exclusively use keyed schema 7");
-        check(encoded.getAsJsonObject("attributes").size() == 37, "all thirty-seven attributes are persisted");
+                encoded.get("schema").getAsInt() == 8 && !encoded.has("levels"),
+                "new saves exclusively use keyed schema 8");
+        check(encoded.getAsJsonObject("attributes").size() == 38, "all thirty-eight attributes are persisted");
         // Key order is deliberately reversed: decoding must never depend on map iteration order.
         JsonObject reversed = new JsonObject();
         List<DevelopmentAttribute> attributes = new ArrayList<>(List.of(DevelopmentAttribute.values()));
@@ -193,6 +196,16 @@ public final class ControllerDataTest {
         check(
                 decode(schemaSix).equals(positional),
                 "schema six preserves old 34 attributes and grants no new gas upgrades");
+        JsonObject schemaSeven = encode(positional);
+        schemaSeven.addProperty("schema", 7);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            if (attribute.ordinal() >= 37) {
+                schemaSeven.getAsJsonObject("attributes").remove(attribute.key());
+            }
+        }
+        check(
+                decode(schemaSeven).equals(positional),
+                "schema seven preserves old 37 attributes and grants no crafter energy transfer upgrade");
         schemaTwo.getAsJsonObject("attributes").remove("wireless_efficiency");
         schemaTwo.getAsJsonObject("attributes").addProperty("unknown_storage", 5);
         rejects(schemaTwo, "schema two unknown keys cannot replace a known legacy key");
@@ -226,7 +239,7 @@ public final class ControllerDataTest {
         invalidSchema.getAsJsonObject("attributes").addProperty("unknown", 1);
         rejects(invalidSchema, "unknown key rejected");
         invalidSchema = encode(ControllerData.EMPTY);
-        invalidSchema.addProperty("schema", 8);
+        invalidSchema.addProperty("schema", 9);
         rejects(invalidSchema, "future schema rejected instead of losing levels");
         invalidSchema = encode(ControllerData.EMPTY);
         invalidSchema.addProperty("energy", -1);
@@ -275,10 +288,10 @@ public final class ControllerDataTest {
 
     private static void independentAttributes() {
         check(
-                DevelopmentBranch.COUNT == 12 && DevelopmentAttribute.values().length == 37,
-                "twelve families contain thirty-seven independent attributes");
+                DevelopmentBranch.COUNT == 12 && DevelopmentAttribute.values().length == 38,
+                "twelve families contain thirty-eight independent attributes");
         check(
-                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 37,
+                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 38,
                 "stable attribute keys are unique");
         for (DevelopmentAttribute changed : DevelopmentAttribute.values()) {
             List<Integer> levels = new ArrayList<>(ControllerData.EMPTY.levels());
@@ -342,7 +355,12 @@ public final class ControllerDataTest {
         int[] fluidVaultCellBuckets = {16, 64, 256, 1_024, 4_096, 16_384};
         int[] gasDrawerBuckets = {64, 256, 1_024, 4_096, 16_384, 65_536};
         int[] gasVaultCellBuckets = {32, 128, 512, 2_048, 8_192, 32_768};
+        int[] crafterEnergyRates = {0, 1_000, 4_000, 16_000, 64_000, 256_000};
         for (int level = 0; level <= 5; level++) {
+            check(
+                    DevelopmentConfig.effect(DevelopmentAttribute.CRAFTER_ENERGY_TRANSFER, level)
+                            == crafterEnergyRates[level],
+                    "crafter energy transfer rate at level " + level);
             check(
                     DevelopmentConfig.effect(DevelopmentAttribute.STORAGE_SLOTS, level) == slotEffects[level],
                     "bulk storage slots at level " + level);
@@ -384,6 +402,19 @@ public final class ControllerDataTest {
                 DevelopmentConfig.effect(DevelopmentAttribute.CRAFTING_SPEED, 5) == 1
                         && DevelopmentConfig.effect(DevelopmentAttribute.CRAFTING_BATCH, 5) == 1728,
                 "existing maximum crafting effects are preserved");
+    }
+
+    private static void crafterEnergyModes() {
+        check(CrafterEnergyMode.OFF.next() == CrafterEnergyMode.ALWAYS, "OFF cycles to ALWAYS");
+        check(CrafterEnergyMode.ALWAYS.next() == CrafterEnergyMode.WHILE_WORKING, "ALWAYS cycles to WHILE_WORKING");
+        check(CrafterEnergyMode.WHILE_WORKING.next() == CrafterEnergyMode.OFF, "WHILE_WORKING cycles back to OFF");
+        check(CrafterEnergyMode.byId(-1) == CrafterEnergyMode.OFF, "invalid mode id defaults to OFF");
+        check(CrafterEnergyMode.byId(99) == CrafterEnergyMode.OFF, "out-of-range mode id defaults to OFF");
+        check(CrafterEnergyMode.byKey("unknown") == CrafterEnergyMode.OFF, "unknown key defaults to OFF");
+        for (CrafterEnergyMode mode : CrafterEnergyMode.values()) {
+            check(CrafterEnergyMode.byId(mode.id()) == mode, "mode round-trips by id: " + mode);
+            check(CrafterEnergyMode.byKey(mode.key()) == mode, "mode round-trips by key: " + mode);
+        }
     }
 
     private static TerminalFilter sampleFilter() {

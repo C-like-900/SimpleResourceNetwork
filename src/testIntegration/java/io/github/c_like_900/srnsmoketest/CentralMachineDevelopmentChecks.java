@@ -153,11 +153,21 @@ final class CentralMachineDevelopmentChecks {
                         + " zero");
         var encoded = ControllerData.CODEC.encodeStart(JsonOps.INSTANCE, migrated).getOrThrow().getAsJsonObject();
         check(
-                encoded.get("schema").getAsInt() == 7
+                encoded.get("schema").getAsInt() == 8
                         && encoded.getAsJsonObject("attributes").size() == DevelopmentAttribute.COUNT
                         && !encoded.has("levels")
                         && ControllerData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow().equals(migrated),
-                "migrated controller re-encodes as the complete keyed schema7 and round-trips without loss");
+                "migrated controller re-encodes as the complete keyed schema8 and round-trips without loss");
+        var schema7 = encoded.deepCopy();
+        schema7.addProperty("schema", 7);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            if (attribute.ordinal() >= 37) {
+                schema7.getAsJsonObject("attributes").remove(attribute.key());
+            }
+        }
+        check(
+                ControllerData.CODEC.parse(JsonOps.INSTANCE, schema7).getOrThrow().equals(migrated),
+                "schema7 preserves thirty-seven attributes and initializes crafter energy transfer to zero");
         var schema6 = encoded.deepCopy();
         schema6.addProperty("schema", 6);
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {

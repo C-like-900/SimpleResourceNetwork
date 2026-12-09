@@ -2139,6 +2139,27 @@ public class ResourceNetwork {
         return amount - remaining;
     }
 
+    /** Returns true if this network actively exposes the given block's energy via a StorageBus. */
+    public boolean isStorageBusEnergyTarget(Level targetLevel, BlockPos targetPos) {
+        if (!active || targetLevel == null || targetPos == null) {
+            return false;
+        }
+        for (StorageBusBlockEntity bus : sortedStorageBuses(false)) {
+            BlockPos busTarget = bus.getFacingTargetPos();
+            if (busTarget != null && bus.getLevel() == targetLevel && busTarget.equals(targetPos)) {
+                net.minecraft.world.level.block.entity.BlockEntity targetEntity = targetLevel.getBlockEntity(targetPos);
+                if (targetEntity instanceof INetworkPoolNode poolNode
+                        && poolNode.getPoolType() == NetworkPoolType.ENERGY) {
+                    return true;
+                }
+                if (bus.getEnergyHandler() != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private List<StorageBusBlockEntity> sortedStorageBuses(boolean highestPriorityFirst) {
         List<StorageBusBlockEntity> buses = new ArrayList<>();
         for (IStorageNode node : storageNodes) {

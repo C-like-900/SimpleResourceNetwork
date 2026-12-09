@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.menu;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterEnergyMode;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 
@@ -43,6 +44,8 @@ public class CrafterMenu extends AbstractContainerMenu {
     private static final int DATA_TOTAL = 3;
     private static final int DATA_STATUS = 4;
     private static final int DATA_PATTERN_CAPACITY = 5;
+    private static final int DATA_ENERGY_MODE = 6;
+    private static final int DATA_ENERGY_UPGRADE_LEVEL = 7;
     private static final int STATUS_CRAFTING = 1;
     private static final int STATUS_WAITING_FOR_RESOURCES = 2;
     private static final int STATUS_WAITING_FOR_MACHINE = 3;
@@ -50,7 +53,8 @@ public class CrafterMenu extends AbstractContainerMenu {
     private static final int STATUS_PROCESSING_FAILED = 5;
 
     public static final int LOCAL_PATTERN_SLOTS = 27;
-    public static final int DATA_COUNT = 6;
+    public static final int DATA_COUNT = 8;
+    public static final int CYCLE_ENERGY_MODE_BUTTON = 1;
     private final CrafterBlockEntity blockEntity;
     private final ContainerData data;
     private final Container activeCraftContainer = new SimpleContainer(1);
@@ -240,6 +244,29 @@ public class CrafterMenu extends AbstractContainerMenu {
 
     public ItemStack getActiveCraftItem() {
         return activeCraftContainer.getItem(0);
+    }
+
+    public CrafterEnergyMode getEnergyMode() {
+        return CrafterEnergyMode.byId(data.get(DATA_ENERGY_MODE));
+    }
+
+    public int getEnergyTransferUpgradeLevel() {
+        return Math.max(0, data.get(DATA_ENERGY_UPGRADE_LEVEL));
+    }
+
+    public boolean isEnergyTransferUnlocked() {
+        return getEnergyTransferUpgradeLevel() > 0;
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int buttonId) {
+        if (buttonId == CYCLE_ENERGY_MODE_BUTTON && stillValid(player) && blockEntity != null) {
+            if (blockEntity.cycleEnergyMode()) {
+                broadcastChanges();
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

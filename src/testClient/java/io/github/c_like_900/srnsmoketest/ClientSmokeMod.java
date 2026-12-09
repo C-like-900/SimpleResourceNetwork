@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.block.StorageDrawerBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.AutocraftTerminalBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterEnergyMode;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.GridBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternTerminalBlockEntity;
@@ -675,6 +676,10 @@ public final class ClientSmokeMod {
         }
         var data = new SimpleContainerData(CrafterMenu.DATA_COUNT);
         data.set(5, external ? 27 : 9);
+        if (external) {
+            data.set(6, CrafterEnergyMode.WHILE_WORKING.id());
+            data.set(7, 2);
+        }
         var menu =
                 new CrafterMenu(
                         CRAFTER_MENU_ID, minecraft.player.getInventory(), blockEntity, data, referencedPatterns);
@@ -687,6 +692,15 @@ public final class ClientSmokeMod {
             check(
                     menu.getActivePatternSlots() == 9 && !menu.slots.get(9).mayPlace(createSamplePattern()),
                     "client receives nine active slots and rejects locked insertion");
+            check(
+                    !menu.isEnergyTransferUnlocked() && menu.getEnergyMode() == CrafterEnergyMode.OFF,
+                    "client receives locked energy supply state when upgrade level is 0");
+        } else {
+            check(
+                    menu.isEnergyTransferUnlocked()
+                            && menu.getEnergyTransferUpgradeLevel() == 2
+                            && menu.getEnergyMode() == CrafterEnergyMode.WHILE_WORKING,
+                    "client receives unlocked energy supply mode and upgrade level");
         }
     }
 

@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.client.gui.EnergyModeButton;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.PatternPresentation;
 import io.github.c_like_900.simpleresourcenetwork.menu.CrafterMenu;
 
@@ -36,10 +37,40 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
     private static final int LOCAL_TAB = 0;
     private static final int REFERENCED_TAB = 1;
 
+    private EnergyModeButton energyModeButton;
+
     public CrafterScreen(CrafterMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, 176, 234);
         this.inventoryLabelX = 7;
         this.inventoryLabelY = 139;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        this.energyModeButton =
+                addRenderableWidget(
+                        new EnergyModeButton(
+                                this.leftPos + 65,
+                                this.topPos + 137,
+                                104,
+                                12,
+                                menu.getEnergyMode(),
+                                menu.getEnergyTransferUpgradeLevel(),
+                                button -> {
+                                    if (this.minecraft != null && this.minecraft.gameMode != null) {
+                                        this.minecraft.gameMode.handleInventoryButtonClick(
+                                                this.menu.containerId, CrafterMenu.CYCLE_ENERGY_MODE_BUTTON);
+                                    }
+                                }));
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (this.energyModeButton != null) {
+            this.energyModeButton.updateState(menu.getEnergyMode(), menu.getEnergyTransferUpgradeLevel());
+        }
     }
 
     @Override
@@ -230,6 +261,14 @@ public class CrafterScreen extends AbstractContainerScreen<CrafterMenu> {
 
     @Override
     protected void extractTooltip(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
+        if (this.energyModeButton != null && this.energyModeButton.isMouseOverArea(mouseX, mouseY)) {
+            patternTooltip(
+                    extractor,
+                    EnergyModeButton.tooltip(menu.getEnergyMode(), menu.getEnergyTransferUpgradeLevel()),
+                    mouseX,
+                    mouseY);
+            return;
+        }
         if (mouseY >= topPos + 37 && mouseY < topPos + 49 && mouseX >= leftPos + 7 && mouseX < leftPos + 169) {
             patternTooltip(
                     extractor,

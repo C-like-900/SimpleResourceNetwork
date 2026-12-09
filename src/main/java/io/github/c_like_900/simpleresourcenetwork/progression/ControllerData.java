@@ -20,7 +20,9 @@ public record ControllerData(List<Integer> levels, List<TerminalFilter> filters,
     private static final int V270_ATTRIBUTE_SCHEMA = 4;
     private static final int GATEWAY_ATTRIBUTE_SCHEMA = 5;
     private static final int SPECIALIZED_ATTRIBUTE_SCHEMA = 6;
-    private static final int KEYED_ATTRIBUTE_SCHEMA = 7;
+    private static final int GAS_ATTRIBUTE_SCHEMA = 7;
+    private static final int KEYED_ATTRIBUTE_SCHEMA = 8;
+    private static final int GAS_ATTRIBUTE_COUNT = 37;
     private static final int SPECIALIZED_ATTRIBUTE_COUNT = 34;
     private static final int GATEWAY_ATTRIBUTE_COUNT = 25;
     private static final int V270_ATTRIBUTE_COUNT = 24;
@@ -87,7 +89,8 @@ public record ControllerData(List<Integer> levels, List<TerminalFilter> filters,
                 || levels.size() == STORAGE_ATTRIBUTE_COUNT
                 || levels.size() == V270_ATTRIBUTE_COUNT
                 || levels.size() == GATEWAY_ATTRIBUTE_COUNT
-                || levels.size() == SPECIALIZED_ATTRIBUTE_COUNT) {
+                || levels.size() == SPECIALIZED_ATTRIBUTE_COUNT
+                || levels.size() == GAS_ATTRIBUTE_COUNT) {
             levels = appendStorageDefaults(levels);
         }
         if (levels.size() != DevelopmentAttribute.COUNT
@@ -110,7 +113,8 @@ public record ControllerData(List<Integer> levels, List<TerminalFilter> filters,
                             || saved.schema() == STORAGE_ATTRIBUTE_SCHEMA
                             || saved.schema() == V270_ATTRIBUTE_SCHEMA
                             || saved.schema() == GATEWAY_ATTRIBUTE_SCHEMA
-                            || saved.schema() == SPECIALIZED_ATTRIBUTE_SCHEMA;
+                            || saved.schema() == SPECIALIZED_ATTRIBUTE_SCHEMA
+                            || saved.schema() == GAS_ATTRIBUTE_SCHEMA;
             if ((!legacy && saved.schema() != KEYED_ATTRIBUTE_SCHEMA) || saved.levels().isPresent()) {
                 return DataResult.error(() -> "Ambiguous controller development schema");
             }
@@ -126,7 +130,9 @@ public record ControllerData(List<Integer> levels, List<TerminalFilter> filters,
                                                     ? GATEWAY_ATTRIBUTE_COUNT
                                                     : saved.schema() == SPECIALIZED_ATTRIBUTE_SCHEMA
                                                             ? SPECIALIZED_ATTRIBUTE_COUNT
-                                                            : DevelopmentAttribute.COUNT;
+                                                            : saved.schema() == GAS_ATTRIBUTE_SCHEMA
+                                                                    ? GAS_ATTRIBUTE_COUNT
+                                                                    : DevelopmentAttribute.COUNT;
             if (keyed.size() != expectedSize
                     || Arrays.stream(DevelopmentAttribute.values())
                             .limit(expectedSize)
@@ -154,7 +160,8 @@ public record ControllerData(List<Integer> levels, List<TerminalFilter> filters,
                 || legacyLevels.size() == STORAGE_ATTRIBUTE_COUNT
                 || legacyLevels.size() == V270_ATTRIBUTE_COUNT
                 || legacyLevels.size() == GATEWAY_ATTRIBUTE_COUNT
-                || legacyLevels.size() == SPECIALIZED_ATTRIBUTE_COUNT) {
+                || legacyLevels.size() == SPECIALIZED_ATTRIBUTE_COUNT
+                || legacyLevels.size() == GAS_ATTRIBUTE_COUNT) {
             legacyLevels = appendStorageDefaults(legacyLevels);
         } else if (legacyLevels.size() != DevelopmentAttribute.COUNT) {
             return DataResult.error(

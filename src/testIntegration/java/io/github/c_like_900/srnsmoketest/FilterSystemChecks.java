@@ -28,6 +28,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -182,6 +183,8 @@ final class FilterSystemChecks {
     private void menuAndGridOpenFlow() {
         BlockPos ctrlPos = new BlockPos(2_420, 120, 2_420);
         BlockPos gridPos = ctrlPos.east();
+        level.setBlock(ctrlPos, Blocks.AIR.defaultBlockState(), 2);
+        level.setBlock(gridPos, Blocks.AIR.defaultBlockState(), 2);
         level.setBlock(ctrlPos, ModBlocks.CONTROLLER.get().defaultBlockState(), 3);
         level.setBlock(gridPos, ModBlocks.GRID.get().defaultBlockState(), 3);
         ControllerBlockEntity controller = (ControllerBlockEntity) level.getBlockEntity(ctrlPos);

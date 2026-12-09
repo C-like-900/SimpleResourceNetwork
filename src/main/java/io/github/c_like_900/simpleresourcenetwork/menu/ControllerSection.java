@@ -20,7 +20,8 @@ public enum ControllerSection {
             "Автокрафт",
             DevelopmentAttribute.CRAFTING_SPEED,
             DevelopmentAttribute.CRAFTING_BATCH,
-            DevelopmentAttribute.PATTERN_CAPACITY),
+            DevelopmentAttribute.PATTERN_CAPACITY,
+            DevelopmentAttribute.CRAFTER_ENERGY_TRANSFER),
     INTERFACES(
             "Интерфейсы",
             DevelopmentAttribute.INTERFACE_SPEED,

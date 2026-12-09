@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.entangled.client;
 
+import io.github.c_like_900.simpleresourcenetwork.client.gui.EnergyModeButton;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.PatternPresentation;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledPatternStorageMenu;
 import io.github.c_like_900.simpleresourcenetwork.entangled.ProviderAddress;
@@ -19,8 +20,39 @@ import java.util.Optional;
 public final class EntangledPatternStorageScreen extends AbstractContainerScreen<EntangledPatternStorageMenu> {
     private static final int GREEN = 0xFF8CDB56;
 
+    private EnergyModeButton energyModeButton;
+
     public EntangledPatternStorageScreen(EntangledPatternStorageMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, 358, 270);
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        this.energyModeButton =
+                addRenderableWidget(
+                        new EnergyModeButton(
+                                this.leftPos + 226,
+                                this.topPos + 248,
+                                106,
+                                15,
+                                menu.getEnergyMode(),
+                                menu.getEnergyTransferUpgradeLevel(),
+                                button -> {
+                                    if (this.minecraft != null && this.minecraft.gameMode != null) {
+                                        this.minecraft.gameMode.handleInventoryButtonClick(
+                                                this.menu.containerId,
+                                                EntangledPatternStorageMenu.CYCLE_ENERGY_MODE_BUTTON);
+                                    }
+                                }));
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (this.energyModeButton != null) {
+            this.energyModeButton.updateState(menu.getEnergyMode(), menu.getEnergyTransferUpgradeLevel());
+        }
     }
 
     @Override
@@ -164,6 +196,14 @@ public final class EntangledPatternStorageScreen extends AbstractContainerScreen
 
     @Override
     protected void extractTooltip(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        if (this.energyModeButton != null && this.energyModeButton.isMouseOverArea(mouseX, mouseY)) {
+            var wrapped =
+                    EnergyModeButton.tooltip(menu.getEnergyMode(), menu.getEnergyTransferUpgradeLevel()).stream()
+                            .flatMap(line -> font.split(line, Math.max(80, Math.min(280, width - 24))).stream())
+                            .toList();
+            g.setTooltipForNextFrame(font, wrapped, mouseX, mouseY);
+            return;
+        }
         if (inside(mouseX - leftPos, mouseY - topPos, 8, 5, 110, 15)) {
             g.setTooltipForNextFrame(font, List.of(title), Optional.empty(), mouseX, mouseY);
             return;

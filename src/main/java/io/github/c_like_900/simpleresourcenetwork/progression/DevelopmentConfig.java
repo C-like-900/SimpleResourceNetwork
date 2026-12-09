@@ -136,6 +136,7 @@ public final class DevelopmentConfig {
         table(builder, "gasDrawerBuckets", new int[] {64, 256, 1_024, 4_096, 16_384, 65_536}, 1, 1_000_000);
         table(builder, "gasVaultSlots", new int[] {27, 36, 45, 54, 54, 54}, 27, 54);
         table(builder, "gasVaultCellBuckets", new int[] {32, 128, 512, 2_048, 8_192, 32_768}, 1, 1_000_000);
+        table(builder, "crafterEnergyTransfer", new int[] {0, 1_000, 4_000, 16_000, 64_000, 256_000}, 0, 10_000_000);
         builder.pop();
         SPEC = builder.build();
     }
@@ -385,6 +386,7 @@ public final class DevelopmentConfig {
             case GAS_DRAWER_CAPACITY -> String.format("%,d B на газобаллон", value);
             case GAS_VAULT_SLOTS -> value + " ячеек";
             case GAS_VAULT_CELL_CAPACITY -> String.format("%,d B на ячейку", value);
+            case CRAFTER_ENERGY_TRANSFER -> value <= 0 ? "Закрыто" : String.format("До %,d FE/т", value);
         };
     }
 }
