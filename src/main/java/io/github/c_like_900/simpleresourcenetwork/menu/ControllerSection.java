@@ -48,7 +48,12 @@ public enum ControllerSection {
             DevelopmentAttribute.XP_STORAGE_CAPACITY,
             DevelopmentAttribute.SOURCE_STORAGE_CAPACITY,
             DevelopmentAttribute.SOUL_STORAGE_CAPACITY,
-            DevelopmentAttribute.ESSENCE_COLLECT_RADIUS);
+            DevelopmentAttribute.ESSENCE_COLLECT_RADIUS),
+    GASES(
+            "Газы",
+            DevelopmentAttribute.GAS_DRAWER_CAPACITY,
+            DevelopmentAttribute.GAS_VAULT_SLOTS,
+            DevelopmentAttribute.GAS_VAULT_CELL_CAPACITY);
 
     private final String label;
     private final List<DevelopmentAttribute> attributes;

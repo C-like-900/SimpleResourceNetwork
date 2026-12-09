@@ -79,7 +79,10 @@ public final class ControllerDataTest {
                                 XP_STORAGE_CAPACITY,
                                 SOURCE_STORAGE_CAPACITY,
                                 SOUL_STORAGE_CAPACITY,
-                                ESSENCE_COLLECT_RADIUS ->
+                                ESSENCE_COLLECT_RADIUS,
+                                GAS_DRAWER_CAPACITY,
+                                GAS_VAULT_SLOTS,
+                                GAS_VAULT_CELL_CAPACITY ->
                                 0;
                         case PATTERN_CAPACITY -> 2;
                         case INTERFACE_BATCH -> 4;
@@ -112,9 +115,9 @@ public final class ControllerDataTest {
                 "actual block NBT codec retains all fields");
         JsonObject encoded = encode(source);
         check(
-                encoded.get("schema").getAsInt() == 6 && !encoded.has("levels"),
-                "new saves exclusively use keyed schema 6");
-        check(encoded.getAsJsonObject("attributes").size() == 34, "all thirty-four attributes are persisted");
+                encoded.get("schema").getAsInt() == 7 && !encoded.has("levels"),
+                "new saves exclusively use keyed schema 7");
+        check(encoded.getAsJsonObject("attributes").size() == 37, "all thirty-seven attributes are persisted");
         // Key order is deliberately reversed: decoding must never depend on map iteration order.
         JsonObject reversed = new JsonObject();
         List<DevelopmentAttribute> attributes = new ArrayList<>(List.of(DevelopmentAttribute.values()));
@@ -180,6 +183,16 @@ public final class ControllerDataTest {
         check(
                 decode(schemaFive).equals(positional),
                 "schema five preserves old 25 attributes and grants no new fluid or essence upgrades");
+        JsonObject schemaSix = encode(positional);
+        schemaSix.addProperty("schema", 6);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            if (attribute.ordinal() >= 34) {
+                schemaSix.getAsJsonObject("attributes").remove(attribute.key());
+            }
+        }
+        check(
+                decode(schemaSix).equals(positional),
+                "schema six preserves old 34 attributes and grants no new gas upgrades");
         schemaTwo.getAsJsonObject("attributes").remove("wireless_efficiency");
         schemaTwo.getAsJsonObject("attributes").addProperty("unknown_storage", 5);
         rejects(schemaTwo, "schema two unknown keys cannot replace a known legacy key");
@@ -213,7 +226,7 @@ public final class ControllerDataTest {
         invalidSchema.getAsJsonObject("attributes").addProperty("unknown", 1);
         rejects(invalidSchema, "unknown key rejected");
         invalidSchema = encode(ControllerData.EMPTY);
-        invalidSchema.addProperty("schema", 7);
+        invalidSchema.addProperty("schema", 8);
         rejects(invalidSchema, "future schema rejected instead of losing levels");
         invalidSchema = encode(ControllerData.EMPTY);
         invalidSchema.addProperty("energy", -1);
@@ -262,10 +275,10 @@ public final class ControllerDataTest {
 
     private static void independentAttributes() {
         check(
-                DevelopmentBranch.COUNT == 11 && DevelopmentAttribute.values().length == 34,
-                "eleven families contain thirty-four independent attributes");
+                DevelopmentBranch.COUNT == 12 && DevelopmentAttribute.values().length == 37,
+                "twelve families contain thirty-seven independent attributes");
         check(
-                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 34,
+                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 37,
                 "stable attribute keys are unique");
         for (DevelopmentAttribute changed : DevelopmentAttribute.values()) {
             List<Integer> levels = new ArrayList<>(ControllerData.EMPTY.levels());
@@ -315,8 +328,9 @@ public final class ControllerDataTest {
         check(
                 DevelopmentAttribute.STORAGE_SLOTS.defaultMaximum() == 3
                         && DevelopmentAttribute.FLUID_VAULT_SLOTS.defaultMaximum() == 3
+                        && DevelopmentAttribute.GAS_VAULT_SLOTS.defaultMaximum() == 3
                         && DevelopmentAttribute.ESSENCE_COLLECT_RADIUS.defaultMaximum() == 2,
-                "storage slots, fluid vault slots, and xp magnet have expected purchase steps");
+                "storage slots, fluid/gas vault slots, and xp magnet have expected purchase steps");
         check(
                 DevelopmentConfig.effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, 0) == 3
                         && DevelopmentConfig.effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, 1) == 5
@@ -326,6 +340,8 @@ public final class ControllerDataTest {
         int[] cellEffects = {64, 256, 512, 1024, 2048, 4096};
         int[] fluidDrawerBuckets = {32, 128, 512, 2_048, 8_192, 32_768};
         int[] fluidVaultCellBuckets = {16, 64, 256, 1_024, 4_096, 16_384};
+        int[] gasDrawerBuckets = {64, 256, 1_024, 4_096, 16_384, 65_536};
+        int[] gasVaultCellBuckets = {32, 128, 512, 2_048, 8_192, 32_768};
         for (int level = 0; level <= 5; level++) {
             check(
                     DevelopmentConfig.effect(DevelopmentAttribute.STORAGE_SLOTS, level) == slotEffects[level],
@@ -344,6 +360,17 @@ public final class ControllerDataTest {
                     DevelopmentConfig.effect(DevelopmentAttribute.FLUID_VAULT_CELL_CAPACITY, level)
                             == fluidVaultCellBuckets[level],
                     "fluid vault cell bucket capacity at level " + level);
+            check(
+                    DevelopmentConfig.effect(DevelopmentAttribute.GAS_VAULT_SLOTS, level) == slotEffects[level],
+                    "gas vault slots at level " + level);
+            check(
+                    DevelopmentConfig.effect(DevelopmentAttribute.GAS_DRAWER_CAPACITY, level)
+                            == gasDrawerBuckets[level],
+                    "gas drawer bucket capacity at level " + level);
+            check(
+                    DevelopmentConfig.effect(DevelopmentAttribute.GAS_VAULT_CELL_CAPACITY, level)
+                            == gasVaultCellBuckets[level],
+                    "gas vault cell bucket capacity at level " + level);
         }
         check(
                 DevelopmentConfig.effect(DevelopmentAttribute.PATTERN_CAPACITY, 0) == 9

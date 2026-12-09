@@ -209,7 +209,7 @@ final class MonitorAndTerminalResourceChecks {
                 "GridMenu SOULS pool matches SoulPhylactery");
 
         // Wire round-trips for both new payloads.
-        SyncNetworkResourcesPayload syncPayload = new SyncNetworkResourcesPayload(95, fluids, pools);
+        SyncNetworkResourcesPayload syncPayload = new SyncNetworkResourcesPayload(95, fluids, List.of(), pools);
         RegistryFriendlyByteBuf syncBuf = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
         try {
             SyncNetworkResourcesPayload.STREAM_CODEC.encode(syncBuf, syncPayload);

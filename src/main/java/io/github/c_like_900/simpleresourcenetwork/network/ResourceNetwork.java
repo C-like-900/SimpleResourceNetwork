@@ -14,6 +14,9 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEnt
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.compat.ArsNouveauBridge;
 import io.github.c_like_900.simpleresourcenetwork.compat.IndustrialForegoingSoulsBridge;
+import io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge;
+import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
+import io.github.c_like_900.simpleresourcenetwork.gas.IChemicalStorageHandler;
 import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
@@ -53,10 +56,15 @@ public class ResourceNetwork {
 
     public record FluidEntry(FluidResource resource, long amount) {}
 
+    public record ChemicalEntry(ChemicalResource resource, long amount) {}
+
     public record PoolSummary(NetworkPoolType type, long stored, long capacity, long netRatePerTick, int nodeCount) {}
 
     private record ResolvedFluidEndpoint(
             NetworkGraph.NodeLocation location, int priority, ResourceHandler<FluidResource> handler) {}
+
+    private record ResolvedChemicalEndpoint(
+            NetworkGraph.NodeLocation location, int priority, IChemicalStorageHandler handler) {}
 
     private final Level level;
     private final BlockPos controllerPos;
@@ -64,6 +72,7 @@ public class ResourceNetwork {
     private final Set<INetworkNode> allNodes = new HashSet<>();
     private final List<IStorageNode> storageNodes = new ArrayList<>();
     private final List<IFluidStorageNode> fluidStorageNodes = new ArrayList<>();
+    private final List<IChemicalStorageNode> chemicalStorageNodes = new ArrayList<>();
     private final List<INetworkPoolNode> poolNodes = new ArrayList<>();
     private final List<ImportBusBlockEntity> importBuses = new ArrayList<>();
     private final List<ExportBusBlockEntity> exportBuses = new ArrayList<>();
@@ -161,6 +170,7 @@ public class ResourceNetwork {
         for (INetworkNode node : allNodes) {
             if (node instanceof INetworkStorageEndpoint
                     || node instanceof IFluidStorageNode
+                    || node instanceof IChemicalStorageNode
                     || node instanceof INetworkPoolNode) {
                 drawers++;
             }
@@ -336,6 +346,7 @@ public class ResourceNetwork {
         connectedNodes.add(controllerPos);
         storageNodes.clear();
         fluidStorageNodes.clear();
+        chemicalStorageNodes.clear();
         poolNodes.clear();
         importBuses.clear();
         exportBuses.clear();
@@ -360,6 +371,11 @@ public class ResourceNetwork {
         if (node instanceof IFluidStorageNode fluidNode) {
             if (!fluidStorageNodes.contains(fluidNode)) {
                 fluidStorageNodes.add(fluidNode);
+            }
+        }
+        if (node instanceof IChemicalStorageNode chemicalNode) {
+            if (!chemicalStorageNodes.contains(chemicalNode)) {
+                chemicalStorageNodes.add(chemicalNode);
             }
         }
         if (node instanceof INetworkPoolNode poolNode) {
@@ -418,6 +434,9 @@ public class ResourceNetwork {
         }
         if (node instanceof IFluidStorageNode fluidNode) {
             fluidStorageNodes.remove(fluidNode);
+        }
+        if (node instanceof IChemicalStorageNode chemicalNode) {
+            chemicalStorageNodes.remove(chemicalNode);
         }
         if (node instanceof INetworkPoolNode poolNode) {
             poolNodes.remove(poolNode);
@@ -1738,6 +1757,109 @@ public class ResourceNetwork {
         return false;
     }
 
+    public List<ChemicalEntry> getAllStoredChemicals() {
+        if (!active) {
+            return List.of();
+        }
+        Map<ChemicalResource, Long> totals = new LinkedHashMap<>();
+        for (ResolvedChemicalEndpoint endpoint : resolveChemicalEndpoints(true)) {
+            IChemicalStorageHandler handler = endpoint.handler();
+            try {
+                for (int slot = 0, size = handler.size(); slot < size; slot++) {
+                    ChemicalResource resource = handler.getResource(slot);
+                    if (resource == null || resource.isEmpty()) {
+                        continue;
+                    }
+                    long amount = handler.getAmount(slot);
+                    if (amount > 0L) {
+                        totals.merge(resource, amount, ResourceNetwork::addSaturated);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Skip unavailable third-party chemical handlers.
+            }
+        }
+        List<ChemicalEntry> entries = new ArrayList<>(totals.size());
+        for (Map.Entry<ChemicalResource, Long> entry : totals.entrySet()) {
+            entries.add(new ChemicalEntry(entry.getKey(), entry.getValue()));
+        }
+        entries.sort(
+                Comparator.comparingLong(ChemicalEntry::amount)
+                        .reversed()
+                        .thenComparing(e -> e.resource().id().toString()));
+        return List.copyOf(entries);
+    }
+
+    public long getMonitorChemicalAmount(Identifier chemicalId) {
+        if (!active || chemicalId == null) {
+            return 0L;
+        }
+        long total = 0L;
+        for (ChemicalEntry entry : getAllStoredChemicals()) {
+            if (chemicalId.equals(entry.resource().id())) {
+                total = addSaturated(total, entry.amount());
+            }
+        }
+        return total;
+    }
+
+    public long insertChemical(ChemicalResource resource, long amount, boolean simulate) {
+        if (!active || resource == null || resource.isEmpty() || amount <= 0L) {
+            return 0L;
+        }
+        long remaining = amount;
+        for (ResolvedChemicalEndpoint endpoint : resolveChemicalEndpoints(true)) {
+            try {
+                long inserted =
+                        MekanismChemicalBridge.insertAcrossSlots(endpoint.handler(), resource, remaining, simulate);
+                if (inserted > 0L) {
+                    remaining -= Math.min(remaining, inserted);
+                }
+            } catch (RuntimeException ignored) {
+                // Skip broken external chemical handlers.
+            }
+            if (remaining == 0L) {
+                break;
+            }
+        }
+        return amount - remaining;
+    }
+
+    public long extractChemical(ChemicalResource resource, long amount, boolean simulate) {
+        if (!active || resource == null || resource.isEmpty() || amount <= 0L) {
+            return 0L;
+        }
+        long remaining = amount;
+        for (ResolvedChemicalEndpoint endpoint : resolveChemicalEndpoints(false)) {
+            try {
+                long extracted =
+                        MekanismChemicalBridge.extractAcrossSlots(endpoint.handler(), resource, remaining, simulate);
+                if (extracted > 0L) {
+                    remaining -= Math.min(remaining, extracted);
+                }
+            } catch (RuntimeException ignored) {
+                // Skip broken external chemical handlers.
+            }
+            if (remaining == 0L) {
+                break;
+            }
+        }
+        return amount - remaining;
+    }
+
+    public boolean isChemicalStorageExposed(Level targetLevel, BlockPos targetPos) {
+        if (!active || targetLevel == null || targetPos == null) {
+            return false;
+        }
+        NetworkGraph.NodeLocation location = new NetworkGraph.NodeLocation(targetLevel.dimension(), targetPos);
+        for (ResolvedChemicalEndpoint endpoint : resolveChemicalEndpoints(true)) {
+            if (location.equals(endpoint.location())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public PoolSummary getPoolSummary(NetworkPoolType type) {
         if (!active || type == null) {
             return new PoolSummary(type == null ? NetworkPoolType.ENERGY : type, 0L, 0L, 0L, 0);
@@ -2090,6 +2212,63 @@ public class ResourceNetwork {
                 highestPriorityFirst
                         ? Comparator.comparingInt(ResolvedFluidEndpoint::priority).reversed()
                         : Comparator.comparingInt(ResolvedFluidEndpoint::priority));
+        return endpoints;
+    }
+
+    private List<ResolvedChemicalEndpoint> resolveChemicalEndpoints(boolean highestPriorityFirst) {
+        List<ResolvedChemicalEndpoint> endpoints = new ArrayList<>();
+        Set<NetworkGraph.NodeLocation> seenLocations = new HashSet<>();
+        Set<IChemicalStorageHandler> seenHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        List<IChemicalStorageNode> nativeNodes = new ArrayList<>(chemicalStorageNodes);
+        nativeNodes.sort(
+                highestPriorityFirst
+                        ? Comparator.comparingInt(IChemicalStorageNode::getChemicalPriority).reversed()
+                        : Comparator.comparingInt(IChemicalStorageNode::getChemicalPriority));
+        for (IChemicalStorageNode node : nativeNodes) {
+            if (node == null
+                    || node.getNetwork() != this
+                    || node.getLevel() == null
+                    || !node.getLevel().isLoaded(node.getBlockPos())) {
+                continue;
+            }
+            if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
+                continue;
+            }
+            IChemicalStorageHandler handler = node.getChemicalHandler();
+            if (handler == null) {
+                continue;
+            }
+            NetworkGraph.NodeLocation loc =
+                    new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
+            if (seenLocations.add(loc) && seenHandlers.add(handler)) {
+                endpoints.add(new ResolvedChemicalEndpoint(loc, node.getChemicalPriority(), handler));
+            }
+        }
+
+        for (IStorageNode node : storageNodes) {
+            if (!(node instanceof StorageBusBlockEntity bus)
+                    || bus.getNetwork() != this
+                    || bus.isRemoved()
+                    || bus.getLevel() == null
+                    || !bus.getLevel().isLoaded(bus.getBlockPos())) {
+                continue;
+            }
+            BlockPos targetPos = bus.getChemicalTargetPos();
+            IChemicalStorageHandler handler = bus.getChemicalHandler();
+            if (targetPos == null || handler == null) {
+                continue;
+            }
+            NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(bus.getLevel().dimension(), targetPos);
+            if (seenLocations.add(loc) && seenHandlers.add(handler)) {
+                endpoints.add(new ResolvedChemicalEndpoint(loc, bus.getPriority(), handler));
+            }
+        }
+
+        endpoints.sort(
+                highestPriorityFirst
+                        ? Comparator.comparingInt(ResolvedChemicalEndpoint::priority).reversed()
+                        : Comparator.comparingInt(ResolvedChemicalEndpoint::priority));
         return endpoints;
     }
 

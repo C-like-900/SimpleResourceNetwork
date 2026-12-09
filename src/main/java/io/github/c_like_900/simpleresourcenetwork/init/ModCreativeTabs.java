@@ -9,6 +9,7 @@ import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledFeature;
 import io.github.c_like_900.simpleresourcenetwork.essence.EssenceFeature;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskFeature;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasFeature;
 import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
@@ -63,6 +64,8 @@ public class ModCreativeTabs {
                                                 output.accept(BulkStorageFeature.ITEM.get());
                                                 output.accept(FluidFeature.DRAWER_ITEM.get());
                                                 output.accept(FluidFeature.VAULT_ITEM.get());
+                                                output.accept(GasFeature.DRAWER_ITEM.get());
+                                                output.accept(GasFeature.VAULT_ITEM.get());
                                                 output.accept(EnergyCellFeature.ITEM.get());
                                                 output.accept(XpObeliskFeature.ITEM.get());
                                                 output.accept(EssenceFeature.SOURCE_ITEM.get());

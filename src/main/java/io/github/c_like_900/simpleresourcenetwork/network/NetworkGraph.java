@@ -314,6 +314,7 @@ public class NetworkGraph {
         return bus instanceof StorageBusBlockEntity storageBus
                 && (endpoint instanceof INetworkStorageEndpoint
                         || endpoint instanceof IFluidStorageNode
+                        || endpoint instanceof IChemicalStorageNode
                         || endpoint instanceof INetworkPoolNode)
                 && storageBus.getBlockState().getValue(StorageBusBlock.FACING) == direction;
     }

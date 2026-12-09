@@ -47,7 +47,7 @@ public final class DevelopmentConfig {
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
             int maxBound =
                     switch (attribute) {
-                        case STORAGE_SLOTS, FLUID_VAULT_SLOTS, RELAY_CONNECTIONS -> 3;
+                        case STORAGE_SLOTS, FLUID_VAULT_SLOTS, GAS_VAULT_SLOTS, RELAY_CONNECTIONS -> 3;
                         case ESSENCE_COLLECT_RADIUS -> 2;
                         default -> MAX_ATTRIBUTE_LEVEL;
                     };
@@ -133,6 +133,9 @@ public final class DevelopmentConfig {
                 100,
                 MAX_STORAGE_CAPACITY);
         table(builder, "essenceCollectRadius", new int[] {3, 5, 7, 7, 7, 7}, 3, 15);
+        table(builder, "gasDrawerBuckets", new int[] {64, 256, 1_024, 4_096, 16_384, 65_536}, 1, 1_000_000);
+        table(builder, "gasVaultSlots", new int[] {27, 36, 45, 54, 54, 54}, 27, 54);
+        table(builder, "gasVaultCellBuckets", new int[] {32, 128, 512, 2_048, 8_192, 32_768}, 1, 1_000_000);
         builder.pop();
         SPEC = builder.build();
     }
@@ -298,6 +301,7 @@ public final class DevelopmentConfig {
                                     "quartz",
                                     "echo_shard",
                                     "ender_eye");
+                    case GASES -> List.of("copper_ingot", "iron_ingot", "redstone", "emerald", "quartz", "ender_eye");
                 };
         int entryCount =
                 switch (level) {
@@ -338,6 +342,7 @@ public final class DevelopmentConfig {
                     case CONDENSATION -> "minecraft:obsidian=" + (1 << level);
                     case FLUIDS -> "minecraft:glass=" + (1 << level);
                     case ESSENCES -> "minecraft:amethyst_block=" + (1 << level);
+                    case GASES -> "minecraft:tinted_glass=" + (1 << level);
                 };
         return List.of(material, secondary);
     }
@@ -377,6 +382,9 @@ public final class DevelopmentConfig {
             case SOURCE_STORAGE_CAPACITY -> String.format("%,d истока на сосуд", value);
             case SOUL_STORAGE_CAPACITY -> String.format("%,d душ на филактерию", value);
             case ESSENCE_COLLECT_RADIUS -> value + "×" + value;
+            case GAS_DRAWER_CAPACITY -> String.format("%,d B на газобаллон", value);
+            case GAS_VAULT_SLOTS -> value + " ячеек";
+            case GAS_VAULT_CELL_CAPACITY -> String.format("%,d B на ячейку", value);
         };
     }
 }

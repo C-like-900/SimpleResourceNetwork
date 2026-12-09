@@ -205,7 +205,25 @@ public enum DevelopmentAttribute {
             "Магнит опыта",
             "Зона притягивания сфер опыта обелиском (3×3 → 5×5 → 7×7)",
             DevelopmentBranch.ESSENCES,
-            "essenceCollectRadius");
+            "essenceCollectRadius"),
+    GAS_DRAWER_CAPACITY(
+            "gas_drawer_capacity",
+            "Ёмкость газобаллонов",
+            "Вместимость каждого газобаллона сети",
+            DevelopmentBranch.GASES,
+            "gasDrawerBuckets"),
+    GAS_VAULT_SLOTS(
+            "gas_vault_slots",
+            "Ячейки газохранилища",
+            "Число доступных ячеек газохранилища",
+            DevelopmentBranch.GASES,
+            "gasVaultSlots"),
+    GAS_VAULT_CELL_CAPACITY(
+            "gas_vault_cell_capacity",
+            "Ёмкость ячейки газа",
+            "Вместимость каждой ячейки газохранилища",
+            DevelopmentBranch.GASES,
+            "gasVaultCellBuckets");
 
     public static final int COUNT = values().length;
     private final String key, label, description, effectTable;
@@ -243,7 +261,7 @@ public enum DevelopmentAttribute {
         return switch (this) {
             case PATTERN_CAPACITY, ESSENCE_COLLECT_RADIUS -> 2;
             case RELAY_CONNECTIONS -> 3;
-            case STORAGE_SLOTS, FLUID_VAULT_SLOTS -> 3;
+            case STORAGE_SLOTS, FLUID_VAULT_SLOTS, GAS_VAULT_SLOTS -> 3;
             case INTERFACE_SPEED, INTERFACE_BATCH -> 4;
             default -> 5;
         };

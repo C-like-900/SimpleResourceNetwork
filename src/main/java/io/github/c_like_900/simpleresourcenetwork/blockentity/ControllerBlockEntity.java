@@ -434,6 +434,18 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return Math.clamp(effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, "essenceCollectRadius"), 3, 15);
     }
 
+    public long getGasDrawerCapacityMb() {
+        return (long) Math.max(1, effect(DevelopmentAttribute.GAS_DRAWER_CAPACITY, "gasDrawerBuckets")) * 1000L;
+    }
+
+    public int getGasVaultSlots() {
+        return Math.clamp(effect(DevelopmentAttribute.GAS_VAULT_SLOTS, "gasVaultSlots"), 1, 54);
+    }
+
+    public long getGasVaultCellCapacityMb() {
+        return (long) Math.max(1, effect(DevelopmentAttribute.GAS_VAULT_CELL_CAPACITY, "gasVaultCellBuckets")) * 1000L;
+    }
+
     public double getEnergyDiscount() {
         return effect(DevelopmentAttribute.ENERGY_EFFICIENCY, "energyDiscount") / PERCENT_SCALE;
     }

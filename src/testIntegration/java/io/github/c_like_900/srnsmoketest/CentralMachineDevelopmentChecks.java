@@ -153,11 +153,21 @@ final class CentralMachineDevelopmentChecks {
                         + " zero");
         var encoded = ControllerData.CODEC.encodeStart(JsonOps.INSTANCE, migrated).getOrThrow().getAsJsonObject();
         check(
-                encoded.get("schema").getAsInt() == 6
+                encoded.get("schema").getAsInt() == 7
                         && encoded.getAsJsonObject("attributes").size() == DevelopmentAttribute.COUNT
                         && !encoded.has("levels")
                         && ControllerData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow().equals(migrated),
-                "migrated controller re-encodes as the complete keyed schema6 and round-trips without loss");
+                "migrated controller re-encodes as the complete keyed schema7 and round-trips without loss");
+        var schema6 = encoded.deepCopy();
+        schema6.addProperty("schema", 6);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            if (attribute.ordinal() >= 34) {
+                schema6.getAsJsonObject("attributes").remove(attribute.key());
+            }
+        }
+        check(
+                ControllerData.CODEC.parse(JsonOps.INSTANCE, schema6).getOrThrow().equals(migrated),
+                "schema6 preserves thirty-four attributes and initializes new gas tracks to zero");
         var schema5 = encoded.deepCopy();
         schema5.addProperty("schema", 5);
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {

@@ -16,6 +16,7 @@ import io.github.c_like_900.simpleresourcenetwork.essence.EssenceFeature;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskFeature;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasFeature;
 import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorConfig;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
@@ -88,6 +89,7 @@ public class SimpleResourceNetwork {
         EntangledFeature.register(modEventBus);
         GatewayFeature.register(modEventBus);
         FluidFeature.register(modEventBus);
+        GasFeature.register(modEventBus);
         EnergyCellFeature.register(modEventBus);
         XpObeliskFeature.register(modEventBus);
         EssenceFeature.register(modEventBus);
@@ -104,6 +106,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(TerminalMenus::registerPayloads);
         modEventBus.addListener(PatternEditorFeature::registerPayloads);
         modEventBus.addListener(FluidFeature::registerPayloads);
+        modEventBus.addListener(GasFeature::registerPayloads);
         modEventBus.addListener(EnergyCellFeature::registerPayloads);
         modEventBus.addListener(XpObeliskFeature::registerPayloads);
         modEventBus.addListener(EssenceFeature::registerPayloads);
@@ -143,6 +146,7 @@ public class SimpleResourceNetwork {
         EntangledFeature.registerCapabilities(event);
         GatewayFeature.registerCapabilities(event);
         FluidFeature.registerCapabilities(event);
+        GasFeature.registerCapabilities(event);
         EnergyCellFeature.registerCapabilities(event);
     }
 

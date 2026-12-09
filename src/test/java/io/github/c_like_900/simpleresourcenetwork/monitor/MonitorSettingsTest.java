@@ -37,7 +37,8 @@ public final class MonitorSettingsTest {
                                 MonitorSettings.widget(MonitorSettings.TOTAL_ENERGY, MonitorSettings.BAR),
                                 MonitorSettings.widget(MonitorSettings.EXPERIENCE, MonitorSettings.ICON),
                                 MonitorSettings.widget(MonitorSettings.SOURCE, MonitorSettings.LABEL),
-                                MonitorSettings.widget(MonitorSettings.SOULS, MonitorSettings.ICON)));
+                                MonitorSettings.widget(MonitorSettings.SOULS, MonitorSettings.ICON),
+                                MonitorSettings.widget(MonitorSettings.GAS, MonitorSettings.BAR)));
         var specializedJson = MonitorSettings.CODEC.encodeStart(JsonOps.INSTANCE, specialized).getOrThrow();
         check(
                 specialized.equals(MonitorSettings.CODEC.parse(JsonOps.INSTANCE, specializedJson).getOrThrow()),

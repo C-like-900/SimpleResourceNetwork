@@ -12,7 +12,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /** Handles payload registration and packet execution for Simple Resource Network. */
 public class ModNetworking {
-    private static final String PROTOCOL_VERSION = "14";
+    private static final String PROTOCOL_VERSION = "15";
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
@@ -64,6 +64,11 @@ public class ModNetworking {
                 TerminalFluidClickPayload.TYPE,
                 TerminalFluidClickPayload.STREAM_CODEC,
                 ModNetworking::handleTerminalFluidClick);
+
+        registrar.playToServer(
+                TerminalChemicalClickPayload.TYPE,
+                TerminalChemicalClickPayload.STREAM_CODEC,
+                ModNetworking::handleTerminalChemicalClick);
 
         registrar.playToServer(
                 TerminalPoolClickPayload.TYPE,
@@ -151,7 +156,7 @@ public class ModNetworking {
                 () -> {
                     if (context.player().containerMenu instanceof GridMenu menu
                             && menu.containerId == payload.containerId()) {
-                        menu.setClientNetworkResources(payload.fluids(), payload.pools());
+                        menu.setClientNetworkResources(payload.fluids(), payload.chemicals(), payload.pools());
                     }
                 });
     }
@@ -164,6 +169,18 @@ public class ModNetworking {
                             && menu.containerId == payload.containerId()
                             && menu.stillValid(serverPlayer)) {
                         menu.handleFluidClick(serverPlayer, payload.fluid(), payload.button());
+                    }
+                });
+    }
+
+    public static void handleTerminalChemicalClick(TerminalChemicalClickPayload payload, IPayloadContext context) {
+        context.enqueueWork(
+                () -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.containerMenu instanceof GridMenu menu
+                            && menu.containerId == payload.containerId()
+                            && menu.stillValid(serverPlayer)) {
+                        menu.handleChemicalClick(serverPlayer, payload.chemical(), payload.button());
                     }
                 });
     }

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "simple_resource_network:block/gas_vault"
+    },
+    "facing=east": {
+      "model": "simple_resource_network:block/gas_vault",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "simple_resource_network:block/gas_vault",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "simple_resource_network:block/gas_vault",
+      "y": 270
+    }
+  }
+}

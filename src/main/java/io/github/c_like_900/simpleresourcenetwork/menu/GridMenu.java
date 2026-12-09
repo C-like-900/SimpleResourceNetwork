@@ -2,10 +2,13 @@ package io.github.c_like_900.simpleresourcenetwork.menu;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.GridBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilteredMenu;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilterState;
+import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
+import io.github.c_like_900.simpleresourcenetwork.gas.IChemicalStorageHandler;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
@@ -89,6 +92,7 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
     private List<ItemStack> clientStoredItems = new ArrayList<>();
     private List<PatternData> clientCraftablePatterns = new ArrayList<>();
     private List<ResourceNetwork.FluidEntry> clientStoredFluids = List.of();
+    private List<ResourceNetwork.ChemicalEntry> clientStoredChemicals = List.of();
     private List<ResourceNetwork.PoolSummary> clientNetworkPools = List.of();
     private int syncTicks = 0;
 
@@ -316,8 +320,11 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
     }
 
     public void setClientNetworkResources(
-            List<ResourceNetwork.FluidEntry> fluids, List<ResourceNetwork.PoolSummary> pools) {
+            List<ResourceNetwork.FluidEntry> fluids,
+            List<ResourceNetwork.ChemicalEntry> chemicals,
+            List<ResourceNetwork.PoolSummary> pools) {
         this.clientStoredFluids = fluids == null ? List.of() : List.copyOf(fluids);
+        this.clientStoredChemicals = chemicals == null ? List.of() : List.copyOf(chemicals);
         this.clientNetworkPools = pools == null ? List.of() : List.copyOf(pools);
     }
 
@@ -327,6 +334,14 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
         }
         ResourceNetwork net = getNetwork();
         return net != null ? net.getAllStoredFluids() : List.of();
+    }
+
+    public List<ResourceNetwork.ChemicalEntry> getStoredChemicals() {
+        if (this.player.level().isClientSide()) {
+            return clientStoredChemicals;
+        }
+        ResourceNetwork net = getNetwork();
+        return net != null ? net.getAllStoredChemicals() : List.of();
     }
 
     public List<ResourceNetwork.PoolSummary> getNetworkPools() {
@@ -398,7 +413,11 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
             PacketDistributor.sendToPlayer(serverPlayer, new SyncCraftablePayload(containerId, patterns));
             PacketDistributor.sendToPlayer(
                     serverPlayer,
-                    new SyncNetworkResourcesPayload(containerId, net.getAllStoredFluids(), collectNetworkPools(net)));
+                    new SyncNetworkResourcesPayload(
+                            containerId,
+                            net.getAllStoredFluids(),
+                            net.getAllStoredChemicals(),
+                            collectNetworkPools(net)));
         }
     }
 
@@ -450,6 +469,21 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
                     broadcastChanges();
                     return;
                 }
+            }
+            IChemicalStorageHandler itemChemical = MekanismChemicalBridge.getItemHandler(carried);
+            if (itemChemical != null && drainChemicalItemIntoNetwork(itemChemical, net)) {
+                serverPlayer
+                        .level()
+                        .playSound(
+                                null,
+                                serverPlayer.blockPosition(),
+                                SoundEvents.BREEZE_IDLE_AIR,
+                                SoundSource.PLAYERS,
+                                0.5f,
+                                1.25f);
+                syncToPlayer(serverPlayer);
+                broadcastChanges();
+                return;
             }
         }
         ItemStack remaining = net.insertItem(carried, false);
@@ -597,6 +631,114 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
             }
         }
         return amount - remaining;
+    }
+
+    /** Server-authoritative click on a gas entry in GridScreen with a Mekanism chemical tank/container. */
+    public boolean handleChemicalClick(ServerPlayer serverPlayer, ChemicalResource targetChemical, int button) {
+        if (serverPlayer != player
+                || serverPlayer.containerMenu != this
+                || !stillValid(serverPlayer)
+                || (button != 0 && button != 1)) {
+            return false;
+        }
+        ResourceNetwork net = getNetwork();
+        if (net == null || !net.isActive()) {
+            return false;
+        }
+        ItemStack carried = getCarried();
+        if (carried.isEmpty()) {
+            return false;
+        }
+        IChemicalStorageHandler itemChemical = MekanismChemicalBridge.getItemHandler(carried);
+        if (itemChemical == null) {
+            return false;
+        }
+        ChemicalResource safeTarget = targetChemical == null ? ChemicalResource.EMPTY : targetChemical;
+        boolean moved;
+        if (safeTarget.isEmpty()) {
+            moved = drainChemicalItemIntoNetwork(itemChemical, net);
+        } else if (button == 1) {
+            moved =
+                    fillChemicalItemFromNetwork(itemChemical, net, safeTarget)
+                            || drainChemicalItemIntoNetwork(itemChemical, net);
+        } else {
+            moved =
+                    drainChemicalItemIntoNetwork(itemChemical, net)
+                            || fillChemicalItemFromNetwork(itemChemical, net, safeTarget);
+        }
+        if (!moved) {
+            return false;
+        }
+        serverPlayer
+                .level()
+                .playSound(
+                        null,
+                        serverPlayer.blockPosition(),
+                        SoundEvents.BREEZE_IDLE_AIR,
+                        SoundSource.PLAYERS,
+                        0.5f,
+                        1.25f);
+        syncToPlayer(serverPlayer);
+        broadcastChanges();
+        return true;
+    }
+
+    private static boolean drainChemicalItemIntoNetwork(IChemicalStorageHandler itemChemical, ResourceNetwork net) {
+        for (int slot = 0, size = itemChemical.size(); slot < size; slot++) {
+            ChemicalResource resource = itemChemical.getResource(slot);
+            if (resource == null || resource.isEmpty()) {
+                continue;
+            }
+            long available = itemChemical.getAmount(slot);
+            if (available <= 0L) {
+                continue;
+            }
+            long simExtracted = itemChemical.extract(slot, resource, available, true);
+            if (simExtracted <= 0L) {
+                continue;
+            }
+            long canAccept = net.insertChemical(resource, simExtracted, true);
+            if (canAccept <= 0L) {
+                continue;
+            }
+            long extracted = itemChemical.extract(slot, resource, canAccept, false);
+            if (extracted > 0L) {
+                long inserted = net.insertChemical(resource, extracted, false);
+                long leftover = extracted - inserted;
+                if (leftover > 0L) {
+                    itemChemical.insert(slot, resource, leftover, false);
+                }
+                if (inserted > 0L) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean fillChemicalItemFromNetwork(
+            IChemicalStorageHandler itemChemical, ResourceNetwork net, ChemicalResource targetChemical) {
+        if (targetChemical.isEmpty()) {
+            return false;
+        }
+        long netAvailable = net.extractChemical(targetChemical, Long.MAX_VALUE, true);
+        if (netAvailable <= 0L) {
+            return false;
+        }
+        long itemCanAccept = MekanismChemicalBridge.insertAcrossSlots(itemChemical, targetChemical, netAvailable, true);
+        if (itemCanAccept <= 0L) {
+            return false;
+        }
+        long extracted = net.extractChemical(targetChemical, itemCanAccept, false);
+        if (extracted <= 0L) {
+            return false;
+        }
+        long inserted = MekanismChemicalBridge.insertAcrossSlots(itemChemical, targetChemical, extracted, false);
+        long leftover = extracted - inserted;
+        if (leftover > 0L) {
+            net.insertChemical(targetChemical, leftover, false);
+        }
+        return inserted > 0L;
     }
 
     /** Server-authoritative click on a pooled resource icon (XP bottles or FE item charging/discharging). */

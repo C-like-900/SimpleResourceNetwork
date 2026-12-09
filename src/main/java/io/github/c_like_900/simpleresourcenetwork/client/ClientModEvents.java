@@ -7,6 +7,7 @@ import io.github.c_like_900.simpleresourcenetwork.entangled.client.EntangledClie
 import io.github.c_like_900.simpleresourcenetwork.essence.client.EssenceClient;
 import io.github.c_like_900.simpleresourcenetwork.experience.client.XpObeliskClient;
 import io.github.c_like_900.simpleresourcenetwork.fluid.client.FluidClient;
+import io.github.c_like_900.simpleresourcenetwork.gas.client.GasClient;
 import io.github.c_like_900.simpleresourcenetwork.generator.client.GeneratorClient;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
@@ -25,6 +26,7 @@ public class ClientModEvents {
         AntimatterClient.registerScreens(event);
         StorageClient.registerScreens(event);
         FluidClient.registerScreens(event);
+        GasClient.registerScreens(event);
         EnergyCellClient.registerScreens(event);
         XpObeliskClient.registerScreens(event);
         EssenceClient.registerScreens(event);
@@ -54,6 +56,7 @@ public class ClientModEvents {
         io.github.c_like_900.simpleresourcenetwork.monitor.MonitorClient.registerRenderers(event);
         GeneratorClient.registerRenderers(event);
         FluidClient.registerRenderers(event);
+        GasClient.registerRenderers(event);
         XpObeliskClient.registerRenderers(event);
         event.registerBlockEntityRenderer(
                 io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities.STORAGE_DRAWER.get(),

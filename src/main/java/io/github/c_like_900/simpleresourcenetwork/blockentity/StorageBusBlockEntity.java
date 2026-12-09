@@ -1,10 +1,13 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
+import io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge;
+import io.github.c_like_900.simpleresourcenetwork.gas.IChemicalStorageHandler;
 import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.menu.StorageBusMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.FilterMatching;
+import io.github.c_like_900.simpleresourcenetwork.network.IChemicalStorageNode;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkStorageEndpoint;
 import io.github.c_like_900.simpleresourcenetwork.network.IStorageNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
@@ -256,6 +259,39 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
             return null;
         }
         return getFluidHandler() != null ? targetPos : null;
+    }
+
+    @Nullable
+    public IChemicalStorageHandler getChemicalHandler() {
+        if (level == null || level.isClientSide()) {
+            return null;
+        }
+        Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
+        BlockPos targetPos = worldPosition.relative(facing);
+        if (!level.isLoaded(targetPos)) {
+            return null;
+        }
+        BlockEntity targetEntity = level.getBlockEntity(targetPos);
+        if (targetEntity instanceof NetworkGatewayBlockEntity gateway && gateway.getNetwork() == this.network) {
+            return null;
+        }
+        if (targetEntity instanceof IChemicalStorageNode nativeNode) {
+            return nativeNode.getChemicalHandler();
+        }
+        return MekanismChemicalBridge.getBlockHandler(level, targetPos, facing.getOpposite());
+    }
+
+    @Nullable
+    public BlockPos getChemicalTargetPos() {
+        if (level == null) {
+            return null;
+        }
+        Direction facing = getBlockState().getValue(StorageBusBlock.FACING);
+        BlockPos targetPos = worldPosition.relative(facing);
+        if (!level.isLoaded(targetPos)) {
+            return null;
+        }
+        return getChemicalHandler() != null ? targetPos : null;
     }
 
     @Nullable

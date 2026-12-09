@@ -5,12 +5,16 @@ import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.GridViewport;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.TerminalFilterSidebar;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
+import io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.essence.EssenceFeature;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpMath;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalSearch;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFormat;
 import io.github.c_like_900.simpleresourcenetwork.fluid.client.FluidVisuals;
+import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasFormat;
+import io.github.c_like_900.simpleresourcenetwork.gas.client.GasVisuals;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.SlotPositioner;
@@ -18,6 +22,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.GridActionPayload;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.RequestCraftPayload;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.TerminalChemicalClickPayload;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.TerminalFluidClickPayload;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.TerminalPoolClickPayload;
 
@@ -137,6 +142,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         ALL("Все"),
         ITEMS("Предметы"),
         FLUIDS("Жидкости"),
+        GASES("Газы"),
         ESSENCES("Эссенции"),
         CRAFTABLE("Крафт");
 
@@ -158,6 +164,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     public enum EntryKind {
         ITEM,
         FLUID,
+        CHEMICAL,
         POOL
     }
 
@@ -168,19 +175,43 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             PatternData pattern,
             int storedCount,
             FluidResource fluid,
+            ChemicalResource chemical,
             long resourceAmount,
             ResourceNetwork.PoolSummary pool) {
         static DisplayEntry item(ItemStack stack, boolean isCraftable, PatternData pattern, int storedCount) {
             return new DisplayEntry(
-                    EntryKind.ITEM, stack, isCraftable, pattern, storedCount, FluidResource.EMPTY, storedCount, null);
+                    EntryKind.ITEM,
+                    stack,
+                    isCraftable,
+                    pattern,
+                    storedCount,
+                    FluidResource.EMPTY,
+                    ChemicalResource.EMPTY,
+                    storedCount,
+                    null);
         }
 
         static DisplayEntry fluid(FluidResource fluid, long amount) {
-            return new DisplayEntry(EntryKind.FLUID, ItemStack.EMPTY, false, null, 0, fluid, amount, null);
+            return new DisplayEntry(
+                    EntryKind.FLUID, ItemStack.EMPTY, false, null, 0, fluid, ChemicalResource.EMPTY, amount, null);
+        }
+
+        static DisplayEntry chemical(ChemicalResource chemical, long amount) {
+            return new DisplayEntry(
+                    EntryKind.CHEMICAL, ItemStack.EMPTY, false, null, 0, FluidResource.EMPTY, chemical, amount, null);
         }
 
         static DisplayEntry pool(ResourceNetwork.PoolSummary pool, ItemStack icon) {
-            return new DisplayEntry(EntryKind.POOL, icon, false, null, 0, FluidResource.EMPTY, pool.stored(), pool);
+            return new DisplayEntry(
+                    EntryKind.POOL,
+                    icon,
+                    false,
+                    null,
+                    0,
+                    FluidResource.EMPTY,
+                    ChemicalResource.EMPTY,
+                    pool.stored(),
+                    pool);
         }
 
         long sortAmount() {
@@ -191,6 +222,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             return switch (kind) {
                 case ITEM -> stack.getHoverName().getString();
                 case FLUID -> fluid.getHoverName().getString();
+                case CHEMICAL -> chemical.getHoverName().getString();
                 case POOL -> poolDisplayName(pool.type());
             };
         }
@@ -199,6 +231,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             return switch (kind) {
                 case ITEM -> BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace();
                 case FLUID -> BuiltInRegistries.FLUID.getKey(fluid.getFluid()).getNamespace();
+                case CHEMICAL -> chemical.namespace();
                 case POOL -> SimpleResourceNetwork.MODID;
             };
         }
@@ -480,6 +513,15 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             }
         }
 
+        // 2b. Gases / Mekanism chemicals (shown in ALL when no item-specific bookmark is active, and in GASES)
+        if ((currentTab == TabFilter.ALL && !customItemFilter) || currentTab == TabFilter.GASES) {
+            for (ResourceNetwork.ChemicalEntry chemicalEntry : menu.getStoredChemicals()) {
+                if (chemicalEntry != null && !chemicalEntry.resource().isEmpty() && chemicalEntry.amount() > 0L) {
+                    list.add(DisplayEntry.chemical(chemicalEntry.resource(), chemicalEntry.amount()));
+                }
+            }
+        }
+
         // 3. Essences / single-resource pools (Energy, XP, Source, Souls)
         if ((currentTab == TabFilter.ALL && !customItemFilter) || currentTab == TabFilter.ESSENCES) {
             for (ResourceNetwork.PoolSummary pool : menu.getNetworkPools()) {
@@ -504,6 +546,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                             switch (entry.kind()) {
                                 case ITEM -> !TerminalSearch.matches(entry.stack(), filter);
                                 case FLUID -> !TerminalSearch.matchesFluid(entry.fluid(), filter);
+                                case CHEMICAL -> !TerminalSearch.matchesChemical(entry.chemical(), filter);
                                 case POOL -> !matchesPoolSearch(entry.pool().type(), filter);
                             });
         }
@@ -948,6 +991,25 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                                         .withStyle(ChatFormatting.DARK_GRAY));
                         extractor.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
                     }
+                    case CHEMICAL -> {
+                        List<Component> lines = new ArrayList<>();
+                        lines.add(entry.chemical().getHoverName());
+                        lines.add(
+                                Component.literal(
+                                                String.format(
+                                                        Locale.ROOT,
+                                                        "%,d mB (%s)",
+                                                        entry.resourceAmount(),
+                                                        GasFormat.formatAmount(entry.resourceAmount())))
+                                        .withStyle(ChatFormatting.GREEN));
+                        lines.add(
+                                Component.literal(entry.chemical().id().toString())
+                                        .withStyle(ChatFormatting.DARK_GRAY));
+                        lines.add(
+                                Component.literal("ЛКМ баллоном — залить / набрать · ПКМ — набрать")
+                                        .withStyle(ChatFormatting.DARK_GRAY));
+                        extractor.setTooltipForNextFrame(this.font, lines, Optional.empty(), mouseX, mouseY);
+                    }
                     case POOL ->
                             extractor.setTooltipForNextFrame(
                                     this.font, buildPoolTooltip(entry.pool()), Optional.empty(), mouseX, mouseY);
@@ -1012,6 +1074,21 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                             if (!carried.isEmpty() && hasFluidCapability(carried)) {
                                 ClientPacketDistributor.sendToServer(
                                         new TerminalFluidClickPayload(menu.containerId, clicked.fluid(), button));
+                                return true;
+                            }
+                            if (!carried.isEmpty()) {
+                                ClientPacketDistributor.sendToServer(
+                                        new GridActionPayload(menu.containerId, ItemStack.EMPTY, 0, false));
+                                return true;
+                            }
+                        }
+                        return true;
+                    }
+                    case CHEMICAL -> {
+                        if (button == 0 || button == 1) {
+                            if (!carried.isEmpty() && MekanismChemicalBridge.hasItemHandler(carried)) {
+                                ClientPacketDistributor.sendToServer(
+                                        new TerminalChemicalClickPayload(menu.containerId, clicked.chemical(), button));
                                 return true;
                             }
                             if (!carried.isEmpty()) {
@@ -1325,6 +1402,13 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                         extractor.fill(itemX, itemY, itemX + 16, itemY + 16, 0x44FFFFFF);
                     }
                     drawScaledCellBadge(extractor, itemX, itemY, FluidFormat.compactCellAmount(entry.resourceAmount()));
+                }
+                case CHEMICAL -> {
+                    GasVisuals.renderGasFill(extractor, itemX, itemY, 16, 16, entry.chemical());
+                    if (hovered) {
+                        extractor.fill(itemX, itemY, itemX + 16, itemY + 16, 0x44FFFFFF);
+                    }
+                    drawScaledCellBadge(extractor, itemX, itemY, GasFormat.compactCellAmount(entry.resourceAmount()));
                 }
                 case POOL -> {
                     ResourceNetwork.PoolSummary pool = entry.pool();

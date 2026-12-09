@@ -1,7 +1,10 @@
 package io.github.c_like_900.simpleresourcenetwork.monitor;
 
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
+import io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
+import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasFeature;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorNavigation.Page;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -46,10 +49,10 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
 
     private static final int OVERVIEW_VISIBLE_ROWS = 4;
     private static final int ITEM_VISIBLE_ROWS = 6;
-    private static final int SOURCE_ROWS_PER_COL = 7;
+    private static final int SOURCE_ROWS_PER_COL = 8;
     private static final int SOURCE_COL_WIDTH = 160;
     private static final int SOURCE_COL_GAP = 8;
-    private static final int SOURCE_ROW_HEIGHT = 22;
+    private static final int SOURCE_ROW_HEIGHT = 21;
     private static final int KEY_ESCAPE = 256;
     private static final int MIN_SCALE_PERCENT = 50;
     private static final int SCALE_RANGE_PERCENT = 250;
@@ -70,7 +73,8 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         "Общая энергия",
         "Запас опыта",
         "Запас истока",
-        "Запас душ"
+        "Запас душ",
+        "Количество газа"
     };
     private static final String[] SOURCE_HELP = {
         "Работа сети, питание и ошибки контроллера",
@@ -86,7 +90,8 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         "Суммарный запас FE в контроллере и всех энергоячейках",
         "Уровни и очки опыта во всех обелисках сети",
         "Магический исток во всех сосудах сети",
-        "Запас душ во всех филактериях сети"
+        "Запас душ во всех филактериях сети",
+        "Объём выбранного газа Mekanism во всех газобаллонах и хранилищах"
     };
     private static final String[] STYLES = {
         "Подпись и значение", "Иконка предмета", "Строка списка", "Полоса прогресса"
@@ -119,8 +124,9 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
     private EditBox searchBox;
     private List<Choice> allItemChoices;
     private List<Choice> allFluidChoices;
+    private List<Choice> allGasChoices;
     private List<Choice> matchingItemChoices = List.of();
-    private boolean lastQueryFluid;
+    private int lastQueryMode = -1;
     private String query;
     private String message = "";
 
@@ -260,7 +266,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
             targetBox = box(228, needsItem() ? 182 : 158, 112, "Полная шкала при", 10);
             targetBox.setValue(Integer.toString(editedWidget.target()));
             String targetTip =
-                    isFluidSource()
+                    isFluidSource() || isGasSource()
                             ? "Положительное число в вёдрах (1 B = 1 000 mB). Цель 64 = полная шкала при 64 B."
                             : "Положительное число. Цель 128 означает полную шкалу при 128 предметах.";
             targetBox.setTooltip(Tooltip.create(Component.literal(targetTip)));
@@ -316,21 +322,34 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
 
     private void itemWidgets() {
         boolean fluidMode = isFluidSource();
-        searchBox = box(12, 30, 328, fluidMode ? "Поиск жидкости" : "Поиск предмета", 64);
-        searchBox.setHint(
-                Component.literal(
-                        fluidMode ? "Название или идентификатор жидкости" : "Название или идентификатор предмета"));
+        boolean gasMode = isGasSource();
+        String searchTitle = gasMode ? "Поиск газа" : fluidMode ? "Поиск жидкости" : "Поиск предмета";
+        String searchHint =
+                gasMode
+                        ? "Название или идентификатор газа"
+                        : fluidMode ? "Название или идентификатор жидкости" : "Название или идентификатор предмета";
+        searchBox = box(12, 30, 328, searchTitle, 64);
+        searchBox.setHint(Component.literal(searchHint));
         searchBox.setResponder(s -> itemOffset = 0);
         button("Назад", 8, 214, 100, () -> show(Page.EDITOR));
         ItemStack held = inventory.player.getMainHandItem();
         FluidStack heldFluid = fluidMode && !held.isEmpty() ? FluidUtil.getFirstStackContained(held) : FluidStack.EMPTY;
+        ChemicalResource heldGas =
+                gasMode && !held.isEmpty()
+                        ? MekanismChemicalBridge.getFirstContainedChemical(held)
+                        : ChemicalResource.EMPTY;
         button(
                                 "Из руки",
                                 120,
                                 214,
                                 116,
                                 () -> {
-                                    if (fluidMode) {
+                                    if (gasMode) {
+                                        if (!heldGas.isEmpty()) {
+                                            editedWidget = editedWidget.withItem(heldGas.id().toString());
+                                            show(Page.EDITOR);
+                                        }
+                                    } else if (fluidMode) {
                                         if (!heldFluid.isEmpty()) {
                                             editedWidget =
                                                     editedWidget.withItem(
@@ -347,7 +366,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                                     }
                                 })
                         .active =
-                fluidMode ? !heldFluid.isEmpty() : !held.isEmpty();
+                gasMode ? !heldGas.isEmpty() : fluidMode ? !heldFluid.isEmpty() : !held.isEmpty();
         button("<", 248, 214, 42, () -> itemOffset = Math.max(0, itemOffset - ITEM_VISIBLE_ROWS));
         button(
                 ">",
@@ -423,9 +442,14 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         return editedWidget != null && editedWidget.source() == MonitorSettings.FLUID;
     }
 
+    private boolean isGasSource() {
+        return editedWidget != null && editedWidget.source() == MonitorSettings.GAS;
+    }
+
     private boolean needsItem() {
         return editedWidget.source() == MonitorSettings.ITEM
                 || editedWidget.source() == MonitorSettings.FLUID
+                || editedWidget.source() == MonitorSettings.GAS
                 || editedWidget.style() == MonitorSettings.ICON;
     }
 
@@ -434,6 +458,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                 && switch (editedWidget.source()) {
                     case MonitorSettings.ITEM,
                             MonitorSettings.FLUID,
+                            MonitorSettings.GAS,
                             MonitorSettings.DEVICES,
                             MonitorSettings.QUEUE,
                             MonitorSettings.CAPACITY,
@@ -473,11 +498,11 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
     }
 
     private List<Choice> matchingChoices() {
-        boolean fluidMode = isFluidSource();
-        List<Choice> catalog = fluidMode ? allFluids() : allItems();
+        int mode = isGasSource() ? 2 : isFluidSource() ? 1 : 0;
+        List<Choice> catalog = mode == 2 ? allGases() : mode == 1 ? allFluids() : allItems();
         String value = searchBox == null ? "" : searchBox.getValue().strip().toLowerCase(Locale.ROOT);
-        if (fluidMode != lastQueryFluid || !value.equals(query)) {
-            lastQueryFluid = fluidMode;
+        if (mode != lastQueryMode || !value.equals(query)) {
+            lastQueryMode = mode;
             query = value;
             matchingItemChoices =
                     catalog.stream()
@@ -535,6 +560,19 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         return allFluidChoices;
     }
 
+    private List<Choice> allGases() {
+        if (allGasChoices == null) {
+            allGasChoices = new ArrayList<>();
+            ItemStack drawerIcon = new ItemStack(GasFeature.DRAWER_ITEM.get());
+            for (ChemicalResource.CatalogEntry entry : ChemicalResource.catalogEntries()) {
+                allGasChoices.add(new Choice(entry.id().toString(), entry.displayName(), drawerIcon));
+            }
+            allGasChoices.sort(
+                    Comparator.comparing(Choice::name, String.CASE_INSENSITIVE_ORDER).thenComparing(Choice::id));
+        }
+        return allGasChoices;
+    }
+
     @Override
     protected void containerTick() {
         super.containerTick();
@@ -582,14 +620,19 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
             case EDITOR -> {
                 if (needsItem()) {
                     boolean fluidMode = isFluidSource();
+                    boolean gasMode = isGasSource();
                     ItemStack stack =
-                            fluidMode
-                                    ? MonitorSamples.fluidIconStack(editedWidget.item())
-                                    : MonitorSamples.iconStack(editedWidget.item());
+                            gasMode
+                                    ? MonitorSamples.chemicalIconStack(editedWidget.item())
+                                    : fluidMode
+                                            ? MonitorSamples.fluidIconStack(editedWidget.item())
+                                            : MonitorSamples.iconStack(editedWidget.item());
                     String chosenName =
-                            fluidMode
-                                    ? MonitorSamples.fluidName(editedWidget.item())
-                                    : MonitorSamples.itemName(editedWidget.item());
+                            gasMode
+                                    ? MonitorSamples.chemicalName(editedWidget.item())
+                                    : fluidMode
+                                            ? MonitorSamples.fluidName(editedWidget.item())
+                                            : MonitorSamples.itemName(editedWidget.item());
                     graphics.item(stack, leftPos + 14, topPos + 159);
                     text(graphics, chosenName, 36, 163, 204, COLOR_TEXT);
                     if (inside(mouseX, mouseY, 12, 156, 232, 22)) {
@@ -627,16 +670,22 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                         case MonitorSettings.EXPERIENCE -> "45 ур. (4.1k XP)";
                         case MonitorSettings.SOURCE -> "42.0k / 50.0k";
                         case MonitorSettings.SOULS -> "320 / 1 000";
+                        case MonitorSettings.GAS -> "64 B";
                         default -> "Сеть активна";
                     };
             String icon =
-                    row.source() == MonitorSettings.FLUID ? MonitorSamples.FLUID_ICON_PREFIX + row.item() : row.item();
+                    row.source() == MonitorSettings.FLUID
+                            ? MonitorSamples.FLUID_ICON_PREFIX + row.item()
+                            : row.source() == MonitorSettings.GAS
+                                    ? MonitorSamples.CHEMICAL_ICON_PREFIX + row.item()
+                                    : row.item();
             String label = row.label();
             if (label.isEmpty()) {
                 label =
                         switch (row.source()) {
                             case MonitorSettings.ITEM -> MonitorSamples.itemName(row.item());
                             case MonitorSettings.FLUID -> MonitorSamples.fluidName(row.item());
+                            case MonitorSettings.GAS -> MonitorSamples.chemicalName(row.item());
                             default -> SOURCES[row.source()];
                         };
             }
@@ -751,6 +800,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                     switch (widget.source()) {
                         case MonitorSettings.ITEM -> " · " + MonitorSamples.itemName(widget.item());
                         case MonitorSettings.FLUID -> " · " + MonitorSamples.fluidName(widget.item());
+                        case MonitorSettings.GAS -> " · " + MonitorSamples.chemicalName(widget.item());
                         default -> "";
                     };
             text(graphics, STYLES[widget.style()] + targetSuffix, 14, y + 14, 310, COLOR_SECONDARY_TEXT);
@@ -765,6 +815,8 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                                                 widget.label().isEmpty() ? "Автоматическая подпись" : widget.label())));
                 if (widget.source() == MonitorSettings.FLUID) {
                     lines.add(Component.literal(MonitorSamples.fluidName(widget.item()) + " · " + widget.item()));
+                } else if (widget.source() == MonitorSettings.GAS) {
+                    lines.add(Component.literal(MonitorSamples.chemicalName(widget.item()) + " · " + widget.item()));
                 } else if (widget.source() == MonitorSettings.ITEM || widget.style() == MonitorSettings.ICON) {
                     lines.add(Component.literal(MonitorSamples.itemName(widget.item()) + " · " + widget.item()));
                 }
@@ -794,7 +846,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                         graphics,
                         (current ? "> " : "  ") + name,
                         x + 4,
-                        y + 6,
+                        y + 5,
                         SOURCE_COL_WIDTH - 8,
                         current ? 0xFF83DEE2 : COLOR_TEXT);
                 if (hover) {
@@ -847,7 +899,9 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         text(
                 graphics,
                 items.isEmpty()
-                        ? (isFluidSource() ? "Жидкости не найдены" : "Предметы не найдены")
+                        ? (isGasSource()
+                                ? "Газы не найдены"
+                                : isFluidSource() ? "Жидкости не найдены" : "Предметы не найдены")
                         : (itemOffset + 1)
                                 + "–"
                                 + Math.min(itemOffset + ITEM_VISIBLE_ROWS, items.size())
@@ -871,7 +925,10 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                     case EDITOR -> addingRow ? "Новая строка" : "Настройка строки " + (selectedRowIndex + 1);
                     case SOURCE -> "Выберите источник данных";
                     case STYLE -> "Выберите вид отображения";
-                    case ITEM -> isFluidSource() ? "Выберите жидкость для строки" : "Выберите предмет для строки";
+                    case ITEM ->
+                            isGasSource()
+                                    ? "Выберите газ для строки"
+                                    : isFluidSource() ? "Выберите жидкость для строки" : "Выберите предмет для строки";
                     case PREVIEW -> "Вид и масштаб · предпросмотр";
                 };
         var anchor = menu.getAnchor();
@@ -893,7 +950,9 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
             if (needsItem()) {
                 label(
                         graphics,
-                        isFluidSource() ? "Жидкость для подсчёта" : "Предмет для подсчёта / иконки",
+                        isGasSource()
+                                ? "Газ для подсчёта"
+                                : isFluidSource() ? "Жидкость для подсчёта" : "Предмет для подсчёта / иконки",
                         12,
                         146,
                         328);
@@ -1003,8 +1062,12 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                             if (!validFluid) {
                                 editedWidget = editedWidget.withItem(MonitorSettings.defaultItemForSource(i));
                             }
+                        } else if (i == MonitorSettings.GAS && previousSource != MonitorSettings.GAS) {
+                            editedWidget = editedWidget.withItem(MonitorSettings.defaultItemForSource(i));
                         } else if (i != MonitorSettings.FLUID
+                                && i != MonitorSettings.GAS
                                 && (previousSource == MonitorSettings.FLUID
+                                        || previousSource == MonitorSettings.GAS
                                         || i == MonitorSettings.TOTAL_ENERGY
                                         || i == MonitorSettings.EXPERIENCE
                                         || i == MonitorSettings.SOURCE

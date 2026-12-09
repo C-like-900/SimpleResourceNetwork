@@ -5,6 +5,8 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
+import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.Identifier;
@@ -21,7 +23,7 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
     public static final int LABEL_MAX_LENGTH = 48;
     public static final int DEFAULT_PROGRESS_TARGET = 64;
     public static final int MAX_WIDGETS = 8;
-    public static final int SOURCE_COUNT = 14;
+    public static final int SOURCE_COUNT = 15;
     public static final int STYLE_COUNT = 4;
     public static final int STATUS = 0,
             ENERGY = 1,
@@ -36,7 +38,8 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
             TOTAL_ENERGY = 10,
             EXPERIENCE = 11,
             SOURCE = 12,
-            SOULS = 13;
+            SOULS = 13,
+            GAS = 14;
     public static final int LABEL = 0, ICON = 1, LIST = 2, BAR = 3;
 
     public record Widget(int source, int style, String item, String label, int target) {
@@ -146,6 +149,9 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
                                 return BuiltInRegistries.FLUID.containsKey(id)
                                         && BuiltInRegistries.FLUID.getValue(id) != Fluids.EMPTY;
                             }
+                            if (widget.source() == GAS) {
+                                return !ChemicalResource.EMPTY_ID.equals(id);
+                            }
                             return BuiltInRegistries.ITEM.containsKey(id);
                         });
     }
@@ -182,6 +188,7 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
             case EXPERIENCE -> "simple_resource_network:xp_obelisk";
             case SOURCE -> "simple_resource_network:source_vessel";
             case SOULS -> "simple_resource_network:soul_phylactery";
+            case GAS -> "mekanism:hydrogen";
             default -> "minecraft:redstone";
         };
     }

@@ -4,6 +4,9 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEnt
 import io.github.c_like_900.simpleresourcenetwork.experience.XpMath;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFormat;
+import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasFeature;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasFormat;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
@@ -28,8 +31,14 @@ import java.util.WeakHashMap;
 /** One inventory/job scan per network per second, shared by all of its monitor panels. */
 public final class MonitorSamples {
     public static final String FLUID_ICON_PREFIX = "fluid:";
+    public static final String CHEMICAL_ICON_PREFIX = "chemical:";
 
-    private record Sample(long time, Map<String, Long> items, Map<String, Long> fluids, List<ActiveCraftRecord> jobs) {}
+    private record Sample(
+            long time,
+            Map<String, Long> items,
+            Map<String, Long> fluids,
+            Map<String, Long> chemicals,
+            List<ActiveCraftRecord> jobs) {}
 
     private static final int CACHE_LIFETIME_TICKS = 20;
     private static final int MAX_LISTED_JOBS = 3;
@@ -60,6 +69,7 @@ public final class MonitorSamples {
             sample =
                     new Sample(
                             currentGameTime,
+                            new HashMap<>(),
                             new HashMap<>(),
                             new HashMap<>(),
                             List.copyOf(network.getActiveCraftJobs()));
@@ -253,6 +263,21 @@ public final class MonitorSamples {
                                             (float) ((double) soulPool.stored() / (double) soulPool.capacity()), 0f, 1f)
                                     : 0f;
                 }
+                case MonitorSettings.GAS -> {
+                    // An empty gas label is localized on the client from the prefixed chemical icon ID.
+                    long amount =
+                            sample.chemicals()
+                                    .computeIfAbsent(
+                                            widget.item(),
+                                            id -> {
+                                                Identifier parsed = Identifier.tryParse(id);
+                                                return parsed == null ? 0L : network.getMonitorChemicalAmount(parsed);
+                                            });
+                    value = GasFormat.formatAmount(amount);
+                    detail = String.format(Locale.ROOT, "%,d mB (%s)", amount, value);
+                    ratio = Math.clamp((float) ((double) amount / (widget.target() * MILLIBUCKETS_PER_BUCKET)), 0f, 1f);
+                    icon = CHEMICAL_ICON_PREFIX + widget.item();
+                }
                 default -> {
                     if (label.isEmpty()) {
                         label = "Состояние";
@@ -289,9 +314,17 @@ public final class MonitorSamples {
         return FluidResource.of(fluid).getHoverName().getString();
     }
 
+    public static String chemicalName(String value) {
+        ChemicalResource resource = ChemicalResource.of(value);
+        return resource.isEmpty() ? "Неизвестный газ" : resource.getHoverName().getString();
+    }
+
     public static String displayName(String iconId) {
         if (iconId != null && iconId.startsWith(FLUID_ICON_PREFIX)) {
             return fluidName(iconId.substring(FLUID_ICON_PREFIX.length()));
+        }
+        if (iconId != null && iconId.startsWith(CHEMICAL_ICON_PREFIX)) {
+            return chemicalName(iconId.substring(CHEMICAL_ICON_PREFIX.length()));
         }
         return itemName(iconId == null ? "" : iconId);
     }
@@ -303,10 +336,18 @@ public final class MonitorSamples {
         if (iconId.startsWith(FLUID_ICON_PREFIX)) {
             return fluidIconStack(iconId.substring(FLUID_ICON_PREFIX.length()));
         }
+        if (iconId.startsWith(CHEMICAL_ICON_PREFIX)) {
+            return chemicalIconStack(iconId.substring(CHEMICAL_ICON_PREFIX.length()));
+        }
         Identifier id = Identifier.tryParse(iconId);
         return id == null || !BuiltInRegistries.ITEM.containsKey(id)
                 ? ItemStack.EMPTY
                 : new ItemStack(BuiltInRegistries.ITEM.getValue(id));
+    }
+
+    public static ItemStack chemicalIconStack(String chemicalId) {
+        ChemicalResource resource = ChemicalResource.of(chemicalId);
+        return resource.isEmpty() ? ItemStack.EMPTY : new ItemStack(GasFeature.DRAWER_ITEM.get());
     }
 
     public static ItemStack fluidIconStack(String fluidId) {

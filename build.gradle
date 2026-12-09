@@ -167,6 +167,7 @@ def regressionMains = [
         'client.gui.HudCardAnchorTest',
         'entangled.ProviderOrderTest',
         'fluid.FluidFormatTest',
+        'gas.GasFormatTest',
         'experience.XpMathTest',
         'anchor.AnchorEnergyTest'
 ]
