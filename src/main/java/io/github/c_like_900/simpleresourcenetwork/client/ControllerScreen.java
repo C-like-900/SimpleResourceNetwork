@@ -102,13 +102,16 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private static final int MILLION = 1_000_000;
     private static final double DRAG_THRESHOLD_SQ = 12.0;
 
+    private static final int CONDUIT_CORNER_RADIUS = 7;
+    private static final int CORNER_ARC_STEPS = 12;
+
     private final Map<UpgradeDeviceHub, ItemStack> hubIcons = new EnumMap<>(UpgradeDeviceHub.class);
 
     private int panelWidth = ControllerLayout.WIDTH;
     private int panelHeight = ControllerLayout.HEIGHT;
 
-    private double panX = UpgradeTreeLayout.CORE_X;
-    private double panY = UpgradeTreeLayout.CORE_Y;
+    private double panX = UpgradeTreeLayout.INITIAL_PAN_X;
+    private double panY = UpgradeTreeLayout.INITIAL_PAN_Y;
     private float zoom = UpgradeTreeLayout.DEFAULT_ZOOM;
     private boolean pointerDownInTree;
     private boolean draggedTree;
@@ -168,8 +171,8 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 DarkButton.builder(
                                 Component.literal("Центр"),
                                 ignored -> {
-                                    panX = UpgradeTreeLayout.CORE_X;
-                                    panY = UpgradeTreeLayout.CORE_Y;
+                                    panX = UpgradeTreeLayout.INITIAL_PAN_X;
+                                    panY = UpgradeTreeLayout.INITIAL_PAN_Y;
                                     zoom = UpgradeTreeLayout.DEFAULT_ZOOM;
                                 })
                         .bounds(
@@ -428,7 +431,6 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 graphics.pose().scale(zoom, zoom);
                 graphics.pose().translate((float) -panX, (float) -panY);
 
-                drawSectorLabels(graphics);
                 drawTreeConnections(graphics, snapshot);
                 for (UpgradeTreeLayout.HubNode hubNode : UpgradeTreeLayout.hubNodes()) {
                     if (hubNode.hub() == UpgradeDeviceHub.CONTROLLER) {
@@ -489,80 +491,57 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         }
     }
 
-    private void drawSectorLabels(GuiGraphicsExtractor graphics) {
-        for (UpgradeTreeLayout.SectorLabel label : UpgradeTreeLayout.sectorLabels()) {
-            int tw = font.width(label.title());
-            int lx = label.x() - tw / 2;
-            int ly = label.y() - 4;
-            graphics.fill(lx - 4, ly - 2, lx + tw + 4, ly + 10, 0xAA10141C);
-            graphics.outline(lx - 4, ly - 2, tw + 8, 12, withAlpha(label.accentColor(), 0x88));
-            graphics.text(font, label.title(), lx, ly, label.accentColor(), false);
-        }
-    }
-
     private void drawTreeConnections(GuiGraphicsExtractor graphics, ControllerSnapshotPayload snapshot) {
-        // First pass: dark outer casings for every straight arbitrary-angle conduit
+        // Pass 1: dark outer casings + arrow outlines for every rounded orthogonal conduit
         for (UpgradeTreeLayout.HubNode hub : UpgradeTreeLayout.hubNodes()) {
-            if (hub.hub() == UpgradeDeviceHub.CONTROLLER) {
+            if (hub.path().size() < 2) {
                 continue;
             }
-            int[] parent = parentCoords(hub);
-            drawStraightConduit(graphics, parent[0], parent[1], hub.x(), hub.y(), 5, CONDUIT_OUTLINE);
+            drawRoundedOrthogonalPath(graphics, hub.path(), 5, CONDUIT_OUTLINE);
+            drawEntryArrow(graphics, hub.path(), UpgradeTreeLayout.HUB_SIZE / 2, true, CONDUIT_OUTLINE);
         }
         for (UpgradeTreeLayout.Node node : UpgradeTreeLayout.nodes()) {
-            int[] parent = parentCoords(node);
-            drawStraightConduit(graphics, parent[0], parent[1], node.x(), node.y(), 5, CONDUIT_OUTLINE);
+            if (node.path().size() < 2) {
+                continue;
+            }
+            drawRoundedOrthogonalPath(graphics, node.path(), 5, CONDUIT_OUTLINE);
+            drawEntryArrow(graphics, node.path(), UpgradeTreeLayout.NODE_SIZE / 2, true, CONDUIT_OUTLINE);
         }
 
-        // Second pass: colored inner conduits ordered locked (0) -> active (1) -> maxed (2)
+        // Pass 2: colored inner conduits ordered locked (0) -> active (1) -> maxed (2)
         for (int tier = 0; tier < 3; tier++) {
             for (UpgradeTreeLayout.HubNode hub : UpgradeTreeLayout.hubNodes()) {
-                if (hub.hub() == UpgradeDeviceHub.CONTROLLER) {
+                if (hub.path().size() < 2) {
                     continue;
                 }
                 int hubTier = hubConduitTier(hub.hub(), snapshot);
                 if (hubTier != tier) {
                     continue;
                 }
-                int[] parent = parentCoords(hub);
                 int innerColor = tier == 2 ? CONDUIT_MAXED : tier == 1 ? hub.accentColor() : CONDUIT_LOCKED;
-                drawStraightConduit(graphics, parent[0], parent[1], hub.x(), hub.y(), 3, innerColor);
+                drawRoundedOrthogonalPath(graphics, hub.path(), 3, innerColor);
+                drawEntryArrow(graphics, hub.path(), UpgradeTreeLayout.HUB_SIZE / 2, false, innerColor);
                 if (tier > 0) {
-                    drawStraightConduit(graphics, parent[0], parent[1], hub.x(), hub.y(), 1, 0x55FFFFFF);
+                    drawRoundedOrthogonalPath(graphics, hub.path(), 1, 0x55FFFFFF);
                 }
             }
             for (UpgradeTreeLayout.Node node : UpgradeTreeLayout.nodes()) {
+                if (node.path().size() < 2) {
+                    continue;
+                }
                 var view = snapshot.attributes().get(node.attribute().ordinal());
                 int nodeTier = view.level() >= view.maximum() ? 2 : view.level() > 0 ? 1 : 0;
                 if (nodeTier != tier) {
                     continue;
                 }
-                int[] parent = parentCoords(node);
                 int innerColor = tier == 2 ? CONDUIT_MAXED : tier == 1 ? node.accentColor() : CONDUIT_LOCKED;
-                drawStraightConduit(graphics, parent[0], parent[1], node.x(), node.y(), 3, innerColor);
+                drawRoundedOrthogonalPath(graphics, node.path(), 3, innerColor);
+                drawEntryArrow(graphics, node.path(), UpgradeTreeLayout.NODE_SIZE / 2, false, innerColor);
                 if (tier > 0) {
-                    drawStraightConduit(graphics, parent[0], parent[1], node.x(), node.y(), 1, 0x55FFFFFF);
+                    drawRoundedOrthogonalPath(graphics, node.path(), 1, 0x55FFFFFF);
                 }
             }
         }
-    }
-
-    private int[] parentCoords(UpgradeTreeLayout.HubNode hub) {
-        if (hub.parentAttribute() != null) {
-            var parentNode = UpgradeTreeLayout.nodeOf(hub.parentAttribute());
-            return new int[] {parentNode.x(), parentNode.y()};
-        }
-        var parentHub = UpgradeTreeLayout.hubOf(hub.parentHub());
-        return new int[] {parentHub.x(), parentHub.y()};
-    }
-
-    private int[] parentCoords(UpgradeTreeLayout.Node node) {
-        if (node.parentAttribute() != null) {
-            var parentNode = UpgradeTreeLayout.nodeOf(node.parentAttribute());
-            return new int[] {parentNode.x(), parentNode.y()};
-        }
-        var parentHub = UpgradeTreeLayout.hubOf(node.parentHub());
-        return new int[] {parentHub.x(), parentHub.y()};
     }
 
     private int hubConduitTier(UpgradeDeviceHub hub, ControllerSnapshotPayload snapshot) {
@@ -594,21 +573,106 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         return true;
     }
 
-    private void drawStraightConduit(
-            GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2, int thickness, int color) {
-        float dx = x2 - x1;
-        float dy = y2 - y1;
-        float length = (float) Math.hypot(dx, dy);
-        if (length < 0.5f) {
+    /**
+     * Draws an orthogonal polyline with smooth rounded quarter-circle elbows matching classic Minecraft achievements.
+     */
+    private void drawRoundedOrthogonalPath(
+            GuiGraphicsExtractor graphics, List<UpgradeTreeLayout.Point> path, int thickness, int color) {
+        int half = thickness / 2;
+        int n = path.size();
+        int[] cornerRadii = new int[n];
+        for (int i = 1; i < n - 1; i++) {
+            var prev = path.get(i - 1);
+            var curr = path.get(i);
+            var next = path.get(i + 1);
+            int len1 = Math.abs(curr.x() - prev.x()) + Math.abs(curr.y() - prev.y());
+            int len2 = Math.abs(next.x() - curr.x()) + Math.abs(next.y() - curr.y());
+            cornerRadii[i] = Math.min(CONDUIT_CORNER_RADIUS, Math.min(len1 / 2, len2 / 2));
+        }
+
+        // Straight horizontal/vertical segments trimmed back by each corner's radius
+        for (int i = 0; i < n - 1; i++) {
+            var a = path.get(i);
+            var b = path.get(i + 1);
+            int dx = Integer.compare(b.x(), a.x());
+            int dy = Integer.compare(b.y(), a.y());
+            int x1 = a.x() + dx * cornerRadii[i];
+            int y1 = a.y() + dy * cornerRadii[i];
+            int x2 = b.x() - dx * cornerRadii[i + 1];
+            int y2 = b.y() - dy * cornerRadii[i + 1];
+            int minX = Math.min(x1, x2) - half;
+            int minY = Math.min(y1, y2) - half;
+            int maxX = Math.max(x1, x2) - half + thickness;
+            int maxY = Math.max(y1, y2) - half + thickness;
+            graphics.fill(minX, minY, maxX, maxY, color);
+        }
+
+        // Smooth pixel-art quarter-circle arcs at every 90-degree bend
+        for (int i = 1; i < n - 1; i++) {
+            int r = cornerRadii[i];
+            if (r <= 0) {
+                continue;
+            }
+            var prev = path.get(i - 1);
+            var curr = path.get(i);
+            var next = path.get(i + 1);
+            int dx1 = Integer.compare(curr.x(), prev.x());
+            int dy1 = Integer.compare(curr.y(), prev.y());
+            int dx2 = Integer.compare(next.x(), curr.x());
+            int dy2 = Integer.compare(next.y(), curr.y());
+            if (dx1 == dx2 && dy1 == dy2) {
+                continue;
+            }
+            double inX = curr.x() - dx1 * r;
+            double inY = curr.y() - dy1 * r;
+            double outX = curr.x() + dx2 * r;
+            double outY = curr.y() + dy2 * r;
+            double cx = inX + dx2 * r;
+            double cy = inY + dy2 * r;
+            double ux = inX - cx;
+            double uy = inY - cy;
+            double vx = outX - cx;
+            double vy = outY - cy;
+            for (int step = 0; step <= CORNER_ARC_STEPS; step++) {
+                double theta = (Math.PI * 0.5) * step / CORNER_ARC_STEPS;
+                double cos = Math.cos(theta);
+                double sin = Math.sin(theta);
+                int px = (int) Math.round(cx + ux * cos + vx * sin);
+                int py = (int) Math.round(cy + uy * cos + vy * sin);
+                graphics.fill(px - half, py - half, px - half + thickness, py - half + thickness, color);
+            }
+        }
+    }
+
+    /** Subtle classic-Minecraft directional arrowhead just outside the child node's frame. */
+    private void drawEntryArrow(
+            GuiGraphicsExtractor graphics,
+            List<UpgradeTreeLayout.Point> path,
+            int targetHalfSize,
+            boolean outline,
+            int color) {
+        var prev = path.get(path.size() - 2);
+        var end = path.get(path.size() - 1);
+        int dx = Integer.compare(end.x(), prev.x());
+        int dy = Integer.compare(end.y(), prev.y());
+        if (dx == 0 && dy == 0) {
             return;
         }
-        float angle = (float) Math.atan2(dy, dx);
-        int half = thickness / 2;
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(x1, y1);
-        graphics.pose().rotate(angle);
-        graphics.fill(-half, -half, Math.round(length) + half, -half + thickness, color);
-        graphics.pose().popMatrix();
+        int tipX = end.x() - dx * (targetHalfSize + 2);
+        int tipY = end.y() - dy * (targetHalfSize + 2);
+        int perpX = -dy;
+        int perpY = dx;
+        int extra = outline ? 1 : 0;
+        for (int depth = 0; depth < 3; depth++) {
+            int cx = tipX - dx * depth;
+            int cy = tipY - dy * depth;
+            int spread = depth + extra;
+            int x1 = cx - Math.abs(perpX) * spread - (outline ? 1 : 0);
+            int y1 = cy - Math.abs(perpY) * spread - (outline ? 1 : 0);
+            int x2 = cx + Math.abs(perpX) * spread + 1 + (outline ? 1 : 0);
+            int y2 = cy + Math.abs(perpY) * spread + 1 + (outline ? 1 : 0);
+            graphics.fill(x1, y1, x2, y2, color);
+        }
     }
 
     private void drawCoreNode(GuiGraphicsExtractor graphics, boolean hovered) {

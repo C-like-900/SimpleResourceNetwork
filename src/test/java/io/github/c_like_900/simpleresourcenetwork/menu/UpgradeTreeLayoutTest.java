@@ -141,7 +141,7 @@ public final class UpgradeTreeLayoutTest {
             }
         }
 
-        // Collect all straight conduit edges and verify zero proper crossings
+        // Collect all orthogonal polyline segments and verify strictly H/V + endpoints + no crossings or node cuts
         List<Edge> edges = new ArrayList<>();
         for (UpgradeTreeLayout.HubNode h : UpgradeTreeLayout.hubNodes()) {
             if (h.hub() == UpgradeDeviceHub.CONTROLLER) {
@@ -155,7 +155,7 @@ public final class UpgradeTreeLayoutTest {
                     h.parentAttribute() != null
                             ? UpgradeTreeLayout.nodeOf(h.parentAttribute()).y()
                             : UpgradeTreeLayout.hubOf(h.parentHub()).y();
-            edges.add(new Edge("HUB:" + h.hub(), px, py, h.x(), h.y()));
+            verifyPolyline("HUB:" + h.hub(), h.path(), px, py, h.x(), h.y(), all, edges);
         }
         for (UpgradeTreeLayout.Node n : UpgradeTreeLayout.nodes()) {
             int px =
@@ -166,7 +166,7 @@ public final class UpgradeTreeLayoutTest {
                     n.parentAttribute() != null
                             ? UpgradeTreeLayout.nodeOf(n.parentAttribute()).y()
                             : UpgradeTreeLayout.hubOf(n.parentHub()).y();
-            edges.add(new Edge("ATTR:" + n.attribute(), px, py, n.x(), n.y()));
+            verifyPolyline("ATTR:" + n.attribute(), n.path(), px, py, n.x(), n.y(), all, edges);
         }
         for (int i = 0; i < edges.size(); i++) {
             Edge a = edges.get(i);
@@ -175,22 +175,40 @@ public final class UpgradeTreeLayoutTest {
                 if (sharesEndpoint(a, b)) {
                     continue;
                 }
-                check(!segmentsCross(a, b), "conduit edges cross: " + a.label() + " and " + b.label());
+                check(!segmentsCross(a, b), "orthogonal segments cross: " + a.label() + " and " + b.label());
             }
         }
-        // Verify sector labels clear every node/hub frame and its bottom badge
-        for (UpgradeTreeLayout.SectorLabel label : UpgradeTreeLayout.sectorLabels()) {
-            check(
-                    label.x() >= UpgradeTreeLayout.WORLD_MIN_X + 10
-                            && label.x() <= UpgradeTreeLayout.WORLD_MAX_X - 10
-                            && label.y() >= UpgradeTreeLayout.WORLD_MIN_Y + 10
-                            && label.y() <= UpgradeTreeLayout.WORLD_MAX_Y - 10,
-                    "sector label inside world bounds: " + label.title());
-            for (PointNode pt : all) {
-                double dist = Math.hypot(label.x() - pt.x(), label.y() - pt.y());
-                check(
-                        dist >= 34.0,
-                        "sector label " + label.title() + " overlaps " + pt.name() + " (distance=" + dist + ")");
+    }
+
+    private static void verifyPolyline(
+            String label,
+            List<UpgradeTreeLayout.Point> path,
+            int startX,
+            int startY,
+            int endX,
+            int endY,
+            List<PointNode> allNodes,
+            List<Edge> edges) {
+        check(path.size() >= 2, label + " has at least 2 waypoints");
+        check(path.getFirst().x() == startX && path.getFirst().y() == startY, label + " starts at parent");
+        check(path.getLast().x() == endX && path.getLast().y() == endY, label + " ends at target");
+        for (int i = 0; i < path.size() - 1; i++) {
+            var a = path.get(i);
+            var b = path.get(i + 1);
+            check(a.x() == b.x() || a.y() == b.y(), label + " segment " + i + " must be orthogonal");
+            check(a.x() != b.x() || a.y() != b.y(), label + " segment " + i + " must be non-zero");
+            edges.add(new Edge(label + "#" + i, a.x(), a.y(), b.x(), b.y()));
+            int minX = Math.min(a.x(), b.x());
+            int maxX = Math.max(a.x(), b.x());
+            int minY = Math.min(a.y(), b.y());
+            int maxY = Math.max(a.y(), b.y());
+            for (PointNode pt : allNodes) {
+                if ((pt.x() == startX && pt.y() == startY) || (pt.x() == endX && pt.y() == endY)) {
+                    continue;
+                }
+                boolean inside =
+                        pt.x() >= minX - 10 && pt.x() <= maxX + 10 && pt.y() >= minY - 10 && pt.y() <= maxY + 10;
+                check(!inside, label + " segment " + i + " cuts through unrelated node " + pt.name());
             }
         }
     }

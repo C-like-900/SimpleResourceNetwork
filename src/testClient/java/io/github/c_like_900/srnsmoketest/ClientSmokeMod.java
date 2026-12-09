@@ -348,8 +348,14 @@ public final class ClientSmokeMod {
                             "dragging with left mouse button pans the upgrade tree");
                     pressScreenButton("Центр");
                     check(
-                            Math.abs((double) readField(minecraft.gui.screen(), "panX")) < 0.01
-                                    && Math.abs((double) readField(minecraft.gui.screen(), "panY")) < 0.01
+                            Math.abs(
+                                                    (double) readField(minecraft.gui.screen(), "panX")
+                                                            - UpgradeTreeLayout.INITIAL_PAN_X)
+                                            < 0.01
+                                    && Math.abs(
+                                                    (double) readField(minecraft.gui.screen(), "panY")
+                                                            - UpgradeTreeLayout.INITIAL_PAN_Y)
+                                            < 0.01
                                     && Math.abs(
                                                     (float) readField(minecraft.gui.screen(), "zoom")
                                                             - UpgradeTreeLayout.DEFAULT_ZOOM)

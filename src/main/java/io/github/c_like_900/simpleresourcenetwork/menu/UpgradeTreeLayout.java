@@ -14,11 +14,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Unified radial upgrade tree centered at the Controller Core (0, 0). Every device branch radiates outward from the
- * core through an intermediate device-block hub node (showing live connected count) to its upgrade nodes using straight
- * arbitrary-angle radial spokes.
+ * Classic Minecraft-achievement-style orthogonal grid tree centered around the Controller Core (0, 0). Every device hub
+ * and upgrade sits on a uniform integer grid connected by horizontal/vertical conduits with smooth rounded corners and
+ * zero floating clutter labels.
  */
 public final class UpgradeTreeLayout {
+    public static final int CELL_X = 56;
+    public static final int CELL_Y = 56;
     public static final int CORE_X = 0;
     public static final int CORE_Y = 0;
     public static final int CORE_SIZE = 32;
@@ -26,15 +28,18 @@ public final class UpgradeTreeLayout {
     public static final int NODE_SIZE = 24;
     public static final int ICON_SIZE = 16;
 
-    public static final float MIN_ZOOM = 0.35f;
-    public static final float DEFAULT_ZOOM = 0.90f;
-    public static final float MAX_ZOOM = 1.40f;
+    public static final float MIN_ZOOM = 0.45f;
+    public static final float DEFAULT_ZOOM = 1.00f;
+    public static final float MAX_ZOOM = 1.50f;
     public static final float ZOOM_STEP = 0.10f;
 
-    public static final int WORLD_MIN_X = -390;
-    public static final int WORLD_MAX_X = 345;
-    public static final int WORLD_MIN_Y = -298;
-    public static final int WORLD_MAX_Y = 326;
+    public static final double INITIAL_PAN_X = -28.0;
+    public static final double INITIAL_PAN_Y = 0.0;
+
+    public static final int WORLD_MIN_X = -384;
+    public static final int WORLD_MAX_X = 330;
+    public static final int WORLD_MIN_Y = -220;
+    public static final int WORLD_MAX_Y = 224;
 
     public static final Identifier TREE_BACKGROUND =
             Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "textures/gui/upgrade/tree_background.png");
@@ -58,16 +63,20 @@ public final class UpgradeTreeLayout {
     private static final int COLOR_EXPORT = 0xFFEB6E5C;
     private static final int COLOR_STORAGE_BUS = 0xFF66D1C6;
 
-    /** Intermediate device-block hub on the radial map. */
+    /** World-space waypoint on an orthogonal conduit polyline. */
+    public record Point(int x, int y) {}
+
+    /** Intermediate device-block hub on the grid map. */
     public record HubNode(
             UpgradeDeviceHub hub,
             @Nullable UpgradeDeviceHub parentHub,
             @Nullable DevelopmentAttribute parentAttribute,
             int x,
             int y,
-            int accentColor) {}
+            int accentColor,
+            List<Point> path) {}
 
-    /** Upgrade attribute node radiating from a device hub or another upgrade in the same device branch. */
+    /** Upgrade attribute node branching orthogonally from a device hub or parent upgrade. */
     public record Node(
             DevelopmentAttribute attribute,
             UpgradeDeviceHub ownerHub,
@@ -76,271 +85,487 @@ public final class UpgradeTreeLayout {
             int x,
             int y,
             int accentColor,
-            Identifier icon) {}
-
-    public record SectorLabel(String title, int x, int y, int accentColor) {}
+            Identifier icon,
+            List<Point> path) {}
 
     private static final List<HubNode> HUB_NODES =
             List.of(
-                    // Center core (0, 0)
-                    new HubNode(UpgradeDeviceHub.CONTROLLER, null, null, CORE_X, CORE_Y, COLOR_ENERGY),
+                    // Center Controller Core (0, 0)
+                    new HubNode(UpgradeDeviceHub.CONTROLLER, null, null, CORE_X, CORE_Y, COLOR_ENERGY, List.of()),
 
                     // NORTH — Energy Cell
-                    hub(UpgradeDeviceHub.ENERGY_CELL, UpgradeDeviceHub.CONTROLLER, null, -72, 102, COLOR_ENERGY),
+                    hub(
+                            UpgradeDeviceHub.ENERGY_CELL,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            1,
+                            -1,
+                            COLOR_ENERGY,
+                            pts(0, 0, 0, -0.5, 1, -0.5, 1, -1)),
 
-                    // NORTH-EAST — Drawers & Bulk Storage (separate hubs)
-                    hub(UpgradeDeviceHub.STORAGE_DRAWER, UpgradeDeviceHub.CONTROLLER, null, -48, 128, COLOR_STORAGE),
-                    hub(UpgradeDeviceHub.BULK_STORAGE, UpgradeDeviceHub.CONTROLLER, null, -25, 134, COLOR_STORAGE),
+                    // NORTH-WEST — Buses trunk splitting into StorageBus, ImportBus, ExportBus
+                    hub(
+                            UpgradeDeviceHub.BUSES,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            -1,
+                            -1,
+                            COLOR_BUSES,
+                            pts(0, 0, 0, -0.5, -1, -0.5, -1, -1)),
+                    hub(
+                            UpgradeDeviceHub.STORAGE_BUS,
+                            UpgradeDeviceHub.BUSES,
+                            null,
+                            -2,
+                            -1,
+                            COLOR_STORAGE_BUS,
+                            pts(-1, -1, -2, -1)),
+                    hub(
+                            UpgradeDeviceHub.IMPORT_BUS,
+                            UpgradeDeviceHub.BUSES,
+                            null,
+                            -1,
+                            -2,
+                            COLOR_IMPORT,
+                            pts(-1, -1, -1, -2)),
+                    hub(
+                            UpgradeDeviceHub.EXPORT_BUS,
+                            UpgradeDeviceHub.BUSES,
+                            null,
+                            -2,
+                            -2,
+                            COLOR_EXPORT,
+                            pts(-1, -1, -1, -1.5, -2, -1.5, -2, -2)),
 
-                    // EAST-UPPER — Fluid Drawer & Fluid Vault (separate hubs)
-                    hub(UpgradeDeviceHub.FLUID_DRAWER, UpgradeDeviceHub.CONTROLLER, null, -9, 154, COLOR_FLUIDS),
-                    hub(UpgradeDeviceHub.FLUID_VAULT, UpgradeDeviceHub.CONTROLLER, null, 9, 154, COLOR_FLUIDS),
+                    // EAST — Storage, Fluids, Gases
+                    hub(
+                            UpgradeDeviceHub.STORAGE_DRAWER,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            2,
+                            -1,
+                            COLOR_STORAGE,
+                            pts(0, 0, 1.5, 0, 1.5, -1, 2, -1)),
+                    hub(
+                            UpgradeDeviceHub.BULK_STORAGE,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            4,
+                            -1,
+                            COLOR_STORAGE,
+                            pts(0, 0, 1.5, 0, 1.5, -0.5, 4, -0.5, 4, -1)),
+                    hub(
+                            UpgradeDeviceHub.FLUID_DRAWER,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            2,
+                            0,
+                            COLOR_FLUIDS,
+                            pts(0, 0, 2, 0)),
+                    hub(
+                            UpgradeDeviceHub.FLUID_VAULT,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            4,
+                            0,
+                            COLOR_FLUIDS,
+                            pts(0, 0, 1.5, 0, 1.5, 0.5, 4, 0.5, 4, 0)),
+                    hub(
+                            UpgradeDeviceHub.GAS_DRAWER,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            2,
+                            1,
+                            COLOR_GASES,
+                            pts(0, 0, 1.5, 0, 1.5, 1, 2, 1)),
+                    hub(
+                            UpgradeDeviceHub.GAS_VAULT,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            2,
+                            2,
+                            COLOR_GASES,
+                            pts(0, 0, 1.5, 0, 1.5, 2, 2, 2)),
 
-                    // EAST-LOWER — Gas Drawer & Gas Vault (separate hubs)
-                    hub(UpgradeDeviceHub.GAS_DRAWER, UpgradeDeviceHub.CONTROLLER, null, 26, 160, COLOR_GASES),
-                    hub(UpgradeDeviceHub.GAS_VAULT, UpgradeDeviceHub.CONTROLLER, null, 43, 162, COLOR_GASES),
+                    // SOUTH — Independent Soul, Source, XP branches + Autocraft (Crafter)
+                    hub(
+                            UpgradeDeviceHub.SOUL_PHYLACTERY,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            -1,
+                            2,
+                            COLOR_SOUL,
+                            pts(0, 0, 0, 1.5, -1, 1.5, -1, 2)),
+                    hub(
+                            UpgradeDeviceHub.SOURCE_VESSEL,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            0,
+                            2,
+                            COLOR_SOURCE,
+                            pts(0, 0, 0, 2)),
+                    hub(
+                            UpgradeDeviceHub.XP_OBELISK,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            1,
+                            2,
+                            COLOR_XP,
+                            pts(0, 0, 0, 1.5, 1, 1.5, 1, 2)),
+                    hub(
+                            UpgradeDeviceHub.CRAFTER,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            -2,
+                            1,
+                            COLOR_CRAFTING,
+                            pts(0, 0, 0, 0.5, -2, 0.5, -2, 1)),
 
-                    // SOUTH-EAST — Three completely independent branches: XP, Source, Souls
-                    hub(UpgradeDeviceHub.XP_OBELISK, UpgradeDeviceHub.CONTROLLER, null, 59, 168, COLOR_XP),
-                    hub(UpgradeDeviceHub.SOURCE_VESSEL, UpgradeDeviceHub.CONTROLLER, null, 75, 162, COLOR_SOURCE),
-                    hub(UpgradeDeviceHub.SOUL_PHYLACTERY, UpgradeDeviceHub.CONTROLLER, null, 91, 164, COLOR_SOUL),
-
-                    // SOUTH-SOUTH-WEST — Pattern Provider (Autocraft)
-                    hub(UpgradeDeviceHub.CRAFTER, UpgradeDeviceHub.CONTROLLER, null, 111, 132, COLOR_CRAFTING),
-
-                    // SOUTH-WEST — Matter Synthesizer & Antimatter Condenser
-                    hub(UpgradeDeviceHub.SYNTHESIZER, UpgradeDeviceHub.CONTROLLER, null, 135, 146, COLOR_SYNTHESIS),
-                    hub(UpgradeDeviceHub.CONDENSER, UpgradeDeviceHub.CONTROLLER, null, 156, 152, COLOR_CONDENSATION),
-
-                    // WEST — Wireless Relay branch ending in Dimensional Transceiver
-                    hub(UpgradeDeviceHub.WIRELESS_RELAY, UpgradeDeviceHub.CONTROLLER, null, 179, 146, COLOR_WIRELESS),
+                    // WEST — Wireless Relay (-> Dimensional), Gateway, Interface, Synthesizer, Condenser
+                    hub(
+                            UpgradeDeviceHub.WIRELESS_RELAY,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            -3,
+                            -1,
+                            COLOR_WIRELESS,
+                            pts(0, 0, 0, -0.5, -3, -0.5, -3, -1)),
                     hub(
                             UpgradeDeviceHub.DIMENSIONAL_RELAY,
                             null,
                             DevelopmentAttribute.RELAY_CONNECTIONS,
-                            -173,
-                            282,
-                            COLOR_WIRELESS),
-
-                    // WEST-NORTH-WEST — Interface & Network Gateway
-                    hub(UpgradeDeviceHub.INTERFACE, UpgradeDeviceHub.CONTROLLER, null, -159, 156, COLOR_INTERFACES),
-                    hub(UpgradeDeviceHub.GATEWAY, UpgradeDeviceHub.CONTROLLER, null, -143, 166, COLOR_INTERFACES),
-
-                    // NORTH-WEST — Buses trunk splitting into StorageBus, ExportBus, ImportBus
-                    hub(UpgradeDeviceHub.BUSES, UpgradeDeviceHub.CONTROLLER, null, -122, 114, COLOR_BUSES),
-                    hub(UpgradeDeviceHub.STORAGE_BUS, UpgradeDeviceHub.BUSES, null, -136, 206, COLOR_STORAGE_BUS),
-                    hub(UpgradeDeviceHub.EXPORT_BUS, UpgradeDeviceHub.BUSES, null, -124, 190, COLOR_EXPORT),
-                    hub(UpgradeDeviceHub.IMPORT_BUS, UpgradeDeviceHub.BUSES, null, -109, 190, COLOR_IMPORT));
+                            -5,
+                            -1,
+                            COLOR_WIRELESS,
+                            pts(-4, -1, -5, -1)),
+                    hub(
+                            UpgradeDeviceHub.GATEWAY,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            -3,
+                            0,
+                            COLOR_INTERFACES,
+                            pts(0, 0, -3, 0)),
+                    hub(
+                            UpgradeDeviceHub.INTERFACE,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            -5,
+                            0,
+                            COLOR_INTERFACES,
+                            pts(0, 0, 0, 0.5, -5, 0.5, -5, 0)),
+                    hub(
+                            UpgradeDeviceHub.SYNTHESIZER,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            -4,
+                            1,
+                            COLOR_SYNTHESIS,
+                            pts(0, 0, 0, 0.5, -3.5, 0.5, -3.5, 1, -4, 1)),
+                    hub(
+                            UpgradeDeviceHub.CONDENSER,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            -4,
+                            3,
+                            COLOR_CONDENSATION,
+                            pts(0, 0, 0, 0.5, -3.5, 0.5, -3.5, 2.5, -4, 2.5, -4, 3)));
 
     private static final List<Node> NODES =
             List.of(
-                    // NORTH — Controller core energy upgrades (always unlocked)
+                    // NORTH — Controller Energy & Energy Cell
                     nodeFromHub(
-                            DevelopmentAttribute.ENERGY_CAPACITY, UpgradeDeviceHub.CONTROLLER, -97, 90, COLOR_ENERGY),
+                            DevelopmentAttribute.ENERGY_CAPACITY,
+                            UpgradeDeviceHub.CONTROLLER,
+                            0,
+                            -1,
+                            COLOR_ENERGY,
+                            pts(0, 0, 0, -1)),
                     nodeFromAttr(
                             DevelopmentAttribute.ENERGY_EFFICIENCY,
                             UpgradeDeviceHub.CONTROLLER,
                             DevelopmentAttribute.ENERGY_CAPACITY,
-                            -96,
-                            154,
-                            COLOR_ENERGY),
-                    // Energy Cell upgrades
+                            0,
+                            -2,
+                            COLOR_ENERGY,
+                            pts(0, -1, 0, -2)),
                     nodeFromHub(
                             DevelopmentAttribute.ENERGY_CELL_CAPACITY,
                             UpgradeDeviceHub.ENERGY_CELL,
-                            -79,
-                            170,
-                            COLOR_ENERGY),
+                            1,
+                            -2,
+                            COLOR_ENERGY,
+                            pts(1, -1, 1, -2)),
                     nodeFromHub(
                             DevelopmentAttribute.ENERGY_CELL_TRANSFER,
                             UpgradeDeviceHub.ENERGY_CELL,
-                            -63,
-                            172,
-                            COLOR_ENERGY),
+                            2,
+                            -2,
+                            COLOR_ENERGY,
+                            pts(1, -1, 1, -1.5, 2, -1.5, 2, -2)),
 
-                    // NORTH-EAST — Storage Drawer & Bulk Storage upgrades
+                    // NORTH-WEST — Import & Export Buses
+                    nodeFromHub(
+                            DevelopmentAttribute.IMPORT_SPEED,
+                            UpgradeDeviceHub.IMPORT_BUS,
+                            -1,
+                            -3,
+                            COLOR_IMPORT,
+                            pts(-1, -2, -1, -3)),
+                    nodeFromHub(
+                            DevelopmentAttribute.IMPORT_BATCH,
+                            UpgradeDeviceHub.IMPORT_BUS,
+                            0,
+                            -3,
+                            COLOR_IMPORT,
+                            pts(-1, -2, -1, -2.5, 0, -2.5, 0, -3)),
+                    nodeFromHub(
+                            DevelopmentAttribute.EXPORT_SPEED,
+                            UpgradeDeviceHub.EXPORT_BUS,
+                            -2,
+                            -3,
+                            COLOR_EXPORT,
+                            pts(-2, -2, -2, -3)),
+                    nodeFromHub(
+                            DevelopmentAttribute.EXPORT_BATCH,
+                            UpgradeDeviceHub.EXPORT_BUS,
+                            -3,
+                            -3,
+                            COLOR_EXPORT,
+                            pts(-2, -2, -2, -2.5, -3, -2.5, -3, -3)),
+
+                    // EAST — Storage Drawers & Bulk Storage
                     nodeFromHub(
                             DevelopmentAttribute.DRAWER_CAPACITY,
                             UpgradeDeviceHub.STORAGE_DRAWER,
-                            -51,
-                            202,
-                            COLOR_STORAGE),
+                            3,
+                            -1,
+                            COLOR_STORAGE,
+                            pts(2, -1, 3, -1)),
                     nodeFromHub(
                             DevelopmentAttribute.DRAWER_EFFICIENCY,
                             UpgradeDeviceHub.STORAGE_DRAWER,
-                            -38,
-                            202,
-                            COLOR_STORAGE),
+                            3,
+                            -2,
+                            COLOR_STORAGE,
+                            pts(2, -1, 2.5, -1, 2.5, -2, 3, -2)),
                     nodeFromHub(
-                            DevelopmentAttribute.STORAGE_SLOTS, UpgradeDeviceHub.BULK_STORAGE, -25, 204, COLOR_STORAGE),
+                            DevelopmentAttribute.STORAGE_SLOTS,
+                            UpgradeDeviceHub.BULK_STORAGE,
+                            4,
+                            -2,
+                            COLOR_STORAGE,
+                            pts(4, -1, 4, -2)),
                     nodeFromAttr(
                             DevelopmentAttribute.STORAGE_CELL_CAPACITY,
                             UpgradeDeviceHub.BULK_STORAGE,
                             DevelopmentAttribute.STORAGE_SLOTS,
-                            -25,
-                            266,
-                            COLOR_STORAGE),
+                            5,
+                            -2,
+                            COLOR_STORAGE,
+                            pts(4, -2, 5, -2)),
 
-                    // EAST-UPPER — Fluids
+                    // EAST — Fluids
                     nodeFromHub(
                             DevelopmentAttribute.FLUID_DRAWER_CAPACITY,
                             UpgradeDeviceHub.FLUID_DRAWER,
-                            -10,
-                            224,
-                            COLOR_FLUIDS),
+                            3,
+                            0,
+                            COLOR_FLUIDS,
+                            pts(2, 0, 3, 0)),
                     nodeFromHub(
-                            DevelopmentAttribute.FLUID_VAULT_SLOTS, UpgradeDeviceHub.FLUID_VAULT, 8, 224, COLOR_FLUIDS),
+                            DevelopmentAttribute.FLUID_VAULT_SLOTS,
+                            UpgradeDeviceHub.FLUID_VAULT,
+                            5,
+                            0,
+                            COLOR_FLUIDS,
+                            pts(4, 0, 5, 0)),
                     nodeFromAttr(
                             DevelopmentAttribute.FLUID_VAULT_CELL_CAPACITY,
                             UpgradeDeviceHub.FLUID_VAULT,
                             DevelopmentAttribute.FLUID_VAULT_SLOTS,
-                            8,
-                            286,
-                            COLOR_FLUIDS),
+                            5,
+                            1,
+                            COLOR_FLUIDS,
+                            pts(5, 0, 5, 1)),
 
-                    // EAST-LOWER — Gases
+                    // EAST — Gases
                     nodeFromHub(
                             DevelopmentAttribute.GAS_DRAWER_CAPACITY,
                             UpgradeDeviceHub.GAS_DRAWER,
-                            24,
-                            230,
-                            COLOR_GASES),
-                    nodeFromHub(DevelopmentAttribute.GAS_VAULT_SLOTS, UpgradeDeviceHub.GAS_VAULT, 41, 232, COLOR_GASES),
+                            3,
+                            1,
+                            COLOR_GASES,
+                            pts(2, 1, 3, 1)),
+                    nodeFromHub(
+                            DevelopmentAttribute.GAS_VAULT_SLOTS,
+                            UpgradeDeviceHub.GAS_VAULT,
+                            3,
+                            2,
+                            COLOR_GASES,
+                            pts(2, 2, 3, 2)),
                     nodeFromAttr(
                             DevelopmentAttribute.GAS_VAULT_CELL_CAPACITY,
                             UpgradeDeviceHub.GAS_VAULT,
                             DevelopmentAttribute.GAS_VAULT_SLOTS,
-                            40,
-                            294,
-                            COLOR_GASES),
+                            4,
+                            2,
+                            COLOR_GASES,
+                            pts(3, 2, 4, 2)),
 
-                    // SOUTH-EAST — XP, Source, Souls (each independent!)
-                    nodeFromHub(
-                            DevelopmentAttribute.XP_STORAGE_CAPACITY, UpgradeDeviceHub.XP_OBELISK, 53, 244, COLOR_XP),
-                    nodeFromHub(
-                            DevelopmentAttribute.ESSENCE_COLLECT_RADIUS,
-                            UpgradeDeviceHub.XP_OBELISK,
-                            65,
-                            244,
-                            COLOR_XP),
-                    nodeFromHub(
-                            DevelopmentAttribute.SOURCE_STORAGE_CAPACITY,
-                            UpgradeDeviceHub.SOURCE_VESSEL,
-                            76,
-                            236,
-                            COLOR_SOURCE),
+                    // SOUTH — Independent Soul, Source, XP upgrades
                     nodeFromHub(
                             DevelopmentAttribute.SOUL_STORAGE_CAPACITY,
                             UpgradeDeviceHub.SOUL_PHYLACTERY,
-                            90,
-                            236,
-                            COLOR_SOUL),
+                            -1,
+                            3,
+                            COLOR_SOUL,
+                            pts(-1, 2, -1, 3)),
+                    nodeFromHub(
+                            DevelopmentAttribute.SOURCE_STORAGE_CAPACITY,
+                            UpgradeDeviceHub.SOURCE_VESSEL,
+                            0,
+                            3,
+                            COLOR_SOURCE,
+                            pts(0, 2, 0, 3)),
+                    nodeFromHub(
+                            DevelopmentAttribute.XP_STORAGE_CAPACITY,
+                            UpgradeDeviceHub.XP_OBELISK,
+                            1,
+                            3,
+                            COLOR_XP,
+                            pts(1, 2, 1, 3)),
+                    nodeFromHub(
+                            DevelopmentAttribute.ESSENCE_COLLECT_RADIUS,
+                            UpgradeDeviceHub.XP_OBELISK,
+                            2,
+                            3,
+                            COLOR_XP,
+                            pts(1, 2, 1, 2.5, 2, 2.5, 2, 3)),
 
-                    // SOUTH-SOUTH-WEST — Autocraft (Pattern Provider)
+                    // SOUTH-WEST — Autocraft (Pattern Provider)
                     nodeFromHub(
-                            DevelopmentAttribute.CRAFTING_SPEED, UpgradeDeviceHub.CRAFTER, 102, 208, COLOR_CRAFTING),
-                    nodeFromHub(
-                            DevelopmentAttribute.CRAFTING_BATCH, UpgradeDeviceHub.CRAFTER, 116, 206, COLOR_CRAFTING),
+                            DevelopmentAttribute.CRAFTING_SPEED,
+                            UpgradeDeviceHub.CRAFTER,
+                            -2,
+                            2,
+                            COLOR_CRAFTING,
+                            pts(-2, 1, -2, 2)),
                     nodeFromAttr(
                             DevelopmentAttribute.PATTERN_CAPACITY,
                             UpgradeDeviceHub.CRAFTER,
                             DevelopmentAttribute.CRAFTING_SPEED,
-                            102,
-                            268,
-                            COLOR_CRAFTING),
+                            -2,
+                            3,
+                            COLOR_CRAFTING,
+                            pts(-2, 2, -2, 3)),
+                    nodeFromHub(
+                            DevelopmentAttribute.CRAFTING_BATCH,
+                            UpgradeDeviceHub.CRAFTER,
+                            -3,
+                            1,
+                            COLOR_CRAFTING,
+                            pts(-2, 1, -3, 1)),
                     nodeFromAttr(
                             DevelopmentAttribute.CRAFTER_ENERGY_TRANSFER,
                             UpgradeDeviceHub.CRAFTER,
                             DevelopmentAttribute.CRAFTING_BATCH,
-                            116,
-                            266,
-                            COLOR_CRAFTING),
+                            -3,
+                            2,
+                            COLOR_CRAFTING,
+                            pts(-3, 1, -3, 2)),
+
+                    // WEST — Wireless Relay & Dimensional Transceiver
+                    nodeFromHub(
+                            DevelopmentAttribute.LINK_RANGE,
+                            UpgradeDeviceHub.WIRELESS_RELAY,
+                            -3,
+                            -2,
+                            COLOR_WIRELESS,
+                            pts(-3, -1, -3, -2)),
+                    nodeFromAttr(
+                            DevelopmentAttribute.TERMINAL_RANGE,
+                            UpgradeDeviceHub.WIRELESS_RELAY,
+                            DevelopmentAttribute.LINK_RANGE,
+                            -4,
+                            -2,
+                            COLOR_WIRELESS,
+                            pts(-3, -2, -4, -2)),
+                    nodeFromHub(
+                            DevelopmentAttribute.RELAY_CONNECTIONS,
+                            UpgradeDeviceHub.WIRELESS_RELAY,
+                            -4,
+                            -1,
+                            COLOR_WIRELESS,
+                            pts(-3, -1, -4, -1)),
+                    nodeFromHub(
+                            DevelopmentAttribute.WIRELESS_EFFICIENCY,
+                            UpgradeDeviceHub.DIMENSIONAL_RELAY,
+                            -6,
+                            -1,
+                            COLOR_WIRELESS,
+                            pts(-5, -1, -6, -1)),
+
+                    // WEST — Gateway & Interface
+                    nodeFromHub(
+                            DevelopmentAttribute.GATEWAY_EFFICIENCY,
+                            UpgradeDeviceHub.GATEWAY,
+                            -4,
+                            0,
+                            COLOR_INTERFACES,
+                            pts(-3, 0, -4, 0)),
+                    nodeFromHub(
+                            DevelopmentAttribute.INTERFACE_SPEED,
+                            UpgradeDeviceHub.INTERFACE,
+                            -6,
+                            0,
+                            COLOR_INTERFACES,
+                            pts(-5, 0, -6, 0)),
+                    nodeFromAttr(
+                            DevelopmentAttribute.INTERFACE_BATCH,
+                            UpgradeDeviceHub.INTERFACE,
+                            DevelopmentAttribute.INTERFACE_SPEED,
+                            -6,
+                            1,
+                            COLOR_INTERFACES,
+                            pts(-6, 0, -6, 1)),
 
                     // SOUTH-WEST — Matter Synthesizer & Antimatter Condenser
                     nodeFromHub(
                             DevelopmentAttribute.SYNTHESIS_SPEED,
                             UpgradeDeviceHub.SYNTHESIZER,
-                            128,
-                            222,
-                            COLOR_SYNTHESIS),
+                            -5,
+                            1,
+                            COLOR_SYNTHESIS,
+                            pts(-4, 1, -5, 1)),
                     nodeFromHub(
                             DevelopmentAttribute.SYNTHESIS_BATCH,
                             UpgradeDeviceHub.SYNTHESIZER,
-                            140,
-                            218,
-                            COLOR_SYNTHESIS),
+                            -4,
+                            2,
+                            COLOR_SYNTHESIS,
+                            pts(-4, 1, -4, 2)),
                     nodeFromHub(
                             DevelopmentAttribute.SYNTHESIS_EFFICIENCY,
                             UpgradeDeviceHub.SYNTHESIZER,
-                            135,
-                            276,
-                            COLOR_SYNTHESIS),
+                            -5,
+                            2,
+                            COLOR_SYNTHESIS,
+                            pts(-4, 1, -4, 1.5, -5, 1.5, -5, 2)),
                     nodeFromHub(
                             DevelopmentAttribute.CONDENSER_SPEED,
                             UpgradeDeviceHub.CONDENSER,
-                            152,
-                            228,
-                            COLOR_CONDENSATION),
+                            -5,
+                            3,
+                            COLOR_CONDENSATION,
+                            pts(-4, 3, -5, 3)),
                     nodeFromHub(
                             DevelopmentAttribute.CONDENSER_YIELD,
                             UpgradeDeviceHub.CONDENSER,
-                            164,
-                            232,
-                            COLOR_CONDENSATION),
-
-                    // WEST — Relays (regular branch -> Dimensional Transceiver at the end)
-                    nodeFromHub(
-                            DevelopmentAttribute.LINK_RANGE, UpgradeDeviceHub.WIRELESS_RELAY, 176, 218, COLOR_WIRELESS),
-                    nodeFromHub(
-                            DevelopmentAttribute.RELAY_CONNECTIONS,
-                            UpgradeDeviceHub.WIRELESS_RELAY,
-                            -172,
-                            218,
-                            COLOR_WIRELESS),
-                    nodeFromAttr(
-                            DevelopmentAttribute.TERMINAL_RANGE,
-                            UpgradeDeviceHub.WIRELESS_RELAY,
-                            DevelopmentAttribute.LINK_RANGE,
-                            175,
-                            282,
-                            COLOR_WIRELESS),
-                    nodeFromHub(
-                            DevelopmentAttribute.WIRELESS_EFFICIENCY,
-                            UpgradeDeviceHub.DIMENSIONAL_RELAY,
-                            -173,
-                            344,
-                            COLOR_WIRELESS),
-
-                    // WEST-NORTH-WEST — Interface & Gateway
-                    nodeFromHub(
-                            DevelopmentAttribute.INTERFACE_SPEED,
-                            UpgradeDeviceHub.INTERFACE,
-                            -161,
-                            234,
-                            COLOR_INTERFACES),
-                    nodeFromAttr(
-                            DevelopmentAttribute.INTERFACE_BATCH,
-                            UpgradeDeviceHub.INTERFACE,
-                            DevelopmentAttribute.INTERFACE_SPEED,
-                            -157,
-                            298,
-                            COLOR_INTERFACES),
-                    nodeFromHub(
-                            DevelopmentAttribute.GATEWAY_EFFICIENCY,
-                            UpgradeDeviceHub.GATEWAY,
-                            -145,
-                            240,
-                            COLOR_INTERFACES),
-
-                    // NORTH-WEST — Buses (Import & Export upgrades)
-                    nodeFromHub(
-                            DevelopmentAttribute.EXPORT_SPEED, UpgradeDeviceHub.EXPORT_BUS, -132, 256, COLOR_EXPORT),
-                    nodeFromHub(
-                            DevelopmentAttribute.EXPORT_BATCH, UpgradeDeviceHub.EXPORT_BUS, -121, 258, COLOR_EXPORT),
-                    nodeFromHub(
-                            DevelopmentAttribute.IMPORT_SPEED, UpgradeDeviceHub.IMPORT_BUS, -111, 254, COLOR_IMPORT),
-                    nodeFromHub(
-                            DevelopmentAttribute.IMPORT_BATCH, UpgradeDeviceHub.IMPORT_BUS, -101, 246, COLOR_IMPORT));
+                            -3,
+                            3,
+                            COLOR_CONDENSATION,
+                            pts(-4, 3, -3, 3)));
 
     private static final Map<UpgradeDeviceHub, HubNode> HUBS_BY_TYPE = new EnumMap<>(UpgradeDeviceHub.class);
     private static final Map<DevelopmentAttribute, Node> NODES_BY_ATTRIBUTE = new EnumMap<>(DevelopmentAttribute.class);
@@ -363,72 +588,50 @@ public final class UpgradeTreeLayout {
         }
     }
 
-    private static final List<SectorLabel> SECTOR_LABELS =
-            List.of(
-                    new SectorLabel("ЭНЕРГИЯ", 18, -206, COLOR_ENERGY),
-                    new SectorLabel("ХРАНЕНИЕ", 208, -162, COLOR_STORAGE),
-                    new SectorLabel("ЖИДКОСТИ", 274, -14, COLOR_FLUIDS),
-                    new SectorLabel("ГАЗЫ", 272, 134, COLOR_GASES),
-                    new SectorLabel("ОПЫТ", 150, 240, COLOR_XP),
-                    new SectorLabel("ИСТОК", 58, 274, COLOR_SOURCE),
-                    new SectorLabel("ДУШИ", 0, 278, COLOR_SOUL),
-                    new SectorLabel("АВТОКРАФТ", -108, 304, COLOR_CRAFTING),
-                    new SectorLabel("СИНТЕЗ", -216, 228, COLOR_SYNTHESIS),
-                    new SectorLabel("КОНДЕНСАТОР", -262, 132, COLOR_CONDENSATION),
-                    new SectorLabel("СВЯЗЬ", -338, -76, COLOR_WIRELESS),
-                    new SectorLabel("ИНТЕРФЕЙСЫ", -280, -152, COLOR_INTERFACES),
-                    new SectorLabel("ШИНЫ", -136, -270, COLOR_BUSES));
-
     private UpgradeTreeLayout() {}
 
-    private static int polarX(double angleDeg, double radius) {
-        return (int) Math.round(Math.cos(Math.toRadians(angleDeg)) * radius);
+    private static int gx(double col) {
+        return (int) Math.round(col * CELL_X);
     }
 
-    private static int polarY(double angleDeg, double radius) {
-        return (int) Math.round(Math.sin(Math.toRadians(angleDeg)) * radius);
+    private static int gy(double row) {
+        return (int) Math.round(row * CELL_Y);
+    }
+
+    private static List<Point> pts(double... coords) {
+        List<Point> list = new ArrayList<>(coords.length / 2);
+        for (int i = 0; i < coords.length; i += 2) {
+            list.add(new Point(gx(coords[i]), gy(coords[i + 1])));
+        }
+        return List.copyOf(list);
     }
 
     private static HubNode hub(
             UpgradeDeviceHub hub,
             @Nullable UpgradeDeviceHub parentHub,
             @Nullable DevelopmentAttribute parentAttribute,
-            double angleDeg,
-            double radius,
-            int accentColor) {
-        return new HubNode(
-                hub, parentHub, parentAttribute, polarX(angleDeg, radius), polarY(angleDeg, radius), accentColor);
+            int col,
+            int row,
+            int accentColor,
+            List<Point> path) {
+        return new HubNode(hub, parentHub, parentAttribute, gx(col), gy(row), accentColor, path);
     }
 
     private static Node nodeFromHub(
-            DevelopmentAttribute attribute, UpgradeDeviceHub hub, double angleDeg, double radius, int accentColor) {
-        return new Node(
-                attribute,
-                hub,
-                hub,
-                null,
-                polarX(angleDeg, radius),
-                polarY(angleDeg, radius),
-                accentColor,
-                iconOf(attribute));
+            DevelopmentAttribute attribute, UpgradeDeviceHub hub, int col, int row, int accentColor, List<Point> path) {
+        return new Node(attribute, hub, hub, null, gx(col), gy(row), accentColor, iconOf(attribute), path);
     }
 
     private static Node nodeFromAttr(
             DevelopmentAttribute attribute,
             UpgradeDeviceHub ownerHub,
             DevelopmentAttribute parentAttribute,
-            double angleDeg,
-            double radius,
-            int accentColor) {
+            int col,
+            int row,
+            int accentColor,
+            List<Point> path) {
         return new Node(
-                attribute,
-                ownerHub,
-                null,
-                parentAttribute,
-                polarX(angleDeg, radius),
-                polarY(angleDeg, radius),
-                accentColor,
-                iconOf(attribute));
+                attribute, ownerHub, null, parentAttribute, gx(col), gy(row), accentColor, iconOf(attribute), path);
     }
 
     private static Identifier iconOf(DevelopmentAttribute attribute) {
@@ -442,10 +645,6 @@ public final class UpgradeTreeLayout {
 
     public static List<Node> nodes() {
         return NODES;
-    }
-
-    public static List<SectorLabel> sectorLabels() {
-        return SECTOR_LABELS;
     }
 
     public static HubNode hubOf(UpgradeDeviceHub hub) {
