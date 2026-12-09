@@ -120,8 +120,8 @@ final class BulkStorageClientChecks {
                 menu.getActiveSlots() == 54 && menu.getCellCapacity() == MAX_CELL_CAPACITY,
                 "both independent controller branches reach the bulk storage through a normal node connection");
         check(
-                menu.hasActiveNetwork() && !menu.isExposedToNetwork(),
-                "plain connection supplies bonuses without item access");
+                menu.hasActiveNetwork() && menu.isExposedToNetwork(),
+                "plain connection supplies both controller bonuses and item access");
         check(
                 menu.getCellCount(0) == MAX_CELL_CAPACITY
                         && menu.getCellCount(1) == 137
@@ -178,7 +178,7 @@ final class BulkStorageClientChecks {
     void verifyBusAccess() {
         check(
                 menu().hasActiveNetwork() && menu().isExposedToNetwork(),
-                "storage bus changes the synchronized GUI from bonuses-only to resource access");
+                "storage bus preserves synchronized resource access and controller bonuses");
         check(
                 menu().getCellCount(0) == MAX_CELL_CAPACITY,
                 "connecting a storage bus does not consume stored resources");
@@ -202,8 +202,11 @@ final class BulkStorageClientChecks {
     void verifyDowngrade() {
         var menu = menu();
         check(
-                menu.getActiveSlots() == 27 && menu.getCellCapacity() == 64,
-                "disconnected storage returns to its baseline insertion limits");
+                menu.getActiveSlots() == 27
+                        && menu.getCellCapacity() == 64
+                        && !menu.hasActiveNetwork()
+                        && !menu.isExposedToNetwork(),
+                "disconnected storage returns to its baseline insertion limits without network access");
         check(
                 menu.getCellCount(0) == MAX_CELL_CAPACITY && menu.getCellCount(CLOSED_CELL) == LAST_CELL_COUNT,
                 "capacity loss preserves overfull and closed occupied cells on the client");

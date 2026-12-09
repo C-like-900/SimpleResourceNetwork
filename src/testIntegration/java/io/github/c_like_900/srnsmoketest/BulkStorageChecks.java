@@ -438,7 +438,7 @@ final class BulkStorageChecks {
                         && remote.getActiveSlots() == 54
                         && remote.getCellCapacity() == 4_096
                         && remote.hasActiveNetwork()
-                        && !remote.isExposedToNetwork(),
+                        && remote.isExposedToNetwork(),
                 "integer container packets preserve exact counts, totals, controller limits and connection mode");
         storage.setNetwork(null);
         source.broadcastChanges();
@@ -446,6 +446,7 @@ final class BulkStorageChecks {
                 remote.getActiveSlots() == 27
                         && remote.getCellCapacity() == 64
                         && !remote.hasActiveNetwork()
+                        && !remote.isExposedToNetwork()
                         && remote.getCellCount(53) == 4_095
                         && remote.getCellStack(53).getCount() == 1,
                 "already-open remote menu receives downgrade limits without hiding any retained occupied cell");

@@ -1,14 +1,19 @@
 package io.github.c_like_900.srnsmoketest;
 
+import com.mojang.authlib.GameProfile;
+
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageDrawerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
+import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData;
+import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkerItem;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkStorageEndpoint;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
@@ -25,17 +30,20 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueInput;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /** Real graph checks keep controller membership separate from storage bus inventory exposure. */
 final class NativeStorageNetworkChecks {
@@ -54,6 +62,7 @@ final class NativeStorageNetworkChecks {
         suite.vanillaDoesNotConduct();
         suite.malformedDevelopmentFailsClosed();
         suite.componentVariantsStayDistinct();
+        suite.transceiverThroughBlockLinking();
         return suite.checks;
     }
 
@@ -150,15 +159,30 @@ final class NativeStorageNetworkChecks {
             check(endpoint.getItemHandler().insert(0, iron, 50, transaction) == 50, "native fixture stores fifty iron");
             transaction.commit();
         }
-        assertHidden(network, target, "cable only");
+        // Native storage works directly through ordinary cable!
+        check(network.isStorageExposed(level, target), "ordinary cable exposes native inventory: " + bulk);
+        check(
+                network.getStoredCount(new ItemStack(Items.IRON_INGOT)) == 50
+                        && network.getUpgradeResourceCount(new ItemStack(Items.IRON_INGOT)) == 50
+                        && network.getMonitorItemCount(BuiltInRegistries.ITEM.getKey(Items.IRON_INGOT)) == 50,
+                "cable-only native storage is visible to terminal, upgrades, and monitor: " + bulk);
         var machine =
                 (MatterSynthesizerBlockEntity) place(origin.west(), GeneratorFeature.BLOCK.get().defaultBlockState());
         machine.selectSample(new ItemStack(Items.IRON_INGOT));
         machine.setNetwork(network);
         check(
-                machine.donateFromNetwork() == 0 && amount(endpoint) == 50,
-                "generator cannot sacrifice cable-only native contents");
+                machine.donateFromNetwork() > 0 && amount(endpoint) < 50,
+                "generator can consume cable-connected native storage contents");
+        // Restore exact 50 iron for StorageBus filter & deduplication assertions.
+        try (Transaction transaction = Transaction.openRoot()) {
+            long missing = 50 - amount(endpoint);
+            if (missing > 0) {
+                endpoint.getItemHandler().insert(0, iron, (int) missing, transaction);
+            }
+            transaction.commit();
+        }
 
+        // Attaching a filtered StorageBus governs exposure with its filter without bypassing it.
         var denied = bus(target.above(), Direction.DOWN);
         denied.getFilterInventory().setStackInSlot(0, new ItemStack(Items.GOLD_INGOT));
         NetworkGraph.rebuildNetwork(level, origin, network);
@@ -184,19 +208,21 @@ final class NativeStorageNetworkChecks {
         check(
                 network.consumeUpgradeCost(List.of(new ItemStack(Items.IRON_INGOT, 3)), false)
                         && amount(endpoint) == 50,
-                "real upgrade payment consumes native items only through a bus");
+                "real upgrade payment consumes native items through bus without duplication");
         allowed.getFilterInventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
         denied.getFilterInventory().setStackInSlot(0, ItemStack.EMPTY);
         check(
                 network.getStoredCount(new ItemStack(Items.IRON_INGOT)) == 50,
-                "two permitted aliases never count native contents twice");
+                "simultaneous cable and two permitted buses never count native contents twice");
 
         level.setBlock(denied.getBlockPos(), Blocks.AIR.defaultBlockState(), 3);
         level.setBlock(allowed.getBlockPos(), Blocks.AIR.defaultBlockState(), 3);
-        assertHidden(network, target, "both buses removed");
+        NetworkGraph.rebuildNetwork(level, origin, network);
         check(
-                endpoint.getNetwork() == network && capacity(endpoint) == (bulk ? 4096 : 8192),
-                "removing bus immediately revokes contents while cable retains development");
+                endpoint.getNetwork() == network
+                        && capacity(endpoint) == (bulk ? 4096 : 8192)
+                        && network.getStoredCount(new ItemStack(Items.IRON_INGOT)) == 50,
+                "removing buses seamlessly falls back to direct cable access and retains development");
 
         // Replace the cable by a bus: its front must enroll the endpoint without any second cable.
         bus(origin.east(), Direction.EAST);
@@ -282,5 +308,48 @@ final class NativeStorageNetworkChecks {
                         && controller.getCraftingPatternSlots() == 9
                         && controller.getInterfaceBatchSize() == 4,
                 "malformed keyed block data cannot receive legacy free capability upgrades");
+    }
+
+    private void transceiverThroughBlockLinking() {
+        BlockPos origin = resetFixture();
+        BlockPos firstPos = origin;
+        BlockPos wallPos = origin.east(2);
+        BlockPos secondPos = origin.east(5);
+        var first =
+                (WirelessTransceiverBlockEntity)
+                        place(firstPos, ModBlocks.WIRELESS_TRANSCEIVER.get().defaultBlockState());
+        place(wallPos, Blocks.STONE.defaultBlockState());
+        var second =
+                (WirelessTransceiverBlockEntity)
+                        place(secondPos, ModBlocks.WIRELESS_TRANSCEIVER.get().defaultBlockState());
+
+        FakePlayer player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "RelayLinkTester"));
+        player.setPos(origin.getX() + 0.5, origin.getY() - 1.12, origin.getZ() + 0.5);
+        // Eye is at (origin.x + 0.5, origin.y + 0.5, origin.z + 0.5), looking straight +X through the stone wall.
+        player.setYRot(-90.0F);
+        player.setXRot(0.0F);
+
+        ItemStack linker = new ItemStack(ModItems.NETWORK_LINKER.get());
+        NetworkLinkData pending = new NetworkLinkData(firstPos, level.dimension().identifier().toString());
+        linker.set(ModDataComponents.NETWORK_LINK.get(), pending);
+        player.setItemInHand(InteractionHand.MAIN_HAND, linker);
+
+        BlockPos aimed = NetworkLinkerItem.findAimedTransceiver(level, player, pending, 96.0);
+        check(secondPos.equals(aimed), "through-block ray snaps onto second transceiver behind stone wall");
+
+        // Looking straight up at air/non-transceiver returns null (never snaps to arbitrary blocks).
+        player.setXRot(-90.0F);
+        check(
+                NetworkLinkerItem.findAimedTransceiver(level, player, pending, 96.0) == null,
+                "linker ray returns null when not aiming at another transceiver");
+
+        // Aim back at second transceiver through stone wall and invoke use() -> links cleanly!
+        player.setXRot(0.0F);
+        ((NetworkLinkerItem) linker.getItem()).use(level, player, InteractionHand.MAIN_HAND);
+        check(
+                first.hasTarget(level.dimension(), secondPos)
+                        && second.hasTarget(level.dimension(), firstPos)
+                        && !linker.has(ModDataComponents.NETWORK_LINK.get()),
+                "network linker links two transceivers cleanly through solid blocks");
     }
 }

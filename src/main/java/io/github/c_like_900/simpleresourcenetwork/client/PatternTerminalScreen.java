@@ -261,7 +261,7 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         text(graphics, "Стол кодирования", 8, 7, 290, COLOR_TITLE);
-        graphics.outline(leftPos + 304, topPos + 4, 16, 14, 0xFF52616C);
+        graphics.outline(304, 4, 16, 14, 0xFF52616C);
         text(graphics, "?", 309, 7, 8, COLOR_RESULT_TEXT);
         text(graphics, menu.isProcessingMode() ? "Входы · образцы" : "Рецепт · образцы", 16, 54, 174, COLOR_HINT);
         text(graphics, "Результат", menu.isProcessingMode() ? 252 : 151, 54, 67, COLOR_RESULT_TEXT);
@@ -290,7 +290,8 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
                             + " Настоящие предметы не расходуются."
                             + (menu.isProcessingMode()
                                     ? " Шаги идут слева направо, затем сверху вниз. Выходы переносятся так же, отдельно"
-                                            + " от входов. Колёсико прокручивает входы и выходы отдельно."
+                                            + " от входов; СКМ по выходу меняет его количество (1–9999). Колёсико"
+                                            + " прокручивает входы и выходы отдельно."
                                     : " Верстак: по одному предмету на ячейку.");
             graphics.setTooltipForNextFrame(
                     font, font.split(Component.literal(info), Math.min(280, width - 24)), mouseX, mouseY);
@@ -330,7 +331,9 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
                     Component.literal(
                             sampleSlot.index < FIRST_RESULT_SLOT
                                     ? "ЛКМ: перенести · ПКМ: удалить · СКМ: настройки"
-                                    : "ЛКМ: перенести · ПКМ: удалить"));
+                                    : menu.isProcessingMode()
+                                            ? "ЛКМ: перенести · ПКМ: удалить · СКМ: количество"
+                                            : "ЛКМ: перенести · ПКМ: удалить"));
             graphics.setTooltipForNextFrame(
                     font, lines.stream().map(Component::getVisualOrderText).toList(), mouseX, mouseY);
             return;
@@ -398,7 +401,11 @@ public class PatternTerminalScreen extends AbstractContainerScreen<PatternTermin
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         Slot ghost = ghostSlotAt(event.x(), event.y());
         if (ghost != null && event.button() == 2) {
-            if (ghost.index < FIRST_RESULT_SLOT && ghost.hasItem()) {
+            boolean canEdit =
+                    ghost.hasItem()
+                            && (ghost.index < FIRST_RESULT_SLOT
+                                    || (menu.isProcessingMode() && ghost.index < PROCESSING_RESULT_END));
+            if (canEdit) {
                 minecraft.gui.pushScreenLayer(new PatternStepScreen(menu, ghost.index));
             }
             return true;

@@ -36,7 +36,7 @@ public final class FluidFeature {
             BLOCKS.registerBlock(
                     "fluid_drawer",
                     FluidDrawerBlock::new,
-                    properties -> properties.strength(3.5f).sound(SoundType.METAL));
+                    properties -> properties.strength(3.5f).sound(SoundType.METAL).noOcclusion());
     public static final DeferredItem<BlockItem> DRAWER_ITEM =
             ITEMS.registerItem(
                     "fluid_drawer",
@@ -59,7 +59,7 @@ public final class FluidFeature {
             BLOCKS.registerBlock(
                     "fluid_vault",
                     FluidVaultBlock::new,
-                    properties -> properties.strength(3.5f).sound(SoundType.METAL));
+                    properties -> properties.strength(3.5f).sound(SoundType.METAL).noOcclusion());
     public static final DeferredItem<BlockItem> VAULT_ITEM =
             ITEMS.registerItem(
                     "fluid_vault",

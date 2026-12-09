@@ -42,9 +42,9 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
     private static final int PATTERN_CONTAINER_SLOTS = 2;
     private static final int INPUT_PATTERN_CONTAINER_SLOT = 0;
     private static final int OUTPUT_PATTERN_CONTAINER_SLOT = 1;
-    private static final int GHOST_INPUT_SLOTS = 81;
-    private static final int GHOST_OUTPUT_SLOTS = 27;
-    private static final int GHOST_SLOT_COUNT = GHOST_INPUT_SLOTS + GHOST_OUTPUT_SLOTS;
+    public static final int GHOST_INPUT_SLOTS = 81;
+    public static final int GHOST_OUTPUT_SLOTS = 27;
+    public static final int GHOST_SLOT_COUNT = GHOST_INPUT_SLOTS + GHOST_OUTPUT_SLOTS;
     private static final int INPUT_PATTERN_MENU_SLOT = GHOST_SLOT_COUNT;
     private static final int OUTPUT_PATTERN_MENU_SLOT = INPUT_PATTERN_MENU_SLOT + 1;
     private static final int PLAYER_INVENTORY_START = OUTPUT_PATTERN_MENU_SLOT + 1;
@@ -404,19 +404,24 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
         }
         broadcastChanges(); // Observe another user's physical-terminal edits before checking the popup revision.
         int slot = payload.slot();
+        boolean isOutput = slot >= GHOST_INPUT_SLOTS;
         if (payload.revision() != editorRevision
                 || slot < 0
-                || slot >= GHOST_INPUT_SLOTS
-                || (!isProcessingMode() && slot >= CRAFTING_GRID_SLOTS)
+                || slot >= GHOST_SLOT_COUNT
+                || (!isProcessingMode() && (isOutput || slot >= CRAFTING_GRID_SLOTS))
                 || payload.amount() < 1
                 || payload.amount() > PatternData.MAX_AMOUNT
                 || payload.sample().isEmpty()
                 || !ItemStack.matches(payload.sample(), ghostCraftContainer.getItem(slot))
                 || payload.step() == null
+                || (isOutput && !payload.step().equals(PatternStep.DEFAULT))
                 || (!isProcessingMode() && (payload.amount() != 1 || !payload.step().equals(PatternStep.DEFAULT)))) {
             return false;
         }
-        setGhostSample(slot, ghostCraftContainer.getItem(slot).copyWithCount(payload.amount()), payload.step());
+        setGhostSample(
+                slot,
+                ghostCraftContainer.getItem(slot).copyWithCount(payload.amount()),
+                isOutput ? PatternStep.DEFAULT : payload.step());
         if (!isProcessingMode()) {
             updateRecipeResult(player);
         }

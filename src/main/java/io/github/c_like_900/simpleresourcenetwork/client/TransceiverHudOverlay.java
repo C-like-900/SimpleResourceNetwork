@@ -5,6 +5,7 @@ import io.github.c_like_900.simpleresourcenetwork.client.gui.HudCardAnchor;
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData;
+import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkerItem;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -13,7 +14,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -39,14 +39,29 @@ public class TransceiverHudOverlay {
             }
         }
 
+        BlockPos pos = null;
+        WirelessTransceiverBlockEntity transceiver = null;
         HitResult hit = mc.hitResult;
-        if (!(hit instanceof BlockHitResult blockHit) || blockHit.getType() != HitResult.Type.BLOCK) {
-            return;
+        if (hit instanceof BlockHitResult blockHit
+                && blockHit.getType() == HitResult.Type.BLOCK
+                && mc.level.getBlockEntity(blockHit.getBlockPos())
+                        instanceof WirelessTransceiverBlockEntity directTransceiver) {
+            pos = blockHit.getBlockPos();
+            transceiver = directTransceiver;
+        } else {
+            NetworkLinkData pending = held.get(ModDataComponents.NETWORK_LINK.get());
+            if (pending != null) {
+                BlockPos aimedPos =
+                        NetworkLinkerItem.findAimedTransceiver(
+                                mc.level, player, pending, NetworkLinkerItem.THROUGH_BLOCK_LINK_RANGE);
+                if (aimedPos != null
+                        && mc.level.getBlockEntity(aimedPos) instanceof WirelessTransceiverBlockEntity aimedRelay) {
+                    pos = aimedPos;
+                    transceiver = aimedRelay;
+                }
+            }
         }
-
-        BlockPos pos = blockHit.getBlockPos();
-        BlockEntity be = mc.level.getBlockEntity(pos);
-        if (!(be instanceof WirelessTransceiverBlockEntity transceiver)) {
+        if (pos == null || transceiver == null) {
             return;
         }
 

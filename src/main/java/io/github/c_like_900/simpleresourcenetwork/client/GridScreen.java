@@ -1051,20 +1051,14 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                     case ITEM -> {
                         // Universal deposit: clicking over an item with a different carried stack (or a filled bucket)
                         // deposits it into the network regardless of the active filter tab.
-                        if (!carried.isEmpty() && !ItemStack.isSameItemSameComponents(carried, clicked.stack())) {
+                        if ((button == 0 || button == 1)
+                                && !carried.isEmpty()
+                                && !ItemStack.isSameItemSameComponents(carried, clicked.stack())) {
                             ClientPacketDistributor.sendToServer(
                                     new GridActionPayload(menu.containerId, ItemStack.EMPTY, 0, false));
                             return true;
                         }
-                        boolean clickedBadge =
-                                (mouseX >= itemX && mouseX <= itemX + 8 && mouseY >= itemY && mouseY <= itemY + 8);
-                        boolean wantCraft =
-                                clicked.isCraftable()
-                                        && (currentTab == TabFilter.CRAFTABLE
-                                                || clicked.storedCount() == 0
-                                                || event.hasShiftDown()
-                                                || button == 2
-                                                || clickedBadge);
+                        boolean wantCraft = clicked.isCraftable() && (clicked.storedCount() == 0 || button == 2);
 
                         if (wantCraft) {
                             this.dialogPattern = clicked.pattern();
@@ -1072,7 +1066,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                             this.dialogScrollOffset = 0;
                             this.dialogOpen = true;
                             return true;
-                        } else if (clicked.storedCount() > 0) {
+                        } else if ((button == 0 || button == 1) && clicked.storedCount() > 0) {
                             int amount = (button == 1) ? 1 : clicked.stack().getMaxStackSize();
                             ClientPacketDistributor.sendToServer(
                                     new GridActionPayload(menu.containerId, clicked.stack(), amount, true));

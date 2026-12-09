@@ -209,8 +209,14 @@ final class WirelessBlockPickChecks {
         level.setBlock(BUS, ModBlocks.CABLE.get().defaultBlockState(), 3);
         NetworkGraph.rebuildNetwork(level, CONTROLLER, controller.getNetwork());
         check(
+                pick() == WirelessBlockPick.Result.NETWORK && storage.getTotalStored() == 0,
+                "ordinary cable connection directly exposes native BulkStorage to pick-block");
+        reset();
+        level.setBlock(BUS, Blocks.AIR.defaultBlockState(), 3);
+        NetworkGraph.rebuildNetwork(level, CONTROLLER, controller.getNetwork());
+        check(
                 pick() == WirelessBlockPick.Result.MISSING && storage.getTotalStored() == 64,
-                "ordinary cable connection supplies no hidden inventory access");
+                "disconnected storage is no longer reachable by pick-block");
         level.setBlock(
                 BUS,
                 ModBlocks.STORAGE_BUS.get().defaultBlockState().setValue(StorageBusBlock.FACING, Direction.EAST),

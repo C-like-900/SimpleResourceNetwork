@@ -253,7 +253,7 @@ public class ResourceNetwork {
         allNodes.add(node);
         connectedNodes.add(node.getBlockPos());
         node.setNetwork(this);
-        if (node instanceof IStorageNode storageNode && !(node instanceof INetworkStorageEndpoint)) {
+        if (node instanceof IStorageNode storageNode) {
             addStorageNode(storageNode);
         }
         if (node instanceof IFluidStorageNode fluidNode) {
@@ -1022,7 +1022,7 @@ public class ResourceNetwork {
     }
 
     public void addStorageNode(IStorageNode node) {
-        if (!(node instanceof INetworkStorageEndpoint) && !storageNodes.contains(node)) {
+        if (!storageNodes.contains(node)) {
             storageNodes.add(node);
             sortStorageNodes();
         }
@@ -1033,12 +1033,13 @@ public class ResourceNetwork {
             return false;
         }
         for (IStorageNode node : storageNodes) {
-            if (node instanceof StorageBusBlockEntity
-                    && isAvailableStorage(node)
-                    && node.getLevel() == targetLevel
-                    && node.getLevel().isLoaded(node.getBlockPos())
-                    && targetPos.equals(node.getCanonicalTargetPos())
-                    && node.getItemHandler() != null) {
+            if (!isAvailableStorage(node) || node.getLevel() != targetLevel || node.getItemHandler() == null) {
+                continue;
+            }
+            if (node instanceof StorageBusBlockEntity && targetPos.equals(node.getCanonicalTargetPos())) {
+                return true;
+            }
+            if (node instanceof INetworkStorageEndpoint && targetPos.equals(node.getBlockPos())) {
                 return true;
             }
         }
@@ -1167,14 +1168,28 @@ public class ResourceNetwork {
         return inventories.values().stream().flatMap(Collection::stream).toList();
     }
 
+    private boolean hasStorageBusTargeting(Level targetLevel, BlockPos targetPos) {
+        for (IStorageNode candidate : storageNodes) {
+            if (candidate instanceof StorageBusBlockEntity bus
+                    && bus.getNetwork() == this
+                    && !bus.isRemoved()
+                    && bus.getLevel() == targetLevel
+                    && targetLevel.isLoaded(bus.getBlockPos())
+                    && targetPos.equals(bus.getCanonicalTargetPos())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean isAvailableStorage(IStorageNode node) {
-        if (node instanceof INetworkStorageEndpoint
-                || node.getNetwork() != this
-                || node.getLevel() == null
-                || !node.getLevel().isLoaded(node.getBlockPos())) {
+        if (node.getNetwork() != this || node.getLevel() == null || !node.getLevel().isLoaded(node.getBlockPos())) {
             return false;
         }
         if (node instanceof net.minecraft.world.level.block.entity.BlockEntity entity && entity.isRemoved()) {
+            return false;
+        }
+        if (node instanceof INetworkStorageEndpoint && hasStorageBusTargeting(node.getLevel(), node.getBlockPos())) {
             return false;
         }
         BlockPos target = node.getCanonicalTargetPos();

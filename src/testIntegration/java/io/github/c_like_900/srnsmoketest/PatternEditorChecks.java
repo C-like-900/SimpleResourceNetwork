@@ -299,8 +299,8 @@ public final class PatternEditorChecks {
         check(
                 !menu.applyEdit(new PatternEditPayload(menu.containerId, revision, -1, real, 3, ACTION), player)
                         && !menu.applyEdit(
-                                new PatternEditPayload(menu.containerId, revision, 81, real, 3, ACTION), player),
-                "menu rejects negative and output-slot edit indices");
+                                new PatternEditPayload(menu.containerId, revision, 108, real, 3, ACTION), player),
+                "menu rejects out-of-range edit indices");
         check(
                 !menu.applyEdit(
                         new PatternEditPayload(menu.containerId + 1, revision, 0, valid.sample(), 3, ACTION), player),
@@ -385,6 +385,16 @@ public final class PatternEditorChecks {
         menu.clicked(81, 1, ContainerInput.PICKUP, player);
         menu.clicked(82, 1, ContainerInput.PICKUP, player);
         entity.setOutputPreview(0, new ItemStack(Items.DIAMOND, 2));
+        menu.broadcastChanges();
+        // Processing output slots accept custom counts up to 9999 (greater than a single stack) with DEFAULT step,
+        // while rejecting input-only step flags!
+        check(
+                !menu.applyEdit(edit(menu, 81, 384, ACTION), player),
+                "output slot edit rejects non-default input step metadata");
+        check(
+                menu.applyEdit(edit(menu, 81, 384, PatternStep.DEFAULT), player)
+                        && entity.getOutputPreview(0).getCount() == 384,
+                "processing output slot accepts custom count above 64 (384)");
         entity.setInputPattern(new ItemStack(ModItems.BLANK_PATTERN.get()));
         menu.broadcastChanges();
         check(menu.clickMenuButton(player, 0), "physical menu encodes the edited processing recipe");
@@ -392,8 +402,9 @@ public final class PatternEditorChecks {
         check(
                 encoded.inputs().size() == 1
                         && encoded.inputs().getFirst().getCount() == 9999
+                        && encoded.output().getCount() == 384
                         && encoded.step(0).equals(ACTION),
-                "encoding compacts sparse inputs and their matching steps together");
+                "encoding compacts sparse inputs, large output counts (384), and matching steps together");
         ItemStack physicalPattern = entity.getOutputPattern().copy();
         var patternNbt =
                 ItemStack.CODEC
@@ -410,15 +421,19 @@ public final class PatternEditorChecks {
         entity.clearGrid();
         entity.setInputPattern(physicalPattern);
         check(
-                entity.getGhostSlot(0).getCount() == 9999 && entity.getGhostStep(0).equals(ACTION),
-                "loading encoded item restores action metadata");
+                entity.getGhostSlot(0).getCount() == 9999
+                        && entity.getOutputPreview(0).getCount() == 384
+                        && entity.getGhostStep(0).equals(ACTION),
+                "loading encoded item restores large output count and action metadata");
         var saved = entity.saveCustomOnly(level.registryAccess());
         var restored = new PatternTerminalBlockEntity(position, entity.getBlockState());
         restored.setLevel(level);
         restored.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), saved));
         check(
-                restored.getGhostSlot(0).getCount() == 9999 && restored.getGhostStep(0).equals(ACTION),
-                "block save/load preserves large ghost counts and step flags");
+                restored.getGhostSlot(0).getCount() == 9999
+                        && restored.getOutputPreview(0).getCount() == 384
+                        && restored.getGhostStep(0).equals(ACTION),
+                "block save/load preserves large input/output ghost counts and step flags");
         check(
                 entity.encodePattern()
                         && CraftingPatternItem.getPatternData(entity.getOutputPattern()).sameRecipe(encoded),
@@ -434,8 +449,9 @@ public final class PatternEditorChecks {
                 "ordinary3x3 recipe keeps one input and real recipe lookup yields four planks");
         check(
                 !menu.applyEdit(edit(menu, 0, 2, PatternStep.DEFAULT), player)
-                        && !menu.applyEdit(edit(menu, 0, 1, ACTION), player),
-                "crafting rejects count multipliers and machine actions");
+                        && !menu.applyEdit(edit(menu, 0, 1, ACTION), player)
+                        && !menu.applyEdit(edit(menu, 81, 64, PatternStep.DEFAULT), player),
+                "crafting rejects count multipliers, machine actions, and output count overrides");
         entity.setInputPattern(new ItemStack(ModItems.BLANK_PATTERN.get()));
         menu.broadcastChanges();
         check(

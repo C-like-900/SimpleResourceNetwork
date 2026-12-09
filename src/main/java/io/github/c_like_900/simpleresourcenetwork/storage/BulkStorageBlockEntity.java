@@ -2,6 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.storage;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkStorageEndpoint;
+import io.github.c_like_900.simpleresourcenetwork.network.IStorageNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 
@@ -37,14 +38,17 @@ import java.util.Arrays;
 import java.util.List;
 
 /** Physical cells survive every downgrade. Only insertion observes the current controller limits. */
-public final class BulkStorageBlockEntity extends BlockEntity implements INetworkStorageEndpoint, MenuProvider {
+public final class BulkStorageBlockEntity extends BlockEntity
+        implements IStorageNode, INetworkStorageEndpoint, MenuProvider {
     public static final int MAX_CELLS = BulkStorageData.MAX_CELLS;
     public static final int BASE_CELLS = 27;
     public static final int BASE_CELL_CAPACITY = 64;
+    private static final int DEFAULT_PRIORITY = 10;
     private static final int PARAMETER_SYNC_INTERVAL = 20;
 
     private final ItemResource[] resources = new ItemResource[MAX_CELLS];
     private final int[] counts = new int[MAX_CELLS];
+    private int priority = DEFAULT_PRIORITY;
     private @Nullable ResourceNetwork network;
     private int displaySlots = BASE_CELLS;
     private int displayCapacity = BASE_CELL_CAPACITY;
@@ -136,6 +140,25 @@ public final class BulkStorageBlockEntity extends BlockEntity implements INetwor
             total += count;
         }
         return total;
+    }
+
+    @Override
+    public int getPriority() {
+        return priority;
+    }
+
+    @Override
+    public void setPriority(int priority) {
+        this.priority = priority;
+        if (network != null) {
+            network.sortStorageNodes();
+        }
+        setChanged();
+    }
+
+    @Override
+    public BlockPos getCanonicalTargetPos() {
+        return worldPosition;
     }
 
     @Override
@@ -249,6 +272,7 @@ public final class BulkStorageBlockEntity extends BlockEntity implements INetwor
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.store("BulkStorage", BulkStorageData.CODEC, getStorageData());
+        output.putInt("Priority", priority);
         output.putInt("DisplaySlots", getActiveSlots());
         output.putInt("DisplayCapacity", getCellCapacity());
         output.putBoolean("DisplayNetwork", hasActiveNetwork());
@@ -259,6 +283,7 @@ public final class BulkStorageBlockEntity extends BlockEntity implements INetwor
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
         applyData(input.read("BulkStorage", BulkStorageData.CODEC).orElse(BulkStorageData.EMPTY));
+        priority = input.getIntOr("Priority", DEFAULT_PRIORITY);
         displaySlots = Math.clamp(input.getIntOr("DisplaySlots", BASE_CELLS), BASE_CELLS, MAX_CELLS);
         displayCapacity =
                 Math.clamp(

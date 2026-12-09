@@ -80,9 +80,9 @@ public final class BulkStorageScreen extends AbstractContainerScreen<BulkStorage
 
     private String connectionLabel() {
         if (menu.isExposedToNetwork()) {
-            return "Шина: предметы доступны сети";
+            return "Сеть: предметы и бонусы доступны";
         }
-        return menu.hasActiveNetwork() ? "Кабель: только бонусы контроллера" : "Автономно: без бонусов сети";
+        return "Автономно: без бонусов сети";
     }
 
     @Override
@@ -157,8 +157,8 @@ public final class BulkStorageScreen extends AbstractContainerScreen<BulkStorage
                     font,
                     List.of(
                             Component.literal(connectionLabel()),
-                            Component.literal("Кабель даёт бонусы ячеек и вместимости от контроллера."),
-                            Component.literal("Шина хранения дополнительно открывает предметы для сети.")),
+                            Component.literal("Подключается и напрямую кабелем, и через шину хранения."),
+                            Component.literal("Бонусы ячеек и вместимости контроллера действуют в обоих режимах.")),
                     Optional.empty(),
                     mouseX,
                     mouseY);

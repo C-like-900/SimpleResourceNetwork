@@ -359,6 +359,11 @@ public class StorageDrawerBlockEntity extends BlockEntity implements IStorageNod
     }
 
     @Override
+    public BlockPos getCanonicalTargetPos() {
+        return this.worldPosition;
+    }
+
+    @Override
     public boolean canConnectOnSide(Direction side) {
         return true;
     }

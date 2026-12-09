@@ -39,6 +39,7 @@ public final class EnergyCellFeature {
                             properties
                                     .strength(4.0f)
                                     .sound(SoundType.METAL)
+                                    .noOcclusion()
                                     .lightLevel(state -> state.getValue(EnergyCellBlock.FILL_LEVEL) > 0 ? 5 : 0));
     public static final DeferredItem<BlockItem> ITEM =
             ITEMS.registerItem(

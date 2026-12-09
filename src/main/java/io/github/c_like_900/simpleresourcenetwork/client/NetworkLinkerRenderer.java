@@ -136,48 +136,48 @@ public class NetworkLinkerRenderer {
 
         DrawableGizmoPrimitives primitives = new DrawableGizmoPrimitives();
 
-        // 1. Pending link setup (source transceiver is selected, aiming at target) - ORANGE!
+        // 1. Pending link setup: snap ONLY to other transceivers and render X-ray dots on every transceiver in range!
         NetworkLinkData pending = held.get(ModDataComponents.NETWORK_LINK.get());
+        BlockPos aimedTransceiverPos = null;
         if (pending != null) {
             boolean sameDim = pending.dimension().equals(level.dimension().identifier().toString());
+            BlockPos sourcePos = pending.pos();
+            WirelessTransceiverBlockEntity sourceRelay =
+                    sameDim && level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity relay
+                            ? relay
+                            : null;
+
             HitResult hit = mc.hitResult;
-            Vec3 targetPoint;
-            if (hit instanceof BlockHitResult bHit && bHit.getType() != HitResult.Type.MISS) {
-                targetPoint = Vec3.atCenterOf(bHit.getBlockPos());
+            if (hit instanceof BlockHitResult bHit
+                    && bHit.getType() == HitResult.Type.BLOCK
+                    && level.getBlockEntity(bHit.getBlockPos()) instanceof WirelessTransceiverBlockEntity
+                    && !(sameDim && bHit.getBlockPos().equals(sourcePos))) {
+                aimedTransceiverPos = bHit.getBlockPos();
             } else {
-                targetPoint = player.getEyePosition().add(player.getLookAngle().scale(3.5));
+                aimedTransceiverPos =
+                        NetworkLinkerItem.findAimedTransceiver(
+                                level, player, pending, NetworkLinkerItem.THROUGH_BLOCK_LINK_RANGE);
             }
 
             if (sameDim) {
-                BlockPos sourcePos = pending.pos();
-                double dist = Math.sqrt(sourcePos.distToCenterSqr(targetPoint));
-                boolean isDimensional =
-                        level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity be
-                                && be.isDimensional();
-                int setupRange =
-                        level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity relay
-                                ? relay.getLinkRange()
-                                : 16;
-                boolean outOfRange = !isDimensional && dist > setupRange;
-                int setupColor =
-                        outOfRange
-                                ? COLOR_SETUP_WARN_RED
-                                : level.getBlockEntity(sourcePos) instanceof WirelessTransceiverBlockEntity relay
-                                        ? relay.getRelayChannel().color()
-                                        : COLOR_ACTIVE_LIGHT_BLUE;
-
+                int sourceColor = sourceRelay != null ? sourceRelay.getRelayChannel().color() : COLOR_ACTIVE_LIGHT_BLUE;
                 Vec3 startPoint = Vec3.atCenterOf(sourcePos);
-                renderSolidSphere(primitives, startPoint, 0.08, setupColor, true);
-                renderSolidSphere(primitives, targetPoint, 0.06, setupColor, true);
-                renderThickLine(primitives, startPoint, targetPoint, setupColor, true);
-            } else {
-                // Cross-dimensional pending link: render compact antenna at target in source dimension color
+                renderSolidSphere(primitives, startPoint, 0.10, sourceColor, true);
+
+                if (aimedTransceiverPos != null
+                        && level.getBlockEntity(aimedTransceiverPos)
+                                instanceof WirelessTransceiverBlockEntity aimedRelay) {
+                    int previewColor =
+                            resolveCandidateColor(level, sourcePos, sourceRelay, aimedTransceiverPos, aimedRelay, true);
+                    renderThickLine(primitives, startPoint, Vec3.atCenterOf(aimedTransceiverPos), previewColor, true);
+                }
+            } else if (aimedTransceiverPos != null
+                    && level.getBlockEntity(aimedTransceiverPos) instanceof WirelessTransceiverBlockEntity aimedRelay) {
                 Identifier srcDimId = Identifier.tryParse(pending.dimension());
                 ResourceKey<Level> srcDimKey =
                         srcDimId != null ? ResourceKey.create(Registries.DIMENSION, srcDimId) : Level.OVERWORLD;
-                int setupColor = getDimensionColor(srcDimKey);
-
-                renderCompactAntenna(primitives, targetPoint, setupColor, true);
+                int setupColor = aimedRelay.isDimensional() ? getDimensionColor(srcDimKey) : COLOR_SETUP_WARN_RED;
+                renderCompactAntenna(primitives, Vec3.atCenterOf(aimedTransceiverPos), setupColor, true);
             }
         } else {
             // Hover highlight: If player is aiming at a transceiver, show a glowing sphere node on it
@@ -192,13 +192,24 @@ public class NetworkLinkerRenderer {
             }
         }
 
-        // 2. Active established links in player radius - LIGHT BLUE!
+        // 2. Active established links + X-ray target dots on all nearby transceivers while linking!
         BlockPos playerPos = player.blockPosition();
-        int searchRadius = 36;
+        int searchRadius = pending != null ? 96 : 36;
         int minChunkX = (playerPos.getX() - searchRadius) >> 4;
         int maxChunkX = (playerPos.getX() + searchRadius) >> 4;
         int minChunkZ = (playerPos.getZ() - searchRadius) >> 4;
         int maxChunkZ = (playerPos.getZ() + searchRadius) >> 4;
+
+        boolean pendingSameDim =
+                pending != null && pending.dimension().equals(level.dimension().identifier().toString());
+        BlockPos pendingSourcePos = pending != null ? pending.pos() : null;
+        WirelessTransceiverBlockEntity pendingSourceRelay =
+                pendingSameDim
+                                && pendingSourcePos != null
+                                && level.getBlockEntity(pendingSourcePos)
+                                        instanceof WirelessTransceiverBlockEntity relay
+                        ? relay
+                        : null;
 
         Set<String> drawnLinks = new HashSet<>();
 
@@ -213,6 +224,24 @@ public class NetworkLinkerRenderer {
                         BlockPos bPos = entry.getKey();
                         Vec3 p1 = Vec3.atCenterOf(bPos);
                         boolean active = transceiver.isNetworkActive();
+
+                        // While linking, every other transceiver renders a bright X-ray dot through blocks.
+                        if (pending != null && !(pendingSameDim && bPos.equals(pendingSourcePos))) {
+                            int dotColor =
+                                    resolveCandidateColor(
+                                            level,
+                                            pendingSourcePos,
+                                            pendingSourceRelay,
+                                            bPos,
+                                            transceiver,
+                                            pendingSameDim);
+                            double dotRadius = bPos.equals(aimedTransceiverPos) ? 0.135 : 0.095;
+                            renderSolidSphere(primitives, p1, dotRadius, dotColor, true);
+                        }
+
+                        if (bPos.distSqr(playerPos) > 36 * 36) {
+                            continue;
+                        }
 
                         for (WirelessTransceiverBlockEntity.TargetLink target : transceiver.getTargets()) {
                             if (target.dimension().equals(level.dimension())) {
@@ -255,6 +284,35 @@ public class NetworkLinkerRenderer {
         }
 
         primitives.submit(event.getSubmitNodeCollector(), camera, true);
+    }
+
+    private static int resolveCandidateColor(
+            Level level,
+            BlockPos sourcePos,
+            WirelessTransceiverBlockEntity sourceRelay,
+            BlockPos candidatePos,
+            WirelessTransceiverBlockEntity candidate,
+            boolean sameDim) {
+        if (!sameDim) {
+            return candidate.isDimensional() && candidate.canAddConnection()
+                    ? candidate.getRelayChannel().color()
+                    : COLOR_SETUP_WARN_RED;
+        }
+        if (sourceRelay != null
+                && (sourceRelay.hasTarget(level.dimension(), candidatePos)
+                        || candidate.hasTarget(level.dimension(), sourcePos))) {
+            return 0xFFFFDD33; // Already linked -> clicking will toggle disconnect
+        }
+        boolean dimensional = sourceRelay != null && sourceRelay.isDimensional() && candidate.isDimensional();
+        int maxRange = Math.max(sourceRelay != null ? sourceRelay.getLinkRange() : 16, candidate.getLinkRange());
+        boolean inRange = dimensional || Math.sqrt(sourcePos.distSqr(candidatePos)) <= maxRange;
+        boolean channelOk =
+                sourceRelay == null || WirelessTransceiverBlockEntity.channelsCompatible(sourceRelay, candidate);
+        boolean hasSlots = candidate.canAddConnection() && (sourceRelay == null || sourceRelay.canAddConnection());
+        if (!inRange || !channelOk || !hasSlots) {
+            return COLOR_SETUP_WARN_RED;
+        }
+        return sourceRelay != null ? sourceRelay.getRelayChannel().color() : candidate.getRelayChannel().color();
     }
 
     /** Renders a clean, opaque 3D solid sphere node with flat uniform glowing color (no shadows). */
