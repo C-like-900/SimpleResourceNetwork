@@ -17,12 +17,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.MenuProvider;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -32,31 +27,21 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Collections;
-import java.util.Set;
-import java.util.WeakHashMap;
-
 /**
- * Soul Phylactery (Филактерия): spectral soul containment lantern supporting standalone nearby mob soul harvesting,
- * inter-phylactery transfer, controller-scaled capacity/radius, and soft Industrial Foregoing: Souls bridging.
+ * Soul Phylactery (Филактерия): pure spectral soul storage vessel with controller-scaled capacity and soft Industrial
+ * Foregoing: Souls interoperability (no built-in mob soul harvesting).
  */
 public final class SoulPhylacteryBlockEntity extends BlockEntity implements INetworkPoolNode, MenuProvider {
     public static final long BASE_CAPACITY = 1_000L;
-    public static final int BASE_RADIUS = 4;
+    public static final int BASE_RADIUS = 3;
     private static final int TRANSFER_INTERVAL_TICKS = 10;
     private static final int TRANSFER_BATCH = 64;
     private static final int RATE_WINDOW_TICKS = 20;
 
-    private static final Set<SoulPhylacteryBlockEntity> ACTIVE_HARVESTERS =
-            Collections.newSetFromMap(new WeakHashMap<>());
-
     private long storedSouls;
-    private EssenceTransferMode mode = EssenceTransferMode.BUFFER;
-    private boolean harvestEnabled = true;
     private @Nullable ResourceNetwork network;
 
     private long previousTickSouls;
@@ -75,11 +60,11 @@ public final class SoulPhylacteryBlockEntity extends BlockEntity implements INet
     }
 
     public EssenceTransferMode getMode() {
-        return mode;
+        return EssenceTransferMode.BUFFER;
     }
 
     public boolean isHarvestEnabled() {
-        return harvestEnabled;
+        return false;
     }
 
     public long getCapacity() {
@@ -90,8 +75,7 @@ public final class SoulPhylacteryBlockEntity extends BlockEntity implements INet
     }
 
     public int getCollectRadius() {
-        ControllerBlockEntity controller = activeController();
-        return controller == null ? BASE_RADIUS : Math.max(BASE_RADIUS, controller.getEssenceCollectRadius());
+        return BASE_RADIUS;
     }
 
     public boolean hasActiveNetwork() {
@@ -111,30 +95,12 @@ public final class SoulPhylacteryBlockEntity extends BlockEntity implements INet
     }
 
     public SoulPhylacteryData getPhylacteryData() {
-        return new SoulPhylacteryData(storedSouls, mode.ordinal(), harvestEnabled);
+        return new SoulPhylacteryData(storedSouls, EssenceTransferMode.BUFFER.ordinal(), false);
     }
 
     private void applyData(SoulPhylacteryData data) {
         storedSouls = data.souls();
-        mode = EssenceTransferMode.byId(data.mode());
-        harvestEnabled = data.harvestEnabled();
         previousTickSouls = storedSouls;
-    }
-
-    public void cycleMode() {
-        if (!onServerThread()) {
-            return;
-        }
-        mode = mode.next();
-        changedAndSync();
-    }
-
-    public void toggleHarvest() {
-        if (!onServerThread()) {
-            return;
-        }
-        harvestEnabled = !harvestEnabled;
-        changedAndSync();
     }
 
     public long insertSouls(long amount) {
@@ -162,57 +128,6 @@ public final class SoulPhylacteryBlockEntity extends BlockEntity implements INet
         return extracted;
     }
 
-    public static void onLivingDeath(LivingDeathEvent event) {
-        LivingEntity entity = event.getEntity();
-        if (entity instanceof Player || !(entity.level() instanceof ServerLevel serverLevel)) {
-            return;
-        }
-        long soulYield = soulValueFor(entity);
-        if (soulYield <= 0L) {
-            return;
-        }
-        SoulPhylacteryBlockEntity nearest = null;
-        double nearestDistSq = Double.MAX_VALUE;
-        for (SoulPhylacteryBlockEntity phylactery : ACTIVE_HARVESTERS) {
-            if (phylactery == null
-                    || phylactery.isRemoved()
-                    || phylactery.level != serverLevel
-                    || !phylactery.harvestEnabled
-                    || !serverLevel.isLoaded(phylactery.worldPosition)
-                    || serverLevel.getBlockEntity(phylactery.worldPosition) != phylactery
-                    || phylactery.storedSouls >= phylactery.getCapacity()) {
-                continue;
-            }
-            double radius = phylactery.getCollectRadius();
-            double distSq =
-                    entity.distanceToSqr(
-                            phylactery.worldPosition.getX() + 0.5,
-                            phylactery.worldPosition.getY() + 0.5,
-                            phylactery.worldPosition.getZ() + 0.5);
-            if (distSq <= radius * radius && distSq < nearestDistSq) {
-                nearestDistSq = distSq;
-                nearest = phylactery;
-            }
-        }
-        if (nearest != null) {
-            nearest.insertSouls(soulYield);
-        }
-    }
-
-    public static long soulValueFor(LivingEntity entity) {
-        EntityType<?> type = entity.getType();
-        if (type == EntityTypes.WARDEN) {
-            return 25L;
-        }
-        if (type == EntityTypes.WITHER || type == EntityTypes.ENDER_DRAGON) {
-            return 50L;
-        }
-        if (entity instanceof Monster) {
-            return 3L;
-        }
-        return 1L;
-    }
-
     public boolean canPlayerUse(Player player) {
         return !isRemoved()
                 && level != null
@@ -231,11 +146,7 @@ public final class SoulPhylacteryBlockEntity extends BlockEntity implements INet
         }
         tickCount++;
         if (tickCount % TRANSFER_INTERVAL_TICKS == 0) {
-            if (mode == EssenceTransferMode.PULL) {
-                pullFromNeighbors();
-            } else if (mode == EssenceTransferMode.PUSH) {
-                pushToNeighbors();
-            }
+            pullFromExternalBridge();
         }
 
         rateAccumulator += storedSouls - previousTickSouls;
@@ -253,7 +164,10 @@ public final class SoulPhylacteryBlockEntity extends BlockEntity implements INet
         updateFillLevel();
     }
 
-    private void pullFromNeighbors() {
+    private void pullFromExternalBridge() {
+        if (!IndustrialForegoingSoulsBridge.isModLoaded()) {
+            return;
+        }
         long space = Math.max(0L, getCapacity() - storedSouls);
         if (space <= 0L) {
             return;
@@ -267,49 +181,13 @@ public final class SoulPhylacteryBlockEntity extends BlockEntity implements INet
             if (!level.isLoaded(targetPos)) {
                 continue;
             }
-            BlockEntity neighbor = level.getBlockEntity(targetPos);
-            if (neighbor instanceof SoulPhylacteryBlockEntity other && other.mode == EssenceTransferMode.PUSH) {
-                long moved = other.extractSouls(budget);
-                if (moved > 0L) {
-                    insertSouls(moved);
-                    budget -= (int) moved;
-                }
-            } else {
-                int pulled = IndustrialForegoingSoulsBridge.pullFromBlock(level, targetPos, side.getOpposite(), budget);
-                if (pulled > 0) {
-                    insertSouls(pulled);
-                    budget -= pulled;
-                }
-            }
-        }
-    }
-
-    private void pushToNeighbors() {
-        if (storedSouls <= 0L) {
-            return;
-        }
-        int budget = (int) Math.min(TRANSFER_BATCH, storedSouls);
-        for (Direction side : Direction.values()) {
-            if (budget <= 0) {
-                break;
-            }
-            BlockPos targetPos = worldPosition.relative(side);
-            if (!level.isLoaded(targetPos)) {
+            if (level.getBlockEntity(targetPos) instanceof SoulPhylacteryBlockEntity) {
                 continue;
             }
-            BlockEntity neighbor = level.getBlockEntity(targetPos);
-            if (neighbor instanceof SoulPhylacteryBlockEntity other && other.mode != EssenceTransferMode.PUSH) {
-                long accepted = other.insertSouls(budget);
-                if (accepted > 0L) {
-                    extractSouls(accepted);
-                    budget -= (int) accepted;
-                }
-            } else {
-                int pushed = IndustrialForegoingSoulsBridge.pushToBlock(level, targetPos, side.getOpposite(), budget);
-                if (pushed > 0) {
-                    extractSouls(pushed);
-                    budget -= pushed;
-                }
+            int pulled = IndustrialForegoingSoulsBridge.pullFromBlock(level, targetPos, side.getOpposite(), budget);
+            if (pulled > 0) {
+                insertSouls(pulled);
+                budget -= pulled;
             }
         }
     }
@@ -324,33 +202,12 @@ public final class SoulPhylacteryBlockEntity extends BlockEntity implements INet
     }
 
     @Override
-    public void setLevel(Level level) {
-        super.setLevel(level);
-        if (level != null && !level.isClientSide() && !isRemoved()) {
-            ACTIVE_HARVESTERS.add(this);
-        }
-    }
-
-    @Override
     public void onLoad() {
         super.onLoad();
         previousTickSouls = storedSouls;
         if (level != null && !level.isClientSide()) {
-            ACTIVE_HARVESTERS.add(this);
             NetworkGraph.findControllerAndRebuild(level, worldPosition);
         }
-    }
-
-    @Override
-    public void setRemoved() {
-        ACTIVE_HARVESTERS.remove(this);
-        super.setRemoved();
-    }
-
-    @Override
-    public void onChunkUnloaded() {
-        ACTIVE_HARVESTERS.remove(this);
-        super.onChunkUnloaded();
     }
 
     @Override
@@ -391,6 +248,16 @@ public final class SoulPhylacteryBlockEntity extends BlockEntity implements INet
     @Override
     public long getPoolNetRatePerTick() {
         return netRatePerTick;
+    }
+
+    @Override
+    public long insertPool(long amount) {
+        return insertSouls(amount);
+    }
+
+    @Override
+    public long extractPool(long amount) {
+        return extractSouls(amount);
     }
 
     @Override

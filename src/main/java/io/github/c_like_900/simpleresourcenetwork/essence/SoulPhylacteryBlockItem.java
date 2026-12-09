@@ -34,7 +34,6 @@ public final class SoulPhylacteryBlockItem extends BlockItem {
                 Component.literal("Хранилище душ (совместимо с Industrial Foregoing: Souls).")
                         .withStyle(ChatFormatting.GRAY));
         tooltip.accept(
-                Component.literal("Ёмкость и радиус жатвы растут от подключённого контроллера.")
-                        .withStyle(ChatFormatting.DARK_GRAY));
+                Component.literal("Ёмкость растёт от подключённого контроллера.").withStyle(ChatFormatting.DARK_GRAY));
     }
 }

@@ -431,7 +431,7 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     }
 
     public int getEssenceCollectRadius() {
-        return Math.clamp(effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, "essenceCollectRadius"), 2, 64);
+        return Math.clamp(effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, "essenceCollectRadius"), 3, 15);
     }
 
     public double getEnergyDiscount() {

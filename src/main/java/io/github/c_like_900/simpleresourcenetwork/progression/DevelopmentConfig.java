@@ -45,17 +45,15 @@ public final class DevelopmentConfig {
                                         + " defaults.")
                         .define("migrateLegacyCosts", true);
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            int maxBound =
+                    switch (attribute) {
+                        case STORAGE_SLOTS, FLUID_VAULT_SLOTS, RELAY_CONNECTIONS -> 3;
+                        case ESSENCE_COLLECT_RADIUS -> 2;
+                        default -> MAX_ATTRIBUTE_LEVEL;
+                    };
             MAX_LEVELS.put(
                     attribute,
-                    builder.defineInRange(
-                            attribute.key() + ".maxLevel",
-                            attribute.defaultMaximum(),
-                            0,
-                            attribute == DevelopmentAttribute.STORAGE_SLOTS
-                                            || attribute == DevelopmentAttribute.FLUID_VAULT_SLOTS
-                                            || attribute == DevelopmentAttribute.RELAY_CONNECTIONS
-                                    ? 3
-                                    : MAX_ATTRIBUTE_LEVEL));
+                    builder.defineInRange(attribute.key() + ".maxLevel", attribute.defaultMaximum(), 0, maxBound));
             for (int level = 1; level <= MAX_ATTRIBUTE_LEVEL; level++) {
                 COSTS.put(
                         attribute.key() + "." + level,
@@ -134,7 +132,7 @@ public final class DevelopmentConfig {
                 new int[] {1_000, 4_000, 16_000, 64_000, 256_000, 1_000_000},
                 100,
                 MAX_STORAGE_CAPACITY);
-        table(builder, "essenceCollectRadius", new int[] {4, 6, 8, 12, 16, 24}, 2, 64);
+        table(builder, "essenceCollectRadius", new int[] {3, 5, 7, 7, 7, 7}, 3, 15);
         builder.pop();
         SPEC = builder.build();
     }
@@ -160,6 +158,18 @@ public final class DevelopmentConfig {
                     changed++;
                 }
             }
+        }
+        // Migrate previous 4/6/8/12/16/24 radius defaults to 3x3 / 5x5 / 7x7 XP magnet sizes.
+        if (EFFECTS.get("essenceCollectRadius0").get() == 4
+                && EFFECTS.get("essenceCollectRadius1").get() == 6
+                && EFFECTS.get("essenceCollectRadius2").get() == 8
+                && EFFECTS.get("essenceCollectRadius3").get() == 12) {
+            int[] updated = {3, 5, 7, 7, 7, 7};
+            for (int i = 0; i < updated.length; i++) {
+                EFFECTS.get("essenceCollectRadius" + i).set(updated[i]);
+            }
+            MAX_LEVELS.get(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS).set(2);
+            changed++;
         }
         if (changed > 0) {
             SPEC.save();
@@ -366,7 +376,7 @@ public final class DevelopmentConfig {
             case XP_STORAGE_CAPACITY -> String.format("%,d XP на обелиск", value);
             case SOURCE_STORAGE_CAPACITY -> String.format("%,d истока на сосуд", value);
             case SOUL_STORAGE_CAPACITY -> String.format("%,d душ на филактерию", value);
-            case ESSENCE_COLLECT_RADIUS -> value + " блоков";
+            case ESSENCE_COLLECT_RADIUS -> value + "×" + value;
         };
     }
 }

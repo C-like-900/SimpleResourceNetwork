@@ -292,7 +292,9 @@ public class NetworkGraph {
 
     private static boolean isFrontEndpoint(INetworkNode bus, INetworkNode endpoint, Direction direction) {
         return bus instanceof StorageBusBlockEntity storageBus
-                && endpoint instanceof INetworkStorageEndpoint
+                && (endpoint instanceof INetworkStorageEndpoint
+                        || endpoint instanceof IFluidStorageNode
+                        || endpoint instanceof INetworkPoolNode)
                 && storageBus.getBlockState().getValue(StorageBusBlock.FACING) == direction;
     }
 

@@ -25,8 +25,34 @@ public final class ArsNouveauBridge {
 
     private ArsNouveauBridge() {}
 
+    public record StorageStats(long stored, long capacity) {}
+
     public static boolean isModLoaded() {
         return ModList.get().isLoaded(MOD_ID);
+    }
+
+    public static @Nullable StorageStats inspectBlock(Level level, BlockPos pos, @Nullable Direction side) {
+        if (level == null || level.isClientSide() || !level.isLoaded(pos) || !isModLoaded()) {
+            return null;
+        }
+        Object handler = resolveSourceHandler(level, pos, side);
+        if (handler == null) {
+            return null;
+        }
+        try {
+            Method get = findMethod(handler.getClass(), "getSource");
+            Method max = findMethod(handler.getClass(), "getMaxSource");
+            if (get != null && max != null) {
+                long stored = get.invoke(handler) instanceof Number n ? Math.max(0L, n.longValue()) : 0L;
+                long capacity = max.invoke(handler) instanceof Number n ? Math.max(0L, n.longValue()) : 0L;
+                if (capacity > 0L) {
+                    return new StorageStats(stored, capacity);
+                }
+            }
+        } catch (Throwable ignored) {
+            return null;
+        }
+        return null;
     }
 
     public static int pullFromBlock(Level level, BlockPos pos, @Nullable Direction side, int maxAmount) {

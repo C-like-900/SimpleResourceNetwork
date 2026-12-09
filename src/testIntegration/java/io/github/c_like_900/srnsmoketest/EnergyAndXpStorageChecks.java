@@ -8,7 +8,6 @@ import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellBlockEnti
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellData;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellMenu;
-import io.github.c_like_900.simpleresourcenetwork.energycell.EnergySideMode;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpMath;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskData;
@@ -120,11 +119,26 @@ final class EnergyAndXpStorageChecks {
         }
         check(cell.getStoredEnergy() == 0L, "aborted energy transaction rolls back cleanly");
 
+        // All 6 external faces accept energy input and refuse external extraction.
+        for (Direction side : Direction.values()) {
+            EnergyHandler sideCap = level.getCapability(Capabilities.Energy.BLOCK, cellPos, side);
+            check(sideCap != null, "energy cell exposes capability on side " + side);
+            try (Transaction tx = Transaction.openRoot()) {
+                check(sideCap.insert(1_000, tx) == 1_000, "side " + side + " accepts FE input");
+            }
+        }
+
         // Committed transfer obeys transfer limit; internal insert fills battery.
         try (Transaction tx = Transaction.openRoot()) {
             check(upCap.insert(10_000, tx) == 4_000, "sided insert clamps to 4k FE/t limit");
             check(cell.getEnergyHandler(null).insert(496_000, tx) == 496_000, "internal insert reaches 500k FE");
             tx.commit();
+        }
+        for (Direction side : Direction.values()) {
+            EnergyHandler sideCap = level.getCapability(Capabilities.Energy.BLOCK, cellPos, side);
+            try (Transaction tx = Transaction.openRoot()) {
+                check(sideCap.extract(1_000, tx) == 0, "external side " + side + " is input-only");
+            }
         }
         cell.serverTick();
         check(
@@ -132,18 +146,13 @@ final class EnergyAndXpStorageChecks {
                         && level.getBlockState(cellPos).getValue(EnergyCellBlock.FILL_LEVEL) == 3,
                 "half-full cell displays fill_level 3");
 
-        // Side mode cycling via real EnergyCellMenu: EAST becomes OUTPUT and auto-pushes into neighbor cell!
+        // Side/redstone buttons were removed from EnergyCellMenu (input-only on all 6 sides).
         var menu = new EnergyCellMenu(88, fixture.player.getInventory(), cell);
         fixture.player.containerMenu = menu;
-        // BOTH -> INPUT -> OUTPUT (2 clicks on EAST)
         check(
-                menu.clickMenuButton(fixture.player, EnergyCellMenu.BUTTON_SIDE_BASE + Direction.EAST.ordinal()),
-                "east -> INPUT");
-        check(cell.getSideMode(Direction.EAST) == EnergySideMode.INPUT, "east side is INPUT");
-        check(
-                menu.clickMenuButton(fixture.player, EnergyCellMenu.BUTTON_SIDE_BASE + Direction.EAST.ordinal()),
-                "east -> OUTPUT");
-        check(cell.getSideMode(Direction.EAST) == EnergySideMode.OUTPUT, "east side is OUTPUT");
+                !menu.clickMenuButton(fixture.player, EnergyCellMenu.BUTTON_SIDE_BASE + Direction.EAST.ordinal())
+                        && !menu.clickMenuButton(fixture.player, EnergyCellMenu.BUTTON_REDSTONE),
+                "removed side/redstone menu buttons cleanly no-op");
         fixture.player.containerMenu = fixture.player.inventoryMenu;
 
         // Upgrade capacity & transfer rate via controller.
@@ -153,12 +162,19 @@ final class EnergyAndXpStorageChecks {
                 cell.getCapacity() == 4_000_000L && cell.getMaxTransfer() == 16_000,
                 "level 1 upgrades scale to 4M FE and 16k FE/t");
 
+        // Cell never pushes energy out to adjacent blocks; external input scales to 16k FE/t.
         cell.serverTick();
         check(
-                neighbor.getStoredEnergy() == 16_000L && cell.getStoredEnergy() == 484_000L,
-                "OUTPUT side pushes upgraded 16k FE/t to adjacent energy cell");
+                neighbor.getStoredEnergy() == 0L && cell.getStoredEnergy() == 500_000L,
+                "input-only cell does not auto-push energy into adjacent cell");
+        try (Transaction tx = Transaction.openRoot()) {
+            check(upCap.insert(20_000, tx) == 16_000, "upgraded external input clamps to 16k FE/t");
+            tx.commit();
+        }
+        check(cell.getStoredEnergy() == 516_000L, "upgraded input added 16k FE");
 
-        // Network pool aggregates both energy cells cleanly.
+        // Network pool aggregates both energy cells and supports insertPool/extractPool.
+        check(network.extractPool(NetworkPoolType.ENERGY, 16_000L) == 16_000L, "network extractPool withdraws 16k FE");
         ResourceNetwork.PoolSummary pool = network.getPoolSummary(NetworkPoolType.ENERGY);
         check(
                 pool.nodeCount() == 2 && pool.stored() == 500_000L && pool.capacity() == 8_000_000L,
@@ -182,8 +198,8 @@ final class EnergyAndXpStorageChecks {
 
         var obelisk = (XpObeliskBlockEntity) level.getBlockEntity(obeliskPos);
         check(
-                obelisk != null && obelisk.getCapacity() == 10_000L && obelisk.getCollectRadius() == 4,
-                "fresh obelisk is 10k XP / 4 blocks");
+                obelisk != null && obelisk.getCapacity() == 10_000L && obelisk.getCollectRadius() == 3,
+                "fresh obelisk is 10k XP / 3x3 magnet");
 
         // Exact player XP deposit and withdraw via real XpObeliskMenu (zero point loss!).
         XpMath.setPlayerTotalXp(fixture.player, XpMath.xpForLevel(35)); // 35 levels
@@ -203,14 +219,28 @@ final class EnergyAndXpStorageChecks {
                         && obelisk.getStoredXp() == startXp - XpMath.xpForLevel(30),
                 "withdraw to level 30 gives exact 1395 XP and conserves total XP");
 
-        // Bottle filling and draining.
-        obelisk.getInventory().setItem(XpObeliskBlockEntity.INPUT_SLOT, new ItemStack(Items.GLASS_BOTTLE, 2));
-        long beforeBottle = obelisk.getStoredXp();
-        check(menu.clickMenuButton(fixture.player, XpObeliskMenu.BUTTON_FILL_BOTTLE), "fill XP bottle consumes 11 XP");
+        // Automatic bidirectional bottle stack conversion (left input -> right output).
+        obelisk.getInventory().setItem(XpObeliskBlockEntity.INPUT_SLOT, new ItemStack(Items.GLASS_BOTTLE, 3));
+        long beforeFill = obelisk.getStoredXp();
+        obelisk.serverTick();
+        ItemStack filledOut = obelisk.getInventory().getItem(XpObeliskBlockEntity.OUTPUT_SLOT);
         check(
-                obelisk.getStoredXp() == beforeBottle - XpObeliskBlockEntity.XP_PER_BOTTLE
-                        && obelisk.getInventory().getItem(XpObeliskBlockEntity.OUTPUT_SLOT).is(Items.EXPERIENCE_BOTTLE),
-                "XP bottle created in output slot");
+                obelisk.getStoredXp() == beforeFill - 3L * XpObeliskBlockEntity.XP_PER_BOTTLE
+                        && obelisk.getInventory().getItem(XpObeliskBlockEntity.INPUT_SLOT).isEmpty()
+                        && filledOut.is(Items.EXPERIENCE_BOTTLE)
+                        && filledOut.getCount() == 3,
+                "glass bottles in left slot automatically fill into XP bottles in right slot");
+
+        obelisk.getInventory().setItem(XpObeliskBlockEntity.OUTPUT_SLOT, ItemStack.EMPTY);
+        obelisk.getInventory().setItem(XpObeliskBlockEntity.INPUT_SLOT, new ItemStack(Items.EXPERIENCE_BOTTLE, 3));
+        obelisk.serverTick();
+        ItemStack emptyOut = obelisk.getInventory().getItem(XpObeliskBlockEntity.OUTPUT_SLOT);
+        check(
+                obelisk.getStoredXp() == beforeFill
+                        && obelisk.getInventory().getItem(XpObeliskBlockEntity.INPUT_SLOT).isEmpty()
+                        && emptyOut.is(Items.GLASS_BOTTLE)
+                        && emptyOut.getCount() == 3,
+                "XP bottles in left slot automatically drain into XP and glass bottles in right slot");
         fixture.player.containerMenu = fixture.player.inventoryMenu;
 
         // Orb magnet absorbs nearby ExperienceOrb.
@@ -223,12 +253,14 @@ final class EnergyAndXpStorageChecks {
         }
         check(obelisk.getStoredXp() == beforeOrb + 42L && !orb.isAlive(), "orb magnet absorbs nearby XP orb cleanly");
 
-        // Controller upgrades expand capacity & magnet radius, and network pool aggregates XP.
+        // Controller upgrades expand capacity & magnet area (3x3 -> 5x5 -> 7x7), and network pool aggregates XP.
         fixture.develop(DevelopmentAttribute.XP_STORAGE_CAPACITY, 1);
+        fixture.develop(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, 1);
+        check(obelisk.getCollectRadius() == 5, "level 1 magnet upgrade expands to 5x5");
         fixture.develop(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, 2);
         check(
-                obelisk.getCapacity() == 50_000L && obelisk.getCollectRadius() == 8,
-                "upgraded obelisk reaches 50k XP and 8-block radius");
+                obelisk.getCapacity() == 50_000L && obelisk.getCollectRadius() == 7,
+                "upgraded obelisk reaches 50k XP and 7x7 magnet");
         ResourceNetwork.PoolSummary xpPool = network.getPoolSummary(NetworkPoolType.EXPERIENCE);
         check(
                 xpPool.nodeCount() == 1 && xpPool.stored() == obelisk.getStoredXp() && xpPool.capacity() == 50_000L,

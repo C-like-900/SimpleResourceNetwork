@@ -9,6 +9,8 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEnti
 import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.compat.ArsNouveauBridge;
+import io.github.c_like_900.simpleresourcenetwork.compat.IndustrialForegoingSoulsBridge;
 import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
@@ -16,11 +18,13 @@ import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceR
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentEnergy;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.energy.EnergyHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
@@ -1637,7 +1641,271 @@ public class ResourceNetwork {
             netRate = addSignedSaturated(netRate, node.getPoolNetRatePerTick());
             count++;
         }
+        // Also aggregate compatible external storages (and any native pool nodes) attached behind a StorageBus.
+        for (IStorageNode node : storageNodes) {
+            if (!(node instanceof StorageBusBlockEntity bus)
+                    || bus.getNetwork() != this
+                    || bus.isRemoved()
+                    || bus.getLevel() == null
+                    || !bus.getLevel().isLoaded(bus.getBlockPos())) {
+                continue;
+            }
+            BlockPos targetPos = bus.getFacingTargetPos();
+            if (targetPos == null) {
+                continue;
+            }
+            Level busLevel = bus.getLevel();
+            NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(busLevel.dimension(), targetPos);
+            if (seen.contains(loc)) {
+                continue;
+            }
+            net.minecraft.world.level.block.entity.BlockEntity targetEntity = busLevel.getBlockEntity(targetPos);
+            if (targetEntity instanceof INetworkPoolNode poolTarget) {
+                if (poolTarget.getPoolType() == type && !targetEntity.isRemoved() && seen.add(loc)) {
+                    stored = addSaturated(stored, Math.max(0L, poolTarget.getPoolStored()));
+                    capacity = addSaturated(capacity, Math.max(0L, poolTarget.getPoolCapacity()));
+                    netRate = addSignedSaturated(netRate, poolTarget.getPoolNetRatePerTick());
+                    count++;
+                }
+                continue;
+            }
+            Direction inputSide = bus.getTargetInputSide();
+            switch (type) {
+                case ENERGY -> {
+                    EnergyHandler energy = bus.getEnergyHandler();
+                    if (energy != null && seen.add(loc)) {
+                        try {
+                            stored = addSaturated(stored, Math.max(0L, energy.getAmountAsLong()));
+                            capacity = addSaturated(capacity, Math.max(0L, energy.getCapacityAsLong()));
+                            count++;
+                        } catch (RuntimeException ignored) {
+                            // Ignore broken external energy handlers.
+                        }
+                    }
+                }
+                case SOURCE -> {
+                    ArsNouveauBridge.StorageStats stats = ArsNouveauBridge.inspectBlock(busLevel, targetPos, inputSide);
+                    if (stats != null && seen.add(loc)) {
+                        stored = addSaturated(stored, Math.max(0L, stats.stored()));
+                        capacity = addSaturated(capacity, Math.max(0L, stats.capacity()));
+                        count++;
+                    }
+                }
+                case SOULS -> {
+                    IndustrialForegoingSoulsBridge.StorageStats stats =
+                            IndustrialForegoingSoulsBridge.inspectBlock(busLevel, targetPos, inputSide);
+                    if (stats != null && seen.add(loc)) {
+                        stored = addSaturated(stored, Math.max(0L, stats.stored()));
+                        capacity = addSaturated(capacity, Math.max(0L, stats.capacity()));
+                        count++;
+                    }
+                }
+                case EXPERIENCE -> {
+                    // External non-native XP blocks are handled as fluids when they expose Capabilities.Fluid.BLOCK.
+                }
+            }
+        }
         return new PoolSummary(type, stored, capacity, netRate, count);
+    }
+
+    /** Inserts into a network resource pool (both direct cable nodes and StorageBus-attached storages). */
+    public long insertPool(NetworkPoolType type, long amount) {
+        if (!active || type == null || amount <= 0L) {
+            return 0L;
+        }
+        long remaining = amount;
+        Set<NetworkGraph.NodeLocation> seen = new HashSet<>();
+        for (INetworkPoolNode node : poolNodes) {
+            if (remaining <= 0L) {
+                break;
+            }
+            if (node == null
+                    || node.getNetwork() != this
+                    || node.getPoolType() != type
+                    || node.getLevel() == null
+                    || !node.getLevel().isLoaded(node.getBlockPos())) {
+                continue;
+            }
+            if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
+                continue;
+            }
+            NetworkGraph.NodeLocation loc =
+                    new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
+            if (!seen.add(loc)) {
+                continue;
+            }
+            long moved = Math.max(0L, node.insertPool(remaining));
+            remaining -= Math.min(remaining, moved);
+        }
+        if (remaining <= 0L) {
+            return amount;
+        }
+        List<StorageBusBlockEntity> buses = sortedStorageBuses(true);
+        for (StorageBusBlockEntity bus : buses) {
+            if (remaining <= 0L) {
+                break;
+            }
+            BlockPos targetPos = bus.getFacingTargetPos();
+            if (targetPos == null) {
+                continue;
+            }
+            Level busLevel = bus.getLevel();
+            NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(busLevel.dimension(), targetPos);
+            if (!seen.add(loc)) {
+                continue;
+            }
+            net.minecraft.world.level.block.entity.BlockEntity targetEntity = busLevel.getBlockEntity(targetPos);
+            if (targetEntity instanceof INetworkPoolNode poolTarget) {
+                if (poolTarget.getPoolType() == type && !targetEntity.isRemoved()) {
+                    long moved = Math.max(0L, poolTarget.insertPool(remaining));
+                    remaining -= Math.min(remaining, moved);
+                }
+                continue;
+            }
+            Direction inputSide = bus.getTargetInputSide();
+            int chunk = (int) Math.min(Integer.MAX_VALUE, remaining);
+            switch (type) {
+                case ENERGY -> {
+                    EnergyHandler energy = bus.getEnergyHandler();
+                    if (energy != null) {
+                        try (Transaction tx = Transaction.openRoot()) {
+                            int inserted = energy.insert(chunk, tx);
+                            if (inserted > 0) {
+                                tx.commit();
+                                remaining -= inserted;
+                            }
+                        } catch (RuntimeException ignored) {
+                            // Ignore broken external energy handlers.
+                        }
+                    }
+                }
+                case SOURCE -> {
+                    int pushed = ArsNouveauBridge.pushToBlock(busLevel, targetPos, inputSide, chunk);
+                    if (pushed > 0) {
+                        remaining -= pushed;
+                    }
+                }
+                case SOULS -> {
+                    int pushed = IndustrialForegoingSoulsBridge.pushToBlock(busLevel, targetPos, inputSide, chunk);
+                    if (pushed > 0) {
+                        remaining -= pushed;
+                    }
+                }
+                case EXPERIENCE -> {
+                    // Only native XpObelisk nodes store EXPERIENCE pool points directly.
+                }
+            }
+        }
+        return amount - remaining;
+    }
+
+    /** Extracts from a network resource pool (both direct cable nodes and StorageBus-attached storages). */
+    public long extractPool(NetworkPoolType type, long amount) {
+        if (!active || type == null || amount <= 0L) {
+            return 0L;
+        }
+        long remaining = amount;
+        Set<NetworkGraph.NodeLocation> seen = new HashSet<>();
+        for (INetworkPoolNode node : poolNodes) {
+            if (remaining <= 0L) {
+                break;
+            }
+            if (node == null
+                    || node.getNetwork() != this
+                    || node.getPoolType() != type
+                    || node.getLevel() == null
+                    || !node.getLevel().isLoaded(node.getBlockPos())) {
+                continue;
+            }
+            if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
+                continue;
+            }
+            NetworkGraph.NodeLocation loc =
+                    new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
+            if (!seen.add(loc)) {
+                continue;
+            }
+            long moved = Math.max(0L, node.extractPool(remaining));
+            remaining -= Math.min(remaining, moved);
+        }
+        if (remaining <= 0L) {
+            return amount;
+        }
+        List<StorageBusBlockEntity> buses = sortedStorageBuses(false);
+        for (StorageBusBlockEntity bus : buses) {
+            if (remaining <= 0L) {
+                break;
+            }
+            BlockPos targetPos = bus.getFacingTargetPos();
+            if (targetPos == null) {
+                continue;
+            }
+            Level busLevel = bus.getLevel();
+            NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(busLevel.dimension(), targetPos);
+            if (!seen.add(loc)) {
+                continue;
+            }
+            net.minecraft.world.level.block.entity.BlockEntity targetEntity = busLevel.getBlockEntity(targetPos);
+            if (targetEntity instanceof INetworkPoolNode poolTarget) {
+                if (poolTarget.getPoolType() == type && !targetEntity.isRemoved()) {
+                    long moved = Math.max(0L, poolTarget.extractPool(remaining));
+                    remaining -= Math.min(remaining, moved);
+                }
+                continue;
+            }
+            Direction inputSide = bus.getTargetInputSide();
+            int chunk = (int) Math.min(Integer.MAX_VALUE, remaining);
+            switch (type) {
+                case ENERGY -> {
+                    EnergyHandler energy = bus.getEnergyHandler();
+                    if (energy != null) {
+                        try (Transaction tx = Transaction.openRoot()) {
+                            int extracted = energy.extract(chunk, tx);
+                            if (extracted > 0) {
+                                tx.commit();
+                                remaining -= extracted;
+                            }
+                        } catch (RuntimeException ignored) {
+                            // Ignore broken external energy handlers.
+                        }
+                    }
+                }
+                case SOURCE -> {
+                    int pulled = ArsNouveauBridge.pullFromBlock(busLevel, targetPos, inputSide, chunk);
+                    if (pulled > 0) {
+                        remaining -= pulled;
+                    }
+                }
+                case SOULS -> {
+                    int pulled = IndustrialForegoingSoulsBridge.pullFromBlock(busLevel, targetPos, inputSide, chunk);
+                    if (pulled > 0) {
+                        remaining -= pulled;
+                    }
+                }
+                case EXPERIENCE -> {
+                    // Only native XpObelisk nodes store EXPERIENCE pool points directly.
+                }
+            }
+        }
+        return amount - remaining;
+    }
+
+    private List<StorageBusBlockEntity> sortedStorageBuses(boolean highestPriorityFirst) {
+        List<StorageBusBlockEntity> buses = new ArrayList<>();
+        for (IStorageNode node : storageNodes) {
+            if (node instanceof StorageBusBlockEntity bus
+                    && bus.getNetwork() == this
+                    && !bus.isRemoved()
+                    && bus.getLevel() != null
+                    && bus.getLevel().isLoaded(bus.getBlockPos())) {
+                buses.add(bus);
+            }
+        }
+        buses.sort(
+                highestPriorityFirst
+                        ? Comparator.comparingInt(StorageBusBlockEntity::getPriority).reversed()
+                        : Comparator.comparingInt(StorageBusBlockEntity::getPriority));
+        return buses;
     }
 
     private List<ResolvedFluidEndpoint> resolveFluidEndpoints(boolean highestPriorityFirst) {

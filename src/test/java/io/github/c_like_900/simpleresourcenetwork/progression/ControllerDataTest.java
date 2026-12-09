@@ -314,8 +314,14 @@ public final class ControllerDataTest {
         }
         check(
                 DevelopmentAttribute.STORAGE_SLOTS.defaultMaximum() == 3
-                        && DevelopmentAttribute.FLUID_VAULT_SLOTS.defaultMaximum() == 3,
-                "storage and fluid vault slots each have three purchase steps");
+                        && DevelopmentAttribute.FLUID_VAULT_SLOTS.defaultMaximum() == 3
+                        && DevelopmentAttribute.ESSENCE_COLLECT_RADIUS.defaultMaximum() == 2,
+                "storage slots, fluid vault slots, and xp magnet have expected purchase steps");
+        check(
+                DevelopmentConfig.effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, 0) == 3
+                        && DevelopmentConfig.effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, 1) == 5
+                        && DevelopmentConfig.effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, 2) == 7,
+                "xp magnet scales cleanly from 3x3 to 5x5 to 7x7");
         int[] slotEffects = {27, 36, 45, 54, 54, 54};
         int[] cellEffects = {64, 256, 512, 1024, 2048, 4096};
         int[] fluidDrawerBuckets = {32, 128, 512, 2_048, 8_192, 32_768};

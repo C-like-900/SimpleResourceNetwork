@@ -46,12 +46,13 @@ import java.util.List;
  */
 public final class XpObeliskBlockEntity extends BlockEntity implements INetworkPoolNode, MenuProvider {
     public static final long BASE_CAPACITY = 10_000L;
-    public static final int BASE_RADIUS = 4;
+    public static final int BASE_RADIUS = 3;
     public static final int XP_PER_BOTTLE = 11;
     public static final int INPUT_SLOT = 0;
     public static final int OUTPUT_SLOT = 1;
     public static final int INVENTORY_SIZE = 2;
     private static final int MAGNET_INTERVAL_TICKS = 5;
+    private static final int BOTTLES_PER_TICK = 4;
     private static final int RATE_WINDOW_TICKS = 20;
 
     private long storedXp;
@@ -279,7 +280,7 @@ public final class XpObeliskBlockEntity extends BlockEntity implements INetworkP
             return;
         }
         tickCount++;
-        drainExperienceBottles();
+        processBottles();
         if (magnetEnabled && tickCount % MAGNET_INTERVAL_TICKS == 0 && storedXp < getCapacity()) {
             attractAndAbsorbOrbs();
         }
@@ -297,39 +298,70 @@ public final class XpObeliskBlockEntity extends BlockEntity implements INetworkP
         }
     }
 
-    private void drainExperienceBottles() {
+    private void processBottles() {
         ItemStack input = inventory.getItem(INPUT_SLOT);
-        if (!input.is(Items.EXPERIENCE_BOTTLE) || input.isEmpty()) {
+        if (input.isEmpty()) {
             return;
         }
-        if (storedXp + XP_PER_BOTTLE > getCapacity()) {
-            return;
+        boolean changed = false;
+        if (input.is(Items.EXPERIENCE_BOTTLE)) {
+            long capacity = getCapacity();
+            ItemStack output = inventory.getItem(OUTPUT_SLOT);
+            for (int i = 0; i < BOTTLES_PER_TICK; i++) {
+                if (input.isEmpty() || storedXp + XP_PER_BOTTLE > capacity) {
+                    break;
+                }
+                if (!output.isEmpty()
+                        && (!output.is(Items.GLASS_BOTTLE) || output.getCount() >= output.getMaxStackSize())) {
+                    break;
+                }
+                input.shrink(1);
+                if (output.isEmpty()) {
+                    output = new ItemStack(Items.GLASS_BOTTLE, 1);
+                    inventory.setItem(OUTPUT_SLOT, output);
+                } else {
+                    output.grow(1);
+                }
+                storedXp += XP_PER_BOTTLE;
+                changed = true;
+            }
+        } else if (input.is(Items.GLASS_BOTTLE)) {
+            ItemStack output = inventory.getItem(OUTPUT_SLOT);
+            for (int i = 0; i < BOTTLES_PER_TICK; i++) {
+                if (input.isEmpty() || storedXp < XP_PER_BOTTLE) {
+                    break;
+                }
+                if (!output.isEmpty()
+                        && (!output.is(Items.EXPERIENCE_BOTTLE) || output.getCount() >= output.getMaxStackSize())) {
+                    break;
+                }
+                input.shrink(1);
+                if (output.isEmpty()) {
+                    output = new ItemStack(Items.EXPERIENCE_BOTTLE, 1);
+                    inventory.setItem(OUTPUT_SLOT, output);
+                } else {
+                    output.grow(1);
+                }
+                storedXp -= XP_PER_BOTTLE;
+                changed = true;
+            }
         }
-        ItemStack output = inventory.getItem(OUTPUT_SLOT);
-        if (!output.isEmpty() && (!output.is(Items.GLASS_BOTTLE) || output.getCount() >= output.getMaxStackSize())) {
-            return;
+        if (changed) {
+            changedAndSync();
         }
-        input.shrink(1);
-        if (output.isEmpty()) {
-            inventory.setItem(OUTPUT_SLOT, new ItemStack(Items.GLASS_BOTTLE, 1));
-        } else {
-            output.grow(1);
-        }
-        storedXp += XP_PER_BOTTLE;
-        changedAndSync();
     }
 
     private void attractAndAbsorbOrbs() {
-        int radius = getCollectRadius();
+        double halfExtent = getCollectRadius() / 2.0;
         Vec3 center = new Vec3(worldPosition.getX() + 0.5, worldPosition.getY() + 0.85, worldPosition.getZ() + 0.5);
         AABB box =
                 new AABB(
-                        center.x - radius,
-                        center.y - radius,
-                        center.z - radius,
-                        center.x + radius,
-                        center.y + radius,
-                        center.z + radius);
+                        center.x - halfExtent,
+                        center.y - halfExtent,
+                        center.z - halfExtent,
+                        center.x + halfExtent,
+                        center.y + halfExtent,
+                        center.z + halfExtent);
         List<ExperienceOrb> orbs =
                 level.getEntitiesOfClass(ExperienceOrb.class, box, orb -> orb.isAlive() && orb.getValue() > 0);
         for (ExperienceOrb orb : orbs) {
@@ -405,6 +437,16 @@ public final class XpObeliskBlockEntity extends BlockEntity implements INetworkP
     @Override
     public long getPoolNetRatePerTick() {
         return netRatePerTick;
+    }
+
+    @Override
+    public long insertPool(long amount) {
+        return insertXp(amount);
+    }
+
+    @Override
+    public long extractPool(long amount) {
+        return extractXp(amount);
     }
 
     @Override

@@ -16,10 +16,10 @@ import org.jetbrains.annotations.Nullable;
 /** Menu for SoulPhylactery (Филактерия). */
 public final class SoulPhylacteryMenu extends AbstractContainerMenu {
     public static final int WIDTH = 246;
-    public static final int HEIGHT = 224;
+    public static final int HEIGHT = 204;
     public static final int PLAYER_X = 43;
-    public static final int PLAYER_Y = 126;
-    public static final int HOTBAR_Y = 184;
+    public static final int PLAYER_Y = 122;
+    public static final int HOTBAR_Y = 180;
     public static final int SLOT_SPACING = 18;
     public static final int BUTTON_TOGGLE_HARVEST = 0;
     public static final int BUTTON_CYCLE_MODE = 1;
@@ -31,7 +31,7 @@ public final class SoulPhylacteryMenu extends AbstractContainerMenu {
     private long clientCapacity = SoulPhylacteryBlockEntity.BASE_CAPACITY;
     private long clientNetRate;
     private EssenceTransferMode clientMode = EssenceTransferMode.BUFFER;
-    private boolean clientHarvestEnabled = true;
+    private boolean clientHarvestEnabled;
     private int clientRadius = SoulPhylacteryBlockEntity.BASE_RADIUS;
     private boolean clientHasNetwork;
     private boolean clientSoulsModLoaded;
@@ -132,22 +132,6 @@ public final class SoulPhylacteryMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int buttonId) {
-        if (!(player instanceof ServerPlayer serverPlayer)
-                || blockEntity == null
-                || player.containerMenu != this
-                || !stillValid(player)) {
-            return false;
-        }
-        if (buttonId == BUTTON_TOGGLE_HARVEST) {
-            blockEntity.toggleHarvest();
-            sendSnapshot(serverPlayer);
-            return true;
-        }
-        if (buttonId == BUTTON_CYCLE_MODE) {
-            blockEntity.cycleMode();
-            sendSnapshot(serverPlayer);
-            return true;
-        }
         return false;
     }
 

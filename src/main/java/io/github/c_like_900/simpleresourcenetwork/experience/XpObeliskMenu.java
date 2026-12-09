@@ -17,13 +17,13 @@ import org.jetbrains.annotations.Nullable;
 /** Server-authoritative menu for XpObelisk with level exchange, orb magnet toggle, and XP bottle conversion. */
 public final class XpObeliskMenu extends AbstractContainerMenu {
     public static final int WIDTH = 248;
-    public static final int HEIGHT = 238;
-    public static final int INPUT_SLOT_X = 126;
-    public static final int OUTPUT_SLOT_X = 218;
-    public static final int BOTTLE_SLOT_Y = 112;
+    public static final int HEIGHT = 224;
+    public static final int INPUT_SLOT_X = 154;
+    public static final int OUTPUT_SLOT_X = 206;
+    public static final int BOTTLE_SLOT_Y = 110;
     public static final int PLAYER_X = 44;
-    public static final int PLAYER_Y = 144;
-    public static final int HOTBAR_Y = 202;
+    public static final int PLAYER_Y = 142;
+    public static final int HOTBAR_Y = 200;
     public static final int SLOT_SPACING = 18;
 
     public static final int BUTTON_DEPOSIT_1 = 0;

@@ -91,7 +91,6 @@ public final class FluidVaultScreen extends AbstractContainerScreen<FluidVaultMe
         for (int column = 0; column < 9; column++) {
             slot(graphics, FluidVaultMenu.PLAYER_X + column * SLOT_SIZE, FluidVaultMenu.HOTBAR_Y, BORDER);
         }
-        fill(graphics, 8, 246, imageWidth - 16, 16, PANEL);
     }
 
     private void renderFluidCell(
@@ -133,11 +132,6 @@ public final class FluidVaultScreen extends AbstractContainerScreen<FluidVaultMe
                         + FluidFormat.formatAmount(menu.getCellCapacityMb());
         graphics.text(font, capacity, 10, 139, TEXT, false);
         graphics.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, MUTED, false);
-        String status =
-                menu.hasActiveNetwork()
-                        ? "Сеть: жидкости и бонусы контроллера активны"
-                        : "Автономно: без бонусов контроллера";
-        graphics.text(font, status, 12, 250, menu.hasActiveNetwork() ? ACTIVE : MUTED, false);
     }
 
     @Override

@@ -12,7 +12,7 @@ import net.minecraft.network.codec.StreamCodec;
 public record SoulPhylacteryData(long souls, int mode, boolean harvestEnabled) {
     public static final long MAX_SOULS = 1_000_000_000L;
     public static final SoulPhylacteryData EMPTY =
-            new SoulPhylacteryData(0L, EssenceTransferMode.BUFFER.ordinal(), true);
+            new SoulPhylacteryData(0L, EssenceTransferMode.BUFFER.ordinal(), false);
 
     private record Saved(long souls, int mode, boolean harvestEnabled) {}
 
@@ -25,7 +25,7 @@ public record SoulPhylacteryData(long souls, int mode, boolean harvestEnabled) {
                                                     .optionalFieldOf("mode", EssenceTransferMode.BUFFER.ordinal())
                                                     .forGetter(Saved::mode),
                                             Codec.BOOL
-                                                    .optionalFieldOf("harvestEnabled", true)
+                                                    .optionalFieldOf("harvestEnabled", false)
                                                     .forGetter(Saved::harvestEnabled))
                                     .apply(instance, Saved::new));
 
@@ -54,6 +54,6 @@ public record SoulPhylacteryData(long souls, int mode, boolean harvestEnabled) {
     }
 
     public boolean isDefault() {
-        return souls == 0L && mode == EssenceTransferMode.BUFFER.ordinal() && harvestEnabled;
+        return souls == 0L && mode == EssenceTransferMode.BUFFER.ordinal() && !harvestEnabled;
     }
 }

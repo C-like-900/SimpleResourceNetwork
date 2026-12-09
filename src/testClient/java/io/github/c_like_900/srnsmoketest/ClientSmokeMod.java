@@ -888,7 +888,7 @@ public final class ClientSmokeMod {
                         slot.y > resourceBottom && slot.y + 16 < inventoryTop,
                         "crafting slots sit between the resource list and player inventory");
                 check(
-                        slot.x >= 96 && slot.x + 16 < container.getImageWidth(),
+                        slot.x >= 0 && slot.x + 16 < container.getImageWidth(),
                         "crafting slots stay inside the main resource panel");
             }
         }

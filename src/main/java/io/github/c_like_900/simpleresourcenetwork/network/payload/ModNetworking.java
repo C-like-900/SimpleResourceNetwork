@@ -12,7 +12,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /** Handles payload registration and packet execution for Simple Resource Network. */
 public class ModNetworking {
-    private static final String PROTOCOL_VERSION = "13";
+    private static final String PROTOCOL_VERSION = "14";
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
@@ -64,6 +64,11 @@ public class ModNetworking {
                 TerminalFluidClickPayload.TYPE,
                 TerminalFluidClickPayload.STREAM_CODEC,
                 ModNetworking::handleTerminalFluidClick);
+
+        registrar.playToServer(
+                TerminalPoolClickPayload.TYPE,
+                TerminalPoolClickPayload.STREAM_CODEC,
+                ModNetworking::handleTerminalPoolClick);
     }
 
     public static void handleSyncGridItems(SyncGridItemsPayload payload, IPayloadContext context) {
@@ -159,6 +164,18 @@ public class ModNetworking {
                             && menu.containerId == payload.containerId()
                             && menu.stillValid(serverPlayer)) {
                         menu.handleFluidClick(serverPlayer, payload.fluid(), payload.button());
+                    }
+                });
+    }
+
+    public static void handleTerminalPoolClick(TerminalPoolClickPayload payload, IPayloadContext context) {
+        context.enqueueWork(
+                () -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.containerMenu instanceof GridMenu menu
+                            && menu.containerId == payload.containerId()
+                            && menu.stillValid(serverPlayer)) {
+                        menu.handlePoolClick(serverPlayer, payload.poolType(), payload.button(), payload.shift());
                     }
                 });
     }

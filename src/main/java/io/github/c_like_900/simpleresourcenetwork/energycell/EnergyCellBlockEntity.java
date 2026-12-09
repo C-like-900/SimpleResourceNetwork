@@ -2,7 +2,6 @@ package io.github.c_like_900.simpleresourcenetwork.energycell;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkPoolNode;
-import io.github.c_like_900.simpleresourcenetwork.network.LoadedRedstoneSignal;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
@@ -215,11 +214,7 @@ public final class EnergyCellBlockEntity extends BlockEntity implements INetwork
         if (!onServerThread()) {
             return;
         }
-        boolean activeByRedstone = isRedstoneActive();
-        if (activeByRedstone) {
-            processItemSlots();
-            pushEnergyToOutputSides();
-        }
+        processItemSlots();
 
         // Track smoothed net FE/t across a short rolling window for live GUI and monitor telemetry.
         rateAccumulator += storedEnergy - previousTickEnergy;
@@ -236,17 +231,6 @@ public final class EnergyCellBlockEntity extends BlockEntity implements INetwork
         }
 
         updateVisualFillLevel();
-    }
-
-    private boolean isRedstoneActive() {
-        if (redstoneMode == EnergyCellData.REDSTONE_IGNORE) {
-            return true;
-        }
-        var powered = LoadedRedstoneSignal.sample(level, worldPosition);
-        if (powered.isEmpty()) {
-            return false;
-        }
-        return redstoneMode == EnergyCellData.REDSTONE_HIGH ? powered.get() : !powered.get();
     }
 
     private void processItemSlots() {
@@ -279,38 +263,6 @@ public final class EnergyCellBlockEntity extends BlockEntity implements INetwork
                         tx.commit();
                     }
                 }
-            }
-        }
-    }
-
-    private void pushEnergyToOutputSides() {
-        if (storedEnergy <= 0L) {
-            return;
-        }
-        int remainingBudget = (int) Math.min(getMaxTransfer(), storedEnergy);
-        for (Direction side : Direction.values()) {
-            if (remainingBudget <= 0) {
-                break;
-            }
-            if (sideModes[side.ordinal()] != EnergySideMode.OUTPUT) {
-                continue;
-            }
-            BlockPos neighborPos = worldPosition.relative(side);
-            if (!level.isLoaded(neighborPos)) {
-                continue;
-            }
-            EnergyHandler neighbor = level.getCapability(Capabilities.Energy.BLOCK, neighborPos, side.getOpposite());
-            if (neighbor == null) {
-                continue;
-            }
-            try (Transaction tx = Transaction.openRoot()) {
-                int accepted = neighbor.insert(remainingBudget, tx);
-                if (accepted > 0 && internalHandler.extract(accepted, tx) == accepted) {
-                    tx.commit();
-                    remainingBudget -= accepted;
-                }
-            } catch (RuntimeException ignored) {
-                // Skip misbehaving third-party energy handlers cleanly.
             }
         }
     }
@@ -385,6 +337,36 @@ public final class EnergyCellBlockEntity extends BlockEntity implements INetwork
     @Override
     public long getPoolNetRatePerTick() {
         return netRatePerTick;
+    }
+
+    @Override
+    public long insertPool(long amount) {
+        if (!onServerThread() || amount <= 0L) {
+            return 0L;
+        }
+        int step = (int) Math.min(Integer.MAX_VALUE, amount);
+        try (Transaction tx = Transaction.openRoot()) {
+            int inserted = internalHandler.insert(step, tx);
+            if (inserted > 0) {
+                tx.commit();
+            }
+            return inserted;
+        }
+    }
+
+    @Override
+    public long extractPool(long amount) {
+        if (!onServerThread() || amount <= 0L || storedEnergy <= 0L) {
+            return 0L;
+        }
+        int step = (int) Math.min(Integer.MAX_VALUE, amount);
+        try (Transaction tx = Transaction.openRoot()) {
+            int extracted = internalHandler.extract(step, tx);
+            if (extracted > 0) {
+                tx.commit();
+            }
+            return extracted;
+        }
     }
 
     @Override
@@ -485,9 +467,6 @@ public final class EnergyCellBlockEntity extends BlockEntity implements INetwork
             if (!onServerThread() || amount <= 0) {
                 return 0;
             }
-            if (side != null && !getSideMode(side).allowsInput()) {
-                return 0;
-            }
             long space = Math.max(0L, getCapacity() - storedEnergy);
             int limit = side == null ? amount : Math.min(amount, getMaxTransfer());
             int accepted = (int) Math.min(space, limit);
@@ -500,14 +479,11 @@ public final class EnergyCellBlockEntity extends BlockEntity implements INetwork
 
         @Override
         public int extract(int amount, TransactionContext transaction) {
-            if (!onServerThread() || amount <= 0 || storedEnergy <= 0L) {
+            // External block faces are input-only; internal/network/slot access uses side == null.
+            if (side != null || !onServerThread() || amount <= 0 || storedEnergy <= 0L) {
                 return 0;
             }
-            if (side != null && !getSideMode(side).allowsOutput()) {
-                return 0;
-            }
-            int limit = side == null ? amount : Math.min(amount, getMaxTransfer());
-            int extracted = (int) Math.min(storedEnergy, limit);
+            int extracted = (int) Math.min(storedEnergy, amount);
             if (extracted > 0) {
                 energyJournal.updateSnapshots(transaction);
                 storedEnergy -= extracted;

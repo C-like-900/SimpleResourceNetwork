@@ -1,6 +1,5 @@
 package io.github.c_like_900.simpleresourcenetwork.essence.client;
 
-import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.essence.SourceVesselBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.essence.SourceVesselMenu;
 
@@ -14,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-/** Runic astrolabe-flask GUI for SourceVessel (Сосуд истока). */
+/** Centered runic flask GUI for SourceVessel (Сосуд истока). */
 public final class SourceVesselScreen extends AbstractContainerScreen<SourceVesselMenu> {
     private static final int BACKGROUND = 0xFF252B30;
     private static final int PANEL = 0xFF161C21;
@@ -27,37 +26,15 @@ public final class SourceVesselScreen extends AbstractContainerScreen<SourceVess
     private static final int RUNE_OFF = 0xFF39414C;
     private static final int SLOT_SIZE = 18;
 
-    private static final int FLASK_X = 18;
-    private static final int FLASK_Y = 30;
-    private static final int FLASK_W = 64;
-    private static final int FLASK_H = 74;
-
-    private DarkButton modeButton;
+    private static final int FLASK_W = 58;
+    private static final int FLASK_H = 70;
+    private static final int FLASK_X = (SourceVesselMenu.WIDTH - FLASK_W) / 2;
+    private static final int FLASK_Y = 28;
 
     public SourceVesselScreen(SourceVesselMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, SourceVesselMenu.WIDTH, SourceVesselMenu.HEIGHT);
         inventoryLabelX = SourceVesselMenu.PLAYER_X;
-        inventoryLabelY = 117;
-    }
-
-    @Override
-    protected void init() {
-        super.init();
-        modeButton =
-                addRenderableWidget(
-                        DarkButton.builder(
-                                        Component.literal(modeLabel()),
-                                        b -> sendMenuButton(SourceVesselMenu.BUTTON_CYCLE_MODE))
-                                .bounds(leftPos + 122, topPos + 85, 114, 18)
-                                .build());
-    }
-
-    @Override
-    public void containerTick() {
-        super.containerTick();
-        if (modeButton != null) {
-            modeButton.setMessage(Component.literal(modeLabel()));
-        }
+        inventoryLabelY = 114;
     }
 
     @Override
@@ -67,13 +44,16 @@ public final class SourceVesselScreen extends AbstractContainerScreen<SourceVess
         graphics.outline(leftPos, topPos, imageWidth, imageHeight, BORDER);
         fill(graphics, 2, 2, imageWidth - 4, 18, PANEL);
 
+        // Left telemetry card
+        fill(graphics, 10, 28, 76, 68, PANEL);
+        graphics.outline(leftPos + 10, topPos + 28, 76, 68, 0xFF4A3B63);
+
+        // Centered runic flask
         drawRunicFlask(graphics);
 
-        // Telemetry panel
-        fill(graphics, 94, 26, 142, 52, PANEL);
-        graphics.outline(leftPos + 94, topPos + 26, 142, 52, 0xFF4A3B63);
-
-        // Amethyst catalyst slot
+        // Right Ars Nouveau status & amethyst catalyst card
+        fill(graphics, 160, 28, 76, 68, PANEL);
+        graphics.outline(leftPos + 160, topPos + 28, 76, 68, 0xFF4A3B63);
         slot(graphics, SourceVesselMenu.CATALYST_X, SourceVesselMenu.CATALYST_Y, SOURCE_BRIGHT);
 
         // Player inventory slots
@@ -89,14 +69,12 @@ public final class SourceVesselScreen extends AbstractContainerScreen<SourceVess
         for (int col = 0; col < 9; col++) {
             slot(graphics, SourceVesselMenu.PLAYER_X + col * SLOT_SIZE, SourceVesselMenu.HOTBAR_Y, BORDER);
         }
-
-        fill(graphics, 8, 208, imageWidth - 16, 14, PANEL);
     }
 
     private void drawRunicFlask(GuiGraphicsExtractor graphics) {
         // Golden neck & astrolabe cap
-        fill(graphics, FLASK_X + 18, FLASK_Y - 5, FLASK_W - 36, 5, RUNE_GOLD);
-        graphics.outline(leftPos + FLASK_X + 18, topPos + FLASK_Y - 5, FLASK_W - 36, 5, 0xFF7B6334);
+        fill(graphics, FLASK_X + 16, FLASK_Y - 5, FLASK_W - 32, 5, RUNE_GOLD);
+        graphics.outline(leftPos + FLASK_X + 16, topPos + FLASK_Y - 5, FLASK_W - 32, 5, 0xFF7B6334);
 
         // Chamber body
         fill(graphics, FLASK_X, FLASK_Y, FLASK_W, FLASK_H, 0xFF130E1C);
@@ -119,7 +97,6 @@ public final class SourceVesselScreen extends AbstractContainerScreen<SourceVess
                     topPos + FLASK_Y + 4 + innerH,
                     SOURCE_BRIGHT,
                     SOURCE_DEEP);
-            // Animated shimmer wave across liquid surface
             double phase = (System.currentTimeMillis() % 2400L) / 2400.0 * Math.TAU;
             for (int px = 0; px < innerW; px += 4) {
                 int waveOffset = (int) Math.round(Math.sin(phase + px * 0.25));
@@ -130,7 +107,7 @@ public final class SourceVesselScreen extends AbstractContainerScreen<SourceVess
         // Five golden runic tier indicators along the bottom rim reflecting controller capacity level (0..5)
         int tier = menu.getUpgradeLevel();
         for (int i = 0; i < 5; i++) {
-            int rx = FLASK_X + 7 + i * 11;
+            int rx = FLASK_X + 5 + i * 10;
             int ry = FLASK_Y + FLASK_H + 3;
             int color = i < tier ? RUNE_GOLD : RUNE_OFF;
             fill(graphics, rx, ry, 7, 3, color);
@@ -144,24 +121,18 @@ public final class SourceVesselScreen extends AbstractContainerScreen<SourceVess
         long stored = menu.getStoredSource();
         long capacity = Math.max(1L, menu.getCapacity());
         double jars = stored / (double) SourceVesselBlockEntity.SOURCE_PER_JAR;
-        graphics.text(font, compactSource(stored) + " / " + compactSource(capacity), 100, 31, TEXT, false);
-        graphics.text(
-                font,
-                String.format(Locale.ROOT, "%.1f банок · %s", jars, rateLabel(menu.getNetRate())),
-                100,
-                43,
-                SOURCE_BRIGHT,
-                false);
-        graphics.text(font, "Радиус: " + menu.getCollectRadius() + " бл.", 100, 55, MUTED, false);
-        String bridgeText = menu.isArsLoaded() ? "Ars Nouveau: подключено" : "Ars Nouveau: автономно";
-        graphics.text(font, bridgeText, 100, 66, menu.isArsLoaded() ? 0xFF7CE8A8 : RUNE_GOLD, false);
+        graphics.text(font, compactSource(stored), 15, 34, TEXT, false);
+        graphics.text(font, "/ " + compactSource(capacity), 15, 46, MUTED, false);
+        graphics.text(font, String.format(Locale.ROOT, "%.1f банок", jars), 15, 60, SOURCE_BRIGHT, false);
+        graphics.text(font, rateLabel(menu.getNetRate()), 15, 74, MUTED, false);
+
+        String modLabel = "Ars Nouveau";
+        graphics.text(font, modLabel, 160 + (76 - font.width(modLabel)) / 2, 34, MUTED, false);
+        String bridgeText = menu.isArsLoaded() ? "Подключено" : "Автономно";
+        int bridgeColor = menu.isArsLoaded() ? 0xFF7CE8A8 : RUNE_GOLD;
+        graphics.text(font, bridgeText, 160 + (76 - font.width(bridgeText)) / 2, 46, bridgeColor, false);
 
         graphics.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, MUTED, false);
-        String footer =
-                menu.hasActiveNetwork()
-                        ? "Сеть: ёмкость и радиус контроллера активны"
-                        : "Автономно: 50k истока (5 банок)";
-        graphics.text(font, footer, 12, 211, menu.hasActiveNetwork() ? SOURCE_BRIGHT : MUTED, false);
     }
 
     @Override
@@ -182,8 +153,18 @@ public final class SourceVesselScreen extends AbstractContainerScreen<SourceVess
                                                     menu.getCapacity(),
                                                     menu.getStoredSource()
                                                             / (double) SourceVesselBlockEntity.SOURCE_PER_JAR))
-                                    .withStyle(ChatFormatting.LIGHT_PURPLE),
-                            Component.literal("В слот аметиста можно положить осколок (+100) или блок (+400)")
+                                    .withStyle(ChatFormatting.LIGHT_PURPLE)),
+                    Optional.empty(),
+                    mouseX,
+                    mouseY);
+            return;
+        }
+        if (hoveredSlot != null && hoveredSlot.index == 0 && !hoveredSlot.hasItem()) {
+            graphics.setTooltipForNextFrame(
+                    font,
+                    List.of(
+                            Component.literal("Аметистовый катализатор").withStyle(ChatFormatting.LIGHT_PURPLE),
+                            Component.literal("Осколок (+100) или блок аметиста (+400)")
                                     .withStyle(ChatFormatting.GRAY)),
                     Optional.empty(),
                     mouseX,
@@ -191,16 +172,6 @@ public final class SourceVesselScreen extends AbstractContainerScreen<SourceVess
             return;
         }
         super.extractTooltip(graphics, mouseX, mouseY);
-    }
-
-    private void sendMenuButton(int id) {
-        if (minecraft != null && minecraft.gameMode != null) {
-            minecraft.gameMode.handleInventoryButtonClick(menu.containerId, id);
-        }
-    }
-
-    private String modeLabel() {
-        return "Режим: " + menu.getMode().label();
     }
 
     private static String rateLabel(long perTick) {

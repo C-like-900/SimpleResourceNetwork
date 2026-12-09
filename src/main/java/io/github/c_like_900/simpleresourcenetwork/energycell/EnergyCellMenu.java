@@ -22,14 +22,14 @@ import java.util.List;
 /** Menu for EnergyCell (Энергоячейка) with charge/discharge item slots and side/redstone buttons. */
 public final class EnergyCellMenu extends AbstractContainerMenu {
     public static final int WIDTH = 246;
-    public static final int HEIGHT = 224;
-    public static final int CHARGE_SLOT_X = 96;
-    public static final int CHARGE_SLOT_Y = 92;
-    public static final int DISCHARGE_SLOT_X = 122;
-    public static final int DISCHARGE_SLOT_Y = 92;
+    public static final int HEIGHT = 204;
+    public static final int CHARGE_SLOT_X = 169;
+    public static final int CHARGE_SLOT_Y = 56;
+    public static final int DISCHARGE_SLOT_X = 205;
+    public static final int DISCHARGE_SLOT_Y = 56;
     public static final int PLAYER_X = 43;
-    public static final int PLAYER_Y = 124;
-    public static final int HOTBAR_Y = 182;
+    public static final int PLAYER_Y = 122;
+    public static final int HOTBAR_Y = 180;
     public static final int SLOT_SPACING = 18;
     public static final int BUTTON_SIDE_BASE = 0;
     public static final int BUTTON_REDSTONE = 6;
@@ -145,22 +145,6 @@ public final class EnergyCellMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int buttonId) {
-        if (!(player instanceof ServerPlayer serverPlayer)
-                || blockEntity == null
-                || player.containerMenu != this
-                || !stillValid(player)) {
-            return false;
-        }
-        if (buttonId >= BUTTON_SIDE_BASE && buttonId < BUTTON_SIDE_BASE + EnergyCellData.SIDE_COUNT) {
-            blockEntity.cycleSideMode(Direction.values()[buttonId - BUTTON_SIDE_BASE]);
-            sendSnapshot(serverPlayer);
-            return true;
-        }
-        if (buttonId == BUTTON_REDSTONE) {
-            blockEntity.cycleRedstoneMode();
-            sendSnapshot(serverPlayer);
-            return true;
-        }
         return false;
     }
 

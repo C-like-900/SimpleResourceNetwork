@@ -9,7 +9,6 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -108,7 +107,6 @@ public final class EssenceFeature {
         ENTITIES.register(bus);
         MENUS.register(bus);
         COMPONENTS.register(bus);
-        NeoForge.EVENT_BUS.addListener(SoulPhylacteryBlockEntity::onLivingDeath);
     }
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {

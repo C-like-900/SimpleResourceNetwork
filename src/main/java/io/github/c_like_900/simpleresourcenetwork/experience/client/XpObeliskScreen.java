@@ -27,7 +27,7 @@ public final class XpObeliskScreen extends AbstractContainerScreen<XpObeliskMenu
     private static final int SLOT_SIZE = 18;
 
     private static final int DIAL_CX = 124;
-    private static final int DIAL_CY = 62;
+    private static final int DIAL_CY = 60;
     private static final int FLASK_RADIUS = 22;
     private static final int RING_RADIUS = 29;
     private static final int RING_SEGMENTS = 24;
@@ -37,26 +37,25 @@ public final class XpObeliskScreen extends AbstractContainerScreen<XpObeliskMenu
     public XpObeliskScreen(XpObeliskMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, XpObeliskMenu.WIDTH, XpObeliskMenu.HEIGHT);
         inventoryLabelX = XpObeliskMenu.PLAYER_X;
-        inventoryLabelY = 134;
+        inventoryLabelY = 132;
     }
 
     @Override
     protected void init() {
         super.init();
-        // Left column: Deposit
-        addButton(10, 38, 64, 17, "+1 ур.", XpObeliskMenu.BUTTON_DEPOSIT_1);
-        addButton(10, 58, 64, 17, "+10 ур.", XpObeliskMenu.BUTTON_DEPOSIT_10);
-        addButton(10, 78, 64, 17, "+Всё", XpObeliskMenu.BUTTON_DEPOSIT_ALL);
+        // Left column: Withdraw (−)
+        addButton(10, 35, 64, 15, "−1 ур.", XpObeliskMenu.BUTTON_WITHDRAW_1);
+        addButton(10, 52, 64, 15, "−10 ур.", XpObeliskMenu.BUTTON_WITHDRAW_10);
+        addButton(10, 69, 64, 15, "До 30 ур.", XpObeliskMenu.BUTTON_WITHDRAW_TO_30);
+        addButton(10, 86, 64, 15, "−Всё", XpObeliskMenu.BUTTON_WITHDRAW_ALL);
 
-        // Right column: Withdraw
-        addButton(174, 36, 64, 15, "−1 ур.", XpObeliskMenu.BUTTON_WITHDRAW_1);
-        addButton(174, 53, 64, 15, "−10 ур.", XpObeliskMenu.BUTTON_WITHDRAW_10);
-        addButton(174, 70, 64, 15, "До 30 ур.", XpObeliskMenu.BUTTON_WITHDRAW_TO_30);
-        addButton(174, 87, 64, 15, "−Всё", XpObeliskMenu.BUTTON_WITHDRAW_ALL);
+        // Right column: Deposit (+)
+        addButton(174, 37, 64, 17, "+1 ур.", XpObeliskMenu.BUTTON_DEPOSIT_1);
+        addButton(174, 57, 64, 17, "+10 ур.", XpObeliskMenu.BUTTON_DEPOSIT_10);
+        addButton(174, 77, 64, 17, "+Всё", XpObeliskMenu.BUTTON_DEPOSIT_ALL);
 
-        // Bottom control row: orb magnet & bottle filler
-        magnetButton = addButton(10, 112, 108, 16, magnetLabel(), XpObeliskMenu.BUTTON_TOGGLE_MAGNET);
-        addButton(148, 112, 64, 16, "→ Пузырёк", XpObeliskMenu.BUTTON_FILL_BOTTLE);
+        // Bottom control row: orb magnet (auto bottle converter sits cleanly to the right)
+        magnetButton = addButton(10, 110, 122, 16, magnetLabel(), XpObeliskMenu.BUTTON_TOGGLE_MAGNET);
     }
 
     private DarkButton addButton(int x, int y, int w, int h, String label, int buttonId) {
@@ -83,9 +82,10 @@ public final class XpObeliskScreen extends AbstractContainerScreen<XpObeliskMenu
 
         drawXpFlaskAndRing(graphics);
 
-        // Bottle slots
+        // Automatic bidirectional bottle conversion slots (left -> right)
         slot(graphics, XpObeliskMenu.INPUT_SLOT_X, XpObeliskMenu.BOTTLE_SLOT_Y, XP_DEEP);
         slot(graphics, XpObeliskMenu.OUTPUT_SLOT_X, XpObeliskMenu.BOTTLE_SLOT_Y, XP_BRIGHT);
+        drawConversionArrow(graphics);
 
         // Player inventory slots
         for (int row = 0; row < 3; row++) {
@@ -100,8 +100,15 @@ public final class XpObeliskScreen extends AbstractContainerScreen<XpObeliskMenu
         for (int col = 0; col < 9; col++) {
             slot(graphics, XpObeliskMenu.PLAYER_X + col * SLOT_SIZE, XpObeliskMenu.HOTBAR_Y, BORDER);
         }
+    }
 
-        fill(graphics, 8, 222, imageWidth - 16, 12, PANEL);
+    private void drawConversionArrow(GuiGraphicsExtractor graphics) {
+        int ax = XpObeliskMenu.INPUT_SLOT_X + 21;
+        int ay = XpObeliskMenu.BOTTLE_SLOT_Y + 7;
+        fill(graphics, ax, ay, 20, 2, XP_DEEP);
+        fill(graphics, ax + 16, ay - 2, 2, 6, XP_BRIGHT);
+        fill(graphics, ax + 18, ay - 1, 2, 4, XP_BRIGHT);
+        fill(graphics, ax + 20, ay, 2, 2, XP_BRIGHT);
     }
 
     private void drawXpFlaskAndRing(GuiGraphicsExtractor graphics) {
@@ -154,8 +161,8 @@ public final class XpObeliskScreen extends AbstractContainerScreen<XpObeliskMenu
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         graphics.text(font, title, 10, 7, TEXT, false);
-        graphics.text(font, "Внести", 22, 26, MUTED, false);
-        graphics.text(font, "Забрать", 184, 24, MUTED, false);
+        graphics.text(font, "Забрать", 22, 24, MUTED, false);
+        graphics.text(font, "Внести", 188, 25, MUTED, false);
 
         long stored = menu.getStoredXp();
         long capacity = Math.max(1L, menu.getCapacity());
@@ -164,14 +171,9 @@ public final class XpObeliskScreen extends AbstractContainerScreen<XpObeliskMenu
         graphics.text(font, lvlText, DIAL_CX - font.width(lvlText) / 2, DIAL_CY - 4, 0xFFFFFFFF, true);
 
         String xpLine = compactXp(stored) + " / " + compactXp(capacity) + " XP";
-        graphics.text(font, xpLine, DIAL_CX - font.width(xpLine) / 2, 96, MUTED, false);
+        graphics.text(font, xpLine, DIAL_CX - font.width(xpLine) / 2, 95, MUTED, false);
 
         graphics.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, MUTED, false);
-        String status =
-                menu.hasActiveNetwork()
-                        ? "Сеть: ёмкость и радиус контроллера активны"
-                        : "Автономно: 10k XP · радиус 4 бл.";
-        graphics.text(font, status, 12, 224, menu.hasActiveNetwork() ? XP_BRIGHT : MUTED, false);
     }
 
     @Override
@@ -197,6 +199,22 @@ public final class XpObeliskScreen extends AbstractContainerScreen<XpObeliskMenu
                     mouseY);
             return;
         }
+        int arrowLeft = leftPos + XpObeliskMenu.INPUT_SLOT_X + 18;
+        int arrowRight = leftPos + XpObeliskMenu.OUTPUT_SLOT_X - 2;
+        int arrowTop = topPos + XpObeliskMenu.BOTTLE_SLOT_Y;
+        if (mouseX >= arrowLeft && mouseX <= arrowRight && mouseY >= arrowTop && mouseY <= arrowTop + 16) {
+            graphics.setTooltipForNextFrame(
+                    font,
+                    List.of(
+                            Component.literal("Автоконвертация бутылочек").withStyle(ChatFormatting.WHITE),
+                            Component.literal("Пузырёк опыта → опыт + пустая бутылочка")
+                                    .withStyle(ChatFormatting.GREEN),
+                            Component.literal("Пустая бутылочка → пузырёк опыта").withStyle(ChatFormatting.AQUA)),
+                    Optional.empty(),
+                    mouseX,
+                    mouseY);
+            return;
+        }
         super.extractTooltip(graphics, mouseX, mouseY);
     }
 
@@ -207,7 +225,9 @@ public final class XpObeliskScreen extends AbstractContainerScreen<XpObeliskMenu
     }
 
     private String magnetLabel() {
-        return menu.isMagnetEnabled() ? "Магнит: ВКЛ (" + menu.getCollectRadius() + " бл.)" : "Магнит: ВЫКЛ";
+        int size = menu.getCollectRadius();
+        String area = size + "×" + size;
+        return menu.isMagnetEnabled() ? "Магнит: ВКЛ (" + area + ")" : "Магнит: ВЫКЛ (" + area + ")";
     }
 
     private static String compactXp(long value) {

@@ -18,12 +18,12 @@ import org.jetbrains.annotations.Nullable;
 /** Menu for SourceVessel (Сосуд истока). */
 public final class SourceVesselMenu extends AbstractContainerMenu {
     public static final int WIDTH = 246;
-    public static final int HEIGHT = 228;
-    public static final int CATALYST_X = 96;
-    public static final int CATALYST_Y = 86;
+    public static final int HEIGHT = 206;
+    public static final int CATALYST_X = 190;
+    public static final int CATALYST_Y = 68;
     public static final int PLAYER_X = 43;
-    public static final int PLAYER_Y = 128;
-    public static final int HOTBAR_Y = 186;
+    public static final int PLAYER_Y = 124;
+    public static final int HOTBAR_Y = 182;
     public static final int SLOT_SPACING = 18;
     public static final int BUTTON_CYCLE_MODE = 0;
     private static final int SYNC_INTERVAL_TICKS = 5;
@@ -144,17 +144,6 @@ public final class SourceVesselMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int buttonId) {
-        if (!(player instanceof ServerPlayer serverPlayer)
-                || blockEntity == null
-                || player.containerMenu != this
-                || !stillValid(player)) {
-            return false;
-        }
-        if (buttonId == BUTTON_CYCLE_MODE) {
-            blockEntity.cycleMode();
-            sendSnapshot(serverPlayer);
-            return true;
-        }
         return false;
     }
 

@@ -183,11 +183,7 @@ public final class SourceVesselBlockEntity extends BlockEntity implements INetwo
         tickCount++;
         consumeCatalyst();
         if (tickCount % TRANSFER_INTERVAL_TICKS == 0) {
-            if (mode == EssenceTransferMode.PULL) {
-                pullFromNeighbors();
-            } else if (mode == EssenceTransferMode.PUSH) {
-                pushToNeighbors();
-            }
+            pullFromExternalBridge();
         }
 
         rateAccumulator += storedSource - previousTickSource;
@@ -229,7 +225,10 @@ public final class SourceVesselBlockEntity extends BlockEntity implements INetwo
         return 0L;
     }
 
-    private void pullFromNeighbors() {
+    private void pullFromExternalBridge() {
+        if (!ArsNouveauBridge.isModLoaded()) {
+            return;
+        }
         long space = Math.max(0L, getCapacity() - storedSource);
         if (space <= 0L) {
             return;
@@ -243,49 +242,13 @@ public final class SourceVesselBlockEntity extends BlockEntity implements INetwo
             if (!level.isLoaded(targetPos)) {
                 continue;
             }
-            BlockEntity neighbor = level.getBlockEntity(targetPos);
-            if (neighbor instanceof SourceVesselBlockEntity other && other.mode == EssenceTransferMode.PUSH) {
-                long moved = other.extractSource(budget);
-                if (moved > 0L) {
-                    insertSource(moved);
-                    budget -= (int) moved;
-                }
-            } else {
-                int pulled = ArsNouveauBridge.pullFromBlock(level, targetPos, side.getOpposite(), budget);
-                if (pulled > 0) {
-                    insertSource(pulled);
-                    budget -= pulled;
-                }
-            }
-        }
-    }
-
-    private void pushToNeighbors() {
-        if (storedSource <= 0L) {
-            return;
-        }
-        int budget = (int) Math.min(TRANSFER_BATCH, storedSource);
-        for (Direction side : Direction.values()) {
-            if (budget <= 0) {
-                break;
-            }
-            BlockPos targetPos = worldPosition.relative(side);
-            if (!level.isLoaded(targetPos)) {
+            if (level.getBlockEntity(targetPos) instanceof SourceVesselBlockEntity) {
                 continue;
             }
-            BlockEntity neighbor = level.getBlockEntity(targetPos);
-            if (neighbor instanceof SourceVesselBlockEntity other && other.mode != EssenceTransferMode.PUSH) {
-                long accepted = other.insertSource(budget);
-                if (accepted > 0L) {
-                    extractSource(accepted);
-                    budget -= (int) accepted;
-                }
-            } else {
-                int pushed = ArsNouveauBridge.pushToBlock(level, targetPos, side.getOpposite(), budget);
-                if (pushed > 0) {
-                    extractSource(pushed);
-                    budget -= pushed;
-                }
+            int pulled = ArsNouveauBridge.pullFromBlock(level, targetPos, side.getOpposite(), budget);
+            if (pulled > 0) {
+                insertSource(pulled);
+                budget -= pulled;
             }
         }
     }
@@ -355,6 +318,16 @@ public final class SourceVesselBlockEntity extends BlockEntity implements INetwo
     @Override
     public long getPoolNetRatePerTick() {
         return netRatePerTick;
+    }
+
+    @Override
+    public long insertPool(long amount) {
+        return insertSource(amount);
+    }
+
+    @Override
+    public long extractPool(long amount) {
+        return extractSource(amount);
     }
 
     @Override

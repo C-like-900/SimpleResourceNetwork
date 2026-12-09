@@ -2,6 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.menu;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.GridBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
 import io.github.c_like_900.simpleresourcenetwork.filter.FilteredMenu;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilterState;
@@ -20,6 +21,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -32,6 +35,7 @@ import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -39,6 +43,7 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.access.ItemAccess;
+import net.neoforged.neoforge.transfer.energy.EnergyHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
@@ -336,37 +341,11 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
         if (net == null) {
             return List.of();
         }
-        ControllerBlockEntity controller = net.getController();
-        ResourceNetwork.PoolSummary cellEnergy = net.getPoolSummary(NetworkPoolType.ENERGY);
-        long controllerStored =
-                controller != null && !controller.isRemoved() ? controller.getEnergyStorage().getEnergyStored() : 0L;
-        long controllerCapacity =
-                controller != null && !controller.isRemoved() ? controller.getEnergyStorage().getMaxEnergyStored() : 0L;
-        long totalEnergyStored = addSaturated(controllerStored, cellEnergy.stored());
-        long totalEnergyCapacity = addSaturated(controllerCapacity, cellEnergy.capacity());
-        long energyRate = cellEnergy.netRatePerTick();
-        if (controller != null && !controller.isRemoved() && cellEnergy.nodeCount() == 0) {
-            energyRate = -controller.getLastDrain();
-        }
-        ResourceNetwork.PoolSummary combinedEnergy =
-                new ResourceNetwork.PoolSummary(
-                        NetworkPoolType.ENERGY,
-                        totalEnergyStored,
-                        totalEnergyCapacity,
-                        energyRate,
-                        cellEnergy.nodeCount());
         return List.of(
-                combinedEnergy,
+                net.getPoolSummary(NetworkPoolType.ENERGY),
                 net.getPoolSummary(NetworkPoolType.EXPERIENCE),
                 net.getPoolSummary(NetworkPoolType.SOURCE),
                 net.getPoolSummary(NetworkPoolType.SOULS));
-    }
-
-    private static long addSaturated(long a, long b) {
-        if (b <= 0L) {
-            return a;
-        }
-        return Long.MAX_VALUE - a < b ? Long.MAX_VALUE : a + b;
     }
 
     public List<ItemStack> getStoredItems() {
@@ -448,10 +427,33 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
             return;
         }
         ItemStack carried = getCarried();
-        if (!carried.isEmpty()) {
-            ItemStack remaining = net.insertItem(carried, false);
-            setCarried(remaining);
+        if (carried.isEmpty()) {
+            return;
         }
+        // Universal deposit: on any tab, clicking the grid with a filled fluid container drains its fluid into fluid
+        // storage first when space is available, otherwise falls through to storing the item normally.
+        if (player instanceof ServerPlayer serverPlayer && net.isActive()) {
+            ItemAccess cursorAccess = ItemAccess.forPlayerCursor(serverPlayer, this).oneByOne();
+            ResourceHandler<FluidResource> itemFluid = cursorAccess.getCapability(Capabilities.Fluid.ITEM);
+            if (itemFluid != null) {
+                FluidResource moved;
+                try (Transaction tx = Transaction.openRoot()) {
+                    moved = drainItemIntoNetwork(itemFluid, net, tx);
+                    if (!moved.isEmpty()) {
+                        tx.commit();
+                    }
+                }
+                if (!moved.isEmpty()) {
+                    FluidUtil.triggerSoundAndGameEvent(
+                            moved, serverPlayer.level(), serverPlayer.position(), serverPlayer, false);
+                    syncToPlayer(serverPlayer);
+                    broadcastChanges();
+                    return;
+                }
+            }
+        }
+        ItemStack remaining = net.insertItem(carried, false);
+        setCarried(remaining);
     }
 
     public void extractToHand(ItemStack target, int amount) {
@@ -595,6 +597,188 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
             }
         }
         return amount - remaining;
+    }
+
+    /** Server-authoritative click on a pooled resource icon (XP bottles or FE item charging/discharging). */
+    public boolean handlePoolClick(ServerPlayer serverPlayer, NetworkPoolType poolType, int button, boolean shift) {
+        if (serverPlayer != player
+                || serverPlayer.containerMenu != this
+                || !stillValid(serverPlayer)
+                || (button != 0 && button != 1)
+                || poolType == null) {
+            return false;
+        }
+        ResourceNetwork net = getNetwork();
+        if (net == null || !net.isActive()) {
+            return false;
+        }
+        boolean changed =
+                switch (poolType) {
+                    case EXPERIENCE -> handleXpPoolClick(serverPlayer, net, shift);
+                    case ENERGY -> handleEnergyPoolClick(serverPlayer, net, button);
+                    case SOURCE, SOULS -> false;
+                };
+        if (changed) {
+            syncToPlayer(serverPlayer);
+            broadcastChanges();
+        }
+        return changed;
+    }
+
+    private boolean handleXpPoolClick(ServerPlayer serverPlayer, ResourceNetwork net, boolean shift) {
+        ItemStack carried = getCarried();
+        if (carried.isEmpty()) {
+            return false;
+        }
+        int perBottle = XpObeliskBlockEntity.XP_PER_BOTTLE;
+        if (carried.is(Items.GLASS_BOTTLE)) {
+            int want = shift ? carried.getCount() : 1;
+            long availableXp = net.getPoolSummary(NetworkPoolType.EXPERIENCE).stored();
+            int possible = (int) Math.min(want, availableXp / perBottle);
+            if (possible <= 0) {
+                return false;
+            }
+            long extracted = net.extractPool(NetworkPoolType.EXPERIENCE, (long) possible * perBottle);
+            int bottles = (int) (extracted / perBottle);
+            long remainder = extracted - (long) bottles * perBottle;
+            if (remainder > 0L) {
+                net.insertPool(NetworkPoolType.EXPERIENCE, remainder);
+            }
+            if (bottles <= 0) {
+                return false;
+            }
+            ItemStack filled = new ItemStack(Items.EXPERIENCE_BOTTLE, bottles);
+            if (carried.getCount() == bottles) {
+                setCarried(filled);
+            } else {
+                carried.shrink(bottles);
+                if (!serverPlayer.getInventory().add(filled)) {
+                    serverPlayer.drop(filled, false);
+                }
+            }
+            serverPlayer
+                    .level()
+                    .playSound(
+                            null,
+                            serverPlayer.blockPosition(),
+                            SoundEvents.BOTTLE_FILL_DRAGONBREATH,
+                            SoundSource.PLAYERS,
+                            0.5f,
+                            1.2f);
+            return true;
+        }
+        if (carried.is(Items.EXPERIENCE_BOTTLE)) {
+            int want = shift ? carried.getCount() : 1;
+            ResourceNetwork.PoolSummary summary = net.getPoolSummary(NetworkPoolType.EXPERIENCE);
+            long freeSpace = Math.max(0L, summary.capacity() - summary.stored());
+            int possible = (int) Math.min(want, freeSpace / perBottle);
+            if (possible <= 0) {
+                return false;
+            }
+            long inserted = net.insertPool(NetworkPoolType.EXPERIENCE, (long) possible * perBottle);
+            int bottles = (int) (inserted / perBottle);
+            long remainder = inserted - (long) bottles * perBottle;
+            if (remainder > 0L) {
+                net.extractPool(NetworkPoolType.EXPERIENCE, remainder);
+            }
+            if (bottles <= 0) {
+                return false;
+            }
+            ItemStack empty = new ItemStack(Items.GLASS_BOTTLE, bottles);
+            if (carried.getCount() == bottles) {
+                setCarried(empty);
+            } else {
+                carried.shrink(bottles);
+                if (!serverPlayer.getInventory().add(empty)) {
+                    serverPlayer.drop(empty, false);
+                }
+            }
+            serverPlayer
+                    .level()
+                    .playSound(
+                            null,
+                            serverPlayer.blockPosition(),
+                            SoundEvents.EXPERIENCE_ORB_PICKUP,
+                            SoundSource.PLAYERS,
+                            0.45f,
+                            1.05f);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean handleEnergyPoolClick(ServerPlayer serverPlayer, ResourceNetwork net, int button) {
+        ItemAccess cursorAccess = ItemAccess.forPlayerCursor(serverPlayer, this).oneByOne();
+        EnergyHandler itemEnergy = cursorAccess.getCapability(Capabilities.Energy.ITEM);
+        if (itemEnergy == null) {
+            return false;
+        }
+        if (button == 1) {
+            return chargeEnergyItem(itemEnergy, net) || dischargeEnergyItem(itemEnergy, net);
+        }
+        return dischargeEnergyItem(itemEnergy, net) || chargeEnergyItem(itemEnergy, net);
+    }
+
+    private static boolean chargeEnergyItem(EnergyHandler itemEnergy, ResourceNetwork net) {
+        int itemSpace;
+        try (Transaction probe = Transaction.openRoot()) {
+            itemSpace = itemEnergy.insert(Integer.MAX_VALUE, probe);
+        }
+        if (itemSpace <= 0) {
+            return false;
+        }
+        long netAvailable = net.getPoolSummary(NetworkPoolType.ENERGY).stored();
+        int want = (int) Math.min(itemSpace, netAvailable);
+        if (want <= 0) {
+            return false;
+        }
+        long pulled = net.extractPool(NetworkPoolType.ENERGY, want);
+        if (pulled <= 0L) {
+            return false;
+        }
+        int inserted;
+        try (Transaction tx = Transaction.openRoot()) {
+            inserted = itemEnergy.insert((int) Math.min(Integer.MAX_VALUE, pulled), tx);
+            if (inserted > 0) {
+                tx.commit();
+            }
+        }
+        long leftover = pulled - inserted;
+        if (leftover > 0L) {
+            net.insertPool(NetworkPoolType.ENERGY, leftover);
+        }
+        return inserted > 0;
+    }
+
+    private static boolean dischargeEnergyItem(EnergyHandler itemEnergy, ResourceNetwork net) {
+        int itemAvailable;
+        try (Transaction probe = Transaction.openRoot()) {
+            itemAvailable = itemEnergy.extract(Integer.MAX_VALUE, probe);
+        }
+        if (itemAvailable <= 0) {
+            return false;
+        }
+        ResourceNetwork.PoolSummary summary = net.getPoolSummary(NetworkPoolType.ENERGY);
+        long netSpace = Math.max(0L, summary.capacity() - summary.stored());
+        int want = (int) Math.min(itemAvailable, netSpace);
+        if (want <= 0) {
+            return false;
+        }
+        int extracted;
+        try (Transaction tx = Transaction.openRoot()) {
+            extracted = itemEnergy.extract(want, tx);
+            if (extracted > 0) {
+                long accepted = net.insertPool(NetworkPoolType.ENERGY, extracted);
+                if (accepted == extracted) {
+                    tx.commit();
+                    return true;
+                }
+                if (accepted > 0L) {
+                    net.extractPool(NetworkPoolType.ENERGY, accepted);
+                }
+            }
+        }
+        return false;
     }
 
     @Override

@@ -11,4 +11,12 @@ public interface INetworkPoolNode extends INetworkNode {
     default long getPoolNetRatePerTick() {
         return 0L;
     }
+
+    default long insertPool(long amount) {
+        return 0L;
+    }
+
+    default long extractPool(long amount) {
+        return 0L;
+    }
 }

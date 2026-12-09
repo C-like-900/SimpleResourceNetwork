@@ -161,7 +161,7 @@ public enum DevelopmentAttribute {
     ENERGY_CELL_TRANSFER(
             "energy_cell_transfer",
             "Мощность энергоячеек",
-            "Максимальный ввод и вывод энергии за такт",
+            "Максимальный ввод энергии за такт",
             DevelopmentBranch.ENERGY,
             "energyCellTransfer"),
     FLUID_DRAWER_CAPACITY(
@@ -202,8 +202,8 @@ public enum DevelopmentAttribute {
             "soulStorageCapacity"),
     ESSENCE_COLLECT_RADIUS(
             "essence_collect_radius",
-            "Радиус сбора эссенций",
-            "Радиус магнита опыта, жатвы душ и обмена истоком",
+            "Магнит опыта",
+            "Зона притягивания сфер опыта обелиском (3×3 → 5×5 → 7×7)",
             DevelopmentBranch.ESSENCES,
             "essenceCollectRadius");
 
@@ -241,7 +241,7 @@ public enum DevelopmentAttribute {
 
     public int defaultMaximum() {
         return switch (this) {
-            case PATTERN_CAPACITY -> 2;
+            case PATTERN_CAPACITY, ESSENCE_COLLECT_RADIUS -> 2;
             case RELAY_CONNECTIONS -> 3;
             case STORAGE_SLOTS, FLUID_VAULT_SLOTS -> 3;
             case INTERFACE_SPEED, INTERFACE_BATCH -> 4;

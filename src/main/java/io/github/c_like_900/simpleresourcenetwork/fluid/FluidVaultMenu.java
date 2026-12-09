@@ -24,7 +24,7 @@ import java.util.Arrays;
 /** Server-authoritative menu for FluidVault; fluid transfers execute inside atomic NeoForge transactions. */
 public final class FluidVaultMenu extends AbstractContainerMenu {
     public static final int WIDTH = 240;
-    public static final int HEIGHT = 270;
+    public static final int HEIGHT = 246;
     public static final int CELL_X = 39;
     public static final int CELL_Y = 25;
     public static final int PLAYER_X = 39;

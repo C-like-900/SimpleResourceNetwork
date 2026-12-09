@@ -6,7 +6,6 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEnt
 import io.github.c_like_900.simpleresourcenetwork.compat.ArsNouveauBridge;
 import io.github.c_like_900.simpleresourcenetwork.compat.IndustrialForegoingSoulsBridge;
 import io.github.c_like_900.simpleresourcenetwork.essence.EssenceFeature;
-import io.github.c_like_900.simpleresourcenetwork.essence.EssenceTransferMode;
 import io.github.c_like_900.simpleresourcenetwork.essence.SoulPhylacteryBlock;
 import io.github.c_like_900.simpleresourcenetwork.essence.SoulPhylacteryBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.essence.SoulPhylacteryData;
@@ -110,8 +109,9 @@ final class EssenceStorageChecks {
 
         // Soft bridge degrades cleanly when Ars Nouveau is absent.
         check(
-                ArsNouveauBridge.pullFromBlock(level, dstPos, null, 1_000) == 0,
-                "Ars Nouveau bridge safely returns 0 when mod is absent");
+                ArsNouveauBridge.pullFromBlock(level, dstPos, null, 1_000) == 0
+                        && ArsNouveauBridge.inspectBlock(level, dstPos, null) == null,
+                "Ars Nouveau bridge safely degrades when mod is absent");
 
         // Amethyst catalyst infusion works standalone.
         src.getInventory().setItem(SourceVesselBlockEntity.CATALYST_SLOT, new ItemStack(Items.AMETHYST_BLOCK, 2));
@@ -119,29 +119,23 @@ final class EssenceStorageChecks {
         src.serverTick();
         check(src.getStoredSource() == 800L, "two amethyst blocks infuse 800 Source");
 
-        // Fill more source and switch src to PUSH via real menu -> pushes to adjacent BUFFER vessel.
+        // Direct insert/extract and removed mode button no-op.
         check(src.insertSource(19_200L) == 19_200L, "source insert brings vessel to 20k");
         var menu = new SourceVesselMenu(91, fixture.player.getInventory(), src);
         fixture.player.containerMenu = menu;
-        // BUFFER -> PULL -> PUSH (2 clicks)
-        check(menu.clickMenuButton(fixture.player, SourceVesselMenu.BUTTON_CYCLE_MODE), "mode -> PULL");
-        check(menu.clickMenuButton(fixture.player, SourceVesselMenu.BUTTON_CYCLE_MODE), "mode -> PUSH");
-        check(src.getMode() == EssenceTransferMode.PUSH, "source vessel enters PUSH mode");
+        check(!menu.clickMenuButton(fixture.player, SourceVesselMenu.BUTTON_CYCLE_MODE), "removed mode button no-ops");
         fixture.player.containerMenu = fixture.player.inventoryMenu;
 
-        for (int t = 0; t < 10; t++) {
-            src.serverTick();
-        }
-        check(
-                dst.getStoredSource() == 2_000L && src.getStoredSource() == 18_000L,
-                "PUSH source vessel transfers 2,000 Source to adjacent BUFFER vessel");
+        src.serverTick();
         check(
                 level.getBlockState(srcPos).getValue(SourceVesselBlock.FILL_LEVEL) >= 1,
                 "filled source vessel updates visual fill_level");
 
-        // Controller scaling & network pool aggregation.
+        // Controller scaling & network pool aggregation (including insertPool/extractPool).
         fixture.develop(DevelopmentAttribute.SOURCE_STORAGE_CAPACITY, 1);
         check(src.getCapacity() == 200_000L, "level 1 upgrade scales source vessel to 200k");
+        check(network.extractPool(NetworkPoolType.SOURCE, 2_000L) == 2_000L, "network extractPool withdraws 2k Source");
+        check(network.insertPool(NetworkPoolType.SOURCE, 2_000L) == 2_000L, "network insertPool deposits 2k Source");
         ResourceNetwork.PoolSummary pool = network.getPoolSummary(NetworkPoolType.SOURCE);
         check(
                 pool.nodeCount() == 2 && pool.stored() == 20_000L && pool.capacity() == 400_000L,
@@ -165,46 +159,42 @@ final class EssenceStorageChecks {
         network.setActive(true);
 
         var src = (SoulPhylacteryBlockEntity) level.getBlockEntity(srcPos);
-        var dst = (SoulPhylacteryBlockEntity) level.getBlockEntity(dstPos);
         check(
-                src != null && src.getCapacity() == 1_000L && src.isHarvestEnabled(),
-                "fresh phylactery starts at 1,000 souls with harvest enabled");
+                src != null && src.getCapacity() == 1_000L && !src.isHarvestEnabled(),
+                "fresh phylactery starts at 1,000 souls with built-in mob harvest permanently disabled");
         check(
-                IndustrialForegoingSoulsBridge.pullFromBlock(level, dstPos, null, 10) == 0,
-                "IF: Souls bridge safely returns 0 when mod is absent");
+                IndustrialForegoingSoulsBridge.pullFromBlock(level, dstPos, null, 10) == 0
+                        && IndustrialForegoingSoulsBridge.inspectBlock(level, dstPos, null) == null,
+                "IF: Souls bridge safely degrades when mod is absent");
 
-        // Real mob death inside harvest radius credits souls automatically!
+        // Mob death MUST NOT harvest souls (preserves Industrial Foregoing: Souls progression).
         Zombie zombie = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
         check(zombie != null, "zombie test entity created");
         zombie.setPos(srcPos.getX() + 0.5, srcPos.getY() + 1.0, srcPos.getZ() + 0.5);
         level.addFreshEntity(zombie);
         zombie.kill(level);
-        check(src.getStoredSouls() == 3L, "hostile mob death inside radius credits 3 souls to nearest phylactery");
+        check(src.getStoredSouls() == 0L, "mob death does not credit souls to phylactery");
 
-        // Disable harvest via real menu and verify death no longer credits this phylactery (nor dst when also toggled).
+        // Removed buttons cleanly no-op.
         var srcMenu = new SoulPhylacteryMenu(92, fixture.player.getInventory(), src);
         fixture.player.containerMenu = srcMenu;
-        check(srcMenu.clickMenuButton(fixture.player, SoulPhylacteryMenu.BUTTON_TOGGLE_HARVEST), "toggle harvest OFF");
-        check(!src.isHarvestEnabled(), "harvest toggled off on server");
-        // Switch src to PUSH (BUFFER -> PULL -> PUSH)
-        check(srcMenu.clickMenuButton(fixture.player, SoulPhylacteryMenu.BUTTON_CYCLE_MODE), "mode -> PULL");
-        check(srcMenu.clickMenuButton(fixture.player, SoulPhylacteryMenu.BUTTON_CYCLE_MODE), "mode -> PUSH");
+        check(
+                !srcMenu.clickMenuButton(fixture.player, SoulPhylacteryMenu.BUTTON_TOGGLE_HARVEST)
+                        && !srcMenu.clickMenuButton(fixture.player, SoulPhylacteryMenu.BUTTON_CYCLE_MODE),
+                "removed harvest/mode buttons no-op");
         fixture.player.containerMenu = fixture.player.inventoryMenu;
 
-        check(src.insertSouls(297L) == 297L, "direct insert brings phylactery to 300 souls");
-        for (int t = 0; t < 10; t++) {
-            src.serverTick();
-        }
-        check(
-                dst.getStoredSouls() == 64L && src.getStoredSouls() == 236L,
-                "PUSH phylactery transfers 64 souls to adjacent BUFFER phylactery");
+        check(src.insertSouls(300L) == 300L, "direct insert brings phylactery to 300 souls");
+        src.serverTick();
         check(
                 level.getBlockState(srcPos).getValue(SoulPhylacteryBlock.FILL_LEVEL) >= 1,
                 "filled phylactery updates visual fill_level");
 
-        // Controller scaling & network pool aggregation.
+        // Controller scaling & network pool aggregation (including insertPool/extractPool).
         fixture.develop(DevelopmentAttribute.SOUL_STORAGE_CAPACITY, 2);
         check(src.getCapacity() == 16_000L, "level 2 upgrade scales phylactery to 16,000 souls");
+        check(network.extractPool(NetworkPoolType.SOULS, 50L) == 50L, "network extractPool withdraws 50 souls");
+        check(network.insertPool(NetworkPoolType.SOULS, 50L) == 50L, "network insertPool deposits 50 souls");
         ResourceNetwork.PoolSummary pool = network.getPoolSummary(NetworkPoolType.SOULS);
         check(
                 pool.nodeCount() == 2 && pool.stored() == 300L && pool.capacity() == 32_000L,

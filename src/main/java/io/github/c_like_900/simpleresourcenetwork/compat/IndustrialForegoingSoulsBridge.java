@@ -26,9 +26,27 @@ public final class IndustrialForegoingSoulsBridge {
 
     private IndustrialForegoingSoulsBridge() {}
 
+    public record StorageStats(long stored, long capacity) {}
+
     public static boolean isModLoaded() {
         ModList list = ModList.get();
         return list.isLoaded(SOULS_MOD_ID) || list.isLoaded(BASE_MOD_ID);
+    }
+
+    public static @Nullable StorageStats inspectBlock(Level level, BlockPos pos, @Nullable Direction side) {
+        if (level == null || level.isClientSide() || !level.isLoaded(pos) || !isModLoaded()) {
+            return null;
+        }
+        Object handler = resolveSoulHandler(level, pos, side);
+        if (handler == null) {
+            return null;
+        }
+        long capacity = readCapacity(handler);
+        if (capacity <= 0L) {
+            return null;
+        }
+        long stored = readCount(handler);
+        return new StorageStats(stored, capacity);
     }
 
     public static int pullFromBlock(Level level, BlockPos pos, @Nullable Direction side, int maxAmount) {
