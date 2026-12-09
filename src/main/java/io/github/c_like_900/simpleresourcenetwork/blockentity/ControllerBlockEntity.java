@@ -218,6 +218,20 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         setChanged();
     }
 
+    public List<Integer> getUpgradeDeviceHubCounts() {
+        ResourceNetwork net = getNetwork();
+        if (hasConflict || net == null) {
+            List<Integer> onlyCore = new ArrayList<>(java.util.Collections.nCopies(UpgradeDeviceHub.COUNT, 0));
+            onlyCore.set(UpgradeDeviceHub.CONTROLLER.ordinal(), 1);
+            return List.copyOf(onlyCore);
+        }
+        return net.getUpgradeDeviceHubCounts();
+    }
+
+    public boolean isAttributeDeviceUnlocked(DevelopmentAttribute attribute) {
+        return UpgradeDeviceHub.isAttributeUnlocked(attribute, getUpgradeDeviceHubCounts());
+    }
+
     public String purchaseDevelopment(DevelopmentAttribute branch, int expectedLevel) {
         return purchaseDevelopment(branch, expectedLevel, null);
     }
@@ -243,6 +257,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         }
         if (current >= DevelopmentConfig.maxLevel(branch)) {
             return "Достигнут максимальный уровень";
+        }
+        if (!creative && !isAttributeDeviceUnlocked(branch)) {
+            return "Сначала подключите к сети: " + UpgradeDeviceHub.requirementHint(branch);
         }
         ResourceNetwork net = getNetwork();
         ResourceNetwork paymentNetwork = hasConflict || net == null || !net.isActive() ? null : net;

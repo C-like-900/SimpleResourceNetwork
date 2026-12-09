@@ -1,11 +1,16 @@
 package io.github.c_like_900.srnsmoketest;
 
+import io.github.c_like_900.simpleresourcenetwork.block.ImportBusBlock;
+import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
+import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -156,10 +161,25 @@ final class ControllerCreativeChecks {
                                 .allMatch(cost -> cost.available() == 0),
                 "switching to survival before clicking restores exact available counts and revokes affordability");
         fixture.stock(DevelopmentConfig.cost(attribute, 1));
+        int stockedBefore = fixture.storage.getTotalStored();
         menu.clickMenuButton(fixture.player, button(attribute, 0));
         check(
-                fixture.controller.getDevelopmentLevel(attribute) == 1 && fixture.storage.getTotalStored() == 0,
-                "survival still purchases from the network and pays the complete configured cost");
+                fixture.controller.getDevelopmentLevel(attribute) == 0
+                        && fixture.storage.getTotalStored() == stockedBefore
+                        && !menu.getSnapshot().attributes().get(attribute.ordinal()).affordable()
+                        && menu.getSnapshot().hubCount(UpgradeDeviceHub.IMPORT_BUS) == 0,
+                "survival refuses device branch upgrade until at least one matching block is connected");
+        level.setBlock(
+                fixture.pos.west(),
+                ModBlocks.IMPORT_BUS.get().defaultBlockState().setValue(ImportBusBlock.FACING, Direction.WEST),
+                3);
+        NetworkGraph.rebuildNetwork(level, fixture.pos, fixture.controller.getNetwork());
+        menu.clickMenuButton(fixture.player, button(attribute, 0));
+        check(
+                fixture.controller.getDevelopmentLevel(attribute) == 1
+                        && fixture.storage.getTotalStored() == 0
+                        && menu.getSnapshot().hubCount(UpgradeDeviceHub.IMPORT_BUS) == 1,
+                "survival purchases from the network once the required device block is connected");
         fixture.player.setGameMode(GameType.CREATIVE);
         for (int tick = 0; tick < 20; tick++) {
             menu.broadcastChanges();

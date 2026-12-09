@@ -11,7 +11,7 @@ public enum DevelopmentAttribute {
     ENERGY_EFFICIENCY(
             "energy_efficiency",
             "Энергоэффективность",
-            "Снижение общего расхода энергии сети",
+            "Снижает общее энергопотребление (FE/т) всей сети",
             DevelopmentBranch.ENERGY,
             "energyDiscount"),
     DRAWER_CAPACITY(
@@ -22,8 +22,8 @@ public enum DevelopmentAttribute {
             "drawerCapacity"),
     DRAWER_EFFICIENCY(
             "drawer_efficiency",
-            "Экономичность хранения",
-            "Снижение расхода ресурсных ящиков и объёмных хранилищ",
+            "Энергосбережение хранилищ",
+            "Снижает потребление энергии (FE/т) ресурсными ящиками и объёмными хранилищами в сети",
             DevelopmentBranch.DRAWERS,
             "drawerDiscount"),
     IMPORT_SPEED(
@@ -94,8 +94,8 @@ public enum DevelopmentAttribute {
             "terminalRange"),
     WIRELESS_EFFICIENCY(
             "wireless_efficiency",
-            "Экономичность связи",
-            "Снижение расхода беспроводных линий",
+            "Энергосбережение связи",
+            "Снижает потребление энергии (FE/т) беспроводных и межпространственных линий связи",
             DevelopmentBranch.WIRELESS,
             "wirelessDiscount"),
     STORAGE_SLOTS(
@@ -130,8 +130,8 @@ public enum DevelopmentAttribute {
             "synthesisBatch"),
     SYNTHESIS_EFFICIENCY(
             "synthesis_efficiency",
-            "Расход синтеза",
-            "Снижение энергии на каждый произведённый предмет",
+            "Энергосбережение синтеза",
+            "Снижает затраты энергии (FE) на синтез каждого предмета",
             DevelopmentBranch.SYNTHESIS,
             "synthesisDiscount"),
     CONDENSER_SPEED(
@@ -148,8 +148,8 @@ public enum DevelopmentAttribute {
             "condenserYield"),
     GATEWAY_EFFICIENCY(
             "gateway_efficiency",
-            "Экономичность шлюза",
-            "Снижение энергопотребления сетевых шлюзов",
+            "Энергосбережение шлюза",
+            "Снижает потребление энергии (FE/т) сетевыми шлюзами",
             DevelopmentBranch.INTERFACES,
             "gatewayDiscount"),
     ENERGY_CELL_CAPACITY(

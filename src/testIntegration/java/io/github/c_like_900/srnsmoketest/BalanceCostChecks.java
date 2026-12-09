@@ -1,6 +1,9 @@
 package io.github.c_like_900.srnsmoketest;
 
+import io.github.c_like_900.simpleresourcenetwork.block.ImportBusBlock;
+import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalConfig;
@@ -10,6 +13,7 @@ import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalUpgrade;
 import io.github.c_like_900.simpleresourcenetwork.terminal.menu.TerminalSettingsMenu;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -253,6 +257,11 @@ final class BalanceCostChecks {
 
     private void nineMaterialControllerPayment() {
         var fixture = fixture();
+        level.setBlock(
+                fixture.pos.west(),
+                ModBlocks.IMPORT_BUS.get().defaultBlockState().setValue(ImportBusBlock.FACING, Direction.WEST),
+                3);
+        NetworkGraph.rebuildNetwork(level, fixture.pos, fixture.controller.getNetwork());
         var attribute = DevelopmentAttribute.IMPORT_SPEED;
         var menu = new ControllerMenu(98, fixture.player.getInventory(), fixture.controller);
         fixture.player.containerMenu = menu;

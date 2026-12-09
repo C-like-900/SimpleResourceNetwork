@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
+import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -12,6 +13,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public record ControllerSnapshotPayload(
@@ -22,10 +24,32 @@ public record ControllerSnapshotPayload(
         int nodes,
         int status,
         List<DevelopmentView> attributes,
+        List<Integer> hubCounts,
         String message)
         implements CustomPacketPayload {
     private static final int MAX_TEXT_LENGTH = 256;
     private static final int MAX_ATTRIBUTE_LEVEL = 5;
+
+    public ControllerSnapshotPayload(
+            int containerId,
+            int energy,
+            int capacity,
+            int drain,
+            int nodes,
+            int status,
+            List<DevelopmentView> attributes,
+            String message) {
+        this(
+                containerId,
+                energy,
+                capacity,
+                drain,
+                nodes,
+                status,
+                attributes,
+                Collections.nCopies(UpgradeDeviceHub.COUNT, 1),
+                message);
+    }
 
     public ControllerSnapshotPayload {
         if (attributes.size() != DevelopmentAttribute.COUNT) {
@@ -34,7 +58,20 @@ public record ControllerSnapshotPayload(
         if (attributes.stream().anyMatch(view -> view.costs().size() > DevelopmentConfig.MAX_UPGRADE_COST_ENTRIES)) {
             throw new IllegalArgumentException("Too many upgrade costs");
         }
+        if (hubCounts.size() != UpgradeDeviceHub.COUNT
+                || hubCounts.stream().anyMatch(count -> count == null || count < 0)) {
+            throw new IllegalArgumentException("Expected non-negative counts for all upgrade device hubs");
+        }
         attributes = List.copyOf(attributes);
+        hubCounts = List.copyOf(hubCounts);
+    }
+
+    public int hubCount(UpgradeDeviceHub hub) {
+        return hub == null ? 0 : hubCounts.get(hub.ordinal());
+    }
+
+    public boolean isAttributeDeviceUnlocked(DevelopmentAttribute attribute) {
+        return UpgradeDeviceHub.isAttributeUnlocked(attribute, hubCounts);
     }
 
     public static final Type<ControllerSnapshotPayload> TYPE =
@@ -83,6 +120,18 @@ public record ControllerSnapshotPayload(
                                         buffer.readBoolean(),
                                         buffer.readUtf(MAX_TEXT_LENGTH)));
                     }
+                    int hubSize = buffer.readVarInt();
+                    if (hubSize != UpgradeDeviceHub.COUNT) {
+                        throw new IllegalArgumentException("Expected all upgrade device hubs");
+                    }
+                    List<Integer> counts = new ArrayList<>(hubSize);
+                    for (int i = 0; i < hubSize; i++) {
+                        int count = buffer.readVarInt();
+                        if (count < 0) {
+                            throw new IllegalArgumentException("Negative device hub count");
+                        }
+                        counts.add(count);
+                    }
                     return new ControllerSnapshotPayload(
                             menuId,
                             energy,
@@ -91,6 +140,7 @@ public record ControllerSnapshotPayload(
                             nodes,
                             status,
                             List.copyOf(attributeViews),
+                            List.copyOf(counts),
                             buffer.readUtf(MAX_TEXT_LENGTH));
                 }
 
@@ -115,6 +165,10 @@ public record ControllerSnapshotPayload(
                         }
                         buffer.writeBoolean(attributeView.affordable());
                         buffer.writeUtf(attributeView.availability(), MAX_TEXT_LENGTH);
+                    }
+                    buffer.writeVarInt(payload.hubCounts.size());
+                    for (int count : payload.hubCounts) {
+                        buffer.writeVarInt(count);
                     }
                     buffer.writeUtf(payload.message, MAX_TEXT_LENGTH);
                 }

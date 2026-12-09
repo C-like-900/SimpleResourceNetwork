@@ -9,6 +9,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnap
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
+import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -164,10 +165,13 @@ public class ControllerMenu extends AbstractContainerMenu {
     private void sendSnapshot(ServerPlayer target) {
         ResourceNetwork net = blockEntity.getNetwork();
         ResourceNetwork paymentNetwork = blockEntity.hasConflict() || net == null || !net.isActive() ? null : net;
+        List<Integer> hubCounts = blockEntity.getUpgradeDeviceHubCounts();
+        boolean creative = target.isCreative();
         List<DevelopmentView> views = new ArrayList<>();
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
             int level = blockEntity.getDevelopmentLevel(attribute);
             int maximum = DevelopmentConfig.maxLevel(attribute);
+            boolean deviceUnlocked = creative || UpgradeDeviceHub.isAttributeUnlocked(attribute, hubCounts);
             List<DevelopmentView.Cost> costs = new ArrayList<>();
             boolean affordable = false;
             String availability = "Достигнут максимум";
@@ -176,7 +180,6 @@ public class ControllerMenu extends AbstractContainerMenu {
                 next = DevelopmentConfig.describe(attribute, level + 1);
                 try {
                     List<ItemStack> price = DevelopmentConfig.cost(attribute, level + 1);
-                    boolean creative = target.isCreative();
                     for (ItemStack item : price) {
                         int available =
                                 UpgradeResourcePayment.countAvailable(paymentNetwork, target, ItemResource.of(item));
@@ -186,15 +189,20 @@ public class ControllerMenu extends AbstractContainerMenu {
                                         item.getCount(),
                                         creative ? Math.max(item.getCount(), available) : available));
                     }
-                    affordable = creative || UpgradeResourcePayment.canAfford(price, paymentNetwork, target);
-                    availability =
-                            creative
-                                    ? "Творческий режим: ресурсы не расходуются"
-                                    : affordable
-                                            ? paymentNetwork == null
-                                                    ? "Ресурсов инвентаря хватает"
-                                                    : "Ресурсов сети и инвентаря хватает"
-                                            : "Недостаточно ресурсов в инвентаре и доступной сети";
+                    if (!deviceUnlocked) {
+                        affordable = false;
+                        availability = "Сначала подключите к сети: " + UpgradeDeviceHub.requirementHint(attribute);
+                    } else {
+                        affordable = creative || UpgradeResourcePayment.canAfford(price, paymentNetwork, target);
+                        availability =
+                                creative
+                                        ? "Творческий режим: ресурсы и блоки не требуются"
+                                        : affordable
+                                                ? paymentNetwork == null
+                                                        ? "Ресурсов инвентаря хватает"
+                                                        : "Ресурсов сети и инвентаря хватает"
+                                                : "Недостаточно ресурсов в инвентаре и доступной сети";
+                    }
                 } catch (IllegalArgumentException invalidCost) {
                     availability = "Ошибка стоимости в конфигурации";
                 }
@@ -220,6 +228,7 @@ public class ControllerMenu extends AbstractContainerMenu {
                                 ? STATUS_CONFLICT
                                 : net != null && net.isActive() ? STATUS_ACTIVE : STATUS_INACTIVE,
                         List.copyOf(views),
+                        hubCounts,
                         message);
         PacketDistributor.sendToPlayer(target, snapshot);
     }

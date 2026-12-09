@@ -359,9 +359,9 @@ public final class DevelopmentConfig {
             case DRAWER_CAPACITY -> String.format("%,d предметов на ящик", value);
             case STORAGE_SLOTS -> value + " ячеек";
             case STORAGE_CELL_CAPACITY -> value + " предметов на ячейку";
-            case ENERGY_EFFICIENCY -> "Общий расход −" + value + "%";
-            case DRAWER_EFFICIENCY -> "Расход хранения −" + value + "%";
-            case WIRELESS_EFFICIENCY -> "Расход связи −" + value + "%";
+            case ENERGY_EFFICIENCY -> "Энергия сети −" + value + "% FE/т";
+            case DRAWER_EFFICIENCY -> "Энергия хранилищ −" + value + "% FE/т";
+            case WIRELESS_EFFICIENCY -> "Энергия связи −" + value + "% FE/т";
             case IMPORT_SPEED, EXPORT_SPEED, CRAFTING_SPEED, INTERFACE_SPEED -> "Операция раз в " + value + " т.";
             case IMPORT_BATCH, EXPORT_BATCH, CRAFTING_BATCH, INTERFACE_BATCH ->
                     "До " + value + " предметов за операцию";
@@ -370,10 +370,10 @@ public final class DevelopmentConfig {
             case RELAY_CONNECTIONS -> "До " + value + " связей на ретранслятор";
             case SYNTHESIS_SPEED -> "Длительность цикла: " + value + "% базовой";
             case SYNTHESIS_BATCH -> "До " + value + " предметов за цикл";
-            case SYNTHESIS_EFFICIENCY -> "Расход энергии −" + value + "%";
+            case SYNTHESIS_EFFICIENCY -> "Затраты синтеза −" + value + "% FE";
             case CONDENSER_SPEED -> "Скорость: ×" + value + " от базовой";
             case CONDENSER_YIELD -> value + " ед. вклада за предмет";
-            case GATEWAY_EFFICIENCY -> "Расход шлюзов −" + value + "%";
+            case GATEWAY_EFFICIENCY -> "Энергия шлюзов −" + value + "% FE/т";
             case ENERGY_CELL_CAPACITY -> String.format("%,d FE на ячейку", value);
             case ENERGY_CELL_TRANSFER -> String.format("%,d FE/т", value);
             case FLUID_DRAWER_CAPACITY -> String.format("%,d вёдер на резервуар", value);

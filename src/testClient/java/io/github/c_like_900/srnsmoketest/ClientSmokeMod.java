@@ -45,6 +45,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnap
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
+import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
 import io.netty.buffer.Unpooled;
 
 import net.minecraft.client.Minecraft;
@@ -73,6 +74,7 @@ import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** Runs through Minecraft screen APIs. Never reads or controls native application input. */
@@ -353,9 +355,15 @@ public final class ClientSmokeMod {
                                                             - UpgradeTreeLayout.DEFAULT_ZOOM)
                                             < 0.01f,
                             "center button resets tree pan and zoom to controller core");
+                    clickControllerHubNode(UpgradeDeviceHub.CRAFTER);
+                    check(
+                            readField(minecraft.gui.screen(), "selectedHub") == UpgradeDeviceHub.CRAFTER
+                                    && readField(minecraft.gui.screen(), "selected") == null,
+                            "clicking device hub opens device hub inspector");
                     clickControllerTreeNode(DevelopmentAttribute.CRAFTING_SPEED);
                     check(
-                            readField(minecraft.gui.screen(), "selected") == DevelopmentAttribute.CRAFTING_SPEED,
+                            readField(minecraft.gui.screen(), "selected") == DevelopmentAttribute.CRAFTING_SPEED
+                                    && readField(minecraft.gui.screen(), "selectedHub") == null,
                             "clicking crafting speed node opens side upgrade inspector");
                 }
                 case SELECT_PATTERN_CAPACITY -> {
@@ -540,11 +548,13 @@ public final class ClientSmokeMod {
                     captureScreenshot("synthesizer-in-world-rotated");
                     checks += synthesizerChecks.getCheckCount();
                     openController();
+                    var ctrlScreen = (AbstractContainerScreen<?>) minecraft.gui.screen();
+                    int treeH = ControllerLayout.treeHeight(ctrlScreen.getImageHeight());
                     // Jump across the map via minimap into the north-east storage branch and select STORAGE_SLOTS.
                     clickController(
-                            ControllerLayout.TREE_X + ControllerLayout.MINIMAP_MARGIN + 38,
+                            ControllerLayout.TREE_X + ControllerLayout.MINIMAP_MARGIN + 44,
                             ControllerLayout.TREE_Y
-                                    + ControllerLayout.TREE_HEIGHT
+                                    + treeH
                                     - ControllerLayout.MINIMAP_MARGIN
                                     - ControllerLayout.MINIMAP_HEIGHT
                                     + 12);
@@ -706,18 +716,18 @@ public final class ClientSmokeMod {
     }
 
     private void clickController(int x, int y) {
-        Screen screen = Minecraft.getInstance().gui.screen();
-        double sx = (screen.width - ControllerLayout.WIDTH) / 2d + x;
-        double sy = (screen.height - ControllerLayout.HEIGHT) / 2d + y;
+        var screen = (AbstractContainerScreen<?>) Minecraft.getInstance().gui.screen();
+        double sx = screen.getLeftPos() + x;
+        double sy = screen.getTopPos() + y;
         var event = new MouseButtonEvent(sx, sy, new MouseButtonInfo(0, 0));
         screen.mouseClicked(event, false);
         screen.mouseReleased(event);
     }
 
     private void dragControllerTree(int fromX, int fromY, int toX, int toY) {
-        Screen screen = Minecraft.getInstance().gui.screen();
-        double left = (screen.width - ControllerLayout.WIDTH) / 2d;
-        double top = (screen.height - ControllerLayout.HEIGHT) / 2d;
+        var screen = (AbstractContainerScreen<?>) Minecraft.getInstance().gui.screen();
+        double left = screen.getLeftPos();
+        double top = screen.getTopPos();
         screen.mouseClicked(new MouseButtonEvent(left + fromX, top + fromY, new MouseButtonInfo(0, 0)), false);
         screen.mouseDragged(
                 new MouseButtonEvent(left + toX, top + toY, new MouseButtonInfo(0, 0)), toX - fromX, toY - fromY);
@@ -725,9 +735,12 @@ public final class ClientSmokeMod {
     }
 
     private void zoomControllerTree(int steps) {
-        Screen screen = Minecraft.getInstance().gui.screen();
-        double sx = (screen.width - ControllerLayout.WIDTH) / 2d + ControllerLayout.TREE_X + 120;
-        double sy = (screen.height - ControllerLayout.HEIGHT) / 2d + ControllerLayout.TREE_Y + 90;
+        var screen = (AbstractContainerScreen<?>) Minecraft.getInstance().gui.screen();
+        boolean inspectorOpen = readField(screen, "selected") != null || readField(screen, "selectedHub") != null;
+        int viewW = ControllerLayout.treeWidth(screen.getImageWidth(), inspectorOpen);
+        int viewH = ControllerLayout.treeHeight(screen.getImageHeight());
+        double sx = screen.getLeftPos() + ControllerLayout.TREE_X + viewW / 2.0;
+        double sy = screen.getTopPos() + ControllerLayout.TREE_Y + viewH / 2.0;
         int count = Math.abs(steps);
         double dir = steps >= 0 ? 1.0 : -1.0;
         for (int i = 0; i < count; i++) {
@@ -735,39 +748,61 @@ public final class ClientSmokeMod {
         }
     }
 
-    private void clickControllerTreeNode(DevelopmentAttribute attribute) {
-        Screen screen = Minecraft.getInstance().gui.screen();
-        var node = UpgradeTreeLayout.nodeOf(attribute);
+    private void clickControllerWorldPoint(int worldX, int worldY) {
+        var screen = (AbstractContainerScreen<?>) Minecraft.getInstance().gui.screen();
         double panX = (double) readField(screen, "panX");
         double panY = (double) readField(screen, "panY");
         float zoom = (float) readField(screen, "zoom");
-        boolean inspectorOpen = readField(screen, "selected") != null;
-        int viewW = ControllerLayout.treeWidth(inspectorOpen);
-        double left = (screen.width - ControllerLayout.WIDTH) / 2d;
-        double top = (screen.height - ControllerLayout.HEIGHT) / 2d;
-        // Center pan on node if outside current tree viewport, then click its exact projected screen position.
-        double sx = UpgradeTreeLayout.worldToScreenX(node.x(), panX, zoom, (int) left + ControllerLayout.TREE_X, viewW);
-        double sy =
-                UpgradeTreeLayout.worldToScreenY(
-                        node.y(), panY, zoom, (int) top + ControllerLayout.TREE_Y, ControllerLayout.TREE_HEIGHT);
+        boolean inspectorOpen = readField(screen, "selected") != null || readField(screen, "selectedHub") != null;
+        int viewW = ControllerLayout.treeWidth(screen.getImageWidth(), inspectorOpen);
+        int viewH = ControllerLayout.treeHeight(screen.getImageHeight());
+        double left = screen.getLeftPos();
+        double top = screen.getTopPos();
+        double sx = UpgradeTreeLayout.worldToScreenX(worldX, panX, zoom, (int) left + ControllerLayout.TREE_X, viewW);
+        double sy = UpgradeTreeLayout.worldToScreenY(worldY, panY, zoom, (int) top + ControllerLayout.TREE_Y, viewH);
         if (sx < left + ControllerLayout.TREE_X + 10
                 || sx > left + ControllerLayout.TREE_X + viewW - 10
                 || sy < top + ControllerLayout.TREE_Y + 10
-                || sy > top + ControllerLayout.TREE_Y + ControllerLayout.TREE_HEIGHT - 10) {
-            setField(screen, "panX", (double) node.x());
-            setField(screen, "panY", (double) node.y());
+                || sy > top + ControllerLayout.TREE_Y + viewH - 10) {
+            setField(screen, "panX", (double) worldX);
+            setField(screen, "panY", (double) worldY);
             sx = left + ControllerLayout.TREE_X + viewW / 2.0;
-            sy = top + ControllerLayout.TREE_Y + ControllerLayout.TREE_HEIGHT / 2.0;
+            sy = top + ControllerLayout.TREE_Y + viewH / 2.0;
         }
         var event = new MouseButtonEvent(sx, sy, new MouseButtonInfo(0, 0));
         screen.mouseClicked(event, false);
         screen.mouseReleased(event);
     }
 
+    private void clickControllerTreeNode(DevelopmentAttribute attribute) {
+        var node = UpgradeTreeLayout.nodeOf(attribute);
+        clickControllerWorldPoint(node.x(), node.y());
+    }
+
+    private void clickControllerHubNode(UpgradeDeviceHub hub) {
+        var hubNode = UpgradeTreeLayout.hubOf(hub);
+        clickControllerWorldPoint(hubNode.x(), hubNode.y());
+    }
+
     private void openController() {
         var minecraft = Minecraft.getInstance();
         var inventory = minecraft.player.getInventory();
         var menu = new ControllerMenu(CONTROLLER_MENU_ID, inventory, (ControllerBlockEntity) null);
+        List<Integer> hubCounts = new ArrayList<>(Collections.nCopies(UpgradeDeviceHub.COUNT, 0));
+        hubCounts.set(UpgradeDeviceHub.CONTROLLER.ordinal(), 1);
+        hubCounts.set(UpgradeDeviceHub.ENERGY_CELL.ordinal(), 2);
+        hubCounts.set(UpgradeDeviceHub.STORAGE_DRAWER.ordinal(), 6);
+        hubCounts.set(UpgradeDeviceHub.BULK_STORAGE.ordinal(), 2);
+        hubCounts.set(UpgradeDeviceHub.FLUID_DRAWER.ordinal(), 3);
+        hubCounts.set(UpgradeDeviceHub.XP_OBELISK.ordinal(), 1);
+        hubCounts.set(UpgradeDeviceHub.CRAFTER.ordinal(), 4);
+        hubCounts.set(UpgradeDeviceHub.WIRELESS_RELAY.ordinal(), 2);
+        hubCounts.set(UpgradeDeviceHub.INTERFACE.ordinal(), 2);
+        hubCounts.set(UpgradeDeviceHub.IMPORT_BUS.ordinal(), 3);
+        hubCounts.set(UpgradeDeviceHub.EXPORT_BUS.ordinal(), 2);
+        hubCounts.set(UpgradeDeviceHub.STORAGE_BUS.ordinal(), 1);
+        hubCounts.set(UpgradeDeviceHub.BUSES.ordinal(), 6);
+
         List<DevelopmentView> branches = new ArrayList<>();
         for (var branch : DevelopmentAttribute.values()) {
             int max = DevelopmentConfig.maxLevel(branch);
@@ -778,7 +813,8 @@ public final class ClientSmokeMod {
                         case FLUID_DRAWER_CAPACITY -> 3;
                         default -> 0;
                     };
-            boolean affordable = branch == DevelopmentAttribute.CRAFTING_SPEED;
+            boolean deviceUnlocked = UpgradeDeviceHub.isAttributeUnlocked(branch, hubCounts);
+            boolean affordable = deviceUnlocked && branch == DevelopmentAttribute.CRAFTING_SPEED;
             List<DevelopmentView.Cost> costs =
                     level >= max
                             ? List.of()
@@ -790,6 +826,12 @@ public final class ClientSmokeMod {
                                                             s.getCount(),
                                                             affordable ? s.getCount() : s.is(Items.IRON_BLOCK) ? 3 : 0))
                                     .toList();
+            String availability =
+                    level >= max
+                            ? "Достигнут максимум"
+                            : !deviceUnlocked
+                                    ? "Сначала подключите к сети: " + UpgradeDeviceHub.requirementHint(branch)
+                                    : affordable ? "Ресурсов сети и инвентаря хватает" : "Недостаточно ресурсов";
             branches.add(
                     new DevelopmentView(
                             level,
@@ -798,11 +840,10 @@ public final class ClientSmokeMod {
                             level >= max ? "Максимальный уровень" : DevelopmentConfig.describe(branch, level + 1),
                             costs,
                             affordable,
-                            level >= max
-                                    ? "Достигнут максимум"
-                                    : affordable ? "Ресурсов сети и инвентаря хватает" : "Недостаточно ресурсов"));
+                            availability));
         }
-        menu.applySnapshot(new ControllerSnapshotPayload(CONTROLLER_MENU_ID, 32489, 50000, 923, 40, 1, branches, ""));
+        menu.applySnapshot(
+                new ControllerSnapshotPayload(CONTROLLER_MENU_ID, 32489, 50000, 923, 40, 1, branches, hubCounts, ""));
         minecraft.gui.setScreen(new ControllerScreen(menu, inventory, Component.literal("Контроллер")));
     }
 

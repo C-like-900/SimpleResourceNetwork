@@ -3,6 +3,7 @@ package io.github.c_like_900.srnsmoketest;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnapshotPayload;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
+import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalUpgrade;
 import io.github.c_like_900.simpleresourcenetwork.terminal.menu.TerminalSnapshotPayload;
@@ -62,13 +63,18 @@ final class ControllerSnapshotChecks {
         for (int index = 0; index < DevelopmentAttribute.COUNT; index++) {
             views.add(new DevelopmentView(0, 5, "Сейчас", "После", controllerCosts(), true, "Доступно"));
         }
-        var source = new ControllerSnapshotPayload(94, 1, 2, 3, 4, 1, views, "Тест");
+        List<Integer> hubCounts = new ArrayList<>();
+        for (int index = 0; index < UpgradeDeviceHub.COUNT; index++) {
+            hubCounts.add(index == 0 ? 1 : index % 5);
+        }
+        var source = new ControllerSnapshotPayload(94, 1, 2, 3, 4, 1, views, hubCounts, "Тест");
         var buffer = buffer();
         try {
             ControllerSnapshotPayload.STREAM_CODEC.encode(buffer, source);
             check(buffer.readableBytes() < WIRE_BUDGET_BYTES, "all controller branches with nine costs fit 32 KiB");
             var restored = ControllerSnapshotPayload.STREAM_CODEC.decode(buffer);
             check(restored.attributes().size() == DevelopmentAttribute.COUNT, "every branch survives round-trip");
+            check(restored.hubCounts().equals(hubCounts), "all device hub counts survive round-trip");
             for (var view : restored.attributes()) {
                 check(view.costs().size() == RESOURCE_COUNT, "all nine controller costs survive round-trip");
                 var last = view.costs().getLast();

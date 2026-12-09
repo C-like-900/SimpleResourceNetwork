@@ -84,15 +84,20 @@ final class UpgradeCostClientChecks {
                 original.nodes(),
                 original.status(),
                 views,
+                original.hubCounts(),
                 original.message());
     }
 
     private void controller(ControllerScreen screen) {
         var original = screen.getMenu().getSnapshot();
         var selection = field(screen, "selected");
-        double left = (screen.width - ControllerLayout.WIDTH) / 2d;
-        double top = (screen.height - ControllerLayout.HEIGHT) / 2d;
-        double x = left + ControllerLayout.CONTENT_X + 8;
+        int winW = screen.getImageWidth();
+        int winH = screen.getImageHeight();
+        int visibleRows = ControllerLayout.visibleCostRows(winH);
+        int maxOffset = RESOURCE_COUNT - visibleRows;
+        double left = screen.getLeftPos();
+        double top = screen.getTopPos();
+        double x = left + ControllerLayout.contentX(winW) + 8;
         double y = top + ControllerLayout.COST_Y + 8;
         try {
             field(screen, "selected", DevelopmentAttribute.CRAFTING_SPEED);
@@ -100,11 +105,15 @@ final class UpgradeCostClientChecks {
             for (int index = 0; index < 20; index++) {
                 screen.mouseScrolled(x, y, 0, -1);
             }
-            check((int) field(screen, "costOffset") == 5, "controller reaches ninth resource and clamps at last four");
-            screen.mouseScrolled(x, top + ControllerLayout.BUTTON_Y + 4, 0, 1);
-            check((int) field(screen, "costOffset") == 5, "wheel over purchase button preserves cost position");
+            check(
+                    (int) field(screen, "costOffset") == maxOffset,
+                    "controller reaches ninth resource and clamps at last visible rows");
+            screen.mouseScrolled(x, top + ControllerLayout.buttonY(winH) + 4, 0, 1);
+            check((int) field(screen, "costOffset") == maxOffset, "wheel over purchase button preserves cost position");
             screen.mouseScrolled(x, y, 0, 1);
-            check((int) field(screen, "costOffset") == 4, "reversing wheel direction returns toward first resource");
+            check(
+                    (int) field(screen, "costOffset") == maxOffset - 1,
+                    "reversing wheel direction returns toward first resource");
             var updated = screen.getMenu().getSnapshot();
             var views = new ArrayList<>(updated.attributes());
             var view = views.get(DevelopmentAttribute.CRAFTING_SPEED.ordinal());
@@ -130,10 +139,11 @@ final class UpgradeCostClientChecks {
                                     updated.nodes(),
                                     updated.status(),
                                     views,
+                                    updated.hubCounts(),
                                     updated.message()));
             screen.mouseScrolled(x, y, 0, 0);
             check(
-                    (int) field(screen, "costOffset") == 4,
+                    (int) field(screen, "costOffset") == maxOffset - 1,
                     "inventory count updates preserve controller scroll position");
             field(screen, "selected", DevelopmentAttribute.PATTERN_CAPACITY);
             screen.mouseScrolled(x, y, 0, 0);
@@ -148,7 +158,7 @@ final class UpgradeCostClientChecks {
             screen.mouseScrolled(x, y, 0, 0);
             check((int) field(screen, "costOffset") == 0, "shrinking server quote resets controller costs");
             check(
-                    ControllerLayout.COST_Y + ControllerLayout.COST_VIEW_HEIGHT <= ControllerLayout.BUTTON_Y,
+                    ControllerLayout.COST_Y + ControllerLayout.costViewHeight(winH) <= ControllerLayout.buttonY(winH),
                     "controller resource viewport ends before purchase button");
         } finally {
             screen.getMenu().applySnapshot(original);

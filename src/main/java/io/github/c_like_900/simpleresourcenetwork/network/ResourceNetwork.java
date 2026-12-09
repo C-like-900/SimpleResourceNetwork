@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.network;
 import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorConfig;
 import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorEnergyCalculator;
 import io.github.c_like_900.simpleresourcenetwork.anchor.NetworkAnchorBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterCondenserBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CableBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
@@ -11,17 +12,29 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.ImportBusBlockEnti
 import io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageDrawerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.compat.ArsNouveauBridge;
 import io.github.c_like_900.simpleresourcenetwork.compat.IndustrialForegoingSoulsBridge;
 import io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge;
+import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.essence.SoulPhylacteryBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.essence.SourceVesselBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.fluid.FluidDrawerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.fluid.FluidVaultBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasDrawerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasVaultBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.gas.IChemicalStorageHandler;
 import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentEnergy;
+import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
+import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -2158,6 +2171,113 @@ public class ResourceNetwork {
             }
         }
         return false;
+    }
+
+    /** Counts connected devices by upgrade hub family (including native storage blocks behind StorageBuses). */
+    public List<Integer> getUpgradeDeviceHubCounts() {
+        int[] counts = new int[UpgradeDeviceHub.COUNT];
+        counts[UpgradeDeviceHub.CONTROLLER.ordinal()] = 1;
+        Set<NetworkGraph.NodeLocation> seen = new HashSet<>();
+        for (INetworkNode node : allNodes) {
+            if (node == null || node.getLevel() == null || !node.getLevel().isLoaded(node.getBlockPos())) {
+                continue;
+            }
+            if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
+                continue;
+            }
+            NetworkGraph.NodeLocation loc =
+                    new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
+            if (!seen.add(loc)) {
+                continue;
+            }
+            classifyDeviceHub(node, counts);
+            if (node instanceof StorageBusBlockEntity bus) {
+                BlockPos targetPos = bus.getFacingTargetPos();
+                if (targetPos != null) {
+                    Level busLevel = bus.getLevel();
+                    NetworkGraph.NodeLocation targetLoc =
+                            new NetworkGraph.NodeLocation(busLevel.dimension(), targetPos);
+                    if (seen.add(targetLoc)) {
+                        net.minecraft.world.level.block.entity.BlockEntity targetEntity =
+                                busLevel.getBlockEntity(targetPos);
+                        if (targetEntity != null && !targetEntity.isRemoved()) {
+                            classifyStorageBusTargetHub(targetEntity, counts);
+                        }
+                    }
+                }
+            }
+        }
+        counts[UpgradeDeviceHub.BUSES.ordinal()] =
+                counts[UpgradeDeviceHub.IMPORT_BUS.ordinal()]
+                        + counts[UpgradeDeviceHub.EXPORT_BUS.ordinal()]
+                        + counts[UpgradeDeviceHub.STORAGE_BUS.ordinal()];
+        List<Integer> result = new ArrayList<>(UpgradeDeviceHub.COUNT);
+        for (int count : counts) {
+            result.add(count);
+        }
+        return List.copyOf(result);
+    }
+
+    private static void classifyDeviceHub(Object entity, int[] counts) {
+        if (entity instanceof EnergyCellBlockEntity) {
+            counts[UpgradeDeviceHub.ENERGY_CELL.ordinal()]++;
+        } else if (entity instanceof StorageDrawerBlockEntity) {
+            counts[UpgradeDeviceHub.STORAGE_DRAWER.ordinal()]++;
+        } else if (entity instanceof BulkStorageBlockEntity) {
+            counts[UpgradeDeviceHub.BULK_STORAGE.ordinal()]++;
+        } else if (entity instanceof FluidDrawerBlockEntity) {
+            counts[UpgradeDeviceHub.FLUID_DRAWER.ordinal()]++;
+        } else if (entity instanceof FluidVaultBlockEntity) {
+            counts[UpgradeDeviceHub.FLUID_VAULT.ordinal()]++;
+        } else if (entity instanceof GasDrawerBlockEntity) {
+            counts[UpgradeDeviceHub.GAS_DRAWER.ordinal()]++;
+        } else if (entity instanceof GasVaultBlockEntity) {
+            counts[UpgradeDeviceHub.GAS_VAULT.ordinal()]++;
+        } else if (entity instanceof XpObeliskBlockEntity) {
+            counts[UpgradeDeviceHub.XP_OBELISK.ordinal()]++;
+        } else if (entity instanceof SourceVesselBlockEntity) {
+            counts[UpgradeDeviceHub.SOURCE_VESSEL.ordinal()]++;
+        } else if (entity instanceof SoulPhylacteryBlockEntity) {
+            counts[UpgradeDeviceHub.SOUL_PHYLACTERY.ordinal()]++;
+        } else if (entity instanceof CrafterBlockEntity) {
+            counts[UpgradeDeviceHub.CRAFTER.ordinal()]++;
+        } else if (entity instanceof MatterSynthesizerBlockEntity) {
+            counts[UpgradeDeviceHub.SYNTHESIZER.ordinal()]++;
+        } else if (entity instanceof AntimatterCondenserBlockEntity) {
+            counts[UpgradeDeviceHub.CONDENSER.ordinal()]++;
+        } else if (entity instanceof WirelessTransceiverBlockEntity relay) {
+            if (relay.isDimensional()) {
+                counts[UpgradeDeviceHub.DIMENSIONAL_RELAY.ordinal()]++;
+            } else {
+                counts[UpgradeDeviceHub.WIRELESS_RELAY.ordinal()]++;
+            }
+        } else if (entity instanceof InterfaceBlockEntity) {
+            counts[UpgradeDeviceHub.INTERFACE.ordinal()]++;
+        } else if (entity instanceof NetworkGatewayBlockEntity) {
+            counts[UpgradeDeviceHub.GATEWAY.ordinal()]++;
+        } else if (entity instanceof ImportBusBlockEntity) {
+            counts[UpgradeDeviceHub.IMPORT_BUS.ordinal()]++;
+        } else if (entity instanceof ExportBusBlockEntity) {
+            counts[UpgradeDeviceHub.EXPORT_BUS.ordinal()]++;
+        } else if (entity instanceof StorageBusBlockEntity) {
+            counts[UpgradeDeviceHub.STORAGE_BUS.ordinal()]++;
+        }
+    }
+
+    private static void classifyStorageBusTargetHub(
+            net.minecraft.world.level.block.entity.BlockEntity targetEntity, int[] counts) {
+        if (targetEntity instanceof EnergyCellBlockEntity
+                || targetEntity instanceof StorageDrawerBlockEntity
+                || targetEntity instanceof BulkStorageBlockEntity
+                || targetEntity instanceof FluidDrawerBlockEntity
+                || targetEntity instanceof FluidVaultBlockEntity
+                || targetEntity instanceof GasDrawerBlockEntity
+                || targetEntity instanceof GasVaultBlockEntity
+                || targetEntity instanceof XpObeliskBlockEntity
+                || targetEntity instanceof SourceVesselBlockEntity
+                || targetEntity instanceof SoulPhylacteryBlockEntity) {
+            classifyDeviceHub(targetEntity, counts);
+        }
     }
 
     private List<StorageBusBlockEntity> sortedStorageBuses(boolean highestPriorityFirst) {

@@ -13,6 +13,7 @@ import io.github.c_like_900.simpleresourcenetwork.menu.UpgradeTreeLayout;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnapshotPayload;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
+import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -21,17 +22,20 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * Unified radial upgrade tree screen inspired by classic single-map Minecraft achievement trees. All upgrade branches
- * radiate outward from the central Controller Core; left-drag pans, mouse wheel zooms, minimap jumps, and clicking any
- * node opens the live server-authoritative Upgrade Inspector panel beside the tree.
+ * Responsive unified radial upgrade tree screen inspired by classic single-map Minecraft achievement trees. Device-type
+ * hub nodes radiate out from the central Controller Core showing live connected block counts, and upgrades branch out
+ * from their corresponding device hubs along arbitrary-angle straight conduits.
  */
 public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private static final int SCREEN_SHADE_TOP = 0xC0101010;
@@ -46,6 +50,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private static final int DETAIL_BORDER = 0xFF475364;
     private static final int EFFECT_DIVIDER_COLOR = 0xFF384451;
     private static final int COST_ROW_BACKGROUND = 0xFF242C37;
+    private static final int HUB_ROW_HOVER_BACKGROUND = 0xFF2E3847;
     private static final int AVAILABLE_COST_MARKER = 0xFF75CAA4;
     private static final int MISSING_COST_MARKER = 0xFFD67A78;
     private static final int HEADING_COLOR = 0xFFE9C880;
@@ -61,22 +66,34 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private static final int COST_HEADING_COLOR = 0xFF96A9BA;
     private static final int COST_NAME_COLOR = 0xFFE0E6ED;
     private static final int MISSING_COST_TEXT = 0xFFED9290;
+    private static final int LOCKED_BANNER_TEXT = 0xFFF2A479;
     private static final int PAYMENT_HINT_COLOR = 0xFF8FA0B2;
 
-    // Achievement frame & conduit colors
+    // Achievement frame, hub medallion & conduit colors
     private static final int CONDUIT_OUTLINE = 0xFF0A0D12;
     private static final int CONDUIT_LOCKED = 0xFF3A4454;
     private static final int CONDUIT_MAXED = 0xFFF0C44A;
     private static final int FRAME_LOCKED_BG = 0xFF202631;
+    private static final int FRAME_DEVICE_LOCKED_BG = 0xFF161A22;
     private static final int FRAME_LOCKED_BORDER = 0xFF5A6678;
+    private static final int FRAME_DEVICE_LOCKED_BORDER = 0xFF444B58;
     private static final int FRAME_PROGRESS_BG = 0xFF1A2A36;
     private static final int FRAME_MAXED_BG = 0xFF3B2D12;
     private static final int FRAME_MAXED_BORDER = 0xFFF2C84B;
     private static final int FRAME_MAXED_HIGHLIGHT = 0xFFFFF0A0;
+    private static final int HUB_CONNECTED_BG = 0xFF1A2531;
+    private static final int HUB_DISCONNECTED_BG = 0xFF171B23;
+    private static final int HUB_DISCONNECTED_BORDER = 0xFF525B69;
+    private static final int HUB_DISCONNECTED_BADGE = 0xFFD98482;
     private static final int CORE_BG = 0xFF1A2430;
     private static final int CORE_OUTER = 0xFFE8B84B;
     private static final int CORE_INNER = 0xFF5CEBFF;
     private static final int AFFORDABLE_PIP = 0xFF46F090;
+    private static final int PADLOCK_BODY = 0xFFD98A54;
+    private static final int PADLOCK_SHACKLE = 0xFFB8C4D4;
+
+    private static final List<UpgradeDeviceHub> BUS_SUB_HUBS =
+            List.of(UpgradeDeviceHub.IMPORT_BUS, UpgradeDeviceHub.EXPORT_BUS, UpgradeDeviceHub.STORAGE_BUS);
 
     private static final int SERVER_MESSAGE_DURATION_TICKS = 100;
     private static final int NETWORK_ACTIVE_STATUS = 1;
@@ -84,6 +101,11 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private static final int THOUSAND = 1_000;
     private static final int MILLION = 1_000_000;
     private static final double DRAG_THRESHOLD_SQ = 12.0;
+
+    private final Map<UpgradeDeviceHub, ItemStack> hubIcons = new EnumMap<>(UpgradeDeviceHub.class);
+
+    private int panelWidth = ControllerLayout.WIDTH;
+    private int panelHeight = ControllerLayout.HEIGHT;
 
     private double panX = UpgradeTreeLayout.CORE_X;
     private double panY = UpgradeTreeLayout.CORE_Y;
@@ -95,6 +117,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private double pressMouseY;
 
     private DevelopmentAttribute selected;
+    private UpgradeDeviceHub selectedHub;
     private int costOffset;
     private DevelopmentAttribute costAttribute;
     private int costLevel = -1;
@@ -110,16 +133,29 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     }
 
     @Override
+    public int getImageWidth() {
+        return panelWidth;
+    }
+
+    @Override
+    public int getImageHeight() {
+        return panelHeight;
+    }
+
+    @Override
     protected void init() {
         super.init();
+        panelWidth = ControllerLayout.windowWidth(this.width, menu.isWireless());
+        panelHeight = ControllerLayout.windowHeight(this.height);
+        leftPos = menu.isWireless() ? WirelessTerminalTabs.centeredLeft(width, panelWidth) : (width - panelWidth) / 2;
+        topPos = (height - panelHeight) / 2;
         if (menu.isWireless()) {
-            leftPos = WirelessTerminalTabs.centeredLeft(width, imageWidth);
             WirelessTerminalTabs.add(
                     button -> addRenderableWidget(button),
                     menu.containerId,
-                    leftPos + imageWidth,
+                    leftPos + panelWidth,
                     topPos,
-                    imageHeight,
+                    panelHeight,
                     5,
                     menu.getTerminalData(),
                     ControllerMenu.WIRELESS_MODE_BUTTON_BASE);
@@ -137,7 +173,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                                     zoom = UpgradeTreeLayout.DEFAULT_ZOOM;
                                 })
                         .bounds(
-                                leftPos + CENTER_BUTTON_X,
+                                leftPos + centerButtonX(panelWidth),
                                 topPos + CENTER_BUTTON_Y,
                                 CENTER_BUTTON_WIDTH,
                                 CENTER_BUTTON_HEIGHT)
@@ -148,7 +184,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                                 Component.literal("Фильтры сети"),
                                 ignored -> sendMenuAction(ControllerMenu.FILTERS_BUTTON))
                         .bounds(
-                                leftPos + FILTER_BUTTON_X,
+                                leftPos + filterButtonX(panelWidth),
                                 topPos + FILTER_BUTTON_Y,
                                 FILTER_BUTTON_WIDTH,
                                 FILTER_BUTTON_HEIGHT)
@@ -160,10 +196,11 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                                         Component.literal("×"),
                                         ignored -> {
                                             selected = null;
+                                            selectedHub = null;
                                             updateButtons();
                                         })
                                 .bounds(
-                                        leftPos + CLOSE_BUTTON_X,
+                                        leftPos + closeButtonX(panelWidth),
                                         topPos + CLOSE_BUTTON_Y,
                                         CLOSE_BUTTON_SIZE,
                                         CLOSE_BUTTON_SIZE)
@@ -182,16 +219,42 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                                                                         * attributeView.level());
                                             }
                                         })
-                                .bounds(leftPos + CONTENT_X, topPos + BUTTON_Y, CONTENT_WIDTH, BUTTON_HEIGHT)
+                                .bounds(
+                                        leftPos + contentX(panelWidth),
+                                        topPos + buttonY(panelHeight),
+                                        contentWidth(),
+                                        BUTTON_HEIGHT)
                                 .build());
         updateButtons();
     }
 
     @Override
     protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
-        return super.hasClickedOutside(mouseX, mouseY, left, top)
+        boolean outsideMain =
+                mouseX < left || mouseY < top || mouseX >= left + panelWidth || mouseY >= top + panelHeight;
+        return outsideMain
                 && (!menu.isWireless()
-                        || !WirelessTerminalTabs.containsColumn(mouseX, mouseY, left + imageWidth, top, imageHeight));
+                        || !WirelessTerminalTabs.containsColumn(mouseX, mouseY, left + panelWidth, top, panelHeight));
+    }
+
+    private ItemStack hubIcon(UpgradeDeviceHub hub) {
+        return hubIcons.computeIfAbsent(hub, UpgradeDeviceHub::iconStack);
+    }
+
+    private boolean isInspectorOpen() {
+        return selected != null || selectedHub != null;
+    }
+
+    private int currentTreeWidth() {
+        return treeWidth(panelWidth, isInspectorOpen());
+    }
+
+    private int currentTreeHeight() {
+        return treeHeight(panelHeight);
+    }
+
+    private int currentVisibleCostRows() {
+        return visibleCostRows(panelHeight);
     }
 
     private void sendMenuAction(int button) {
@@ -205,18 +268,29 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         return attribute == null || snapshot == null ? null : snapshot.attributes().get(attribute.ordinal());
     }
 
+    private boolean isDeviceLocked(
+            DevelopmentAttribute attribute, ControllerSnapshotPayload snapshot, DevelopmentView view) {
+        return attribute != null
+                && snapshot != null
+                && view != null
+                && view.level() < view.maximum()
+                && !view.affordable()
+                && !snapshot.isAttributeDeviceUnlocked(attribute);
+    }
+
     private void updateButtons() {
         synchronizeCostViewport();
         if (purchaseButton == null) {
             return;
         }
-        boolean inspectorOpen = selected != null;
-        purchaseButton.visible = inspectorOpen;
-        closeInspectorButton.visible = inspectorOpen;
+        boolean attributeOpen = selected != null;
+        purchaseButton.visible = attributeOpen;
+        closeInspectorButton.visible = isInspectorOpen();
+        var snapshot = menu.getSnapshot();
         var attributeView = getAttributeView(selected);
         purchaseButton.active =
                 attributeView != null && attributeView.affordable() && attributeView.level() < attributeView.maximum();
-        purchaseButton.setMessage(Component.literal(purchaseButtonLabel(attributeView)));
+        purchaseButton.setMessage(Component.literal(purchaseButtonLabel(selected, snapshot, attributeView)));
     }
 
     private void synchronizeCostViewport() {
@@ -242,17 +316,19 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         costAttribute = selected;
         costLevel = level;
         displayedCosts = costs;
-        costOffset = Math.clamp(costOffset, 0, Math.max(0, costs.size() - MAX_COST_ROWS));
+        int visibleRows = currentVisibleCostRows();
+        costOffset = Math.clamp(costOffset, 0, Math.max(0, costs.size() - visibleRows));
     }
 
     private String costHeading(DevelopmentView view) {
+        int visibleRows = currentVisibleCostRows();
         String heading = "Цена · ур. " + (view.level() + 1);
-        if (view.costs().size() > MAX_COST_ROWS) {
+        if (view.costs().size() > visibleRows) {
             heading +=
                     " ("
                             + (costOffset + 1)
                             + "–"
-                            + Math.min(view.costs().size(), costOffset + MAX_COST_ROWS)
+                            + Math.min(view.costs().size(), costOffset + visibleRows)
                             + "/"
                             + view.costs().size()
                             + ")";
@@ -260,12 +336,16 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         return heading;
     }
 
-    private String purchaseButtonLabel(DevelopmentView attributeView) {
+    private String purchaseButtonLabel(
+            DevelopmentAttribute attribute, ControllerSnapshotPayload snapshot, DevelopmentView attributeView) {
         if (attributeView == null) {
             return "Получение данных…";
         }
         if (attributeView.level() >= attributeView.maximum()) {
             return "Ветка завершена";
+        }
+        if (isDeviceLocked(attribute, snapshot, attributeView)) {
+            return "Нужен блок в сети";
         }
         if (attributeView.affordable()) {
             return "Улучшить до ур. " + (attributeView.level() + 1);
@@ -292,59 +372,43 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         var snapshot = menu.getSnapshot();
         drawEnergyBar(graphics, snapshot);
         drawTreeViewport(graphics, snapshot, mouseX, mouseY);
-        if (selected != null) {
-            drawInspectorBackdrop(graphics, snapshot);
+        if (isInspectorOpen()) {
+            drawInspectorBackdrop(graphics, snapshot, mouseX, mouseY);
         }
     }
 
     private void drawWindowBackground(GuiGraphicsExtractor graphics) {
         graphics.fillGradient(0, 0, width, height, SCREEN_SHADE_TOP, SCREEN_SHADE_BOTTOM);
-        fillPanel(graphics, 0, 0, WIDTH, HEIGHT, WINDOW_BACKGROUND);
-        drawOutline(graphics, 0, 0, WIDTH, HEIGHT, WINDOW_BORDER);
-        fillPanel(graphics, HEADER_INSET, HEADER_INSET, WIDTH - 2 * HEADER_INSET, HEADER_HEIGHT, HEADER_BACKGROUND);
+        fillPanel(graphics, 0, 0, panelWidth, panelHeight, WINDOW_BACKGROUND);
+        drawOutline(graphics, 0, 0, panelWidth, panelHeight, WINDOW_BORDER);
+        fillPanel(
+                graphics, HEADER_INSET, HEADER_INSET, panelWidth - 2 * HEADER_INSET, HEADER_HEIGHT, HEADER_BACKGROUND);
     }
 
     private void drawEnergyBar(GuiGraphicsExtractor graphics, ControllerSnapshotPayload snapshot) {
-        fillPanel(
-                graphics,
-                OUTER_PADDING,
-                ENERGY_BAR_Y,
-                WIDTH - 2 * OUTER_PADDING,
-                ENERGY_BAR_HEIGHT,
-                ENERGY_BAR_BACKGROUND);
+        int barWidth = panelWidth - 2 * OUTER_PADDING;
+        fillPanel(graphics, OUTER_PADDING, ENERGY_BAR_Y, barWidth, ENERGY_BAR_HEIGHT, ENERGY_BAR_BACKGROUND);
         if (snapshot != null && snapshot.capacity() > 0) {
-            fillPanel(
-                    graphics,
-                    OUTER_PADDING,
-                    ENERGY_BAR_Y,
-                    (int)
-                            Math.clamp(
-                                    (long) snapshot.energy() * (WIDTH - 2 * OUTER_PADDING) / snapshot.capacity(),
-                                    0,
-                                    WIDTH - 2 * OUTER_PADDING),
-                    ENERGY_BAR_HEIGHT,
-                    ENERGY_BAR_FILL);
+            int filled = (int) Math.clamp((long) snapshot.energy() * barWidth / snapshot.capacity(), 0, barWidth);
+            fillPanel(graphics, OUTER_PADDING, ENERGY_BAR_Y, filled, ENERGY_BAR_HEIGHT, ENERGY_BAR_FILL);
         }
-    }
-
-    private int currentTreeWidth() {
-        return treeWidth(selected != null);
     }
 
     private void drawTreeViewport(
             GuiGraphicsExtractor graphics, ControllerSnapshotPayload snapshot, int mouseX, int mouseY) {
         int viewW = currentTreeWidth();
+        int viewH = currentTreeHeight();
         int viewLeft = leftPos + TREE_X;
         int viewTop = topPos + TREE_Y;
         int viewRight = viewLeft + viewW;
-        int viewBottom = viewTop + TREE_HEIGHT;
+        int viewBottom = viewTop + viewH;
 
         graphics.enableScissor(viewLeft, viewTop, viewRight, viewBottom);
         try {
-            drawScrollingTreeBackground(graphics, viewLeft, viewTop, viewW, TREE_HEIGHT);
+            drawScrollingTreeBackground(graphics, viewLeft, viewTop, viewW, viewH);
             if (snapshot != null) {
                 double hoverWorldX = UpgradeTreeLayout.screenToWorldX(mouseX, panX, zoom, viewLeft, viewW);
-                double hoverWorldY = UpgradeTreeLayout.screenToWorldY(mouseY, panY, zoom, viewTop, TREE_HEIGHT);
+                double hoverWorldY = UpgradeTreeLayout.screenToWorldY(mouseY, panY, zoom, viewTop, viewH);
                 boolean mouseInTree =
                         mouseX >= viewLeft
                                 && mouseX < viewRight
@@ -354,29 +418,40 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                                 && !isInsideZoomControls(mouseX - leftPos, mouseY - topPos, viewW);
                 UpgradeTreeLayout.Node hoveredNode =
                         mouseInTree ? UpgradeTreeLayout.nodeAtWorld(hoverWorldX, hoverWorldY) : null;
-                boolean hoveredCore =
-                        mouseInTree && hoveredNode == null && UpgradeTreeLayout.isCoreAtWorld(hoverWorldX, hoverWorldY);
+                UpgradeTreeLayout.HubNode hoveredHub =
+                        mouseInTree && hoveredNode == null
+                                ? UpgradeTreeLayout.hubAtWorld(hoverWorldX, hoverWorldY)
+                                : null;
 
                 graphics.pose().pushMatrix();
-                graphics.pose().translate((float) (viewLeft + viewW / 2.0), (float) (viewTop + TREE_HEIGHT / 2.0));
+                graphics.pose().translate((float) (viewLeft + viewW / 2.0), (float) (viewTop + viewH / 2.0));
                 graphics.pose().scale(zoom, zoom);
                 graphics.pose().translate((float) -panX, (float) -panY);
 
                 drawSectorLabels(graphics);
                 drawTreeConnections(graphics, snapshot);
-                drawCoreNode(graphics, hoveredCore);
+                for (UpgradeTreeLayout.HubNode hubNode : UpgradeTreeLayout.hubNodes()) {
+                    if (hubNode.hub() == UpgradeDeviceHub.CONTROLLER) {
+                        drawCoreNode(graphics, hubNode == hoveredHub);
+                    } else {
+                        drawHubNode(graphics, hubNode, snapshot, hubNode == hoveredHub);
+                    }
+                }
                 for (UpgradeTreeLayout.Node node : UpgradeTreeLayout.nodes()) {
-                    drawUpgradeNode(graphics, node, getAttributeView(node.attribute()), node == hoveredNode);
+                    drawUpgradeNode(graphics, node, snapshot, getAttributeView(node.attribute()), node == hoveredNode);
                 }
                 graphics.pose().popMatrix();
 
-                drawMinimap(graphics, snapshot, viewLeft, viewTop, viewW);
+                drawMinimap(graphics, snapshot, viewLeft, viewTop, viewW, viewH);
                 drawZoomControls(graphics, viewLeft, viewTop, viewW, mouseX, mouseY);
-                if (selected == null) {
-                    String hint = "Тяни ЛКМ · Колёсико: масштаб";
+                if (!isInspectorOpen()) {
+                    String hint = "Тяни ЛКМ · Колёсико: масштаб · Клик по блоку или улучшению";
                     int hintW = font.width(hint);
-                    graphics.fill(viewRight - hintW - 8, viewBottom - 13, viewRight - 3, viewBottom - 3, 0xAA10141B);
-                    graphics.text(font, hint, viewRight - hintW - 5, viewBottom - 12, 0xFF8C9CAE, false);
+                    if (hintW + 16 < viewW - MINIMAP_WIDTH - 20) {
+                        graphics.fill(
+                                viewRight - hintW - 8, viewBottom - 13, viewRight - 3, viewBottom - 3, 0xAA10141B);
+                        graphics.text(font, hint, viewRight - hintW - 5, viewBottom - 12, 0xFF8C9CAE, false);
+                    }
                 }
             }
             // Subtle inner viewport shadow frame for classic achievement-window depth
@@ -387,7 +462,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         } finally {
             graphics.disableScissor();
         }
-        drawOutline(graphics, TREE_X, TREE_Y, viewW, TREE_HEIGHT, TREE_BORDER);
+        drawOutline(graphics, TREE_X, TREE_Y, viewW, viewH, TREE_BORDER);
     }
 
     private void drawScrollingTreeBackground(
@@ -426,90 +501,114 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     }
 
     private void drawTreeConnections(GuiGraphicsExtractor graphics, ControllerSnapshotPayload snapshot) {
-        // First pass: dark outer casings (classic Minecraft achievement pipe outline)
-        for (UpgradeTreeLayout.Node node : UpgradeTreeLayout.nodes()) {
-            boolean fromCore = node.parent() == null;
-            int px = fromCore ? UpgradeTreeLayout.CORE_X : UpgradeTreeLayout.nodeOf(node.parent()).x();
-            int py = fromCore ? UpgradeTreeLayout.CORE_Y : UpgradeTreeLayout.nodeOf(node.parent()).y();
-            drawConduit(graphics, px, py, node.x(), node.y(), fromCore, 5, CONDUIT_OUTLINE);
+        // First pass: dark outer casings for every straight arbitrary-angle conduit
+        for (UpgradeTreeLayout.HubNode hub : UpgradeTreeLayout.hubNodes()) {
+            if (hub.hub() == UpgradeDeviceHub.CONTROLLER) {
+                continue;
+            }
+            int[] parent = parentCoords(hub);
+            drawStraightConduit(graphics, parent[0], parent[1], hub.x(), hub.y(), 5, CONDUIT_OUTLINE);
         }
-        // Second pass: colored inner conduits ordered locked -> in-progress -> maxed so unlocked lines stay prominent.
+        for (UpgradeTreeLayout.Node node : UpgradeTreeLayout.nodes()) {
+            int[] parent = parentCoords(node);
+            drawStraightConduit(graphics, parent[0], parent[1], node.x(), node.y(), 5, CONDUIT_OUTLINE);
+        }
+
+        // Second pass: colored inner conduits ordered locked (0) -> active (1) -> maxed (2)
         for (int tier = 0; tier < 3; tier++) {
+            for (UpgradeTreeLayout.HubNode hub : UpgradeTreeLayout.hubNodes()) {
+                if (hub.hub() == UpgradeDeviceHub.CONTROLLER) {
+                    continue;
+                }
+                int hubTier = hubConduitTier(hub.hub(), snapshot);
+                if (hubTier != tier) {
+                    continue;
+                }
+                int[] parent = parentCoords(hub);
+                int innerColor = tier == 2 ? CONDUIT_MAXED : tier == 1 ? hub.accentColor() : CONDUIT_LOCKED;
+                drawStraightConduit(graphics, parent[0], parent[1], hub.x(), hub.y(), 3, innerColor);
+                if (tier > 0) {
+                    drawStraightConduit(graphics, parent[0], parent[1], hub.x(), hub.y(), 1, 0x55FFFFFF);
+                }
+            }
             for (UpgradeTreeLayout.Node node : UpgradeTreeLayout.nodes()) {
                 var view = snapshot.attributes().get(node.attribute().ordinal());
                 int nodeTier = view.level() >= view.maximum() ? 2 : view.level() > 0 ? 1 : 0;
                 if (nodeTier != tier) {
                     continue;
                 }
-                boolean fromCore = node.parent() == null;
-                int px = fromCore ? UpgradeTreeLayout.CORE_X : UpgradeTreeLayout.nodeOf(node.parent()).x();
-                int py = fromCore ? UpgradeTreeLayout.CORE_Y : UpgradeTreeLayout.nodeOf(node.parent()).y();
+                int[] parent = parentCoords(node);
                 int innerColor = tier == 2 ? CONDUIT_MAXED : tier == 1 ? node.accentColor() : CONDUIT_LOCKED;
-                drawConduit(graphics, px, py, node.x(), node.y(), fromCore, 3, innerColor);
+                drawStraightConduit(graphics, parent[0], parent[1], node.x(), node.y(), 3, innerColor);
                 if (tier > 0) {
-                    drawConduit(graphics, px, py, node.x(), node.y(), fromCore, 1, 0x55FFFFFF);
+                    drawStraightConduit(graphics, parent[0], parent[1], node.x(), node.y(), 1, 0x55FFFFFF);
                 }
             }
         }
     }
 
-    private void drawConduit(
-            GuiGraphicsExtractor graphics,
-            int x1,
-            int y1,
-            int x2,
-            int y2,
-            boolean radialSpoke,
-            int thickness,
-            int color) {
+    private int[] parentCoords(UpgradeTreeLayout.HubNode hub) {
+        if (hub.parentAttribute() != null) {
+            var parentNode = UpgradeTreeLayout.nodeOf(hub.parentAttribute());
+            return new int[] {parentNode.x(), parentNode.y()};
+        }
+        var parentHub = UpgradeTreeLayout.hubOf(hub.parentHub());
+        return new int[] {parentHub.x(), parentHub.y()};
+    }
+
+    private int[] parentCoords(UpgradeTreeLayout.Node node) {
+        if (node.parentAttribute() != null) {
+            var parentNode = UpgradeTreeLayout.nodeOf(node.parentAttribute());
+            return new int[] {parentNode.x(), parentNode.y()};
+        }
+        var parentHub = UpgradeTreeLayout.hubOf(node.parentHub());
+        return new int[] {parentHub.x(), parentHub.y()};
+    }
+
+    private int hubConduitTier(UpgradeDeviceHub hub, ControllerSnapshotPayload snapshot) {
+        int count = snapshot.hubCount(hub);
+        if (count <= 0) {
+            return 0;
+        }
+        if (areHubUpgradesMaxed(hub, snapshot)) {
+            return 2;
+        }
+        return 1;
+    }
+
+    private boolean areHubUpgradesMaxed(UpgradeDeviceHub hub, ControllerSnapshotPayload snapshot) {
+        List<DevelopmentAttribute> attrs = UpgradeTreeLayout.attributesOfHub(hub);
+        if (hub == UpgradeDeviceHub.BUSES) {
+            return areHubUpgradesMaxed(UpgradeDeviceHub.IMPORT_BUS, snapshot)
+                    && areHubUpgradesMaxed(UpgradeDeviceHub.EXPORT_BUS, snapshot);
+        }
+        if (attrs.isEmpty()) {
+            return false;
+        }
+        for (DevelopmentAttribute attr : attrs) {
+            var view = snapshot.attributes().get(attr.ordinal());
+            if (view.level() < view.maximum()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void drawStraightConduit(
+            GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2, int thickness, int color) {
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float length = (float) Math.hypot(dx, dy);
+        if (length < 0.5f) {
+            return;
+        }
+        float angle = (float) Math.atan2(dy, dx);
         int half = thickness / 2;
-        if (x1 == x2 || y1 == y2) {
-            drawOrthogonalSegment(graphics, x1, y1, x2, y2, half, thickness, color);
-            return;
-        }
-        // Octilinear 45-degree radial spokes from the central Controller Core prevent corridor crossings.
-        if (radialSpoke && Math.abs(x2 - x1) >= 40 && Math.abs(y2 - y1) >= 40) {
-            int diag = Math.min(Math.abs(x2 - x1), Math.abs(y2 - y1));
-            int sx = Integer.compare(x2, x1);
-            int sy = Integer.compare(y2, y1);
-            int kneeX = x1 + sx * diag;
-            int kneeY = y1 + sy * diag;
-            drawDiagonal45Segment(graphics, x1, y1, kneeX, kneeY, half, thickness, color);
-            drawOrthogonalSegment(graphics, kneeX, kneeY, x2, y2, half, thickness, color);
-            return;
-        }
-        if (Math.abs(x2 - x1) >= Math.abs(y2 - y1)) {
-            int midX = (x1 + x2) / 2;
-            drawOrthogonalSegment(graphics, x1, y1, midX, y1, half, thickness, color);
-            drawOrthogonalSegment(graphics, midX, y1, midX, y2, half, thickness, color);
-            drawOrthogonalSegment(graphics, midX, y2, x2, y2, half, thickness, color);
-        } else {
-            int midY = (y1 + y2) / 2;
-            drawOrthogonalSegment(graphics, x1, y1, x1, midY, half, thickness, color);
-            drawOrthogonalSegment(graphics, x1, midY, x2, midY, half, thickness, color);
-            drawOrthogonalSegment(graphics, x2, midY, x2, y2, half, thickness, color);
-        }
-    }
-
-    private void drawDiagonal45Segment(
-            GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2, int half, int thickness, int color) {
-        int steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-        int sx = Integer.compare(x2, x1);
-        int sy = Integer.compare(y2, y1);
-        for (int i = 0; i <= steps; i++) {
-            int cx = x1 + sx * i;
-            int cy = y1 + sy * i;
-            graphics.fill(cx - half, cy - half, cx - half + thickness, cy - half + thickness, color);
-        }
-    }
-
-    private void drawOrthogonalSegment(
-            GuiGraphicsExtractor graphics, int x1, int y1, int x2, int y2, int half, int thickness, int color) {
-        int minX = Math.min(x1, x2) - half;
-        int minY = Math.min(y1, y2) - half;
-        int maxX = Math.max(x1, x2) - half + thickness;
-        int maxY = Math.max(y1, y2) - half + thickness;
-        graphics.fill(minX, minY, maxX, maxY, color);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(x1, y1);
+        graphics.pose().rotate(angle);
+        graphics.fill(-half, -half, Math.round(length) + half, -half + thickness, color);
+        graphics.pose().popMatrix();
     }
 
     private void drawCoreNode(GuiGraphicsExtractor graphics, boolean hovered) {
@@ -517,13 +616,15 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         int x = UpgradeTreeLayout.CORE_X - half;
         int y = UpgradeTreeLayout.CORE_Y - half;
         int size = UpgradeTreeLayout.CORE_SIZE;
+        boolean isSelected = selectedHub == UpgradeDeviceHub.CONTROLLER;
 
-        // Ornate central Master Controller hub frame
+        if (isSelected) {
+            graphics.fill(x - 4, y - 4, x + size + 4, y + size + 4, 0xFF88F2FF);
+        }
         graphics.fill(x - 2, y - 2, x + size + 2, y + size + 2, CONDUIT_OUTLINE);
         graphics.fill(x, y, x + size, y + size, CORE_BG);
         graphics.outline(x - 1, y - 1, size + 2, size + 2, hovered ? 0xFFFFFFFF : CORE_OUTER);
         graphics.outline(x + 1, y + 1, size - 2, size - 2, CORE_INNER);
-        // Corner gold diamond studs
         drawCornerStuds(graphics, x - 2, y - 2, size + 4, 0xFFFFE57F);
         graphics.blit(
                 RenderPipelines.GUI_TEXTURED,
@@ -538,8 +639,65 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 16);
     }
 
+    private void drawHubNode(
+            GuiGraphicsExtractor graphics,
+            UpgradeTreeLayout.HubNode hubNode,
+            ControllerSnapshotPayload snapshot,
+            boolean hovered) {
+        int half = UpgradeTreeLayout.HUB_SIZE / 2;
+        int x = hubNode.x() - half;
+        int y = hubNode.y() - half;
+        int size = UpgradeTreeLayout.HUB_SIZE;
+        int count = snapshot.hubCount(hubNode.hub());
+        boolean connected = count > 0;
+        boolean allMaxed = connected && areHubUpgradesMaxed(hubNode.hub(), snapshot);
+        boolean isSelected = selectedHub == hubNode.hub();
+
+        // Octagonal chamfered medallion distinguishing Device Hubs from square Upgrade Nodes
+        if (isSelected) {
+            drawChamferedBox(graphics, x - 3, y - 3, size + 6, 3, 0xFF88F2FF);
+        }
+        drawChamferedBox(graphics, x - 1, y - 1, size + 2, 3, CONDUIT_OUTLINE);
+        int borderColor =
+                hovered
+                        ? 0xFFFFFFFF
+                        : allMaxed ? FRAME_MAXED_BORDER : connected ? hubNode.accentColor() : HUB_DISCONNECTED_BORDER;
+        drawChamferedBox(graphics, x, y, size, 3, borderColor);
+        int innerBg = allMaxed ? FRAME_MAXED_BG : connected ? HUB_CONNECTED_BG : HUB_DISCONNECTED_BG;
+        drawChamferedBox(graphics, x + 1, y + 1, size - 2, 2, innerBg);
+        // Subtle inner rim highlight
+        graphics.fill(x + 3, y + 2, x + size - 3, y + 3, connected ? 0x44FFFFFF : 0x1AFFFFFF);
+
+        // Render real Minecraft block item icon centered inside the hub medallion
+        graphics.item(hubIcon(hubNode.hub()), hubNode.x() - 8, hubNode.y() - 8);
+
+        // Live connected block count pill ("×N") below the device hub
+        String badge = "×" + count;
+        int bw = font.width(badge);
+        int bx = hubNode.x() - bw / 2;
+        int by = y + size + 2;
+        graphics.fill(bx - 3, by - 1, bx + bw + 3, by + 9, 0xDD0D1118);
+        graphics.fill(
+                bx - 3, by + 8, bx + bw + 3, by + 9, connected ? withAlpha(hubNode.accentColor(), 0xCC) : 0x99784848);
+        int textColor = allMaxed ? FRAME_MAXED_HIGHLIGHT : connected ? 0xFFEAF6FF : HUB_DISCONNECTED_BADGE;
+        graphics.text(font, badge, bx, by, textColor, false);
+    }
+
+    private void drawChamferedBox(GuiGraphicsExtractor graphics, int x, int y, int size, int cut, int color) {
+        graphics.fill(x + cut, y, x + size - cut, y + size, color);
+        graphics.fill(x, y + cut, x + size, y + size - cut, color);
+        for (int i = 1; i < cut; i++) {
+            int inset = cut - i;
+            graphics.fill(x + inset, y + i, x + size - inset, y + size - i, color);
+        }
+    }
+
     private void drawUpgradeNode(
-            GuiGraphicsExtractor graphics, UpgradeTreeLayout.Node node, DevelopmentView view, boolean hovered) {
+            GuiGraphicsExtractor graphics,
+            UpgradeTreeLayout.Node node,
+            ControllerSnapshotPayload snapshot,
+            DevelopmentView view,
+            boolean hovered) {
         int half = UpgradeTreeLayout.NODE_SIZE / 2;
         int x = node.x() - half;
         int y = node.y() - half;
@@ -547,36 +705,37 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         boolean isSelected = node.attribute() == selected;
         boolean maxed = view.level() >= view.maximum();
         boolean started = view.level() > 0;
+        boolean deviceLocked = isDeviceLocked(node.attribute(), snapshot, view);
 
-        // Selection ring behind frame
         if (isSelected) {
             graphics.fill(x - 3, y - 3, x + size + 3, y + size + 3, 0xFF88F2FF);
         }
 
-        // Classic Minecraft achievement frame casing
         graphics.fill(x - 1, y - 1, x + size + 1, y + size + 1, CONDUIT_OUTLINE);
         if (maxed) {
-            // Fancy notched gold "Challenge" achievement frame
             graphics.fill(x, y, x + size, y + size, FRAME_MAXED_BG);
             graphics.outline(x, y, size, size, hovered ? 0xFFFFFFFF : FRAME_MAXED_BORDER);
             graphics.fill(x + 1, y + 1, x + size - 1, y + 2, FRAME_MAXED_HIGHLIGHT);
             graphics.fill(x + 1, y + 1, x + 2, y + size - 1, FRAME_MAXED_HIGHLIGHT);
             drawCornerStuds(graphics, x - 1, y - 1, size + 2, FRAME_MAXED_HIGHLIGHT);
         } else if (started) {
-            // Goal/Progress frame tinted with branch accent
             graphics.fill(x, y, x + size, y + size, FRAME_PROGRESS_BG);
             graphics.outline(x, y, size, size, hovered ? 0xFFFFFFFF : node.accentColor());
             graphics.fill(x + 1, y + 1, x + size - 1, y + 2, 0x44FFFFFF);
+        } else if (deviceLocked) {
+            graphics.fill(x, y, x + size, y + size, FRAME_DEVICE_LOCKED_BG);
+            graphics.outline(x, y, size, size, hovered ? 0xFFB8C4D4 : FRAME_DEVICE_LOCKED_BORDER);
         } else {
-            // Standard stone-iron unstarted achievement frame
             graphics.fill(x, y, x + size, y + size, FRAME_LOCKED_BG);
             graphics.outline(x, y, size, size, hovered ? 0xFFCFDCEB : FRAME_LOCKED_BORDER);
             graphics.fill(x + 1, y + 1, x + size - 1, y + 2, 0x22FFFFFF);
             graphics.fill(x + 1, y + size - 2, x + size - 1, y + size - 1, 0x44000000);
         }
 
-        // Bespoke 16x16 Minecraft-style pixel-art icon
-        int iconTint = started || hovered || isSelected ? 0xFFFFFFFF : 0xFFD2DBE6;
+        int iconTint =
+                deviceLocked && !started
+                        ? (hovered || isSelected ? 0xFFAAB4C2 : 0xFF778292)
+                        : started || hovered || isSelected ? 0xFFFFFFFF : 0xFFD2DBE6;
         graphics.blit(
                 RenderPipelines.GUI_TEXTURED,
                 node.icon(),
@@ -590,7 +749,6 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 16,
                 iconTint);
 
-        // Miniature progress strip along inner bottom edge
         if (view.maximum() > 0) {
             int barW = size - 6;
             int filled = barW * view.level() / view.maximum();
@@ -605,23 +763,34 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             }
         }
 
-        // Affordable pulsing green badge in top-right corner
         if (!maxed && view.affordable()) {
             int px = x + size - 4;
             int py = y - 1;
             graphics.fill(px - 1, py - 1, px + 5, py + 5, CONDUIT_OUTLINE);
             graphics.fill(px, py, px + 4, py + 4, AFFORDABLE_PIP);
             graphics.fill(px + 1, py + 1, px + 3, py + 3, 0xFFFFFFFF);
+        } else if (deviceLocked) {
+            drawMiniPadlock(graphics, x + size - 6, y + size - 7);
         }
 
-        // Compact level badge centered under the frame
         String badge = view.level() + "/" + view.maximum();
         int bw = font.width(badge);
         int bx = node.x() - bw / 2;
         int by = y + size + 2;
         graphics.fill(bx - 2, by - 1, bx + bw + 2, by + 8, 0xCC10141B);
-        int badgeColor = maxed ? FRAME_MAXED_HIGHLIGHT : started ? 0xFFE6F2FA : 0xFF8C99A8;
+        int badgeColor = maxed ? FRAME_MAXED_HIGHLIGHT : started ? 0xFFE6F2FA : deviceLocked ? 0xFF6B7482 : 0xFF8C99A8;
         graphics.text(font, badge, bx, by, badgeColor, false);
+    }
+
+    private void drawMiniPadlock(GuiGraphicsExtractor graphics, int px, int py) {
+        graphics.fill(px - 1, py, px + 7, py + 8, CONDUIT_OUTLINE);
+        // Shackle
+        graphics.fill(px + 1, py, px + 5, py + 1, PADLOCK_SHACKLE);
+        graphics.fill(px + 1, py + 1, px + 2, py + 3, PADLOCK_SHACKLE);
+        graphics.fill(px + 4, py + 1, px + 5, py + 3, PADLOCK_SHACKLE);
+        // Lock body
+        graphics.fill(px, py + 3, px + 6, py + 7, PADLOCK_BODY);
+        graphics.fill(px + 2, py + 4, px + 4, py + 6, CONDUIT_OUTLINE);
     }
 
     private void drawCornerStuds(GuiGraphicsExtractor graphics, int x, int y, int size, int color) {
@@ -632,9 +801,14 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     }
 
     private void drawMinimap(
-            GuiGraphicsExtractor graphics, ControllerSnapshotPayload snapshot, int viewLeft, int viewTop, int viewW) {
+            GuiGraphicsExtractor graphics,
+            ControllerSnapshotPayload snapshot,
+            int viewLeft,
+            int viewTop,
+            int viewW,
+            int viewH) {
         int mx = viewLeft + MINIMAP_MARGIN;
-        int my = viewTop + TREE_HEIGHT - MINIMAP_HEIGHT - MINIMAP_MARGIN;
+        int my = viewTop + viewH - MINIMAP_HEIGHT - MINIMAP_MARGIN;
         graphics.fill(mx, my, mx + MINIMAP_WIDTH, my + MINIMAP_HEIGHT, 0xCC0D1118);
         graphics.outline(mx, my, MINIMAP_WIDTH, MINIMAP_HEIGHT, 0xFF475569);
 
@@ -643,13 +817,22 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         int innerW = MINIMAP_WIDTH - 4;
         int innerH = MINIMAP_HEIGHT - 4;
 
-        // Center core dot
-        int coreDotX =
-                mx + 2 + (int) Math.round((UpgradeTreeLayout.CORE_X - UpgradeTreeLayout.WORLD_MIN_X) / spanX * innerW);
-        int coreDotY =
-                my + 2 + (int) Math.round((UpgradeTreeLayout.CORE_Y - UpgradeTreeLayout.WORLD_MIN_Y) / spanY * innerH);
-        graphics.fill(coreDotX - 1, coreDotY - 1, coreDotX + 2, coreDotY + 2, CORE_INNER);
+        // Device hubs on minimap
+        for (UpgradeTreeLayout.HubNode hub : UpgradeTreeLayout.hubNodes()) {
+            int hx = mx + 2 + (int) Math.round((hub.x() - UpgradeTreeLayout.WORLD_MIN_X) / spanX * innerW);
+            int hy = my + 2 + (int) Math.round((hub.y() - UpgradeTreeLayout.WORLD_MIN_Y) / spanY * innerH);
+            if (hub.hub() == UpgradeDeviceHub.CONTROLLER) {
+                graphics.fill(hx - 1, hy - 1, hx + 2, hy + 2, CORE_INNER);
+            } else {
+                int dotColor =
+                        hub.hub() == selectedHub
+                                ? 0xFFFFFFFF
+                                : snapshot.hubCount(hub.hub()) > 0 ? hub.accentColor() : 0xFF4C5563;
+                graphics.fill(hx - 1, hy - 1, hx + 2, hy + 2, dotColor);
+            }
+        }
 
+        // Upgrade nodes on minimap
         for (UpgradeTreeLayout.Node node : UpgradeTreeLayout.nodes()) {
             int dx = mx + 2 + (int) Math.round((node.x() - UpgradeTreeLayout.WORLD_MIN_X) / spanX * innerW);
             int dy = my + 2 + (int) Math.round((node.y() - UpgradeTreeLayout.WORLD_MIN_Y) / spanY * innerH);
@@ -666,8 +849,8 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         // Visible viewport rectangle on minimap
         double visLeft = UpgradeTreeLayout.screenToWorldX(viewLeft, panX, zoom, viewLeft, viewW);
         double visRight = UpgradeTreeLayout.screenToWorldX(viewLeft + viewW, panX, zoom, viewLeft, viewW);
-        double visTop = UpgradeTreeLayout.screenToWorldY(viewTop, panY, zoom, viewTop, TREE_HEIGHT);
-        double visBottom = UpgradeTreeLayout.screenToWorldY(viewTop + TREE_HEIGHT, panY, zoom, viewTop, TREE_HEIGHT);
+        double visTop = UpgradeTreeLayout.screenToWorldY(viewTop, panY, zoom, viewTop, viewH);
+        double visBottom = UpgradeTreeLayout.screenToWorldY(viewTop + viewH, panY, zoom, viewTop, viewH);
         int rx1 =
                 mx
                         + 2
@@ -720,52 +903,166 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         graphics.centeredText(font, Component.literal("+"), bx + 46, by + 2, plusHover ? 0xFFFFFFFF : 0xFFCBD5E1);
     }
 
-    private void drawInspectorBackdrop(GuiGraphicsExtractor graphics, ControllerSnapshotPayload snapshot) {
-        fillPanel(graphics, DETAIL_X, DETAIL_Y, DETAIL_WIDTH, DETAIL_HEIGHT, DETAIL_BACKGROUND);
-        drawOutline(graphics, DETAIL_X, DETAIL_Y, DETAIL_WIDTH, DETAIL_HEIGHT, DETAIL_BORDER);
-        UpgradeTreeLayout.Node node = UpgradeTreeLayout.nodeOf(selected);
-        if (node != null) {
-            fillPanel(graphics, DETAIL_X + 1, DETAIL_Y + 1, DETAIL_WIDTH - 2, 2, node.accentColor());
-            // Framed icon socket
-            fillPanel(graphics, INSPECTOR_ICON_X - 1, INSPECTOR_ICON_Y - 1, 18, 18, 0xFF11151C);
-            drawOutline(graphics, INSPECTOR_ICON_X - 1, INSPECTOR_ICON_Y - 1, 18, 18, node.accentColor());
+    private void drawInspectorBackdrop(
+            GuiGraphicsExtractor graphics, ControllerSnapshotPayload snapshot, int mouseX, int mouseY) {
+        int dx = detailX(panelWidth);
+        int dh = currentTreeHeight();
+        int cx = contentX(panelWidth);
+        int cw = contentWidth();
+        int iconX = inspectorIconX(panelWidth);
+
+        fillPanel(graphics, dx, DETAIL_Y, DETAIL_WIDTH, dh, DETAIL_BACKGROUND);
+        drawOutline(graphics, dx, DETAIL_Y, DETAIL_WIDTH, dh, DETAIL_BORDER);
+
+        if (selected != null) {
+            UpgradeTreeLayout.Node node = UpgradeTreeLayout.nodeOf(selected);
+            if (node != null) {
+                fillPanel(graphics, dx + 1, DETAIL_Y + 1, DETAIL_WIDTH - 2, 2, node.accentColor());
+                fillPanel(graphics, iconX - 1, INSPECTOR_ICON_Y - 1, 18, 18, 0xFF11151C);
+                drawOutline(graphics, iconX - 1, INSPECTOR_ICON_Y - 1, 18, 18, node.accentColor());
+                graphics.blit(
+                        RenderPipelines.GUI_TEXTURED,
+                        node.icon(),
+                        leftPos + iconX,
+                        topPos + INSPECTOR_ICON_Y,
+                        0.0f,
+                        0.0f,
+                        16,
+                        16,
+                        16,
+                        16);
+            }
+            if (snapshot != null) {
+                drawCostRows(graphics, cx, cw);
+            }
+            return;
+        }
+
+        if (selectedHub != null) {
+            UpgradeTreeLayout.HubNode hubNode = UpgradeTreeLayout.hubOf(selectedHub);
+            if (hubNode != null) {
+                fillPanel(graphics, dx + 1, DETAIL_Y + 1, DETAIL_WIDTH - 2, 2, hubNode.accentColor());
+                fillPanel(graphics, iconX - 1, INSPECTOR_ICON_Y - 1, 18, 18, 0xFF11151C);
+                drawOutline(graphics, iconX - 1, INSPECTOR_ICON_Y - 1, 18, 18, hubNode.accentColor());
+                if (selectedHub == UpgradeDeviceHub.CONTROLLER) {
+                    graphics.blit(
+                            RenderPipelines.GUI_TEXTURED,
+                            UpgradeTreeLayout.CORE_ICON,
+                            leftPos + iconX,
+                            topPos + INSPECTOR_ICON_Y,
+                            0.0f,
+                            0.0f,
+                            16,
+                            16,
+                            16,
+                            16);
+                } else {
+                    graphics.item(hubIcon(selectedHub), leftPos + iconX, topPos + INSPECTOR_ICON_Y);
+                }
+            }
+            if (snapshot != null) {
+                drawHubInspectorRows(graphics, snapshot, cx, cw, mouseX - leftPos, mouseY - topPos);
+            }
+        }
+    }
+
+    private void drawCostRows(GuiGraphicsExtractor graphics, int cx, int cw) {
+        synchronizeCostViewport();
+        fillPanel(graphics, cx, EFFECT_DIVIDER_Y, cw, 1, EFFECT_DIVIDER_COLOR);
+        var attributeView = getAttributeView(selected);
+        if (attributeView == null || attributeView.level() >= attributeView.maximum()) {
+            return;
+        }
+        int visibleRows = currentVisibleCostRows();
+        for (int i = 0; i < visibleRows && costOffset + i < attributeView.costs().size(); i++) {
+            var cost = attributeView.costs().get(costOffset + i);
+            int y = costY(i);
+            fillPanel(graphics, cx, y, cw, COST_HEIGHT, COST_ROW_BACKGROUND);
+            fillPanel(
+                    graphics,
+                    cx,
+                    y,
+                    SELECTION_MARKER_WIDTH,
+                    COST_HEIGHT,
+                    cost.available() >= cost.required() ? AVAILABLE_COST_MARKER : MISSING_COST_MARKER);
+            graphics.item(cost.item(), leftPos + cx + COST_ICON_X_PADDING, topPos + y + COST_ICON_Y_PADDING);
+        }
+    }
+
+    private void drawHubInspectorRows(
+            GuiGraphicsExtractor graphics,
+            ControllerSnapshotPayload snapshot,
+            int cx,
+            int cw,
+            int localMouseX,
+            int localMouseY) {
+        fillPanel(graphics, cx, EFFECT_DIVIDER_Y, cw, 1, EFFECT_DIVIDER_COLOR);
+        int maxBottom = DETAIL_Y + currentTreeHeight() - 8;
+        if (selectedHub == UpgradeDeviceHub.BUSES) {
+            for (int i = 0; i < BUS_SUB_HUBS.size(); i++) {
+                int ry = hubUpgradeRowY(i);
+                if (ry + HUB_UPGRADE_ROW_HEIGHT > maxBottom) {
+                    break;
+                }
+                UpgradeDeviceHub sub = BUS_SUB_HUBS.get(i);
+                var subNode = UpgradeTreeLayout.hubOf(sub);
+                boolean hover = isInside(localMouseX, localMouseY, cx, ry, cw, HUB_UPGRADE_ROW_HEIGHT);
+                fillPanel(
+                        graphics,
+                        cx,
+                        ry,
+                        cw,
+                        HUB_UPGRADE_ROW_HEIGHT,
+                        hover ? HUB_ROW_HOVER_BACKGROUND : COST_ROW_BACKGROUND);
+                fillPanel(
+                        graphics,
+                        cx,
+                        ry,
+                        SELECTION_MARKER_WIDTH,
+                        HUB_UPGRADE_ROW_HEIGHT,
+                        snapshot.hubCount(sub) > 0 ? subNode.accentColor() : MISSING_COST_MARKER);
+                graphics.item(hubIcon(sub), leftPos + cx + 4, topPos + ry + 2);
+            }
+            return;
+        }
+
+        List<DevelopmentAttribute> attrs = UpgradeTreeLayout.attributesOfHub(selectedHub);
+        for (int i = 0; i < attrs.size(); i++) {
+            int ry = hubUpgradeRowY(i);
+            if (ry + HUB_UPGRADE_ROW_HEIGHT > maxBottom) {
+                break;
+            }
+            DevelopmentAttribute attr = attrs.get(i);
+            var attrNode = UpgradeTreeLayout.nodeOf(attr);
+            var view = snapshot.attributes().get(attr.ordinal());
+            boolean hover = isInside(localMouseX, localMouseY, cx, ry, cw, HUB_UPGRADE_ROW_HEIGHT);
+            fillPanel(
+                    graphics,
+                    cx,
+                    ry,
+                    cw,
+                    HUB_UPGRADE_ROW_HEIGHT,
+                    hover ? HUB_ROW_HOVER_BACKGROUND : COST_ROW_BACKGROUND);
+            int stripeColor =
+                    view.level() >= view.maximum()
+                            ? FRAME_MAXED_BORDER
+                            : view.affordable()
+                                    ? AFFORDABLE_PIP
+                                    : isDeviceLocked(attr, snapshot, view)
+                                            ? MISSING_COST_MARKER
+                                            : attrNode.accentColor();
+            fillPanel(graphics, cx, ry, SELECTION_MARKER_WIDTH, HUB_UPGRADE_ROW_HEIGHT, stripeColor);
             graphics.blit(
                     RenderPipelines.GUI_TEXTURED,
-                    node.icon(),
-                    leftPos + INSPECTOR_ICON_X,
-                    topPos + INSPECTOR_ICON_Y,
+                    attrNode.icon(),
+                    leftPos + cx + 4,
+                    topPos + ry + 2,
                     0.0f,
                     0.0f,
                     16,
                     16,
                     16,
                     16);
-        }
-        if (snapshot == null) {
-            return;
-        }
-        drawCostRows(graphics);
-    }
-
-    private void drawCostRows(GuiGraphicsExtractor graphics) {
-        synchronizeCostViewport();
-        fillPanel(graphics, CONTENT_X, EFFECT_DIVIDER_Y, CONTENT_WIDTH, 1, EFFECT_DIVIDER_COLOR);
-        var attributeView = getAttributeView(selected);
-        if (attributeView == null || attributeView.level() >= attributeView.maximum()) {
-            return;
-        }
-        for (int i = 0; i < MAX_COST_ROWS && costOffset + i < attributeView.costs().size(); i++) {
-            var cost = attributeView.costs().get(costOffset + i);
-            int y = costY(i);
-            fillPanel(graphics, CONTENT_X, y, CONTENT_WIDTH, COST_HEIGHT, COST_ROW_BACKGROUND);
-            fillPanel(
-                    graphics,
-                    CONTENT_X,
-                    y,
-                    SELECTION_MARKER_WIDTH,
-                    COST_HEIGHT,
-                    cost.available() >= cost.required() ? AVAILABLE_COST_MARKER : MISSING_COST_MARKER);
-            graphics.item(cost.item(), leftPos + CONTENT_X + COST_ICON_X_PADDING, topPos + y + COST_ICON_Y_PADDING);
         }
     }
 
@@ -776,7 +1073,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 "Контроллер · Древо развития",
                 OUTER_PADDING,
                 TITLE_Y,
-                CENTER_BUTTON_X - 2 * OUTER_PADDING,
+                centerButtonX(panelWidth) - 2 * OUTER_PADDING,
                 HEADING_COLOR);
         var snapshot = menu.getSnapshot();
         if (snapshot == null) {
@@ -785,7 +1082,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                     "Получение данных сети…",
                     TREE_X + 12,
                     LOADING_LABEL_Y,
-                    TREE_FULL_WIDTH - 24,
+                    treeWidth(panelWidth, false) - 24,
                     LOADING_TEXT_COLOR);
             return;
         }
@@ -803,14 +1100,14 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 String.format("%,d / %,d FE", snapshot.energy(), snapshot.capacity()),
                 ENERGY_LABEL_X,
                 ENERGY_LABEL_Y,
-                ENERGY_LABEL_WIDTH,
+                panelWidth - ENERGY_LABEL_X - OUTER_PADDING - 96,
                 ENERGY_TEXT_COLOR);
         drawLabel(
                 graphics,
                 messageTicksRemaining > 0 ? serverMessage : snapshot.nodes() + " устр. · " + snapshot.drain() + " FE/т",
                 ENERGY_LABEL_X,
                 NETWORK_DETAILS_Y,
-                WIDTH - ENERGY_LABEL_X - OUTER_PADDING,
+                panelWidth - ENERGY_LABEL_X - OUTER_PADDING,
                 messageTicksRemaining > 0 ? SERVER_MESSAGE_COLOR : NETWORK_DETAILS_COLOR);
 
         int acquired = 0;
@@ -820,103 +1117,223 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             totalMax += view.maximum();
         }
         drawRightAlignedLabel(
-                graphics, "Ур: " + acquired + "/" + totalMax, WIDTH - OUTER_PADDING, ENERGY_LABEL_Y, 96, HEADING_COLOR);
+                graphics,
+                "Ур: " + acquired + "/" + totalMax,
+                panelWidth - OUTER_PADDING,
+                ENERGY_LABEL_Y,
+                96,
+                HEADING_COLOR);
 
-        if (selected == null) {
-            return;
+        if (selected != null) {
+            extractAttributeInspectorLabels(graphics, snapshot);
+        } else if (selectedHub != null) {
+            extractHubInspectorLabels(graphics, snapshot);
         }
+    }
+
+    private void extractAttributeInspectorLabels(GuiGraphicsExtractor graphics, ControllerSnapshotPayload snapshot) {
         var attributeView = getAttributeView(selected);
         if (attributeView == null) {
             return;
         }
-        drawLabel(
-                graphics,
-                selected.label(),
-                ATTRIBUTE_HEADING_X,
-                ATTRIBUTE_HEADING_Y,
-                CLOSE_BUTTON_X - ATTRIBUTE_HEADING_X - 3,
-                HEADING_COLOR);
-        drawLabel(
-                graphics,
-                "Уровень " + attributeView.level() + " / " + attributeView.maximum(),
-                ATTRIBUTE_HEADING_X,
-                ATTRIBUTE_LEVEL_Y,
-                CLOSE_BUTTON_X - ATTRIBUTE_HEADING_X - 3,
-                attributeView.level() >= attributeView.maximum() ? FRAME_MAXED_HIGHLIGHT : NETWORK_DETAILS_COLOR);
+        int cx = contentX(panelWidth);
+        int cw = contentWidth();
+        int headingX = attributeHeadingX(panelWidth);
+        int headingW = closeButtonX(panelWidth) - headingX - 3;
+        boolean deviceLocked = isDeviceLocked(selected, snapshot, attributeView);
 
-        drawLabel(graphics, "Сейчас", CONTENT_X, CURRENT_EFFECT_Y, EFFECT_CAPTION_WIDTH, EFFECT_CAPTION_COLOR);
+        drawLabel(graphics, selected.label(), headingX, ATTRIBUTE_HEADING_Y, headingW, HEADING_COLOR);
+        String subTitle =
+                deviceLocked
+                        ? "Ур. " + attributeView.level() + "/" + attributeView.maximum() + " · нужен блок"
+                        : "Уровень " + attributeView.level() + " / " + attributeView.maximum();
+        int subColor =
+                attributeView.level() >= attributeView.maximum()
+                        ? FRAME_MAXED_HIGHLIGHT
+                        : deviceLocked ? LOCKED_BANNER_TEXT : NETWORK_DETAILS_COLOR;
+        drawLabel(graphics, subTitle, headingX, ATTRIBUTE_LEVEL_Y, headingW, subColor);
+
+        drawLabel(graphics, "Сейчас", cx, CURRENT_EFFECT_Y, EFFECT_CAPTION_WIDTH, EFFECT_CAPTION_COLOR);
         drawLabel(
                 graphics,
                 attributeView.currentEffect(),
-                CONTENT_X + EFFECT_VALUE_OFFSET,
+                cx + EFFECT_VALUE_OFFSET,
                 CURRENT_EFFECT_Y,
-                CONTENT_WIDTH - EFFECT_VALUE_OFFSET,
+                cw - EFFECT_VALUE_OFFSET,
                 CURRENT_EFFECT_COLOR);
-        drawLabel(graphics, "После", CONTENT_X, NEXT_EFFECT_Y, EFFECT_CAPTION_WIDTH, EFFECT_CAPTION_COLOR);
+        drawLabel(graphics, "После", cx, NEXT_EFFECT_Y, EFFECT_CAPTION_WIDTH, EFFECT_CAPTION_COLOR);
         drawLabel(
                 graphics,
                 attributeView.nextEffect(),
-                CONTENT_X + EFFECT_VALUE_OFFSET,
+                cx + EFFECT_VALUE_OFFSET,
                 NEXT_EFFECT_Y,
-                CONTENT_WIDTH - EFFECT_VALUE_OFFSET,
+                cw - EFFECT_VALUE_OFFSET,
                 NEXT_EFFECT_COLOR);
 
         if (attributeView.level() >= attributeView.maximum()) {
-            drawLabel(
-                    graphics,
-                    "Все уровни ветки изучены.",
-                    CONTENT_X,
-                    COMPLETED_LABEL_Y,
-                    CONTENT_WIDTH,
-                    NEXT_EFFECT_COLOR);
+            drawLabel(graphics, "Все уровни ветки изучены.", cx, COMPLETED_LABEL_Y, cw, NEXT_EFFECT_COLOR);
+            drawWrappedNote(graphics, selected.description(), cx, COMPLETED_LABEL_Y + 16, cw, buttonY(panelHeight) - 8);
             return;
         }
         drawLabel(
                 graphics,
                 costHeading(attributeView),
-                CONTENT_X,
+                cx,
                 COST_HEADING_Y,
-                CONTENT_WIDTH - COST_COUNTER_HEADING_RESERVED_WIDTH,
+                cw - COST_COUNTER_HEADING_RESERVED_WIDTH,
                 COST_HEADING_COLOR);
         drawRightAlignedLabel(
-                graphics,
-                "Есть / нужно",
-                CONTENT_X + CONTENT_WIDTH,
-                COST_HEADING_Y,
-                COST_COUNTER_HEADING_WIDTH,
-                COST_HEADING_COLOR);
-        for (int i = 0; i < MAX_COST_ROWS && costOffset + i < attributeView.costs().size(); i++) {
+                graphics, "Есть / нужно", cx + cw, COST_HEADING_Y, COST_COUNTER_HEADING_WIDTH, COST_HEADING_COLOR);
+
+        int visibleRows = currentVisibleCostRows();
+        int shown = Math.min(visibleRows, Math.max(0, attributeView.costs().size() - costOffset));
+        for (int i = 0; i < shown; i++) {
             var cost = attributeView.costs().get(costOffset + i);
             int y = costY(i) + COST_TEXT_Y_PADDING;
             drawLabel(
                     graphics,
                     cost.item().getHoverName().getString(),
-                    CONTENT_X + COST_NAME_INSET,
+                    cx + COST_NAME_INSET,
                     y,
-                    CONTENT_WIDTH - COST_NAME_RESERVED_WIDTH,
+                    cw - COST_NAME_RESERVED_WIDTH,
                     COST_NAME_COLOR);
             drawRightAlignedLabel(
                     graphics,
                     formatCount(cost.available()) + " / " + formatCount(cost.required()),
-                    CONTENT_X + CONTENT_WIDTH - COST_COUNTER_RIGHT_PADDING,
+                    cx + cw - COST_COUNTER_RIGHT_PADDING,
                     y,
                     COST_COUNTER_WIDTH,
                     cost.available() >= cost.required() ? NEXT_EFFECT_COLOR : MISSING_COST_TEXT);
         }
-        if (attributeView.costs().size() < MAX_COST_ROWS) {
-            drawLabel(
-                    graphics,
-                    "Оплата из сети и инвентаря.",
-                    CONTENT_X,
-                    Math.max(PAYMENT_HINT_MIN_Y, costY(attributeView.costs().size()) + COST_TEXT_Y_PADDING),
-                    CONTENT_WIDTH,
-                    PAYMENT_HINT_COLOR);
+
+        int btnY = buttonY(panelHeight);
+        int belowCostsY = costY(shown) + 4;
+        if (deviceLocked) {
+            int lockY = Math.max(belowCostsY, btnY - 10);
+            if (btnY - belowCostsY >= 24) {
+                drawWrappedNote(graphics, selected.description(), cx, belowCostsY, cw, btnY - 22);
+                drawLabel(
+                        graphics,
+                        "Подключите: " + UpgradeDeviceHub.requirementHint(selected),
+                        cx,
+                        btnY - 12,
+                        cw,
+                        LOCKED_BANNER_TEXT);
+            } else {
+                drawLabel(
+                        graphics,
+                        "Нужен: " + UpgradeDeviceHub.requirementHint(selected),
+                        cx,
+                        Math.min(lockY, btnY - 9),
+                        cw,
+                        LOCKED_BANNER_TEXT);
+            }
+        } else if (btnY - belowCostsY >= 12) {
+            int nextY = drawWrappedNote(graphics, selected.description(), cx, belowCostsY, cw, btnY - 14);
+            if (btnY - nextY >= 10) {
+                drawLabel(
+                        graphics,
+                        "Оплата из сети и инвентаря.",
+                        cx,
+                        Math.max(nextY + 2, btnY - 11),
+                        cw,
+                        PAYMENT_HINT_COLOR);
+            }
         }
+    }
+
+    private void extractHubInspectorLabels(GuiGraphicsExtractor graphics, ControllerSnapshotPayload snapshot) {
+        int cx = contentX(panelWidth);
+        int cw = contentWidth();
+        int headingX = attributeHeadingX(panelWidth);
+        int headingW = closeButtonX(panelWidth) - headingX - 3;
+
+        drawLabel(graphics, selectedHub.label(), headingX, ATTRIBUTE_HEADING_Y, headingW, HEADING_COLOR);
+        int count = snapshot.hubCount(selectedHub);
+        String statusText =
+                selectedHub == UpgradeDeviceHub.CONTROLLER
+                        ? "Ядро сети · " + snapshot.nodes() + " устр."
+                        : count > 0 ? "В сети: " + count + " шт." : "Не подключено к сети (×0)";
+        int statusColor =
+                selectedHub == UpgradeDeviceHub.CONTROLLER
+                        ? CORE_INNER
+                        : count > 0 ? NETWORK_ACTIVE_COLOR : NETWORK_ERROR_COLOR;
+        drawLabel(graphics, statusText, headingX, ATTRIBUTE_LEVEL_Y, headingW, statusColor);
+
+        drawWrappedNote(graphics, selectedHub.description(), cx, CURRENT_EFFECT_Y - 1, cw, EFFECT_DIVIDER_Y - 2);
+
+        String listHeading =
+                selectedHub == UpgradeDeviceHub.BUSES
+                        ? "Подключённые шины"
+                        : selectedHub == UpgradeDeviceHub.STORAGE_BUS ? "Совместимость" : "Улучшения устройства";
+        drawLabel(graphics, listHeading, cx, COST_HEADING_Y - 2, cw, COST_HEADING_COLOR);
+
+        int maxBottom = DETAIL_Y + currentTreeHeight() - 8;
+        if (selectedHub == UpgradeDeviceHub.BUSES) {
+            for (int i = 0; i < BUS_SUB_HUBS.size(); i++) {
+                int ry = hubUpgradeRowY(i);
+                if (ry + HUB_UPGRADE_ROW_HEIGHT > maxBottom) {
+                    break;
+                }
+                UpgradeDeviceHub sub = BUS_SUB_HUBS.get(i);
+                int subCount = snapshot.hubCount(sub);
+                drawLabel(graphics, sub.label(), cx + 23, ry + 6, cw - 52, COST_NAME_COLOR);
+                drawRightAlignedLabel(
+                        graphics,
+                        "×" + subCount,
+                        cx + cw - 4,
+                        ry + 6,
+                        28,
+                        subCount > 0 ? NETWORK_ACTIVE_COLOR : MISSING_COST_TEXT);
+            }
+            return;
+        }
+
+        List<DevelopmentAttribute> attrs = UpgradeTreeLayout.attributesOfHub(selectedHub);
+        if (attrs.isEmpty()) {
+            drawWrappedNote(
+                    graphics,
+                    "Шина хранения подключает внешние сундуки, ящики, баки и хранилища других модов к сети.",
+                    cx,
+                    HUB_UPGRADE_LIST_Y,
+                    cw,
+                    maxBottom);
+            return;
+        }
+        for (int i = 0; i < attrs.size(); i++) {
+            int ry = hubUpgradeRowY(i);
+            if (ry + HUB_UPGRADE_ROW_HEIGHT > maxBottom) {
+                break;
+            }
+            DevelopmentAttribute attr = attrs.get(i);
+            var view = snapshot.attributes().get(attr.ordinal());
+            drawLabel(graphics, attr.label(), cx + 23, ry + 6, cw - 56, COST_NAME_COLOR);
+            int levelColor =
+                    view.level() >= view.maximum()
+                            ? FRAME_MAXED_HIGHLIGHT
+                            : view.affordable()
+                                    ? NEXT_EFFECT_COLOR
+                                    : isDeviceLocked(attr, snapshot, view) ? MISSING_COST_TEXT : NETWORK_DETAILS_COLOR;
+            drawRightAlignedLabel(graphics, view.level() + "/" + view.maximum(), cx + cw - 4, ry + 6, 30, levelColor);
+        }
+    }
+
+    private int drawWrappedNote(
+            GuiGraphicsExtractor graphics, String text, int x, int startY, int maxWidth, int maxBottomY) {
+        int y = startY;
+        for (FormattedCharSequence line : font.split(Component.literal(text), maxWidth)) {
+            if (y + 9 > maxBottomY) {
+                break;
+            }
+            graphics.text(font, line, x, y, PAYMENT_HINT_COLOR, false);
+            y += 10;
+        }
+        return y;
     }
 
     private boolean isInsideMinimap(int localX, int localY) {
         int mx = TREE_X + MINIMAP_MARGIN;
-        int my = TREE_Y + TREE_HEIGHT - MINIMAP_HEIGHT - MINIMAP_MARGIN;
+        int my = TREE_Y + currentTreeHeight() - MINIMAP_HEIGHT - MINIMAP_MARGIN;
         return isInside(localX, localY, mx, my, MINIMAP_WIDTH, MINIMAP_HEIGHT);
     }
 
@@ -928,7 +1345,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
 
     private void jumpPanToMinimap(double mouseX, double mouseY) {
         int mx = leftPos + TREE_X + MINIMAP_MARGIN + 2;
-        int my = topPos + TREE_Y + TREE_HEIGHT - MINIMAP_HEIGHT - MINIMAP_MARGIN + 2;
+        int my = topPos + TREE_Y + currentTreeHeight() - MINIMAP_HEIGHT - MINIMAP_MARGIN + 2;
         double rx = Math.clamp((mouseX - mx) / (MINIMAP_WIDTH - 4.0), 0.0, 1.0);
         double ry = Math.clamp((mouseY - my) / (MINIMAP_HEIGHT - 4.0), 0.0, 1.0);
         panX =
@@ -941,15 +1358,32 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                                 + ry * (UpgradeTreeLayout.WORLD_MAX_Y - UpgradeTreeLayout.WORLD_MIN_Y));
     }
 
+    private void ensureWorldPointVisible(int worldX, int worldY) {
+        int nextViewW = currentTreeWidth();
+        int viewH = currentTreeHeight();
+        double sx = UpgradeTreeLayout.worldToScreenX(worldX, panX, zoom, 0, nextViewW);
+        double sy = UpgradeTreeLayout.worldToScreenY(worldY, panY, zoom, 0, viewH);
+        int margin = 28;
+        if (sx < margin || sx > nextViewW - margin || sy < margin || sy > viewH - margin) {
+            panX = UpgradeTreeLayout.clampPanX(worldX);
+            panY = UpgradeTreeLayout.clampPanY(worldY);
+        }
+    }
+
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
         if (event.button() == GLFW_MOUSE_BUTTON_LEFT && menu.getSnapshot() != null) {
             int localX = (int) event.x() - leftPos;
             int localY = (int) event.y() - topPos;
             int viewW = currentTreeWidth();
+            int viewH = currentTreeHeight();
 
-            if (isInside(localX, localY, TREE_X, TREE_Y, viewW, TREE_HEIGHT)) {
-                // Zoom controls [- / +]
+            // Clickable rows inside the Device Hub inspector
+            if (selected == null && selectedHub != null && handleHubInspectorClick(localX, localY)) {
+                return true;
+            }
+
+            if (isInside(localX, localY, TREE_X, TREE_Y, viewW, viewH)) {
                 int bx = TREE_X + viewW - 56;
                 int by = TREE_Y + 4;
                 if (isInside(localX, localY, bx, by, 13, 12)) {
@@ -964,7 +1398,6 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                     zoom = UpgradeTreeLayout.DEFAULT_ZOOM;
                     return true;
                 }
-                // Minimap jump / drag
                 if (isInsideMinimap(localX, localY)) {
                     draggingMinimap = true;
                     jumpPanToMinimap(event.x(), event.y());
@@ -978,6 +1411,45 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             }
         }
         return super.mouseClicked(event, twice);
+    }
+
+    private boolean handleHubInspectorClick(int localX, int localY) {
+        int cx = contentX(panelWidth);
+        int cw = contentWidth();
+        int maxBottom = DETAIL_Y + currentTreeHeight() - 8;
+        if (selectedHub == UpgradeDeviceHub.BUSES) {
+            for (int i = 0; i < BUS_SUB_HUBS.size(); i++) {
+                int ry = hubUpgradeRowY(i);
+                if (ry + HUB_UPGRADE_ROW_HEIGHT > maxBottom) {
+                    break;
+                }
+                if (isInside(localX, localY, cx, ry, cw, HUB_UPGRADE_ROW_HEIGHT)) {
+                    selectedHub = BUS_SUB_HUBS.get(i);
+                    var subNode = UpgradeTreeLayout.hubOf(selectedHub);
+                    ensureWorldPointVisible(subNode.x(), subNode.y());
+                    updateButtons();
+                    return true;
+                }
+            }
+            return false;
+        }
+        List<DevelopmentAttribute> attrs = UpgradeTreeLayout.attributesOfHub(selectedHub);
+        for (int i = 0; i < attrs.size(); i++) {
+            int ry = hubUpgradeRowY(i);
+            if (ry + HUB_UPGRADE_ROW_HEIGHT > maxBottom) {
+                break;
+            }
+            if (isInside(localX, localY, cx, ry, cw, HUB_UPGRADE_ROW_HEIGHT)) {
+                DevelopmentAttribute attr = attrs.get(i);
+                selected = attr;
+                selectedHub = null;
+                var attrNode = UpgradeTreeLayout.nodeOf(attr);
+                ensureWorldPointVisible(attrNode.x(), attrNode.y());
+                updateButtons();
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -1016,23 +1488,27 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 draggedTree = false;
                 if (!wasDrag && menu.getSnapshot() != null) {
                     int viewW = currentTreeWidth();
+                    int viewH = currentTreeHeight();
                     double wx = UpgradeTreeLayout.screenToWorldX(event.x(), panX, zoom, leftPos + TREE_X, viewW);
-                    double wy = UpgradeTreeLayout.screenToWorldY(event.y(), panY, zoom, topPos + TREE_Y, TREE_HEIGHT);
-                    UpgradeTreeLayout.Node hit = UpgradeTreeLayout.nodeAtWorld(wx, wy);
-                    if (hit != null) {
-                        selected = hit.attribute();
-                        // Keep selected node nicely centered in the split left tree view
-                        panX = UpgradeTreeLayout.clampPanX(hit.x());
-                        panY = UpgradeTreeLayout.clampPanY(hit.y());
+                    double wy = UpgradeTreeLayout.screenToWorldY(event.y(), panY, zoom, topPos + TREE_Y, viewH);
+                    UpgradeTreeLayout.Node hitNode = UpgradeTreeLayout.nodeAtWorld(wx, wy);
+                    if (hitNode != null) {
+                        selected = hitNode.attribute();
+                        selectedHub = null;
+                        ensureWorldPointVisible(hitNode.x(), hitNode.y());
                         updateButtons();
-                    } else if (UpgradeTreeLayout.isCoreAtWorld(wx, wy)) {
-                        panX = UpgradeTreeLayout.CORE_X;
-                        panY = UpgradeTreeLayout.CORE_Y;
-                        selected = null;
-                        updateButtons();
-                    } else if (selected != null) {
-                        selected = null;
-                        updateButtons();
+                    } else {
+                        UpgradeTreeLayout.HubNode hitHub = UpgradeTreeLayout.hubAtWorld(wx, wy);
+                        if (hitHub != null) {
+                            selected = null;
+                            selectedHub = hitHub.hub();
+                            ensureWorldPointVisible(hitHub.x(), hitHub.y());
+                            updateButtons();
+                        } else if (isInspectorOpen()) {
+                            selected = null;
+                            selectedHub = null;
+                            updateButtons();
+                        }
                     }
                 }
                 return true;
@@ -1046,28 +1522,29 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         synchronizeCostViewport();
         int localX = (int) mouseX - leftPos;
         int localY = (int) mouseY - topPos;
-        if (scrollY != 0
-                && selected != null
-                && isInside(localX, localY, CONTENT_X, COST_Y, CONTENT_WIDTH, COST_VIEW_HEIGHT)) {
+        int cx = contentX(panelWidth);
+        int cw = contentWidth();
+        int costViewH = costViewHeight(panelHeight);
+        if (scrollY != 0 && selected != null && isInside(localX, localY, cx, COST_Y, cw, costViewH)) {
+            int visibleRows = currentVisibleCostRows();
             costOffset =
                     Math.clamp(
-                            costOffset + (scrollY < 0 ? 1 : -1), 0, Math.max(0, displayedCosts.size() - MAX_COST_ROWS));
+                            costOffset + (scrollY < 0 ? 1 : -1), 0, Math.max(0, displayedCosts.size() - visibleRows));
             return true;
         }
         int viewW = currentTreeWidth();
-        if (scrollY != 0 && isInside(localX, localY, TREE_X, TREE_Y, viewW, TREE_HEIGHT)) {
+        int viewH = currentTreeHeight();
+        if (scrollY != 0 && isInside(localX, localY, TREE_X, TREE_Y, viewW, viewH)) {
             float previousZoom = zoom;
             float nextZoom =
                     UpgradeTreeLayout.clampZoom(
                             zoom + (scrollY > 0 ? UpgradeTreeLayout.ZOOM_STEP : -UpgradeTreeLayout.ZOOM_STEP));
             if (nextZoom != previousZoom) {
-                // Zoom smoothly toward cursor position on the tree map
                 double beforeX = UpgradeTreeLayout.screenToWorldX(mouseX, panX, previousZoom, leftPos + TREE_X, viewW);
-                double beforeY =
-                        UpgradeTreeLayout.screenToWorldY(mouseY, panY, previousZoom, topPos + TREE_Y, TREE_HEIGHT);
+                double beforeY = UpgradeTreeLayout.screenToWorldY(mouseY, panY, previousZoom, topPos + TREE_Y, viewH);
                 zoom = nextZoom;
                 double afterX = UpgradeTreeLayout.screenToWorldX(mouseX, panX, zoom, leftPos + TREE_X, viewW);
-                double afterY = UpgradeTreeLayout.screenToWorldY(mouseY, panY, zoom, topPos + TREE_Y, TREE_HEIGHT);
+                double afterY = UpgradeTreeLayout.screenToWorldY(mouseY, panY, zoom, topPos + TREE_Y, viewH);
                 panX = UpgradeTreeLayout.clampPanX(panX + (beforeX - afterX));
                 panY = UpgradeTreeLayout.clampPanY(panY + (beforeY - afterY));
             }
@@ -1078,8 +1555,9 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (event.key() == GLFW_KEY_ESCAPE && selected != null) {
+        if (event.key() == GLFW_KEY_ESCAPE && isInspectorOpen()) {
             selected = null;
+            selectedHub = null;
             updateButtons();
             return true;
         }
@@ -1096,55 +1574,63 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         }
         List<Component> lines = new ArrayList<>();
         int viewW = currentTreeWidth();
+        int viewH = currentTreeHeight();
+        int dx = detailX(panelWidth);
+        int cx = contentX(panelWidth);
+        int cw = contentWidth();
+        int costViewH = costViewHeight(panelHeight);
 
-        if (isInside(x, y, TREE_X, TREE_Y, viewW, TREE_HEIGHT)
+        if (isInside(x, y, TREE_X, TREE_Y, viewW, viewH)
                 && !isInsideMinimap(x, y)
                 && !isInsideZoomControls(x, y, viewW)) {
             double wx = UpgradeTreeLayout.screenToWorldX(mouseX, panX, zoom, leftPos + TREE_X, viewW);
-            double wy = UpgradeTreeLayout.screenToWorldY(mouseY, panY, zoom, topPos + TREE_Y, TREE_HEIGHT);
+            double wy = UpgradeTreeLayout.screenToWorldY(mouseY, panY, zoom, topPos + TREE_Y, viewH);
             UpgradeTreeLayout.Node hovered = UpgradeTreeLayout.nodeAtWorld(wx, wy);
             if (hovered != null) {
                 var view = getAttributeView(hovered.attribute());
                 boolean maxed = view.level() >= view.maximum();
+                boolean deviceLocked = isDeviceLocked(hovered.attribute(), snapshot, view);
                 lines.add(
                         Component.literal(hovered.attribute().label() + " · " + view.level() + "/" + view.maximum())
                                 .withStyle(maxed ? ChatFormatting.GOLD : ChatFormatting.AQUA));
-                lines.add(Component.literal("Ветка: " + hovered.section().label()).withStyle(ChatFormatting.DARK_GRAY));
+                if (hovered.ownerHub() != UpgradeDeviceHub.CONTROLLER) {
+                    int count = snapshot.hubCount(hovered.ownerHub());
+                    lines.add(
+                            Component.literal("Устройство: " + hovered.ownerHub().label() + " (×" + count + ")")
+                                    .withStyle(deviceLocked ? ChatFormatting.RED : ChatFormatting.DARK_AQUA));
+                }
                 lines.add(Component.literal(hovered.attribute().description()).withStyle(ChatFormatting.GRAY));
                 lines.add(Component.literal("Сейчас: " + view.currentEffect()).withStyle(ChatFormatting.WHITE));
                 if (!maxed) {
                     lines.add(Component.literal("Далее: " + view.nextEffect()).withStyle(ChatFormatting.GREEN));
-                    lines.add(
-                            Component.literal(
-                                            view.affordable()
-                                                    ? "✔ Хватает ресурсов — нажмите для улучшения"
-                                                    : "Нажмите, чтобы посмотреть стоимость")
-                                    .withStyle(view.affordable() ? ChatFormatting.YELLOW : ChatFormatting.DARK_GRAY));
+                    if (deviceLocked) {
+                        lines.add(
+                                Component.literal(
+                                                "✖ Подключите к сети: "
+                                                        + UpgradeDeviceHub.requirementHint(hovered.attribute()))
+                                        .withStyle(ChatFormatting.RED));
+                    } else {
+                        lines.add(
+                                Component.literal(
+                                                view.affordable()
+                                                        ? "✔ Хватает ресурсов — нажмите для улучшения"
+                                                        : "Нажмите, чтобы посмотреть стоимость")
+                                        .withStyle(
+                                                view.affordable() ? ChatFormatting.YELLOW : ChatFormatting.DARK_GRAY));
+                    }
                 } else {
                     lines.add(Component.literal("★ Максимальный уровень достигнут").withStyle(ChatFormatting.GOLD));
                 }
-            } else if (UpgradeTreeLayout.isCoreAtWorld(wx, wy)) {
-                int acquired = 0;
-                int totalMax = 0;
-                for (var view : snapshot.attributes()) {
-                    acquired += view.level();
-                    totalMax += view.maximum();
+            } else {
+                UpgradeTreeLayout.HubNode hoveredHub = UpgradeTreeLayout.hubAtWorld(wx, wy);
+                if (hoveredHub != null) {
+                    addHubTooltipLines(lines, hoveredHub.hub(), snapshot);
                 }
-                lines.add(Component.literal("Ядро контроллера сети").withStyle(ChatFormatting.GOLD));
-                lines.add(
-                        Component.literal("Изучено уровней: " + acquired + " / " + totalMax)
-                                .withStyle(ChatFormatting.AQUA));
-                lines.add(
-                        Component.literal("Все ветки развиваются независимо в любом порядке.")
-                                .withStyle(ChatFormatting.GRAY));
-                lines.add(
-                        Component.literal("Нажмите, чтобы отцентрировать карту.").withStyle(ChatFormatting.DARK_GRAY));
             }
-        } else if (selected != null && isInside(x, y, DETAIL_X, DETAIL_Y, DETAIL_WIDTH, DETAIL_HEIGHT)) {
+        } else if (selected != null && isInside(x, y, dx, DETAIL_Y, DETAIL_WIDTH, viewH)) {
             var attributeView = getAttributeView(selected);
             if (attributeView != null) {
-                if (attributeView.level() < attributeView.maximum()
-                        && isInside(x, y, CONTENT_X, COST_Y, CONTENT_WIDTH, COST_VIEW_HEIGHT)) {
+                if (attributeView.level() < attributeView.maximum() && isInside(x, y, cx, COST_Y, cw, costViewH)) {
                     int i = costOffset + (y - COST_Y) / COST_STEP;
                     if (i < attributeView.costs().size()) {
                         var cost = attributeView.costs().get(i);
@@ -1156,7 +1642,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                                                 cost.available(), cost.required())));
                     }
                 } else if (attributeView.level() < attributeView.maximum()
-                        && isInside(x, y, CONTENT_X, COST_HEADING_Y, CONTENT_WIDTH, COST_Y - COST_HEADING_Y)) {
+                        && isInside(x, y, cx, COST_HEADING_Y, cw, COST_Y - COST_HEADING_Y)) {
                     lines.add(Component.literal("Стоимость уровня " + (attributeView.level() + 1) + ": есть / нужно"));
                     lines.add(Component.literal("Колёсико над списком прокручивает ресурсы."));
                     for (var cost : attributeView.costs()) {
@@ -1167,25 +1653,20 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                                         .append(": " + cost.available() + " / " + cost.required()));
                     }
                 } else if (isInside(
-                        x,
-                        y,
-                        CONTENT_X,
-                        DETAIL_Y + 2,
-                        CLOSE_BUTTON_X - CONTENT_X - 2,
-                        ATTRIBUTE_HEADING_TOOLTIP_HEIGHT)) {
+                        x, y, cx, DETAIL_Y + 2, closeButtonX(panelWidth) - cx - 2, ATTRIBUTE_HEADING_TOOLTIP_HEIGHT)) {
                     lines.add(Component.literal(selected.label()));
                     lines.add(Component.literal(selected.description()));
                     lines.add(Component.literal("Уровень: " + attributeView.level() + " / " + attributeView.maximum()));
-                } else if (isInside(x, y, CONTENT_X, CURRENT_EFFECT_TOOLTIP_Y, CONTENT_WIDTH, EFFECT_TOOLTIP_HEIGHT)) {
+                } else if (isInside(x, y, cx, CURRENT_EFFECT_TOOLTIP_Y, cw, EFFECT_TOOLTIP_HEIGHT)) {
                     lines.add(Component.literal(attributeView.currentEffect()));
-                } else if (isInside(x, y, CONTENT_X, NEXT_EFFECT_TOOLTIP_Y, CONTENT_WIDTH, EFFECT_TOOLTIP_HEIGHT)) {
+                } else if (isInside(x, y, cx, NEXT_EFFECT_TOOLTIP_Y, cw, EFFECT_TOOLTIP_HEIGHT)) {
                     lines.add(Component.literal(attributeView.nextEffect()));
                 } else if (purchaseButton != null && purchaseButton.isHovered()) {
                     lines.add(Component.literal(attributeView.availability()));
                 }
             }
         } else if (isInside(
-                x, y, OUTER_PADDING, NETWORK_TOOLTIP_Y, WIDTH - 2 * OUTER_PADDING, NETWORK_TOOLTIP_HEIGHT)) {
+                x, y, OUTER_PADDING, NETWORK_TOOLTIP_Y, panelWidth - 2 * OUTER_PADDING, NETWORK_TOOLTIP_HEIGHT)) {
             lines.add(Component.literal(String.format("Буфер: %,d / %,d FE", snapshot.energy(), snapshot.capacity())));
             lines.add(Component.literal("Устройств: " + snapshot.nodes() + " · Расход: " + snapshot.drain() + " FE/т"));
             if (!serverMessage.isEmpty()) {
@@ -1198,6 +1679,36 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             graphics.setTooltipForNextFrame(
                     font, lines.stream().flatMap(line -> font.split(line, maxWidth).stream()).toList(), mouseX, mouseY);
         }
+    }
+
+    private void addHubTooltipLines(List<Component> lines, UpgradeDeviceHub hub, ControllerSnapshotPayload snapshot) {
+        if (hub == UpgradeDeviceHub.CONTROLLER) {
+            int acquired = 0;
+            int totalMax = 0;
+            for (var view : snapshot.attributes()) {
+                acquired += view.level();
+                totalMax += view.maximum();
+            }
+            lines.add(Component.literal("Ядро контроллера сети").withStyle(ChatFormatting.GOLD));
+            lines.add(
+                    Component.literal("Изучено уровней: " + acquired + " / " + totalMax)
+                            .withStyle(ChatFormatting.AQUA));
+            lines.add(Component.literal(hub.description()).withStyle(ChatFormatting.GRAY));
+            lines.add(Component.literal("Нажмите, чтобы открыть улучшения ядра.").withStyle(ChatFormatting.DARK_GRAY));
+            return;
+        }
+        int count = snapshot.hubCount(hub);
+        lines.add(Component.literal(hub.label()).withStyle(count > 0 ? ChatFormatting.AQUA : ChatFormatting.RED));
+        lines.add(
+                Component.literal(count > 0 ? "Подключено к сети: " + count + " шт." : "Не подключено к сети (×0)")
+                        .withStyle(count > 0 ? ChatFormatting.GREEN : ChatFormatting.RED));
+        lines.add(Component.literal(hub.description()).withStyle(ChatFormatting.GRAY));
+        if (count == 0 && !UpgradeTreeLayout.attributesOfHub(hub).isEmpty()) {
+            lines.add(
+                    Component.literal("Подключите хотя бы 1 блок к сети, чтобы открыть улучшения этой ветки.")
+                            .withStyle(ChatFormatting.YELLOW));
+        }
+        lines.add(Component.literal("Нажмите для подробностей.").withStyle(ChatFormatting.DARK_GRAY));
     }
 
     private static int withAlpha(int rgbColor, int alpha) {

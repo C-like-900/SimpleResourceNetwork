@@ -1,5 +1,7 @@
 package io.github.c_like_900.srnsmoketest;
 
+import io.github.c_like_900.simpleresourcenetwork.block.ExportBusBlock;
+import io.github.c_like_900.simpleresourcenetwork.block.ImportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity;
@@ -25,6 +27,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.progression.ControllerData;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
+import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -178,6 +181,34 @@ public final class ServerSmokeMod {
         check(
                 controller.getDevelopmentLevels().equals(Collections.nCopies(DevelopmentAttribute.COUNT, 0)),
                 "new controller starts undeveloped");
+        // Verify Survival connected-block gating before attaching ImportBus/Crafter/ExportBus
+        controller.purchaseDevelopment(DevelopmentAttribute.IMPORT_SPEED, 0);
+        check(
+                controller.getDevelopmentLevel(DevelopmentAttribute.IMPORT_SPEED) == 0 && !barrel.isEmpty(),
+                "survival purchase is blocked when no matching device block is connected");
+        place(
+                level,
+                1,
+                100,
+                1,
+                ModBlocks.IMPORT_BUS.get().defaultBlockState().setValue(ImportBusBlock.FACING, Direction.SOUTH));
+        place(level, 1, 101, 0, ModBlocks.CRAFTER.get().defaultBlockState());
+        place(
+                level,
+                0,
+                101,
+                0,
+                ModBlocks.EXPORT_BUS.get().defaultBlockState().setValue(ExportBusBlock.FACING, Direction.UP));
+        NetworkGraph.rebuildNetwork(level, controller.getBlockPos(), controller.getNetwork());
+        List<Integer> hubCounts = controller.getUpgradeDeviceHubCounts();
+        check(
+                hubCounts.get(UpgradeDeviceHub.IMPORT_BUS.ordinal()) == 1
+                        && hubCounts.get(UpgradeDeviceHub.EXPORT_BUS.ordinal()) == 1
+                        && hubCounts.get(UpgradeDeviceHub.STORAGE_BUS.ordinal()) == 1
+                        && hubCounts.get(UpgradeDeviceHub.BUSES.ordinal()) == 3
+                        && hubCounts.get(UpgradeDeviceHub.CRAFTER.ordinal()) == 1
+                        && hubCounts.get(UpgradeDeviceHub.SYNTHESIZER.ordinal()) == 0,
+                "network tracks exact connected device hub counts");
         controller.purchaseDevelopment(DevelopmentAttribute.IMPORT_SPEED, 0);
         check(
                 controller.getDevelopmentLevel(DevelopmentAttribute.IMPORT_SPEED) == 1,
