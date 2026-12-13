@@ -50,7 +50,6 @@ public final class MatterSynthesizerBlockEntity extends BlockEntity implements I
     public static final int OUTPUT_SLOT = 1;
     public static final int ENERGY_CAPACITY = MatterSynthesizerData.ENERGY_CAPACITY;
     private static final int INVENTORY_SIZE = 2;
-    private static final int OUTPUT_PUSH_INTERVAL = 10;
     private static final int CLIENT_SYNC_INTERVAL = 20;
 
     private ItemStack sample = ItemStack.EMPTY;
@@ -316,9 +315,6 @@ public final class MatterSynthesizerBlockEntity extends BlockEntity implements I
             return;
         }
         tickCount++;
-        if (tickCount % OUTPUT_PUSH_INTERVAL == 0) {
-            pushOutput();
-        }
         if (!paused) {
             consumeInput();
             if (unlocked && hasOutputSpace() && hasEnergyForItem()) {
@@ -413,25 +409,6 @@ public final class MatterSynthesizerBlockEntity extends BlockEntity implements I
                 output.grow(amount);
             }
             progressTicks = 0;
-            transaction.commit();
-        }
-    }
-
-    private void pushOutput() {
-        if (output.isEmpty() || !hasActiveNetwork()) {
-            return;
-        }
-        try (Transaction transaction = Transaction.openRoot()) {
-            try {
-                journal.updateSnapshots(transaction);
-                ItemStack remaining = network.insertItem(output.copy(), transaction);
-                if (remaining.getCount() == output.getCount()) {
-                    return;
-                }
-                output = remaining;
-            } catch (RuntimeException unavailableHandler) {
-                return;
-            }
             transaction.commit();
         }
     }

@@ -10,6 +10,7 @@ import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuild
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterCondenserBlock;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.block.ControllerBlock;
+import io.github.c_like_900.simpleresourcenetwork.block.ImportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageDrawerBlock;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
@@ -104,13 +105,13 @@ final class PonderStorageScenes {
                 new PonderScene(
                         "matter_synthesizer",
                         "Синтезатор материи",
-                        "Клонирование предметов из энергии FE и антиматерии",
+                        "Изучение ресурса и синтез копий из энергии FE в свой слот",
                         new ItemStack(GeneratorFeature.ITEM.get()),
-                        5,
+                        7,
                         5,
                         b -> {
-                            b.showBasePlate().cameraFocus(2.5, 1.6, 2.5);
-                            b.chapter("Образец и запуск");
+                            b.showBasePlate().cameraFocus(3.5, 1.6, 2.5);
+                            b.chapter("Образец и обучение");
                             b.placeBlock(
                                     1,
                                     1,
@@ -122,14 +123,6 @@ final class PonderStorageScenes {
                                             .setValue(ControllerBlock.LIT, true));
                             b.placeBlock(2, 1, 2, ModBlocks.CABLE.get().defaultBlockState());
                             b.placeBlock(
-                                    1,
-                                    1,
-                                    1,
-                                    BulkStorageFeature.BLOCK
-                                            .get()
-                                            .defaultBlockState()
-                                            .setValue(BulkStorageBlock.FACING, Direction.SOUTH));
-                            b.placeBlock(
                                     3,
                                     1,
                                     2,
@@ -138,6 +131,21 @@ final class PonderStorageScenes {
                                             .defaultBlockState()
                                             .setValue(MatterSynthesizerBlock.FACING, Direction.SOUTH));
                             b.idle(14);
+                            b.highlight(3, 1, 2, ACCENT_PURPLE, 68);
+                            b.floatingItem(new ItemStack(Items.DIAMOND), 3.5, 2.25, 2.5, 150, 0.52f);
+                            b.beam(1.5, 1.88, 2.5, 3.5, 1.88, 2.5, ACCENT_GOLD, 180, true);
+                            b.text(
+                                    72,
+                                    3.5,
+                                    2.2,
+                                    2.5,
+                                    ACCENT_PURPLE,
+                                    "1. Изучение образца",
+                                    "Укажите предмет в призрачный слот и внесите вклад вручную или кнопкой «Внести из"
+                                            + " сети», чтобы навсегда открыть синтез.");
+                            b.idle(76);
+
+                            b.chapter("Свой буфер до 64 шт.");
                             b.swapBlock(
                                     3,
                                     1,
@@ -147,34 +155,54 @@ final class PonderStorageScenes {
                                             .defaultBlockState()
                                             .setValue(MatterSynthesizerBlock.FACING, Direction.SOUTH)
                                             .setValue(MatterSynthesizerBlock.LIT, true));
-                            b.floatingItem(new ItemStack(Items.DIAMOND), 3.5, 2.25, 2.5, 140, 0.52f);
-                            b.particles(3.5, 2.1, 2.5, ACCENT_PURPLE, 10, 140, 0.5f);
-                            b.beam(1.5, 1.88, 2.5, 3.5, 1.88, 2.5, ACCENT_GOLD, 130, true);
+                            b.highlight(3, 1, 2, ACCENT_GOLD, 68);
+                            b.particles(3.5, 2.1, 2.5, ACCENT_PURPLE, 10, 74, 0.5f);
                             b.text(
-                                    72,
+                                    70,
                                     3.5,
                                     2.2,
                                     2.5,
-                                    ACCENT_PURPLE,
-                                    "1. Закрепите образец",
-                                    "Положите целевой предмет и внесите стартовый вклад (или антиматерию), чтобы"
-                                            + " разблокировать синтез.");
+                                    ACCENT_GOLD,
+                                    "2. Выходной слот до 64",
+                                    "Синтезатор тратит FE и заполняет только свой слот выхода до 1 стака, после чего"
+                                            + " останавливается — в сеть сам ничего не выгружает.");
                             b.idle(76);
 
-                            b.chapter("Производство в сеть");
-                            b.moveItem(new ItemStack(Items.DIAMOND), 3.5, 2.2, 2.5, 1.5, 2.1, 1.5, 32);
-                            b.moveItemDelayed(28, new ItemStack(Items.DIAMOND), 3.5, 2.2, 2.5, 1.5, 2.1, 1.5, 32);
+                            b.chapter("Автовыгрузка по желанию");
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    1,
+                                    BulkStorageFeature.BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(BulkStorageBlock.FACING, Direction.SOUTH));
+                            b.placeLine(2, 1, 1, 5, 1, 1, ModBlocks.CABLE.get().defaultBlockState(), Direction.UP, 2);
+                            b.placeBlock(5, 1, 2, ModBlocks.CABLE.get().defaultBlockState());
+                            b.placeBlock(
+                                    4,
+                                    1,
+                                    2,
+                                    ModBlocks.IMPORT_BUS
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(ImportBusBlock.FACING, Direction.WEST));
+                            b.idle(12);
+                            b.highlight(4, 1, 2, ACCENT_CYAN, 70);
+                            b.beam(4.5, 1.88, 2.5, 1.5, 1.88, 1.5, ACCENT_CYAN, 70, true);
+                            b.moveItem(new ItemStack(Items.DIAMOND), 3.5, 2.15, 2.5, 4.5, 2.15, 2.5, 24);
+                            b.moveItemDelayed(24, new ItemStack(Items.DIAMOND), 4.5, 2.15, 2.5, 1.5, 2.15, 1.5, 34);
                             b.text(
-                                    68,
-                                    1.5,
+                                    72,
+                                    4.5,
                                     2.0,
-                                    1.5,
+                                    2.5,
                                     ACCENT_CYAN,
-                                    "2. Автоматический выпуск",
-                                    "Синтезатор тратит энергию FE сети и складывает готовые копии прямо в ваше сетевое"
-                                            + " хранилище.");
-                            b.rotateCamera(24.0f, 0.0f, 66);
-                            b.idle(72);
+                                    "3. Забор в сеть",
+                                    "Забирайте предметы вручную или поставьте Шину импорта сбоку/снизу (или воронку),"
+                                            + " чтобы автоматически отправлять их в хранилище.");
+                            b.rotateCamera(24.0f, 0.0f, 68);
+                            b.idle(76);
                         });
 
         PonderScene drawerAndBulkScene =

@@ -710,12 +710,12 @@ final class MatterSynthesizerChecks {
                 controller.getEnergyStorage().getEnergyStored() == 0 && machine.getEnergy() == 0,
                 "network-powered synthesis spends exactly the controller FE price without a local FE buffer");
         check(
-                drawer.getStoredCount() + machine.getInventory().getItem(1).getCount() == 99,
-                "network-powered cycle creates exactly one real resource across storage and output buffer");
-        tick(machine, 10);
+                drawer.getStoredCount() == 98 && machine.getInventory().getItem(1).getCount() == 1,
+                "network-powered cycle keeps its synthesized item inside the local output slot");
+        tick(machine, 20);
         check(
-                drawer.getStoredCount() == 99 && machine.getInventory().getItem(1).isEmpty(),
-                "a successful scheduled output transfer inserts the generated resource into network storage");
+                drawer.getStoredCount() == 98 && machine.getInventory().getItem(1).getCount() == 1,
+                "connected synthesizer never auto-pushes generated resources into network storage");
 
         int localShare = price / 2;
         machine.restoreData(
@@ -734,8 +734,19 @@ final class MatterSynthesizerChecks {
                 machine.getEnergy() == 0 && controller.getEnergyStorage().getEnergyStored() == 0,
                 "one output transaction combines exact local and controller energy shares");
         check(
-                drawer.getStoredCount() + machine.getInventory().getItem(1).getCount() == 100,
-                "mixed energy payment still creates exactly one output resource");
+                drawer.getStoredCount() == 98 && machine.getInventory().getItem(1).getCount() == 1,
+                "mixed energy payment creates exactly one item in the local output slot without network insertion");
+
+        machine.getInventory().setItem(1, new ItemStack(Items.IRON_INGOT, 64));
+        controller.getEnergyStorage().setEnergyDirectly(price * 2);
+        tick(machine, machine.getCycleTicks() * 2 + 20);
+        check(
+                drawer.getStoredCount() == 98
+                        && machine.getInventory().getItem(1).getCount() == 64
+                        && controller.getEnergyStorage().getEnergyStored() == price * 2
+                        && machine.getStatus() == GeneratorStatus.OUTPUT_FULL,
+                "connected synthesizer stops at 64 in its own output slot without pushing to the network or burning"
+                        + " FE");
     }
 
     private StorageBusBlockEntity endpoint(BlockPos pos, ResourceHandler<ItemResource> handler) {
@@ -770,16 +781,13 @@ final class MatterSynthesizerChecks {
         SimpleContainer firstTarget = new SimpleContainer(1);
         firstTarget.setItem(0, new ItemStack(Items.IRON_INGOT, 61));
         SimpleContainer secondTarget = new SimpleContainer(1);
-        int[] failedOutputCalls = {0};
+        int[] unexpectedOutputCalls = {0};
         var brokenInsert =
                 new DelegatingResourceHandler<ItemResource>(VanillaContainerWrapper.of(secondTarget)) {
                     @Override
                     public int insert(int slot, ItemResource resource, int amount, TransactionContext transaction) {
-                        check(
-                                firstTarget.getItem(0).getCount() == 64,
-                                "first output endpoint tentatively accepted three items before the second failed");
-                        failedOutputCalls[0]++;
-                        throw new IllegalStateException("Deliberately failing later output target");
+                        unexpectedOutputCalls[0]++;
+                        throw new IllegalStateException("Synthesizer must not auto-push output into network storage");
                     }
                 };
         var network = new ResourceNetwork(level, controllerPos);
@@ -796,14 +804,14 @@ final class MatterSynthesizerChecks {
                         0,
                         ItemStack.EMPTY,
                         new ItemStack(Items.IRON_INGOT, 7)));
-        tick(machine, 10);
+        tick(machine, 20);
         check(
-                failedOutputCalls[0] == 1
+                unexpectedOutputCalls[0] == 0
                         && firstTarget.getItem(0).getCount() == 61
                         && secondTarget.isEmpty()
                         && machine.getInventory().getItem(1).getCount() == 7
                         && machine.getEnergy() == 321,
-                "a later failed output endpoint rolls back earlier partial insertion and preserves output and FE");
+                "connected synthesizer never attempts to insert its output buffer into network storage endpoints");
 
         SimpleContainer firstSource = new SimpleContainer(1);
         firstSource.setItem(0, new ItemStack(Items.IRON_INGOT, 5));
