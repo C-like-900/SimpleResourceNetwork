@@ -60,6 +60,7 @@ public final class PonderScreen extends Screen {
 
     private int sceneIndex;
     private double playTime;
+    private long lastFrameNanos;
     private boolean paused;
     private boolean slowMo;
     private boolean identifyMode;
@@ -121,6 +122,7 @@ public final class PonderScreen extends Screen {
         int clamped = Math.floorMod(nextIndex, scenes.size());
         sceneIndex = clamped;
         playTime = 0.0;
+        lastFrameNanos = System.nanoTime();
         paused = false;
         resetCamera();
         updateControlLabels();
@@ -135,6 +137,7 @@ public final class PonderScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        lastFrameNanos = System.nanoTime();
         int btnY = height - 24;
         int btnH = 18;
 
@@ -171,6 +174,7 @@ public final class PonderScreen extends Screen {
                                             } else {
                                                 paused = !paused;
                                             }
+                                            lastFrameNanos = System.nanoTime();
                                             updateControlLabels();
                                         })
                                 .bounds(x, btnY, 28, btnH)
@@ -182,6 +186,7 @@ public final class PonderScreen extends Screen {
                                 Component.literal("Заново"),
                                 ignored -> {
                                     playTime = 0.0;
+                                    lastFrameNanos = System.nanoTime();
                                     paused = false;
                                     updateControlLabels();
                                 })
@@ -244,16 +249,7 @@ public final class PonderScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        if (!paused && !draggingTimeline) {
-            double step = slowMo ? 0.5 : 1.0;
-            int total = currentTimeline().totalTicks();
-            if (playTime < total) {
-                playTime = Math.min(total, playTime + step);
-                if (playTime >= total) {
-                    updateControlLabels();
-                }
-            }
-        }
+        // Playback advances via high-resolution monotonic frame delta in extractRenderState for full monitor FPS.
     }
 
     @Override
@@ -318,16 +314,26 @@ public final class PonderScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        // Smooth camera damping every frame
-        userYawOffset += (targetYawOffset - userYawOffset) * 0.22f;
-        userPitchOffset += (targetPitchOffset - userPitchOffset) * 0.22f;
-        zoomFactor += (targetZoomFactor - zoomFactor) * 0.22f;
+        long nowNanos = System.nanoTime();
+        double dtSeconds =
+                lastFrameNanos == 0L ? 0.0 : Math.clamp((nowNanos - lastFrameNanos) / 1_000_000_000.0, 0.0, 0.1);
+        lastFrameNanos = nowNanos;
+
+        // Frame-rate-independent smooth camera damping (identical feel at 60 / 144 / 240 FPS)
+        float camAlpha = 1.0f - (float) Math.exp(-14.0 * dtSeconds);
+        userYawOffset += (targetYawOffset - userYawOffset) * camAlpha;
+        userPitchOffset += (targetPitchOffset - userPitchOffset) * camAlpha;
+        zoomFactor += (targetZoomFactor - zoomFactor) * camAlpha;
 
         PonderTimeline timeline = currentTimeline();
-        double renderTime =
-                paused || draggingTimeline || playTime >= timeline.totalTicks()
-                        ? playTime
-                        : Math.min(timeline.totalTicks(), playTime + partialTick * (slowMo ? 0.5 : 1.0));
+        if (!paused && !draggingTimeline && playTime < timeline.totalTicks()) {
+            double ticksPerSecond = slowMo ? 10.0 : 20.0;
+            playTime = Math.min(timeline.totalTicks(), playTime + dtSeconds * ticksPerSecond);
+            if (playTime >= timeline.totalTicks()) {
+                updateControlLabels();
+            }
+        }
+        double renderTime = playTime;
         PonderTimeline.Frame frame = timeline.evaluate(renderTime);
 
         float yaw = frame.scriptedYaw() + userYawOffset;
@@ -705,6 +711,7 @@ public final class PonderScreen extends Screen {
         int tw = timelineW();
         double ratio = Math.clamp((mouseX - tx) / (double) tw, 0.0, 1.0);
         playTime = ratio * currentTimeline().totalTicks();
+        lastFrameNanos = System.nanoTime();
         updateControlLabels();
     }
 
@@ -722,11 +729,13 @@ public final class PonderScreen extends Screen {
             } else {
                 paused = !paused;
             }
+            lastFrameNanos = System.nanoTime();
             updateControlLabels();
             return true;
         }
         if (key == GLFW_KEY_R) {
             playTime = 0.0;
+            lastFrameNanos = System.nanoTime();
             paused = false;
             updateControlLabels();
             return true;

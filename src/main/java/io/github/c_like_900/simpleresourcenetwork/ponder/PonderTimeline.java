@@ -314,7 +314,7 @@ public final class PonderTimeline {
                 continue;
             }
             float fade = fadeEnvelope(time, t.startTick(), t.endTick(), 7.0);
-            if (fade > 0.02f) {
+            if (fade > 0.03f) {
                 evalTexts.add(
                         new EvaluatedText(t.anchor(), t.accentColor(), t.title(), t.body(), fade, t.preferRight()));
             }

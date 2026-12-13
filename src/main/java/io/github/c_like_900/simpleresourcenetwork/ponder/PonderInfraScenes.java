@@ -909,24 +909,13 @@ final class PonderInfraScenes {
         PonderRegistry.register(storageBusScene, ModBlocks.STORAGE_BUS.get());
         PonderRegistry.register(importBusScene, ModBlocks.IMPORT_BUS.get());
         PonderRegistry.register(exportBusScene, ModBlocks.EXPORT_BUS.get());
-        // Cross-link buses so players can step between all 3 bus tutorials
-        PonderRegistry.register(importBusScene, ModBlocks.STORAGE_BUS.get());
-        PonderRegistry.register(exportBusScene, ModBlocks.STORAGE_BUS.get());
-        PonderRegistry.register(exportBusScene, ModBlocks.IMPORT_BUS.get());
-        PonderRegistry.register(storageBusScene, ModBlocks.IMPORT_BUS.get());
-        PonderRegistry.register(importBusScene, ModBlocks.EXPORT_BUS.get());
-        PonderRegistry.register(storageBusScene, ModBlocks.EXPORT_BUS.get());
 
         PonderRegistry.register(interfaceScene, ModBlocks.INTERFACE.get());
         PonderRegistry.register(gatewayScene, GatewayFeature.ITEM.get());
         PonderRegistry.register(
                 wirelessRelayScene, ModBlocks.WIRELESS_TRANSCEIVER.get(), ModItems.NETWORK_LINKER.get());
         PonderRegistry.register(
-                dimensionalRelayScene,
-                ModBlocks.DIMENSIONAL_TRANSCEIVER.get(),
-                ModBlocks.WIRELESS_TRANSCEIVER.get(),
-                ModItems.NETWORK_LINKER.get());
-        PonderRegistry.register(wirelessRelayScene, ModBlocks.DIMENSIONAL_TRANSCEIVER.get());
+                dimensionalRelayScene, ModBlocks.DIMENSIONAL_TRANSCEIVER.get(), ModItems.NETWORK_LINKER.get());
         PonderRegistry.register(gridAndWirelessScene, ModBlocks.GRID.get(), ModItems.WIRELESS_TERMINAL.get());
         PonderRegistry.register(monitorScene, MonitorFeature.ITEM.get());
         PonderRegistry.register(anchorScene, AnchorFeature.ITEM.get());

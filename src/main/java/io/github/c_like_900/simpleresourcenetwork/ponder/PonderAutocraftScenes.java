@@ -376,12 +376,8 @@ final class PonderAutocraftScenes {
                 ModBlocks.AUTOCRAFT_TERMINAL.get(),
                 ModItems.BLANK_PATTERN.get(),
                 ModItems.CRAFTING_PATTERN.get());
-        PonderRegistry.register(processingAndEnergy, ModBlocks.CRAFTER.get(), ModBlocks.PATTERN_TERMINAL.get());
-        PonderRegistry.register(
-                patternStorageScene,
-                ModBlocks.PATTERN_STORAGE.get(),
-                ModBlocks.CRAFTING_CABLE.get(),
-                ModBlocks.CRAFTER.get());
+        PonderRegistry.register(processingAndEnergy, ModBlocks.CRAFTER.get());
+        PonderRegistry.register(patternStorageScene, ModBlocks.PATTERN_STORAGE.get(), ModBlocks.CRAFTING_CABLE.get());
         PonderRegistry.register(
                 entangledScene,
                 EntangledFeature.STORAGE_ITEM.get(),

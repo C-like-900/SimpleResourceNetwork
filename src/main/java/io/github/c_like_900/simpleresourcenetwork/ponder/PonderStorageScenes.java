@@ -452,8 +452,7 @@ final class PonderStorageScenes {
                         });
 
         PonderRegistry.register(condenserScene, AntimatterFeature.ITEM.get(), AntimatterFeature.ANTIMATTER.get());
-        PonderRegistry.register(synthesizerScene, GeneratorFeature.ITEM.get(), AntimatterFeature.ITEM.get());
-        PonderRegistry.register(condenserScene, GeneratorFeature.ITEM.get());
+        PonderRegistry.register(synthesizerScene, GeneratorFeature.ITEM.get());
 
         PonderRegistry.register(drawerAndBulkScene, ModBlocks.STORAGE_DRAWER.get(), BulkStorageFeature.ITEM.get());
         PonderRegistry.register(fluidStorageScene, FluidFeature.DRAWER_ITEM.get(), FluidFeature.VAULT_ITEM.get());
