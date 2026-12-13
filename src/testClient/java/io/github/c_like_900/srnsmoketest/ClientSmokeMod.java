@@ -42,6 +42,9 @@ import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorMenuStatePayloa
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorScreen;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorSettings;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnapshotPayload;
+import io.github.c_like_900.simpleresourcenetwork.ponder.PonderIndexScreen;
+import io.github.c_like_900.simpleresourcenetwork.ponder.PonderRegistry;
+import io.github.c_like_900.simpleresourcenetwork.ponder.PonderScreen;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
@@ -169,7 +172,11 @@ public final class ClientSmokeMod {
         VERIFY_WORLD_PICK_FALLBACK_AND_OPEN_ANCHOR,
         VERIFY_NETWORK_ANCHOR_AND_TOGGLE_ON,
         VERIFY_NETWORK_ANCHOR_OVERLAY_ON_AND_TOGGLE_OFF,
-        VERIFY_NETWORK_ANCHOR_OVERLAY_OFF_AND_FINISH;
+        VERIFY_NETWORK_ANCHOR_OVERLAY_OFF_AND_CLEANUP,
+        OPEN_PONDER_CATALOG,
+        CAPTURE_PONDER_CATALOG_AND_OPEN_CONTROLLER_PONDER,
+        CAPTURE_CONTROLLER_PONDER_AND_OPEN_CRAFTER_PONDER,
+        CAPTURE_CRAFTER_PONDER_AND_FINISH;
 
         static SmokeStep at(int index) {
             SmokeStep[] steps = values();
@@ -630,9 +637,43 @@ public final class ClientSmokeMod {
                     anchorChecks.verifyOverlayOnAndToggleOff();
                     captureScreenshot("network-anchor-overlay-on");
                 }
-                case VERIFY_NETWORK_ANCHOR_OVERLAY_OFF_AND_FINISH -> {
+                case VERIFY_NETWORK_ANCHOR_OVERLAY_OFF_AND_CLEANUP -> {
                     anchorChecks.verifyOverlayOffAndCleanup();
                     checks += anchorChecks.getCheckCount();
+                }
+                case OPEN_PONDER_CATALOG -> {
+                    check(
+                            PonderRegistry.totalUniqueSceneCount() >= 20,
+                            "ponder registry loads all complex block storyboards");
+                    for (var group : PonderRegistry.catalogGroups()) {
+                        for (var item : group.items()) {
+                            for (var scene : PonderRegistry.scenesFor(item)) {
+                                var tl = scene.timeline();
+                                var frame = tl.evaluate(tl.totalTicks() * 0.5);
+                                check(!frame.blocks().isEmpty(), "ponder scene has visible blocks: " + scene.id());
+                            }
+                        }
+                    }
+                    PonderScreen.openCatalog(null);
+                    check(minecraft.gui.screen() instanceof PonderIndexScreen, "ponder catalog opens cleanly");
+                }
+                case CAPTURE_PONDER_CATALOG_AND_OPEN_CONTROLLER_PONDER -> {
+                    captureScreenshot("ponder-catalog");
+                    PonderScreen.openFor(ModBlocks.CONTROLLER.get().asItem(), null);
+                    check(minecraft.gui.screen() instanceof PonderScreen, "controller ponder opens cleanly");
+                    setField(minecraft.gui.screen(), "playTime", 105.0);
+                    setField(minecraft.gui.screen(), "paused", true);
+                }
+                case CAPTURE_CONTROLLER_PONDER_AND_OPEN_CRAFTER_PONDER -> {
+                    captureScreenshot("ponder-controller");
+                    PonderScreen.openFor(ModBlocks.CRAFTER.get().asItem(), null);
+                    check(minecraft.gui.screen() instanceof PonderScreen, "crafter ponder opens cleanly");
+                    setField(minecraft.gui.screen(), "sceneIndex", 1);
+                    setField(minecraft.gui.screen(), "playTime", 112.0);
+                    setField(minecraft.gui.screen(), "paused", true);
+                }
+                case CAPTURE_CRAFTER_PONDER_AND_FINISH -> {
+                    captureScreenshot("ponder-autocraft");
                     finish(minecraft, null);
                 }
                 default -> throw new AssertionError("Unexpected smoke step");

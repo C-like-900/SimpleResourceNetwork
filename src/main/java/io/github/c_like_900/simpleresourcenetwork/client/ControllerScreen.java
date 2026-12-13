@@ -11,6 +11,8 @@ import io.github.c_like_900.simpleresourcenetwork.menu.ControllerLayout;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.UpgradeTreeLayout;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnapshotPayload;
+import io.github.c_like_900.simpleresourcenetwork.ponder.PonderRegistry;
+import io.github.c_like_900.simpleresourcenetwork.ponder.PonderScreen;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
 import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
@@ -129,6 +131,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private int messageTicksRemaining;
     private String serverMessage = "";
     private DarkButton purchaseButton;
+    private DarkButton hubPonderButton;
     private DarkButton closeInspectorButton;
 
     public ControllerScreen(ControllerMenu menu, Inventory inventory, Component title) {
@@ -166,6 +169,15 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         pointerDownInTree = false;
         draggedTree = false;
         draggingMinimap = false;
+
+        addRenderableWidget(
+                DarkButton.builder(Component.literal("?"), ignored -> PonderScreen.openCatalog(this))
+                        .bounds(
+                                leftPos + centerButtonX(panelWidth) - 20,
+                                topPos + CENTER_BUTTON_Y,
+                                16,
+                                CENTER_BUTTON_HEIGHT)
+                        .build());
 
         addRenderableWidget(
                 DarkButton.builder(
@@ -220,6 +232,22 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                                                         selected.ordinal()
                                                                 + ControllerMenu.UPGRADE_STRIDE
                                                                         * attributeView.level());
+                                            }
+                                        })
+                                .bounds(
+                                        leftPos + contentX(panelWidth),
+                                        topPos + buttonY(panelHeight),
+                                        contentWidth(),
+                                        BUTTON_HEIGHT)
+                                .build());
+
+        hubPonderButton =
+                addRenderableWidget(
+                        DarkButton.builder(
+                                        Component.literal("▶ Размышление"),
+                                        ignored -> {
+                                            if (selectedHub != null) {
+                                                PonderScreen.openFor(hubIcon(selectedHub).getItem(), this);
                                             }
                                         })
                                 .bounds(
@@ -288,6 +316,12 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         }
         boolean attributeOpen = selected != null;
         purchaseButton.visible = attributeOpen;
+        if (hubPonderButton != null) {
+            boolean showHubPonder =
+                    selected == null && selectedHub != null && PonderRegistry.hasScenes(hubIcon(selectedHub).getItem());
+            hubPonderButton.visible = showHubPonder;
+            hubPonderButton.active = showHubPonder;
+        }
         closeInspectorButton.visible = isInspectorOpen();
         var snapshot = menu.getSnapshot();
         var attributeView = getAttributeView(selected);
@@ -1061,7 +1095,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
             int localMouseX,
             int localMouseY) {
         fillPanel(graphics, cx, EFFECT_DIVIDER_Y, cw, 1, EFFECT_DIVIDER_COLOR);
-        int maxBottom = DETAIL_Y + currentTreeHeight() - 8;
+        int maxBottom = buttonY(panelHeight) - 6;
         if (selectedHub == UpgradeDeviceHub.BUSES) {
             for (int i = 0; i < BUS_SUB_HUBS.size(); i++) {
                 int ry = hubUpgradeRowY(i);
@@ -1137,7 +1171,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                 "Контроллер · Древо развития",
                 OUTER_PADDING,
                 TITLE_Y,
-                centerButtonX(panelWidth) - 2 * OUTER_PADDING,
+                centerButtonX(panelWidth) - 2 * OUTER_PADDING - 22,
                 HEADING_COLOR);
         var snapshot = menu.getSnapshot();
         if (snapshot == null) {
@@ -1332,7 +1366,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
                         : selectedHub == UpgradeDeviceHub.STORAGE_BUS ? "Совместимость" : "Улучшения устройства";
         drawLabel(graphics, listHeading, cx, COST_HEADING_Y - 2, cw, COST_HEADING_COLOR);
 
-        int maxBottom = DETAIL_Y + currentTreeHeight() - 8;
+        int maxBottom = buttonY(panelHeight) - 6;
         if (selectedHub == UpgradeDeviceHub.BUSES) {
             for (int i = 0; i < BUS_SUB_HUBS.size(); i++) {
                 int ry = hubUpgradeRowY(i);
@@ -1480,7 +1514,7 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     private boolean handleHubInspectorClick(int localX, int localY) {
         int cx = contentX(panelWidth);
         int cw = contentWidth();
-        int maxBottom = DETAIL_Y + currentTreeHeight() - 8;
+        int maxBottom = buttonY(panelHeight) - 6;
         if (selectedHub == UpgradeDeviceHub.BUSES) {
             for (int i = 0; i < BUS_SUB_HUBS.size(); i++) {
                 int ry = hubUpgradeRowY(i);

@@ -99,6 +99,7 @@ public class SimpleResourceNetwork {
             modEventBus.addListener(ClientModEvents::registerScreens);
             modEventBus.addListener(ClientModEvents::registerRenderers);
             modEventBus.addListener(DisplayRenderTypes::register);
+            io.github.c_like_900.simpleresourcenetwork.ponder.PonderClientHooks.registerModListeners(modEventBus);
         }
         modEventBus.addListener(ModNetworking::registerPayloads);
         modEventBus.addListener(FilterFeature::registerPayloads);

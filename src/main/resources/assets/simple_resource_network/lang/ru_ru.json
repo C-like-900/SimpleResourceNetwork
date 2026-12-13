@@ -107,5 +107,7 @@
   "gui.simple_resource_network.entangled_disconnected": "Недоступен: проверьте трубы и загрузку чанка",
   "gui.simple_resource_network.entangled_order_help": "Рецепт проверяет поставщиков по порядку. Стрелки меняют приоритет.",
   "block.simple_resource_network.network_anchor": "Сетевой якорь",
-  "gui.simple_resource_network.network_anchor": "Сетевой якорь"
+  "gui.simple_resource_network.network_anchor": "Сетевой якорь",
+  "key.category.simple_resource_network.ponder": "Simple Resource Network",
+  "key.simple_resource_network.ponder": "Размышление (удерживать в инвентаре)"
 }
