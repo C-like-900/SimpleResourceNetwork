@@ -119,6 +119,49 @@ public class WirelessTerminalItem extends Item {
         return InteractionResult.SUCCESS;
     }
 
+    /**
+     * Opens the player's Wireless Terminal via configurable hotkey from anywhere in the inventory (preferring a linked
+     * terminal in main hand, offhand, hotbar, or main inventory).
+     */
+    public static boolean openFromHotkey(ServerPlayer player) {
+        if (player == null || !player.isAlive() || player.isSpectator()) {
+            return false;
+        }
+        ItemStack fallbackUnlinked = ItemStack.EMPTY;
+        InteractionHand fallbackHand = InteractionHand.MAIN_HAND;
+        for (InteractionHand hand : InteractionHand.values()) {
+            ItemStack stack = player.getItemInHand(hand);
+            if (stack.getItem() instanceof WirelessTerminalItem item) {
+                if (stack.has(ModDataComponents.NETWORK_LINK.get())) {
+                    item.openTerminal(player, stack, hand);
+                    return true;
+                }
+                if (fallbackUnlinked.isEmpty()) {
+                    fallbackUnlinked = stack;
+                    fallbackHand = hand;
+                }
+            }
+        }
+        for (int slot = 0; slot < 36; slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
+            if (stack.getItem() instanceof WirelessTerminalItem item) {
+                if (stack.has(ModDataComponents.NETWORK_LINK.get())) {
+                    item.openTerminal(player, stack, InteractionHand.MAIN_HAND);
+                    return true;
+                }
+                if (fallbackUnlinked.isEmpty()) {
+                    fallbackUnlinked = stack;
+                    fallbackHand = InteractionHand.MAIN_HAND;
+                }
+            }
+        }
+        if (!fallbackUnlinked.isEmpty() && fallbackUnlinked.getItem() instanceof WirelessTerminalItem item) {
+            item.openTerminal(player, fallbackUnlinked, fallbackHand);
+            return true;
+        }
+        return false;
+    }
+
     public void openTerminal(ServerPlayer player, ItemStack stack, InteractionHand hand) {
         NetworkLinkData link = stack.get(ModDataComponents.NETWORK_LINK.get());
         if (link == null) {
@@ -295,6 +338,7 @@ public class WirelessTerminalItem extends Item {
         tooltipAdder.accept(Component.literal("§8  Увеличивается веткой «Дальность терминала»"));
         tooltipAdder.accept(Component.literal("§7• СКМ по блоку: взять из сети"));
         tooltipAdder.accept(Component.literal("§8  Работает и из инвентаря"));
+        tooltipAdder.accept(Component.literal("§7• Горячая клавиша (по умолч. [G]): открыть из инвентаря"));
         tooltipAdder.accept(Component.literal("§7• Shift+ПКМ в воздух: развитие и настройки"));
         tooltipAdder.accept(Component.literal("§7• Вкладка «Контроллер»: развитие привязанной сети"));
         tooltipAdder.accept(

@@ -118,5 +118,6 @@
   "block.simple_resource_network.universal_pipe": "Универсальная труба",
   "item.simple_resource_network.srn_wrench": "Гаечный ключ",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
-  "key.simple_resource_network.ponder": "Размышление (удерживать в инвентаре)"
+  "key.simple_resource_network.ponder": "Размышление (удерживать в инвентаре)",
+  "key.simple_resource_network.open_wireless_terminal": "Открыть беспроводной терминал"
 }

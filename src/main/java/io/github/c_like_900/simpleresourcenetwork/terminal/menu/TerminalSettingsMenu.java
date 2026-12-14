@@ -27,6 +27,8 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,9 +38,11 @@ import java.util.Objects;
 /** An offline-capable item configuration capability, bound to one exact held stack and its original link. */
 public class TerminalSettingsMenu extends AbstractContainerMenu {
     public static final int RESOURCES_BUTTON = 150;
+    private static final int MAIN_INVENTORY_SIZE = 36;
     private final Player owner;
     private final ItemStack terminal;
-    private final InteractionHand hand;
+    private final @Nullable InteractionHand hand;
+    private final int inventorySlot;
     private final NetworkLinkData originalBinding;
     private final boolean quantumPage;
     private TerminalSnapshotPayload state;
@@ -49,6 +53,7 @@ public class TerminalSettingsMenu extends AbstractContainerMenu {
         super(TerminalMenus.SETTINGS.get(), id);
         owner = inventory.player;
         hand = buffer.readBoolean() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        inventorySlot = -1;
         quantumPage = buffer.readBoolean();
         // A client owns a snapshot, never the server's identity capability.
         terminal = ItemStack.EMPTY;
@@ -58,13 +63,34 @@ public class TerminalSettingsMenu extends AbstractContainerMenu {
 
     public TerminalSettingsMenu(
             int id, Inventory inventory, ItemStack terminal, InteractionHand hand, boolean quantumPage) {
+        this(id, inventory, terminal, hand, -1, quantumPage);
+    }
+
+    public TerminalSettingsMenu(
+            int id,
+            Inventory inventory,
+            ItemStack terminal,
+            @Nullable InteractionHand hand,
+            int inventorySlot,
+            boolean quantumPage) {
         super(TerminalMenus.SETTINGS.get(), id);
         owner = inventory.player;
         this.terminal = terminal;
         this.hand = hand;
+        this.inventorySlot = inventorySlot;
         this.quantumPage = quantumPage;
         originalBinding = terminal.get(ModDataComponents.NETWORK_LINK.get());
         state = snapshot((ServerPlayer) owner, terminal, id, 0, true, "");
+    }
+
+    static boolean carrierMatches(
+            Player player, ItemStack terminal, @Nullable InteractionHand hand, int inventorySlot) {
+        if (hand != null) {
+            return player.getItemInHand(hand) == terminal;
+        }
+        return inventorySlot >= 0
+                && inventorySlot < MAIN_INVENTORY_SIZE
+                && player.getInventory().getItem(inventorySlot) == terminal;
     }
 
     public TerminalSnapshotPayload getState() {
@@ -141,7 +167,7 @@ public class TerminalSettingsMenu extends AbstractContainerMenu {
         return owner == player
                 && player.isAlive()
                 && !player.isSpectator()
-                && player.getItemInHand(hand) == terminal
+                && carrierMatches(player, terminal, hand, inventorySlot)
                 && !terminal.isEmpty()
                 && terminal.getItem() instanceof WirelessTerminalItem
                 && Objects.equals(originalBinding, terminal.get(ModDataComponents.NETWORK_LINK.get()));
@@ -167,12 +193,12 @@ public class TerminalSettingsMenu extends AbstractContainerMenu {
             return false;
         }
         if (mode == 3 || mode == 4) {
-            TerminalMenus.open(serverPlayer, terminal, hand, mode == 4);
+            TerminalMenus.open(serverPlayer, terminal, hand, inventorySlot, mode == 4);
             return true;
         }
         var item = (WirelessTerminalItem) terminal.getItem();
         if (mode == 0) {
-            item.openTerminal(serverPlayer, terminal, hand);
+            item.openTerminal(serverPlayer, terminal, hand != null ? hand : InteractionHand.MAIN_HAND);
             return true;
         }
         var network = WirelessBlockPick.accessibleNetwork(serverPlayer, terminal);

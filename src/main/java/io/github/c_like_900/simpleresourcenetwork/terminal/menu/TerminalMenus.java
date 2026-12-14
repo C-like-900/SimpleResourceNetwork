@@ -19,6 +19,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import org.jetbrains.annotations.Nullable;
+
 public final class TerminalMenus {
     private static final DeferredRegister<MenuType<?>> MENUS =
             DeferredRegister.create(Registries.MENU, SimpleResourceNetwork.MODID);
@@ -32,15 +34,25 @@ public final class TerminalMenus {
     }
 
     public static void open(ServerPlayer player, ItemStack terminal, InteractionHand hand, boolean quantumPage) {
-        if (player.getItemInHand(hand) != terminal
+        open(player, terminal, hand, -1, quantumPage);
+    }
+
+    public static void open(
+            ServerPlayer player,
+            ItemStack terminal,
+            @Nullable InteractionHand hand,
+            int inventorySlot,
+            boolean quantumPage) {
+        if (!TerminalSettingsMenu.carrierMatches(player, terminal, hand, inventorySlot)
                 || terminal.isEmpty()
                 || !player.isAlive()
                 || player.isSpectator()
                 || !(terminal.getItem() instanceof WirelessTerminalItem)) {
             return;
         }
+        InteractionHand wireHand = hand != null ? hand : InteractionHand.MAIN_HAND;
         TerminalSnapshotPayload opening = TerminalSettingsMenu.snapshot(player, terminal, 0, 0, true, "");
-        if (!TerminalPayloadBudget.openingFits(player, hand, quantumPage, opening)) {
+        if (!TerminalPayloadBudget.openingFits(player, wireHand, quantumPage, opening)) {
             player.sendOverlayMessage(
                     Component.literal(
                             "Настройки терминала слишком велики для открытия окна. Данные и все правила сохранены в"
@@ -56,11 +68,11 @@ public final class TerminalMenus {
 
                     @Override
                     public AbstractContainerMenu createMenu(int id, Inventory inventory, Player ignored) {
-                        return new TerminalSettingsMenu(id, inventory, terminal, hand, quantumPage);
+                        return new TerminalSettingsMenu(id, inventory, terminal, hand, inventorySlot, quantumPage);
                     }
                 },
                 buffer -> {
-                    buffer.writeBoolean(hand == InteractionHand.OFF_HAND);
+                    buffer.writeBoolean(wireHand == InteractionHand.OFF_HAND);
                     buffer.writeBoolean(quantumPage);
                     TerminalSnapshotPayload.write(buffer, opening);
                 });

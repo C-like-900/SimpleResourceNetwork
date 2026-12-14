@@ -3,6 +3,8 @@ package io.github.c_like_900.simpleresourcenetwork.ponder;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.OpenWirelessTerminalPayload;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
@@ -20,6 +22,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
@@ -38,6 +41,7 @@ public final class PonderClientHooks {
             new KeyMapping.Category(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "ponder"));
 
     private static KeyMapping ponderKey;
+    private static KeyMapping openWirelessTerminalKey;
     private static long clientTick;
     private static Item hoveredPonderItem;
     private static long lastHoverTick = -100;
@@ -66,6 +70,13 @@ public final class PonderClientHooks {
                         GLFW.GLFW_KEY_W,
                         PONDER_CATEGORY);
         event.register(ponderKey);
+        openWirelessTerminalKey =
+                new KeyMapping(
+                        "key." + SimpleResourceNetwork.MODID + ".open_wireless_terminal",
+                        InputConstants.Type.KEYSYM,
+                        GLFW.GLFW_KEY_G,
+                        PONDER_CATEGORY);
+        event.register(openWirelessTerminalKey);
     }
 
     private static void onItemTooltip(ItemTooltipEvent event) {
@@ -112,8 +123,18 @@ public final class PonderClientHooks {
         clientTick++;
         Minecraft mc = Minecraft.getInstance();
         Screen screen = mc.gui.screen();
-        if (screen == null
-                || screen instanceof PonderScreen
+        if (screen == null) {
+            if (openWirelessTerminalKey != null) {
+                while (openWirelessTerminalKey.consumeClick()) {
+                    if (mc.player != null && mc.level != null && !mc.player.isSpectator() && hasWirelessTerminal(mc)) {
+                        ClientPacketDistributor.sendToServer(OpenWirelessTerminalPayload.INSTANCE);
+                    }
+                }
+            }
+            resetHold();
+            return;
+        }
+        if (screen instanceof PonderScreen
                 || screen instanceof PonderIndexScreen
                 || screen.getFocused() instanceof EditBox) {
             resetHold();
@@ -165,6 +186,22 @@ public final class PonderClientHooks {
             keyCode = bound.getValue();
         }
         return InputConstants.isKeyDown(mc.getWindow(), keyCode);
+    }
+
+    private static boolean hasWirelessTerminal(Minecraft mc) {
+        var player = mc.player;
+        if (player == null) {
+            return false;
+        }
+        if (player.getOffhandItem().getItem() instanceof WirelessTerminalItem) {
+            return true;
+        }
+        for (int slot = 0; slot < 36; slot++) {
+            if (player.getInventory().getItem(slot).getItem() instanceof WirelessTerminalItem) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void resetHold() {

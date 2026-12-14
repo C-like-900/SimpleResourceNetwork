@@ -118,5 +118,6 @@
   "block.simple_resource_network.universal_pipe": "Universal Pipe",
   "item.simple_resource_network.srn_wrench": "SRN Wrench",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
-  "key.simple_resource_network.ponder": "Ponder (hold while hovering item)"
+  "key.simple_resource_network.ponder": "Ponder (hold while hovering item)",
+  "key.simple_resource_network.open_wireless_terminal": "Open Wireless Terminal"
 }

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ILI",
+    "RCR",
+    "IPI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "L": "minecraft:lime_dye",
+    "R": "minecraft:redstone",
+    "C": "simple_resource_network:entangled_cable",
+    "P": "minecraft:hopper"
+  },
+  "result": {
+    "id": "simple_resource_network:entangled_provider",
+    "count": 2
+  }
+}
