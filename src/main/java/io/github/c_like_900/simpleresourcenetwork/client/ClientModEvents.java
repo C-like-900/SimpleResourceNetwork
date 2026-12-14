@@ -10,6 +10,7 @@ import io.github.c_like_900.simpleresourcenetwork.fluid.client.FluidClient;
 import io.github.c_like_900.simpleresourcenetwork.gas.client.GasClient;
 import io.github.c_like_900.simpleresourcenetwork.generator.client.GeneratorClient;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
+import io.github.c_like_900.simpleresourcenetwork.pipe.client.PipeClient;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayScreen;
 import io.github.c_like_900.simpleresourcenetwork.storage.client.StorageClient;
@@ -33,6 +34,7 @@ public class ClientModEvents {
         TerminalClient.registerScreens(event);
         EntangledClient.registerScreens(event);
         AnchorClient.registerScreens(event);
+        PipeClient.registerScreens(event);
         event.register(RelayFeature.MENU.get(), RelayScreen::new);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkBlockPickClient::onPickBlock);
         event.register(ModMenuTypes.GRID_MENU.get(), GridScreen::new);
@@ -58,6 +60,7 @@ public class ClientModEvents {
         FluidClient.registerRenderers(event);
         GasClient.registerRenderers(event);
         XpObeliskClient.registerRenderers(event);
+        PipeClient.registerRenderers(event);
         event.registerBlockEntityRenderer(
                 io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities.STORAGE_DRAWER.get(),
                 StorageDrawerRenderer::new);

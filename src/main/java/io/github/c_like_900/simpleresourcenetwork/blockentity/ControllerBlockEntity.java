@@ -604,7 +604,8 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         int wirelessDrain = getEffectiveWirelessDrain();
         int gatewayDrain = getEffectiveGatewayDrain();
         int anchorDrain = network != null ? network.getAnchorDrain() : 0;
-        double baseDrain = nodeDrain + wirelessDrain + gatewayDrain + anchorDrain;
+        int pipeDrain = network != null ? network.getPipeDrain() : 0;
+        double baseDrain = nodeDrain + wirelessDrain + gatewayDrain + anchorDrain + pipeDrain;
         int finalDrain = DevelopmentEnergy.finalDrain(baseDrain, getEnergyDiscount());
         lastDrain = finalDrain;
 

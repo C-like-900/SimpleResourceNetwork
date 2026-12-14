@@ -3,6 +3,8 @@ package io.github.c_like_900.simpleresourcenetwork.block;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CableBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+import io.github.c_like_900.simpleresourcenetwork.pipe.LogisticPipeBlock;
+import io.github.c_like_900.simpleresourcenetwork.pipe.LogisticPipeBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -203,6 +205,10 @@ public class CableBlock extends Block implements EntityBlock {
         BlockState neighborState = level.getBlockState(neighborPos);
         if (neighborState.getBlock() instanceof CableBlock) {
             return true;
+        }
+        if (neighborState.getBlock() instanceof LogisticPipeBlock) {
+            return !(level.getBlockEntity(neighborPos) instanceof LogisticPipeBlockEntity pipe)
+                    || !pipe.isSideDisconnected(direction.getOpposite());
         }
         BlockEntity be = level.getBlockEntity(neighborPos);
         if (be instanceof INetworkNode node) {

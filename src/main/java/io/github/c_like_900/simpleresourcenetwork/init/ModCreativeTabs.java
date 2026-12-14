@@ -13,6 +13,7 @@ import io.github.c_like_900.simpleresourcenetwork.gas.GasFeature;
 import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
+import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 
 import net.minecraft.core.registries.Registries;
@@ -71,12 +72,23 @@ public class ModCreativeTabs {
                                                 output.accept(EssenceFeature.SOURCE_ITEM.get());
                                                 output.accept(EssenceFeature.SOUL_ITEM.get());
 
+                                                // Autonomous Logistic Pipes
+                                                output.accept(PipeFeature.ITEM_PIPE_ITEM.get());
+                                                output.accept(PipeFeature.FLUID_PIPE_ITEM.get());
+                                                output.accept(PipeFeature.ENERGY_PIPE_ITEM.get());
+                                                output.accept(PipeFeature.GAS_PIPE_ITEM.get());
+                                                output.accept(PipeFeature.XP_PIPE_ITEM.get());
+                                                output.accept(PipeFeature.SOURCE_PIPE_ITEM.get());
+                                                output.accept(PipeFeature.SOUL_PIPE_ITEM.get());
+                                                output.accept(PipeFeature.UNIVERSAL_ITEM.get());
+
                                                 // Legacy upgrade IDs remain registered solely for old-save migration.
 
                                                 // Patterns & Tools
                                                 output.accept(ModItems.BLANK_PATTERN.get());
                                                 output.accept(ModItems.CRAFTING_PATTERN.get());
                                                 output.accept(ModItems.NETWORK_LINKER.get());
+                                                output.accept(PipeFeature.WRENCH.get());
 
                                                 // Wireless Terminal
                                                 output.accept(ModItems.WIRELESS_TERMINAL.get().getDefaultInstance());

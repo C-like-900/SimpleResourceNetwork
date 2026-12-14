@@ -4,12 +4,15 @@ import io.github.c_like_900.simpleresourcenetwork.anchor.NetworkAnchorBlockEntit
 import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.PatternStorageBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CableBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternStorageBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTarget;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.pipe.LogisticPipeBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.pipe.PipeGraph;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -61,6 +64,7 @@ public class NetworkGraph {
             Set<NodeLocation> visited = new HashSet<>();
             Queue<NodeLocation> queue = new ArrayDeque<>();
             List<ControllerBlockEntity> controllers = new ArrayList<>();
+            Map<ResourceKey<Level>, Set<BlockPos>> visitedSyncPipes = new HashMap<>();
 
             BlockEntity rootEntity = level.getBlockEntity(controllerPos);
             if (rootEntity instanceof ControllerBlockEntity rootController) {
@@ -112,6 +116,16 @@ public class NetworkGraph {
                                 network.addNode(node);
                                 queue.add(neighborLocation);
                             }
+                        } else if (blockEntity instanceof LogisticPipeBlockEntity neighborPipe
+                                && (currentEntity instanceof CableBlockEntity
+                                        || currentEntity instanceof ControllerBlockEntity)
+                                && !neighborPipe.isSideDisconnected(direction.getOpposite())) {
+                            Set<BlockPos> dimVisited =
+                                    visitedSyncPipes.computeIfAbsent(
+                                            currentLocation.dimension(), ignored -> new HashSet<>());
+                            PipeGraph.SyncBranch branch =
+                                    PipeGraph.collectSyncBranch(currentLevel, neighborPos, dimVisited);
+                            network.addSyncedPipeBranch(branch);
                         } else if (blockEntity instanceof INetworkNode neighborNode) {
                             if (!canConnect(currentNode, neighborNode, direction)) {
                                 continue;

@@ -170,7 +170,8 @@ def regressionMains = [
         'gas.GasFormatTest',
         'experience.XpMathTest',
         'anchor.AnchorEnergyTest',
-        'menu.UpgradeTreeLayoutTest'
+        'menu.UpgradeTreeLayoutTest',
+        'pipe.PipeLogicTest'
 ]
 regressionMains.each { suite ->
     def suiteName = suite.substring(suite.lastIndexOf('.') + 1)

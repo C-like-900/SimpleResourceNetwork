@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "E": "minecraft:emerald",
+    "T": "minecraft:tinted_glass"
+  },
+  "pattern": ["III", "ETE", "III"],
+  "result": { "count": 16, "id": "simple_resource_network:gas_pipe" }
+}

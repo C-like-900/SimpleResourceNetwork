@@ -37,7 +37,7 @@ public final class UpgradeTreeLayout {
     public static final double INITIAL_PAN_Y = 0.0;
 
     public static final int WORLD_MIN_X = -384;
-    public static final int WORLD_MAX_X = 330;
+    public static final int WORLD_MAX_X = 386;
     public static final int WORLD_MIN_Y = -220;
     public static final int WORLD_MAX_Y = 224;
 
@@ -62,6 +62,7 @@ public final class UpgradeTreeLayout {
     private static final int COLOR_IMPORT = 0xFF4AD67D;
     private static final int COLOR_EXPORT = 0xFFEB6E5C;
     private static final int COLOR_STORAGE_BUS = 0xFF66D1C6;
+    private static final int COLOR_PIPES = 0xFF4CD3A9;
 
     /** World-space waypoint on an orthogonal conduit polyline. */
     public record Point(int x, int y) {}
@@ -269,7 +270,17 @@ public final class UpgradeTreeLayout {
                             -4,
                             3,
                             COLOR_CONDENSATION,
-                            pts(0, 0, 0, 0.5, -3.5, 0.5, -3.5, 2.5, -4, 2.5, -4, 3)));
+                            pts(0, 0, 0, 0.5, -3.5, 0.5, -3.5, 2.5, -4, 2.5, -4, 3)),
+
+                    // SOUTH-EAST — Autonomous Logistic Pipes (synced via cable contact)
+                    hub(
+                            UpgradeDeviceHub.PIPES,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            5,
+                            2,
+                            COLOR_PIPES,
+                            pts(0, 0, 1.5, 0, 1.5, 1.5, 5, 1.5, 5, 2)));
 
     private static final List<Node> NODES =
             List.of(
@@ -565,7 +576,39 @@ public final class UpgradeTreeLayout {
                             -3,
                             3,
                             COLOR_CONDENSATION,
-                            pts(-4, 3, -3, 3)));
+                            pts(-4, 3, -3, 3)),
+
+                    // SOUTH-EAST — Logistic Pipe Performance & Smart Logistics
+                    nodeFromHub(
+                            DevelopmentAttribute.PIPE_SPEED,
+                            UpgradeDeviceHub.PIPES,
+                            6,
+                            2,
+                            COLOR_PIPES,
+                            pts(5, 2, 6, 2)),
+                    nodeFromAttr(
+                            DevelopmentAttribute.PIPE_THROUGHPUT,
+                            UpgradeDeviceHub.PIPES,
+                            DevelopmentAttribute.PIPE_SPEED,
+                            6,
+                            3,
+                            COLOR_PIPES,
+                            pts(6, 2, 6, 3)),
+                    nodeFromHub(
+                            DevelopmentAttribute.PIPE_PULL_MODE,
+                            UpgradeDeviceHub.PIPES,
+                            5,
+                            3,
+                            COLOR_PIPES,
+                            pts(5, 2, 5, 3)),
+                    nodeFromAttr(
+                            DevelopmentAttribute.PIPE_SMART_LOGISTICS,
+                            UpgradeDeviceHub.PIPES,
+                            DevelopmentAttribute.PIPE_PULL_MODE,
+                            4,
+                            3,
+                            COLOR_PIPES,
+                            pts(5, 3, 4, 3)));
 
     private static final Map<UpgradeDeviceHub, HubNode> HUBS_BY_TYPE = new EnumMap<>(UpgradeDeviceHub.class);
     private static final Map<DevelopmentAttribute, Node> NODES_BY_ATTRIBUTE = new EnumMap<>(DevelopmentAttribute.class);

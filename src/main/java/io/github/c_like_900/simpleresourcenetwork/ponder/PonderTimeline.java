@@ -6,6 +6,7 @@ import io.github.c_like_900.simpleresourcenetwork.block.ExportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.ImportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledCableBlock;
+import io.github.c_like_900.simpleresourcenetwork.pipe.LogisticPipeBlock;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -354,7 +355,8 @@ public final class PonderTimeline {
         boolean isRegular = block instanceof CableBlock;
         boolean isCrafting = block instanceof CraftingCableBlock;
         boolean isEntangled = block instanceof EntangledCableBlock;
-        if (!isRegular && !isCrafting && !isEntangled) {
+        boolean isLogisticPipe = block instanceof LogisticPipeBlock;
+        if (!isRegular && !isCrafting && !isEntangled && !isLogisticPipe) {
             return state;
         }
         BlockState updated = state;
@@ -367,7 +369,14 @@ public final class PonderTimeline {
             boolean connect = false;
             if (neighbor != null && !neighbor.basePlate()) {
                 Block nb = neighbor.state().getBlock();
-                if (isEntangled) {
+                if (isLogisticPipe) {
+                    LogisticPipeBlock selfPipe = (LogisticPipeBlock) block;
+                    if (nb instanceof LogisticPipeBlock otherPipe) {
+                        connect = selfPipe.getPipeType().connectsTo(otherPipe.getPipeType());
+                    } else {
+                        connect = !neighbor.state().isAir();
+                    }
+                } else if (isEntangled) {
                     connect = nb instanceof EntangledCableBlock || isModBlock(nb);
                 } else if (isCrafting) {
                     connect = nb instanceof CraftingCableBlock || isModBlock(nb);

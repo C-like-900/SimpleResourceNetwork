@@ -13,7 +13,8 @@ public enum DevelopmentBranch {
     CONDENSATION("condensation", "Конденсатор"),
     FLUIDS("fluids", "Жидкости"),
     ESSENCES("essences", "Эссенции"),
-    GASES("gases", "Газы");
+    GASES("gases", "Газы"),
+    PIPES("pipes", "Трубы");
 
     public static final int COUNT = values().length;
     public static final int LEVEL_LIMIT = 5;

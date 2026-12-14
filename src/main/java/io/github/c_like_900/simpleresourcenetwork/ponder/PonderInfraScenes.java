@@ -18,6 +18,8 @@ import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageDrawerBlock;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
+import io.github.c_like_900.simpleresourcenetwork.fluid.FluidDrawerBlock;
+import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
 import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
 import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayMode;
 import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlock;
@@ -25,6 +27,7 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorBlock;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
+import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlock;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 
@@ -902,6 +905,164 @@ final class PonderInfraScenes {
                             b.idle(88);
                         });
 
+        PonderScene logisticPipesScene =
+                new PonderScene(
+                        "logistic_pipes",
+                        "Автономные логистические трубы",
+                        "Локальный транспорт без контроллера и настройка Гаечным ключом",
+                        new ItemStack(PipeFeature.ITEM_PIPE_ITEM.get()),
+                        7,
+                        5,
+                        b -> {
+                            b.showBasePlate().cameraFocus(3.5, 1.5, 2.5);
+                            b.chapter("Работа без контроллера");
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    2,
+                                    Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP));
+                            b.placeLine(
+                                    2, 1, 2, 4, 1, 2, PipeFeature.ITEM_PIPE.get().defaultBlockState(), Direction.UP, 3);
+                            b.placeBlock(
+                                    5,
+                                    1,
+                                    2,
+                                    Blocks.FURNACE
+                                            .defaultBlockState()
+                                            .setValue(FurnaceBlock.FACING, Direction.SOUTH)
+                                            .setValue(FurnaceBlock.LIT, true));
+                            b.placeBlock(
+                                    4,
+                                    1,
+                                    3,
+                                    Blocks.FURNACE
+                                            .defaultBlockState()
+                                            .setValue(FurnaceBlock.FACING, Direction.SOUTH)
+                                            .setValue(FurnaceBlock.LIT, true));
+                            b.idle(16);
+
+                            b.highlight(2, 1, 2, ACCENT_ORANGE, 72);
+                            b.floatingItem(new ItemStack(PipeFeature.WRENCH.get()), 2.5, 2.35, 2.5, 72, 0.56f);
+                            b.text(
+                                    74,
+                                    2.5,
+                                    2.1,
+                                    2.5,
+                                    ACCENT_ORANGE,
+                                    "Настройка Гаечным ключом",
+                                    "Кликните Гаечным ключом по торцу трубы для выбора Извлечения, маршрута (Ближайший,"
+                                            + " Дальний, По кругу, Случайный) и фильтра. Shift+ПКМ — разорвать стык.");
+                            b.idle(78);
+
+                            b.chapter("Распределение по кругу");
+                            b.moveItem(new ItemStack(Items.RAW_IRON), 1.5, 2.0, 2.5, 5.5, 2.0, 2.5, 34);
+                            b.moveItemDelayed(22, new ItemStack(Items.RAW_IRON), 1.5, 2.0, 2.5, 4.5, 2.0, 3.5, 34);
+                            b.beam(1.5, 1.65, 2.5, 5.5, 1.65, 2.5, ACCENT_ORANGE, 72, true);
+                            b.text(
+                                    72,
+                                    4.5,
+                                    2.0,
+                                    3.0,
+                                    ACCENT_CYAN,
+                                    "7 типов труб — 0 энергии",
+                                    "Профильные трубы работают автономно и не слипаются с трубами другого типа."
+                                            + " Ускорение, объём, Втягивание и приоритеты открываются в Контроллере.");
+                            b.rotateCamera(22.0f, 0.0f, 68);
+                            b.idle(76);
+                        });
+
+        PonderScene universalPipeSplitScene =
+                new PonderScene(
+                        "universal_pipe_branching",
+                        "Универсальная труба и развилки",
+                        "Физическое разделение каналов и усиление касанием к сети",
+                        new ItemStack(PipeFeature.UNIVERSAL_ITEM.get()),
+                        7,
+                        5,
+                        b -> {
+                            b.showBasePlate().cameraFocus(3.5, 1.6, 2.5);
+                            b.chapter("Общая магистраль → развилка");
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    2,
+                                    Blocks.FURNACE
+                                            .defaultBlockState()
+                                            .setValue(FurnaceBlock.FACING, Direction.SOUTH)
+                                            .setValue(FurnaceBlock.LIT, true));
+                            b.placeLine(
+                                    2,
+                                    1,
+                                    2,
+                                    3,
+                                    1,
+                                    2,
+                                    PipeFeature.UNIVERSAL_PIPE.get().defaultBlockState(),
+                                    Direction.UP,
+                                    3);
+                            b.placeBlock(3, 1, 1, PipeFeature.ITEM_PIPE.get().defaultBlockState());
+                            b.placeBlock(
+                                    4,
+                                    1,
+                                    1,
+                                    Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP));
+                            b.placeBlock(3, 1, 3, PipeFeature.FLUID_PIPE.get().defaultBlockState());
+                            b.placeBlock(
+                                    4,
+                                    1,
+                                    3,
+                                    FluidFeature.DRAWER_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(FluidDrawerBlock.FACING, Direction.SOUTH));
+                            b.placeBlock(4, 1, 2, PipeFeature.ENERGY_PIPE.get().defaultBlockState());
+                            b.placeBlock(5, 1, 2, EnergyCellFeature.BLOCK.get().defaultBlockState());
+                            b.idle(16);
+
+                            b.highlight(3, 1, 2, ACCENT_GOLD, 76);
+                            b.moveItem(new ItemStack(Items.IRON_INGOT), 1.5, 2.0, 2.5, 4.5, 2.0, 1.5, 36);
+                            b.beam(5.5, 1.65, 2.5, 1.5, 1.65, 2.5, ACCENT_GOLD, 76, true);
+                            b.beam(3.5, 1.65, 2.5, 4.5, 1.65, 3.5, ACCENT_BLUE, 76, true);
+                            b.text(
+                                    76,
+                                    3.5,
+                                    2.2,
+                                    2.5,
+                                    ACCENT_GOLD,
+                                    "1. Развилка по типам труб",
+                                    "Универсальная труба стыкуется со всеми 7 типами: предметы уходят в Предметную,"
+                                            + " жидкость — в Жидкостную, а FE — по Энерготрубе.");
+                            b.idle(80);
+
+                            b.chapter("Усиление касанием к сети");
+                            b.placeBlock(2, 1, 1, ModBlocks.CABLE.get().defaultBlockState());
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    1,
+                                    ModBlocks.CONTROLLER
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(ControllerBlock.FACING, Direction.SOUTH)
+                                            .setValue(ControllerBlock.LIT, true));
+                            b.idle(12);
+                            b.highlight(2, 1, 1, ACCENT_CYAN, 74);
+                            b.beam(1.5, 1.88, 1.5, 2.5, 1.65, 2.5, ACCENT_CYAN, 74, true);
+                            b.particles(2.5, 2.0, 2.5, ACCENT_GOLD, 8, 72, 0.4f);
+                            b.text(
+                                    76,
+                                    2.5,
+                                    2.1,
+                                    1.5,
+                                    ACCENT_CYAN,
+                                    "2. Сигнал прокачки от сети",
+                                    "Коснитесь Сетевым кабелем в одной точке — вся ветка труб получит скорость,"
+                                            + " стаки, Втягивание и приоритеты из Контроллера (расход FE растёт с"
+                                            + " уровнем улучшений).");
+                            b.rotateCamera(24.0f, 0.0f, 70);
+                            b.idle(80);
+                        });
+
         // Register scenes per primary/related item (first registered scene opens by default!)
         PonderRegistry.register(
                 controllerBasics, ModBlocks.CONTROLLER.get(), ModBlocks.CABLE.get(), CreativeEnergyFeature.ITEM.get());
@@ -919,6 +1080,17 @@ final class PonderInfraScenes {
         PonderRegistry.register(gridAndWirelessScene, ModBlocks.GRID.get(), ModItems.WIRELESS_TERMINAL.get());
         PonderRegistry.register(monitorScene, MonitorFeature.ITEM.get());
         PonderRegistry.register(anchorScene, AnchorFeature.ITEM.get());
+        PonderRegistry.register(
+                logisticPipesScene,
+                PipeFeature.ITEM_PIPE_ITEM.get(),
+                PipeFeature.FLUID_PIPE_ITEM.get(),
+                PipeFeature.ENERGY_PIPE_ITEM.get(),
+                PipeFeature.GAS_PIPE_ITEM.get(),
+                PipeFeature.XP_PIPE_ITEM.get(),
+                PipeFeature.SOURCE_PIPE_ITEM.get(),
+                PipeFeature.SOUL_PIPE_ITEM.get(),
+                PipeFeature.WRENCH.get());
+        PonderRegistry.register(universalPipeSplitScene, PipeFeature.UNIVERSAL_ITEM.get());
 
         PonderRegistry.registerGroup(
                 "Ядро и инфраструктура сети",
@@ -940,5 +1112,17 @@ final class PonderInfraScenes {
                 ModBlocks.WIRELESS_TRANSCEIVER.get(),
                 ModBlocks.DIMENSIONAL_TRANSCEIVER.get(),
                 ModItems.NETWORK_LINKER.get());
+        PonderRegistry.registerGroup(
+                "Автономные логистические трубы",
+                ACCENT_ORANGE,
+                PipeFeature.WRENCH.get(),
+                PipeFeature.ITEM_PIPE_ITEM.get(),
+                PipeFeature.FLUID_PIPE_ITEM.get(),
+                PipeFeature.ENERGY_PIPE_ITEM.get(),
+                PipeFeature.GAS_PIPE_ITEM.get(),
+                PipeFeature.XP_PIPE_ITEM.get(),
+                PipeFeature.SOURCE_PIPE_ITEM.get(),
+                PipeFeature.SOUL_PIPE_ITEM.get(),
+                PipeFeature.UNIVERSAL_ITEM.get());
     }
 }

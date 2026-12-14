@@ -108,6 +108,15 @@
   "gui.simple_resource_network.entangled_order_help": "Рецепт проверяет поставщиков по порядку. Стрелки меняют приоритет.",
   "block.simple_resource_network.network_anchor": "Сетевой якорь",
   "gui.simple_resource_network.network_anchor": "Сетевой якорь",
+  "block.simple_resource_network.item_pipe": "Предметная труба",
+  "block.simple_resource_network.fluid_pipe": "Жидкостная труба",
+  "block.simple_resource_network.energy_pipe": "Энергетическая труба",
+  "block.simple_resource_network.gas_pipe": "Газовая труба",
+  "block.simple_resource_network.xp_pipe": "Труба опыта",
+  "block.simple_resource_network.source_pipe": "Труба истока",
+  "block.simple_resource_network.soul_pipe": "Труба душ",
+  "block.simple_resource_network.universal_pipe": "Универсальная труба",
+  "item.simple_resource_network.srn_wrench": "Гаечный ключ",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Размышление (удерживать в инвентаре)"
 }

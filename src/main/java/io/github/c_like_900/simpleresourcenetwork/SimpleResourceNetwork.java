@@ -29,6 +29,7 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ModNetworking;
 import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternEditorFeature;
+import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayConfig;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
@@ -94,6 +95,7 @@ public class SimpleResourceNetwork {
         XpObeliskFeature.register(modEventBus);
         EssenceFeature.register(modEventBus);
         AnchorFeature.register(modEventBus);
+        PipeFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -112,6 +114,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(XpObeliskFeature::registerPayloads);
         modEventBus.addListener(EssenceFeature::registerPayloads);
         modEventBus.addListener(AnchorFeature::registerPayloads);
+        modEventBus.addListener(PipeFeature::registerPayloads);
         modEventBus.addListener(AnchorFeature::registerTicketControllers);
         AnchorChunkLoader.registerEvents();
         modEventBus.addListener(this::registerCapabilities);

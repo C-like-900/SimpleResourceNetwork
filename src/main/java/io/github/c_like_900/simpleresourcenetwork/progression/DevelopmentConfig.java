@@ -47,6 +47,7 @@ public final class DevelopmentConfig {
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
             int maxBound =
                     switch (attribute) {
+                        case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS -> 1;
                         case STORAGE_SLOTS, FLUID_VAULT_SLOTS, GAS_VAULT_SLOTS, RELAY_CONNECTIONS -> 3;
                         case ESSENCE_COLLECT_RADIUS -> 2;
                         default -> MAX_ATTRIBUTE_LEVEL;
@@ -137,6 +138,10 @@ public final class DevelopmentConfig {
         table(builder, "gasVaultSlots", new int[] {27, 36, 45, 54, 54, 54}, 27, 54);
         table(builder, "gasVaultCellBuckets", new int[] {32, 128, 512, 2_048, 8_192, 32_768}, 1, 1_000_000);
         table(builder, "crafterEnergyTransfer", new int[] {0, 1_000, 4_000, 16_000, 64_000, 256_000}, 0, 10_000_000);
+        table(builder, "pipeInterval", new int[] {20, 14, 8, 4, 2, 1}, 1, MAX_OPERATION_INTERVAL_TICKS);
+        table(builder, "pipeThroughput", new int[] {4, 8, 16, 32, 48, 64}, 1, MAX_TRANSFER_BATCH);
+        table(builder, "pipePullMode", new int[] {0, 1, 1, 1, 1, 1}, 0, 1);
+        table(builder, "pipeSmartLogistics", new int[] {0, 1, 1, 1, 1, 1}, 0, 1);
         builder.pop();
         SPEC = builder.build();
     }
@@ -303,6 +308,7 @@ public final class DevelopmentConfig {
                                     "echo_shard",
                                     "ender_eye");
                     case GASES -> List.of("copper_ingot", "iron_ingot", "redstone", "emerald", "quartz", "ender_eye");
+                    case PIPES -> List.of("copper_ingot", "iron_ingot", "redstone", "hopper", "quartz", "ender_eye");
                 };
         int entryCount =
                 switch (level) {
@@ -344,6 +350,7 @@ public final class DevelopmentConfig {
                     case FLUIDS -> "minecraft:glass=" + (1 << level);
                     case ESSENCES -> "minecraft:amethyst_block=" + (1 << level);
                     case GASES -> "minecraft:tinted_glass=" + (1 << level);
+                    case PIPES -> "minecraft:hopper=" + (1 << (level - 1));
                 };
         return List.of(material, secondary);
     }
@@ -387,6 +394,10 @@ public final class DevelopmentConfig {
             case GAS_VAULT_SLOTS -> value + " ячеек";
             case GAS_VAULT_CELL_CAPACITY -> String.format("%,d B на ячейку", value);
             case CRAFTER_ENERGY_TRANSFER -> value <= 0 ? "Закрыто" : String.format("До %,d FE/т", value);
+            case PIPE_SPEED -> "Цикл раз в " + value + " т.";
+            case PIPE_THROUGHPUT -> "До " + value + " шт. (масштабирует все 7 каналов)";
+            case PIPE_PULL_MODE -> value <= 0 ? "Закрыто" : "Режим Втягивания открыт";
+            case PIPE_SMART_LOGISTICS -> value <= 0 ? "Закрыто" : "Приоритеты и сетевые фильтры открыты";
         };
     }
 }

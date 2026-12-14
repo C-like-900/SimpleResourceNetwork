@@ -1,0 +1,21 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "simple_resource_network:block/item_pipe_hub",
+    "hub": "simple_resource_network:block/item_pipe_hub"
+  },
+  "elements": [
+    {
+      "from": [5, 5, 5],
+      "to": [11, 11, 11],
+      "faces": {
+        "down":  { "uv": [5, 5, 11, 11], "texture": "#hub" },
+        "up":    { "uv": [5, 5, 11, 11], "texture": "#hub" },
+        "north": { "uv": [5, 5, 11, 11], "texture": "#hub" },
+        "south": { "uv": [5, 5, 11, 11], "texture": "#hub" },
+        "west":  { "uv": [5, 5, 11, 11], "texture": "#hub" },
+        "east":  { "uv": [5, 5, 11, 11], "texture": "#hub" }
+      }
+    }
+  ]
+}

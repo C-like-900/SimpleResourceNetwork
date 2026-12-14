@@ -32,6 +32,10 @@ import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerBlo
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord;
+import io.github.c_like_900.simpleresourcenetwork.pipe.LogisticPipeBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.pipe.PipeEnergyCalculator;
+import io.github.c_like_900.simpleresourcenetwork.pipe.PipeGraph;
+import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentEnergy;
 import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity;
@@ -95,6 +99,8 @@ public class ResourceNetwork {
     private final List<PatternStorageBlockEntity> patternStorages = new ArrayList<>();
     private final List<NetworkGatewayBlockEntity> gateways = new ArrayList<>();
     private final List<NetworkAnchorBlockEntity> anchors = new ArrayList<>();
+    private final Set<LogisticPipeBlockEntity> syncedPipes = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final List<Integer> syncedPipeBranchActiveEndpoints = new ArrayList<>();
     private final Map<ResourceKey<Level>, Set<ChunkPos>> networkChunks = new LinkedHashMap<>();
     private List<GatewaySlot> gatewaySnapshotCache = List.of();
     private long gatewayCacheTick = Long.MIN_VALUE;
@@ -158,6 +164,11 @@ public class ResourceNetwork {
                     if (anchor != null && !anchor.isRemoved()) {
                         anchor.onNetworkDeactivated();
                     }
+                }
+            }
+            for (LogisticPipeBlockEntity pipe : List.copyOf(syncedPipes)) {
+                if (pipe != null && !pipe.isRemoved()) {
+                    pipe.syncToClient();
                 }
             }
         }
@@ -327,6 +338,49 @@ public class ResourceNetwork {
         return AnchorEnergyCalculator.calculateDrain(getCappedAnchorChunkCount());
     }
 
+    public void addSyncedPipeBranch(PipeGraph.SyncBranch branch) {
+        if (branch == null || branch.pipes().isEmpty()) {
+            return;
+        }
+        for (LogisticPipeBlockEntity pipe : branch.pipes()) {
+            if (pipe != null && !pipe.isRemoved()) {
+                syncedPipes.add(pipe);
+                pipe.setSyncedNetwork(this);
+            }
+        }
+        syncedPipeBranchActiveEndpoints.add(branch.activeEndpoints());
+    }
+
+    public int getSyncedPipeCount() {
+        int count = 0;
+        for (LogisticPipeBlockEntity pipe : syncedPipes) {
+            if (pipe != null && !pipe.isRemoved()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** Scaled FE/t upkeep for all synced logistic pipe branches: 0 when no pipe upgrades are unlocked. */
+    public int getPipeDrain() {
+        if (syncedPipeBranchActiveEndpoints.isEmpty()) {
+            return 0;
+        }
+        ControllerBlockEntity controller = getController();
+        if (controller == null) {
+            return 0;
+        }
+        int speed = controller.getDevelopmentLevel(DevelopmentAttribute.PIPE_SPEED);
+        int throughput = controller.getDevelopmentLevel(DevelopmentAttribute.PIPE_THROUGHPUT);
+        int pull = controller.getDevelopmentLevel(DevelopmentAttribute.PIPE_PULL_MODE);
+        int smart = controller.getDevelopmentLevel(DevelopmentAttribute.PIPE_SMART_LOGISTICS);
+        long total = 0L;
+        for (int activeEndpoints : syncedPipeBranchActiveEndpoints) {
+            total += PipeEnergyCalculator.branchDrain(speed, throughput, pull, smart, activeEndpoints);
+        }
+        return (int) Math.min(Integer.MAX_VALUE, total);
+    }
+
     public void invalidateGatewayCache() {
         gatewayCacheDirty = true;
     }
@@ -369,6 +423,13 @@ public class ResourceNetwork {
         transceivers.clear();
         gateways.clear();
         anchors.clear();
+        for (LogisticPipeBlockEntity pipe : syncedPipes) {
+            if (pipe != null && pipe.getSyncedNetwork() == this) {
+                pipe.setSyncedNetwork(null);
+            }
+        }
+        syncedPipes.clear();
+        syncedPipeBranchActiveEndpoints.clear();
         networkChunks.clear();
         gatewaySnapshotCache = List.of();
         gatewayCacheDirty = true;
@@ -2211,6 +2272,7 @@ public class ResourceNetwork {
                 counts[UpgradeDeviceHub.IMPORT_BUS.ordinal()]
                         + counts[UpgradeDeviceHub.EXPORT_BUS.ordinal()]
                         + counts[UpgradeDeviceHub.STORAGE_BUS.ordinal()];
+        counts[UpgradeDeviceHub.PIPES.ordinal()] = getSyncedPipeCount();
         List<Integer> result = new ArrayList<>(UpgradeDeviceHub.COUNT);
         for (int count : counts) {
             result.add(count);

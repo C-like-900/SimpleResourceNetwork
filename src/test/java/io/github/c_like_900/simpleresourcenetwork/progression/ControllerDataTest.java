@@ -85,7 +85,11 @@ public final class ControllerDataTest {
                                 GAS_DRAWER_CAPACITY,
                                 GAS_VAULT_SLOTS,
                                 GAS_VAULT_CELL_CAPACITY,
-                                CRAFTER_ENERGY_TRANSFER ->
+                                CRAFTER_ENERGY_TRANSFER,
+                                PIPE_SPEED,
+                                PIPE_THROUGHPUT,
+                                PIPE_PULL_MODE,
+                                PIPE_SMART_LOGISTICS ->
                                 0;
                         case PATTERN_CAPACITY -> 2;
                         case INTERFACE_BATCH -> 4;
@@ -118,9 +122,9 @@ public final class ControllerDataTest {
                 "actual block NBT codec retains all fields");
         JsonObject encoded = encode(source);
         check(
-                encoded.get("schema").getAsInt() == 8 && !encoded.has("levels"),
-                "new saves exclusively use keyed schema 8");
-        check(encoded.getAsJsonObject("attributes").size() == 38, "all thirty-eight attributes are persisted");
+                encoded.get("schema").getAsInt() == 9 && !encoded.has("levels"),
+                "new saves exclusively use keyed schema 9");
+        check(encoded.getAsJsonObject("attributes").size() == 42, "all forty-two attributes are persisted");
         // Key order is deliberately reversed: decoding must never depend on map iteration order.
         JsonObject reversed = new JsonObject();
         List<DevelopmentAttribute> attributes = new ArrayList<>(List.of(DevelopmentAttribute.values()));
@@ -206,6 +210,16 @@ public final class ControllerDataTest {
         check(
                 decode(schemaSeven).equals(positional),
                 "schema seven preserves old 37 attributes and grants no crafter energy transfer upgrade");
+        JsonObject schemaEight = encode(positional);
+        schemaEight.addProperty("schema", 8);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            if (attribute.ordinal() >= 38) {
+                schemaEight.getAsJsonObject("attributes").remove(attribute.key());
+            }
+        }
+        check(
+                decode(schemaEight).equals(positional),
+                "schema eight preserves old 38 attributes and grants no logistic pipe upgrades");
         schemaTwo.getAsJsonObject("attributes").remove("wireless_efficiency");
         schemaTwo.getAsJsonObject("attributes").addProperty("unknown_storage", 5);
         rejects(schemaTwo, "schema two unknown keys cannot replace a known legacy key");
@@ -239,7 +253,7 @@ public final class ControllerDataTest {
         invalidSchema.getAsJsonObject("attributes").addProperty("unknown", 1);
         rejects(invalidSchema, "unknown key rejected");
         invalidSchema = encode(ControllerData.EMPTY);
-        invalidSchema.addProperty("schema", 9);
+        invalidSchema.addProperty("schema", 10);
         rejects(invalidSchema, "future schema rejected instead of losing levels");
         invalidSchema = encode(ControllerData.EMPTY);
         invalidSchema.addProperty("energy", -1);
@@ -288,10 +302,10 @@ public final class ControllerDataTest {
 
     private static void independentAttributes() {
         check(
-                DevelopmentBranch.COUNT == 12 && DevelopmentAttribute.values().length == 38,
-                "twelve families contain thirty-eight independent attributes");
+                DevelopmentBranch.COUNT == 13 && DevelopmentAttribute.values().length == 42,
+                "thirteen families contain forty-two independent attributes");
         check(
-                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 38,
+                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 42,
                 "stable attribute keys are unique");
         for (DevelopmentAttribute changed : DevelopmentAttribute.values()) {
             List<Integer> levels = new ArrayList<>(ControllerData.EMPTY.levels());

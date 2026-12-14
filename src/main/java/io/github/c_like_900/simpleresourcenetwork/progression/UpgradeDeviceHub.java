@@ -9,6 +9,7 @@ import io.github.c_like_900.simpleresourcenetwork.gas.GasFeature;
 import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
+import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 
 import net.minecraft.world.item.ItemStack;
@@ -44,7 +45,11 @@ public enum UpgradeDeviceHub {
     BUSES("buses", "Шины сети", "Общая магистраль шин импорта, экспорта и хранения."),
     IMPORT_BUS("import_bus", "Шина импорта", "Забирает предметы из подключённых контейнеров и машин в сеть."),
     EXPORT_BUS("export_bus", "Шина экспорта", "Подаёт выбранные предметы из сети в контейнеры и машины."),
-    STORAGE_BUS("storage_bus", "Шина хранения", "Подключает внешние сундуки, баки, ящики и хранилища к сети.");
+    STORAGE_BUS("storage_bus", "Шина хранения", "Подключает внешние сундуки, баки, ящики и хранилища к сети."),
+    PIPES(
+            "pipes",
+            "Логистические трубы",
+            "Автономные трубы всех 7 типов ресурсов; касание к сетевому кабелю передаёт им усиления контроллера.");
 
     public static final int COUNT = values().length;
 
@@ -93,6 +98,7 @@ public enum UpgradeDeviceHub {
             case GATEWAY_EFFICIENCY -> GATEWAY;
             case IMPORT_SPEED, IMPORT_BATCH -> IMPORT_BUS;
             case EXPORT_SPEED, EXPORT_BATCH -> EXPORT_BUS;
+            case PIPE_SPEED, PIPE_THROUGHPUT, PIPE_PULL_MODE, PIPE_SMART_LOGISTICS -> PIPES;
         };
     }
 
@@ -148,6 +154,7 @@ public enum UpgradeDeviceHub {
             case IMPORT_BUS -> new ItemStack(ModItems.IMPORT_BUS.get());
             case EXPORT_BUS -> new ItemStack(ModItems.EXPORT_BUS.get());
             case STORAGE_BUS -> new ItemStack(ModItems.STORAGE_BUS.get());
+            case PIPES -> new ItemStack(PipeFeature.UNIVERSAL_ITEM.get());
         };
     }
 }

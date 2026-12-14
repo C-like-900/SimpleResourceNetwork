@@ -32,6 +32,14 @@
     "simple_resource_network:xp_obelisk",
     "simple_resource_network:source_vessel",
     "simple_resource_network:soul_phylactery",
-    "simple_resource_network:network_anchor"
+    "simple_resource_network:network_anchor",
+    "simple_resource_network:item_pipe",
+    "simple_resource_network:fluid_pipe",
+    "simple_resource_network:energy_pipe",
+    "simple_resource_network:gas_pipe",
+    "simple_resource_network:xp_pipe",
+    "simple_resource_network:source_pipe",
+    "simple_resource_network:soul_pipe",
+    "simple_resource_network:universal_pipe"
   ]
 }

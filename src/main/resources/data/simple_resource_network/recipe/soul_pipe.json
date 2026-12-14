@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "Q": "minecraft:quartz",
+    "S": "minecraft:soul_lantern"
+  },
+  "pattern": ["III", "QSQ", "III"],
+  "result": { "count": 16, "id": "simple_resource_network:soul_pipe" }
+}

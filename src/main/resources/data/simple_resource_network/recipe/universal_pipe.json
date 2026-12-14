@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "simple_resource_network:item_pipe",
+    "F": "simple_resource_network:fluid_pipe",
+    "E": "simple_resource_network:energy_pipe",
+    "G": "simple_resource_network:gas_pipe",
+    "D": "minecraft:diamond",
+    "X": "simple_resource_network:xp_pipe",
+    "P": "simple_resource_network:source_pipe",
+    "S": "simple_resource_network:soul_pipe"
+  },
+  "pattern": ["IFE", "GDG", "XPS"],
+  "result": { "count": 8, "id": "simple_resource_network:universal_pipe" }
+}

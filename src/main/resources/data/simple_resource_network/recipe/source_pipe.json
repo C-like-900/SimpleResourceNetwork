@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "A": "minecraft:amethyst_shard"
+  },
+  "pattern": ["GGG", "AAA", "GGG"],
+  "result": { "count": 16, "id": "simple_resource_network:source_pipe" }
+}

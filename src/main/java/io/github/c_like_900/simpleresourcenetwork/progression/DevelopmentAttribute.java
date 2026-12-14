@@ -229,7 +229,31 @@ public enum DevelopmentAttribute {
             "Питание механизмов",
             "Передача энергии поставщиками шаблонов подключённым механизмам",
             DevelopmentBranch.CRAFTING,
-            "crafterEnergyTransfer");
+            "crafterEnergyTransfer"),
+    PIPE_SPEED(
+            "pipe_speed",
+            "Скорость труб",
+            "Сокращает интервал передачи у логистических труб (до 1 тика)",
+            DevelopmentBranch.PIPES,
+            "pipeInterval"),
+    PIPE_THROUGHPUT(
+            "pipe_throughput",
+            "Объём труб",
+            "Увеличивает размер партии логистических труб (до стака, 16 B, 524k FE)",
+            DevelopmentBranch.PIPES,
+            "pipeThroughput"),
+    PIPE_PULL_MODE(
+            "pipe_pull_mode",
+            "Режим втягивания",
+            "Открывает на торцах труб режим Втягивания — забор ресурсов со всех контейнеров ветки",
+            DevelopmentBranch.PIPES,
+            "pipePullMode"),
+    PIPE_SMART_LOGISTICS(
+            "pipe_smart_logistics",
+            "Умная логистика",
+            "Открывает приоритеты (-10..+10) и привязку сетевых фильтров на торцах труб",
+            DevelopmentBranch.PIPES,
+            "pipeSmartLogistics");
 
     public static final int COUNT = values().length;
     private final String key, label, description, effectTable;
@@ -265,6 +289,7 @@ public enum DevelopmentAttribute {
 
     public int defaultMaximum() {
         return switch (this) {
+            case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS -> 1;
             case PATTERN_CAPACITY, ESSENCE_COLLECT_RADIUS -> 2;
             case RELAY_CONNECTIONS -> 3;
             case STORAGE_SLOTS, FLUID_VAULT_SLOTS, GAS_VAULT_SLOTS -> 3;

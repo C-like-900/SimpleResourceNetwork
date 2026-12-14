@@ -108,6 +108,15 @@
   "gui.simple_resource_network.entangled_order_help": "Providers are tried in order. Use the arrows to change priority.",
   "block.simple_resource_network.network_anchor": "Network Anchor",
   "gui.simple_resource_network.network_anchor": "Network Anchor",
+  "block.simple_resource_network.item_pipe": "Item Pipe",
+  "block.simple_resource_network.fluid_pipe": "Fluid Pipe",
+  "block.simple_resource_network.energy_pipe": "Energy Pipe",
+  "block.simple_resource_network.gas_pipe": "Gas Pipe",
+  "block.simple_resource_network.xp_pipe": "Experience Pipe",
+  "block.simple_resource_network.source_pipe": "Source Pipe",
+  "block.simple_resource_network.soul_pipe": "Soul Pipe",
+  "block.simple_resource_network.universal_pipe": "Universal Pipe",
+  "item.simple_resource_network.srn_wrench": "SRN Wrench",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Ponder (hold while hovering item)"
 }
