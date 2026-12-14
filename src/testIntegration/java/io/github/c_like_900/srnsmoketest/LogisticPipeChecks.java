@@ -19,6 +19,7 @@ import io.github.c_like_900.simpleresourcenetwork.gas.GasDrawerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.gas.GasFeature;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+import io.github.c_like_900.simpleresourcenetwork.pipe.LogisticPipeBlock;
 import io.github.c_like_900.simpleresourcenetwork.pipe.LogisticPipeBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeChannel;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeChannelConfig;
@@ -27,6 +28,8 @@ import io.github.c_like_900.simpleresourcenetwork.pipe.PipeEndpointUpdatePayload
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFaceMode;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeRoutingMode;
+import io.github.c_like_900.simpleresourcenetwork.pipe.PipeType;
+import io.github.c_like_900.simpleresourcenetwork.pipe.WrenchItem;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
 
@@ -326,6 +329,36 @@ final class LogisticPipeChecks {
                 controller.getUpgradeDeviceHubCounts().get(UpgradeDeviceHub.PIPES.ordinal()) == 2,
                 "controller hub count reports both synced logistic pipe segments");
         check(controller.getNetwork().getPipeDrain() == 0, "synced pipe branch with 0 pipe upgrades drains 0 FE/t");
+
+        // Verify Ctrl+RMB endpoint config requires Wrench AND a connected functional block (rejects air/pipe/cable)
+        player.setPos(ox + 3.5, oy, oz + 1.5);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        check(
+                !WrenchItem.tryOpenPipeEndpointMenu(player, iPipe.getBlockPos(), Direction.EAST),
+                "config rejects opening without SRN Wrench in hand");
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(PipeFeature.WRENCH.get()));
+        check(
+                !LogisticPipeBlock.isConfigurableEndpoint(
+                        level, uPipe.getBlockPos(), Direction.WEST, PipeType.UNIVERSAL),
+                "pipe face touching network cable is not configurable");
+        check(
+                !LogisticPipeBlock.isConfigurableEndpoint(level, iPipe.getBlockPos(), Direction.WEST, PipeType.ITEM),
+                "pipe face touching another logistic pipe is not configurable");
+        check(
+                !LogisticPipeBlock.isConfigurableEndpoint(level, iPipe.getBlockPos(), Direction.UP, PipeType.ITEM),
+                "pipe face touching air is not configurable");
+        check(
+                !WrenchItem.tryOpenPipeEndpointMenu(player, iPipe.getBlockPos(), Direction.UP),
+                "Ctrl+RMB config refuses face not connected to a functional block");
+        check(
+                LogisticPipeBlock.isConfigurableEndpoint(level, iPipe.getBlockPos(), Direction.EAST, PipeType.ITEM),
+                "pipe face connected to a functional barrel is configurable");
+        iPipe.setSideDisconnected(Direction.EAST, true);
+        check(
+                !LogisticPipeBlock.isConfigurableEndpoint(level, iPipe.getBlockPos(), Direction.EAST, PipeType.ITEM),
+                "Wrench-disconnected face is not configurable");
+        iPipe.setSideDisconnected(Direction.EAST, false);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 
         // Verify server-side progression locks reject forged Pull / Priority updates before unlocking!
         player.setGameMode(GameType.CREATIVE);

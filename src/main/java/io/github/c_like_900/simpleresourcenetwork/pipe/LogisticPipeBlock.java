@@ -208,9 +208,83 @@ public final class LogisticPipeBlock extends Block implements EntityBlock {
     }
 
     /**
-     * Resolves which arm/face of the pipe the player clicked with the Wrench. Clicking on an extended arm selects that
-     * arm's direction; clicking the center core prefers the hit face (or the only connected container face if
-     * unambiguous).
+     * Returns true ONLY when {@code face} of the pipe at {@code pos} is actively connected to a compatible functional
+     * block (container, machine, tank, energy storage, etc.) — never to air, another logistic pipe, a network cable, or
+     * a Wrench-disconnected seam.
+     */
+    public static boolean isConfigurableEndpoint(Level level, BlockPos pos, Direction face, PipeType pipeType) {
+        if (level == null || pos == null || face == null || pipeType == null || !level.isLoaded(pos)) {
+            return false;
+        }
+        if (level.getBlockEntity(pos) instanceof LogisticPipeBlockEntity pipe && pipe.isSideDisconnected(face)) {
+            return false;
+        }
+        BlockPos neighborPos = pos.relative(face);
+        if (!level.isLoaded(neighborPos)) {
+            return false;
+        }
+        BlockState neighborState = level.getBlockState(neighborPos);
+        if (neighborState.getBlock() instanceof LogisticPipeBlock || neighborState.getBlock() instanceof CableBlock) {
+            return false;
+        }
+        return PipeResourceAdapter.supportsAny(level, neighborPos, face.getOpposite(), pipeType);
+    }
+
+    /**
+     * Resolves a configurable functional-block face for Ctrl + RMB with the Wrench, or returns {@code null} when the
+     * clicked arm / pipe has no attached functional block to configure.
+     */
+    public static @Nullable Direction resolveConfigurableFace(
+            Level level, BlockPos pos, Vec3 hitLocation, Direction clickedFace, PipeType pipeType) {
+        double lx = hitLocation.x - pos.getX();
+        double ly = hitLocation.y - pos.getY();
+        double lz = hitLocation.z - pos.getZ();
+
+        Direction armDir = null;
+        if (lx < 5.0 / 16.0 - 1e-3) {
+            armDir = Direction.WEST;
+        } else if (lx > 11.0 / 16.0 + 1e-3) {
+            armDir = Direction.EAST;
+        } else if (ly < 5.0 / 16.0 - 1e-3) {
+            armDir = Direction.DOWN;
+        } else if (ly > 11.0 / 16.0 + 1e-3) {
+            armDir = Direction.UP;
+        } else if (lz < 5.0 / 16.0 - 1e-3) {
+            armDir = Direction.NORTH;
+        } else if (lz > 11.0 / 16.0 + 1e-3) {
+            armDir = Direction.SOUTH;
+        }
+
+        if (armDir != null) {
+            return isConfigurableEndpoint(level, pos, armDir, pipeType) ? armDir : null;
+        }
+
+        // Clicked on the center core: prefer the clicked face, then a single unambiguous functional-block face, then
+        // the opposite face (clicking the front of a pipe backed against a container).
+        if (isConfigurableEndpoint(level, pos, clickedFace, pipeType)) {
+            return clickedFace;
+        }
+        Direction singleFace = null;
+        int count = 0;
+        for (Direction dir : Direction.values()) {
+            if (isConfigurableEndpoint(level, pos, dir, pipeType)) {
+                singleFace = dir;
+                count++;
+            }
+        }
+        if (count == 1) {
+            return singleFace;
+        }
+        if (isConfigurableEndpoint(level, pos, clickedFace.getOpposite(), pipeType)) {
+            return clickedFace.getOpposite();
+        }
+        return null;
+    }
+
+    /**
+     * Resolves which arm/face of the pipe the player clicked with the Wrench for Shift + RMB seam toggling. Clicking on
+     * an extended arm selects that arm's direction; clicking the center core prefers the hit face (or the only
+     * connected container face if unambiguous).
      */
     public static Direction resolveTargetedFace(
             Level level, BlockPos pos, Vec3 hitLocation, Direction clickedFace, PipeType pipeType) {

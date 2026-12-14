@@ -251,8 +251,16 @@ public final class PipeEndpointMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return player == owner
-                && (player.level().isClientSide() || blockEntity != null && blockEntity.canPlayerUse(player));
+        if (player != owner) {
+            return false;
+        }
+        if (player.level().isClientSide()) {
+            return true;
+        }
+        return blockEntity != null
+                && blockEntity.canPlayerUse(player)
+                && LogisticPipeBlock.isConfigurableEndpoint(
+                        blockEntity.getLevel(), blockEntity.getBlockPos(), face, blockEntity.getPipeType());
     }
 
     @Override

@@ -6,6 +6,7 @@ import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuild
 import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.ACCENT_GREEN;
 import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.ACCENT_ORANGE;
 import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.ACCENT_PURPLE;
+import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.pt;
 
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterCondenserBlock;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
@@ -71,8 +72,8 @@ final class PonderStorageScenes {
                                             .setValue(AntimatterCondenserBlock.FACING, Direction.SOUTH));
                             b.idle(14);
                             b.highlight(3, 1, 2, ACCENT_PURPLE, 68);
-                            b.moveItem(new ItemStack(Items.COBBLESTONE), 3.5, 3.25, 2.5, 3.5, 2.40, 2.5, 26);
-                            b.moveItemDelayed(22, new ItemStack(Items.DIRT), 3.5, 3.25, 2.5, 3.5, 2.40, 2.5, 26);
+                            b.moveItem(new ItemStack(Items.COBBLESTONE), 3.5, 3.25, 2.5, 3.5, 2.14, 2.5, 26);
+                            b.moveItemDelayed(22, new ItemStack(Items.DIRT), 3.5, 3.25, 2.5, 3.5, 2.14, 2.5, 26);
                             b.particles(3.5, 2.0, 2.5, ACCENT_PURPLE, 10, 74, 0.45f);
                             b.text(
                                     70,
@@ -190,8 +191,15 @@ final class PonderStorageScenes {
                             b.idle(12);
                             b.highlight(4, 1, 2, ACCENT_CYAN, 70);
                             b.beam(4.5, 1.88, 2.5, 1.5, 1.88, 1.5, ACCENT_CYAN, 70, true);
-                            b.moveItem(new ItemStack(Items.DIAMOND), 3.5, 2.48, 2.5, 4.5, 2.48, 2.5, 24);
-                            b.moveItemDelayed(24, new ItemStack(Items.DIAMOND), 4.5, 2.48, 2.5, 1.5, 2.48, 1.5, 34);
+                            b.moveItemPath(
+                                    new ItemStack(Items.DIAMOND),
+                                    52,
+                                    pt(3.5, 2.12, 2.5),
+                                    pt(3.5, 2.48, 2.5),
+                                    pt(5.5, 2.48, 2.5),
+                                    pt(5.5, 2.48, 1.5),
+                                    pt(1.5, 2.48, 1.5),
+                                    pt(1.5, 2.12, 1.5));
                             b.text(
                                     72,
                                     4.5,
@@ -319,8 +327,8 @@ final class PonderStorageScenes {
                             b.idle(16);
                             b.highlight(2, 1, 3, ACCENT_BLUE, 66);
                             b.highlight(4, 1, 3, ACCENT_CYAN, 66);
-                            b.moveItem(new ItemStack(Items.WATER_BUCKET), 2.5, 3.15, 3.5, 2.5, 2.40, 3.5, 34);
-                            b.moveItemDelayed(26, new ItemStack(Items.LAVA_BUCKET), 4.5, 3.15, 3.5, 4.5, 2.40, 3.5, 34);
+                            b.moveItem(new ItemStack(Items.WATER_BUCKET), 2.5, 3.15, 3.5, 2.5, 2.14, 3.5, 34);
+                            b.moveItemDelayed(26, new ItemStack(Items.LAVA_BUCKET), 4.5, 3.15, 3.5, 4.5, 2.14, 3.5, 34);
                             b.text(
                                     72,
                                     3.5,
@@ -428,7 +436,7 @@ final class PonderStorageScenes {
                             b.chapter("Обелиск опыта и магнит сфер");
                             b.highlightBox(2.5, 1.0, 1.5, 6.5, 2.3, 5.0, ACCENT_GREEN, 76);
                             b.particles(4.5, 2.0, 3.5, ACCENT_GREEN, 12, 76, 0.9f);
-                            b.moveItem(new ItemStack(Items.EXPERIENCE_BOTTLE), 4.5, 3.15, 3.5, 4.5, 2.40, 3.5, 34);
+                            b.moveItem(new ItemStack(Items.EXPERIENCE_BOTTLE), 4.5, 3.15, 3.5, 4.5, 2.14, 3.5, 34);
                             b.text(
                                     76,
                                     4.5,

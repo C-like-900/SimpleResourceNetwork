@@ -104,7 +104,7 @@ public final class PonderDioramaRenderer extends PictureInPictureRenderer<Ponder
                 if (itemState.isEmpty()) {
                     continue;
                 }
-                float s = item.scale() * (0.65f + 0.35f * item.alpha());
+                float s = item.scale() * (0.25f + 0.75f * item.alpha());
                 poseStack.pushPose();
                 poseStack.translate((float) item.pos().x, (float) item.pos().y, (float) item.pos().z);
                 poseStack.mulPose(Axis.YP.rotationDegrees(item.spinAngle()));

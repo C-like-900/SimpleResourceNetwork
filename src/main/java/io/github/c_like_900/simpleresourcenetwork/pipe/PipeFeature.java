@@ -112,5 +112,15 @@ public final class PipeFeature {
                                         menu.handleUpdate(player, payload);
                                     }
                                 }));
+        registrar.playToServer(
+                PipeOpenConfigPayload.TYPE,
+                PipeOpenConfigPayload.STREAM_CODEC,
+                (payload, context) ->
+                        context.enqueueWork(
+                                () -> {
+                                    if (context.player() instanceof ServerPlayer player) {
+                                        WrenchItem.tryOpenPipeEndpointMenu(player, payload.pos(), payload.face());
+                                    }
+                                }));
     }
 }

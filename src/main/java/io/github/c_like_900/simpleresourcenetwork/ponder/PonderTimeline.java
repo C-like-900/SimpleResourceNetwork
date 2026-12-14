@@ -59,7 +59,19 @@ public final class PonderTimeline {
             Vec3 from, Vec3 to, int color, int startTick, int endTick, boolean pulses, float thickness) {}
 
     public record ItemTrack(
-            ItemStack stack, Vec3 from, Vec3 to, int startTick, int endTick, boolean bob, boolean spin, float scale) {}
+            ItemStack stack, List<Vec3> waypoints, int startTick, int endTick, boolean bob, boolean spin, float scale) {
+        public ItemTrack(
+                ItemStack stack,
+                Vec3 from,
+                Vec3 to,
+                int startTick,
+                int endTick,
+                boolean bob,
+                boolean spin,
+                float scale) {
+            this(stack, from.equals(to) ? List.of(from) : List.of(from, to), startTick, endTick, bob, spin, scale);
+        }
+    }
 
     public record ParticleTrack(Vec3 origin, int color, int count, int startTick, int endTick, float spread) {}
 
@@ -289,21 +301,30 @@ public final class PonderTimeline {
             }
             double span = Math.max(1.0, item.endTick() - item.startTick());
             double progress = Math.clamp((time - item.startTick()) / span, 0.0, 1.0);
-            double eased = item.from().equals(item.to()) ? 0.0 : easeInOutSine((float) progress);
-            double ix = item.from().x + (item.to().x - item.from().x) * eased;
-            double iy = item.from().y + (item.to().y - item.from().y) * eased;
-            double iz = item.from().z + (item.to().z - item.from().z) * eased;
-            double horizDist = Math.hypot(item.to().x - item.from().x, item.to().z - item.from().z);
-            if (horizDist > 0.25) {
-                // Smooth Create-style upward arc so flying items always read clearly above blocks & pipes.
-                iy += Math.sin(progress * Math.PI) * 0.26;
+            List<Vec3> pts = item.waypoints();
+            Vec3 pos;
+            if (pts.size() <= 1) {
+                pos = pts.isEmpty() ? Vec3.ZERO : pts.getFirst();
+            } else if (pts.size() == 2) {
+                Vec3 a = pts.get(0);
+                Vec3 b = pts.get(1);
+                double eased = easeInOutSine((float) progress);
+                double ix = a.x + (b.x - a.x) * eased;
+                double iy = a.y + (b.y - a.y) * eased;
+                double iz = a.z + (b.z - a.z) * eased;
+                if (Math.hypot(b.x - a.x, b.z - a.z) > 0.25) {
+                    iy += Math.sin(progress * Math.PI) * 0.22;
+                }
+                pos = new Vec3(ix, iy, iz);
+            } else {
+                pos = samplePolyline(pts, easeInOutSine((float) progress));
             }
             if (item.bob()) {
-                iy += Math.sin(time * 0.16) * 0.06;
+                pos = pos.add(0.0, Math.sin(time * 0.16) * 0.06, 0.0);
             }
             float fade = fadeEnvelope(time, item.startTick(), item.endTick(), 4.0);
             float spin = item.spin() ? (float) ((time * 4.5) % 360.0) : 0.0f;
-            evalItems.add(new EvaluatedItem(item.stack(), new Vec3(ix, iy, iz), spin, item.scale(), fade));
+            evalItems.add(new EvaluatedItem(item.stack(), pos, spin, item.scale(), fade));
         }
 
         // 6. Evaluate deterministic 3D particles
@@ -454,6 +475,34 @@ public final class PonderTimeline {
             case SOUL -> isSoul;
             case ITEM -> !isFluid && !isEnergy && !isGas && !isXp && !isSource && !isSoul;
         };
+    }
+
+    private static Vec3 samplePolyline(List<Vec3> pts, double t) {
+        double clamped = Math.clamp(t, 0.0, 1.0);
+        int segs = pts.size() - 1;
+        double[] lengths = new double[segs];
+        double total = 0.0;
+        for (int i = 0; i < segs; i++) {
+            double len = pts.get(i).distanceTo(pts.get(i + 1));
+            lengths[i] = len;
+            total += len;
+        }
+        if (total <= 1e-6) {
+            return pts.getLast();
+        }
+        double target = total * clamped;
+        double acc = 0.0;
+        for (int i = 0; i < segs; i++) {
+            double segLen = lengths[i];
+            if (acc + segLen >= target || i == segs - 1) {
+                double local = segLen <= 1e-6 ? 1.0 : Math.clamp((target - acc) / segLen, 0.0, 1.0);
+                Vec3 a = pts.get(i);
+                Vec3 b = pts.get(i + 1);
+                return new Vec3(a.x + (b.x - a.x) * local, a.y + (b.y - a.y) * local, a.z + (b.z - a.z) * local);
+            }
+            acc += segLen;
+        }
+        return pts.getLast();
     }
 
     private static boolean isModBlock(Block block) {

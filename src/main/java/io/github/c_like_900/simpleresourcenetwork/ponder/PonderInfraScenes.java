@@ -7,6 +7,7 @@ import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuild
 import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.ACCENT_ORANGE;
 import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.ACCENT_PURPLE;
 import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.ACCENT_RED;
+import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.pt;
 
 import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorFeature;
 import io.github.c_like_900.simpleresourcenetwork.anchor.NetworkAnchorBlock;
@@ -273,8 +274,23 @@ final class PonderInfraScenes {
 
                             b.chapter("Приоритет и фильтры");
                             b.beam(4.5, 1.88, 2.5, 1.5, 1.88, 2.5, ACCENT_CYAN, 62, true);
-                            b.moveItem(new ItemStack(Items.OAK_LOG), 4.5, 2.52, 2.5, 1.5, 2.52, 3.5, 45);
-                            b.moveItemDelayed(20, new ItemStack(Items.DIAMOND), 1.5, 2.52, 3.5, 4.5, 2.52, 2.5, 45);
+                            b.moveItemPath(
+                                    new ItemStack(Items.OAK_LOG),
+                                    48,
+                                    pt(4.5, 2.12, 2.5),
+                                    pt(4.5, 2.48, 2.5),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(1.5, 2.48, 3.5),
+                                    pt(1.5, 2.12, 3.5));
+                            b.moveItemPathDelayed(
+                                    22,
+                                    new ItemStack(Items.DIAMOND),
+                                    48,
+                                    pt(1.5, 2.12, 3.5),
+                                    pt(1.5, 2.48, 3.5),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(4.5, 2.48, 2.5),
+                                    pt(4.5, 2.12, 2.5));
                             b.text(
                                     66,
                                     4.5,
@@ -348,10 +364,32 @@ final class PonderInfraScenes {
                             b.idle(18);
                             b.beam(4.5, 3.0, 2.5, 4.5, 1.88, 2.5, ACCENT_GREEN, 95, true);
                             b.beam(4.5, 1.88, 2.5, 1.5, 1.88, 2.5, ACCENT_GREEN, 95, true);
-                            b.moveItem(new ItemStack(Items.IRON_INGOT), 3.65, 2.52, 2.5, 1.5, 2.52, 1.5, 34);
-                            b.moveItemDelayed(24, new ItemStack(Items.GOLD_INGOT), 3.65, 2.52, 2.5, 1.5, 2.52, 1.5, 34);
-                            b.moveItemDelayed(
-                                    48, new ItemStack(Items.COPPER_INGOT), 3.65, 2.52, 2.5, 1.5, 2.52, 1.5, 34);
+                            b.moveItemPath(
+                                    new ItemStack(Items.IRON_INGOT),
+                                    44,
+                                    pt(4.5, 2.92, 2.92),
+                                    pt(4.5, 2.40, 2.92),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(1.5, 2.48, 1.5),
+                                    pt(1.5, 2.12, 1.5));
+                            b.moveItemPathDelayed(
+                                    24,
+                                    new ItemStack(Items.GOLD_INGOT),
+                                    44,
+                                    pt(4.5, 2.92, 2.92),
+                                    pt(4.5, 2.40, 2.92),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(1.5, 2.48, 1.5),
+                                    pt(1.5, 2.12, 1.5));
+                            b.moveItemPathDelayed(
+                                    48,
+                                    new ItemStack(Items.COPPER_INGOT),
+                                    44,
+                                    pt(4.5, 2.92, 2.92),
+                                    pt(4.5, 2.40, 2.92),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(1.5, 2.48, 1.5),
+                                    pt(1.5, 2.12, 1.5));
                             b.idle(58);
 
                             b.chapter("Фильтр и скорость");
@@ -425,9 +463,32 @@ final class PonderInfraScenes {
                                             + " ставьте шину сверху, как в ванильном Minecraft).");
                             b.idle(16);
                             b.beam(1.5, 1.88, 2.5, 4.3, 1.88, 2.5, ACCENT_ORANGE, 95, true);
-                            b.moveItem(new ItemStack(Items.COAL), 1.5, 2.52, 1.5, 4.5, 2.52, 2.5, 34);
-                            b.moveItemDelayed(26, new ItemStack(Items.CHARCOAL), 1.5, 2.52, 1.5, 4.5, 2.52, 2.5, 34);
-                            b.moveItemDelayed(52, new ItemStack(Items.COAL), 1.5, 2.52, 1.5, 4.5, 2.52, 2.5, 34);
+                            b.moveItemPath(
+                                    new ItemStack(Items.COAL),
+                                    42,
+                                    pt(1.5, 2.12, 1.5),
+                                    pt(1.5, 2.48, 1.5),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(4.5, 2.48, 2.5),
+                                    pt(4.5, 2.12, 2.5));
+                            b.moveItemPathDelayed(
+                                    26,
+                                    new ItemStack(Items.CHARCOAL),
+                                    42,
+                                    pt(1.5, 2.12, 1.5),
+                                    pt(1.5, 2.48, 1.5),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(4.5, 2.48, 2.5),
+                                    pt(4.5, 2.12, 2.5));
+                            b.moveItemPathDelayed(
+                                    52,
+                                    new ItemStack(Items.COAL),
+                                    42,
+                                    pt(1.5, 2.12, 1.5),
+                                    pt(1.5, 2.48, 1.5),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(4.5, 2.48, 2.5),
+                                    pt(4.5, 2.12, 2.5));
                             b.idle(60);
 
                             b.chapter("Прокачка экспорта");
@@ -484,7 +545,14 @@ final class PonderInfraScenes {
                                     "Укажите нужные предметы в настройке интерфейса — он сам поддерживает заданный"
                                             + " запас из сети.");
                             b.beam(1.5, 1.88, 2.5, 3.5, 1.88, 2.5, ACCENT_BLUE, 60, true);
-                            b.moveItem(new ItemStack(Items.REDSTONE), 1.5, 2.52, 1.5, 3.5, 2.52, 2.5, 34);
+                            b.moveItemPath(
+                                    new ItemStack(Items.REDSTONE),
+                                    40,
+                                    pt(1.5, 2.12, 1.5),
+                                    pt(1.5, 2.48, 1.5),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(3.5, 2.48, 2.5),
+                                    pt(3.5, 2.12, 2.5));
                             b.idle(74);
 
                             b.chapter("Ввод из труб и воронок");
@@ -493,8 +561,22 @@ final class PonderInfraScenes {
                                     1,
                                     2,
                                     Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.WEST));
-                            b.moveItem(new ItemStack(Items.DIAMOND), 4.5, 2.52, 2.5, 3.5, 2.52, 2.5, 26);
-                            b.moveItemDelayed(26, new ItemStack(Items.DIAMOND), 3.5, 2.52, 2.5, 1.5, 2.52, 1.5, 30);
+                            b.moveItemPath(
+                                    new ItemStack(Items.DIAMOND),
+                                    30,
+                                    pt(4.5, 2.26, 2.5),
+                                    pt(4.5, 2.48, 2.5),
+                                    pt(3.5, 2.48, 2.5),
+                                    pt(3.5, 2.12, 2.5));
+                            b.moveItemPathDelayed(
+                                    28,
+                                    new ItemStack(Items.DIAMOND),
+                                    36,
+                                    pt(3.5, 2.12, 2.5),
+                                    pt(3.5, 2.48, 2.5),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(1.5, 2.48, 1.5),
+                                    pt(1.5, 2.12, 1.5));
                             b.text(
                                     66,
                                     4.5,
@@ -589,7 +671,15 @@ final class PonderInfraScenes {
                                     "Шлюз открывает сеть А как внешний контейнер для шины сети Б — контроллеры не"
                                             + " конфликтуют, есть защита от петель.");
                             b.beam(1.5, 1.88, 2.5, 5.5, 1.88, 2.5, ACCENT_CYAN, 72, true);
-                            b.moveItem(new ItemStack(Items.EMERALD), 1.5, 2.52, 1.5, 5.5, 2.52, 1.5, 48);
+                            b.moveItemPath(
+                                    new ItemStack(Items.EMERALD),
+                                    52,
+                                    pt(1.5, 2.12, 1.5),
+                                    pt(1.5, 2.48, 1.5),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(5.5, 2.48, 2.5),
+                                    pt(5.5, 2.48, 1.5),
+                                    pt(5.5, 2.12, 1.5));
                             b.idle(78);
 
                             b.chapter("Переключение режимов ПКМ");
@@ -602,7 +692,15 @@ final class PonderInfraScenes {
                                             .defaultBlockState()
                                             .setValue(NetworkGatewayBlock.MODE, GatewayMode.INSERT));
                             b.highlight(3, 1, 2, ACCENT_ORANGE, 64);
-                            b.moveItem(new ItemStack(Items.DIAMOND), 5.5, 2.52, 1.5, 1.5, 2.52, 1.5, 48);
+                            b.moveItemPath(
+                                    new ItemStack(Items.DIAMOND),
+                                    52,
+                                    pt(5.5, 2.12, 1.5),
+                                    pt(5.5, 2.48, 1.5),
+                                    pt(5.5, 2.48, 2.5),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(1.5, 2.48, 1.5),
+                                    pt(1.5, 2.12, 1.5));
                             b.text(
                                     66,
                                     3.5,
@@ -962,14 +1060,36 @@ final class PonderInfraScenes {
                                     2.5,
                                     ACCENT_ORANGE,
                                     "Настройка Гаечным ключом",
-                                    "Кликните Гаечным ключом по торцу трубы для выбора Извлечения, маршрута (Ближайший,"
-                                            + " Дальний, По кругу, Случайный) и фильтра. Shift+ПКМ — разорвать стык.");
+                                    "Удерживайте Ctrl + ПКМ Гаечным ключом по торцу трубы у блока для выбора"
+                                        + " Извлечения, маршрута (Ближайший, Дальний, По кругу, Случайный) и фильтра."
+                                        + " Shift + ПКМ — разорвать стык.");
                             b.idle(78);
 
                             b.chapter("Распределение по кругу");
-                            b.moveItem(new ItemStack(Items.RAW_IRON), 1.5, 3.48, 2.5, 5.5, 3.48, 2.5, 34);
-                            b.moveItemDelayed(22, new ItemStack(Items.RAW_IRON), 1.5, 3.48, 2.5, 4.5, 3.48, 3.5, 34);
-                            b.beam(1.5, 2.55, 2.5, 5.5, 2.55, 2.5, ACCENT_ORANGE, 72, true);
+                            b.moveItemPath(
+                                    new ItemStack(Items.RAW_IRON),
+                                    46,
+                                    pt(1.5, 3.12, 2.5),
+                                    pt(1.5, 3.38, 2.5),
+                                    pt(5.5, 3.38, 2.5),
+                                    pt(5.5, 2.78, 2.94),
+                                    pt(5.5, 2.12, 2.86));
+                            b.moveItemPathDelayed(
+                                    24,
+                                    new ItemStack(Items.RAW_IRON),
+                                    48,
+                                    pt(1.5, 3.12, 2.5),
+                                    pt(1.5, 3.38, 2.5),
+                                    pt(4.5, 3.38, 2.5),
+                                    pt(4.5, 3.38, 3.5),
+                                    pt(4.5, 2.78, 3.94),
+                                    pt(4.5, 2.12, 3.86));
+                            b.beam(1.5, 2.55, 2.5, 5.5, 2.55, 2.5, ACCENT_ORANGE, 74, true);
+                            b.beam(4.5, 2.55, 2.5, 4.5, 2.55, 3.5, ACCENT_ORANGE, 74, true);
+                            b.beam(5.5, 2.55, 2.5, 5.5, 1.85, 2.5, ACCENT_ORANGE, 74, true);
+                            b.beam(4.5, 2.55, 3.5, 4.5, 1.85, 3.5, ACCENT_ORANGE, 74, true);
+                            b.particles(5.5, 2.05, 2.8, ACCENT_ORANGE, 5, 74, 0.28f);
+                            b.particles(4.5, 2.05, 3.8, ACCENT_ORANGE, 5, 74, 0.28f);
                             b.text(
                                     72,
                                     4.5,
@@ -1041,10 +1161,30 @@ final class PonderInfraScenes {
                             b.idle(16);
 
                             b.highlight(3, 1, 2, ACCENT_GOLD, 76);
-                            b.moveItem(new ItemStack(Items.IRON_INGOT), 0.5, 2.52, 2.5, 4.5, 2.52, 1.5, 38);
+                            b.moveItemPath(
+                                    new ItemStack(Items.IRON_INGOT),
+                                    48,
+                                    pt(0.5, 2.12, 2.5),
+                                    pt(0.5, 2.48, 2.5),
+                                    pt(3.5, 2.48, 2.5),
+                                    pt(3.5, 2.48, 1.5),
+                                    pt(4.5, 2.48, 1.5),
+                                    pt(4.5, 2.12, 1.5));
+                            b.moveItemPathDelayed(
+                                    18,
+                                    new ItemStack(Items.WATER_BUCKET),
+                                    48,
+                                    pt(1.5, 2.12, 3.5),
+                                    pt(1.5, 2.48, 3.5),
+                                    pt(1.5, 2.48, 2.5),
+                                    pt(3.5, 2.48, 2.5),
+                                    pt(3.5, 2.48, 3.5),
+                                    pt(4.5, 2.48, 3.5),
+                                    pt(4.5, 2.12, 3.5));
                             b.beam(1.5, 1.65, 1.5, 1.5, 1.65, 2.5, ACCENT_GOLD, 76, true);
                             b.beam(1.5, 1.65, 2.5, 5.5, 1.65, 2.5, ACCENT_GOLD, 76, true);
                             b.beam(1.5, 1.65, 3.5, 1.5, 1.65, 2.5, ACCENT_BLUE, 76, true);
+                            b.beam(1.5, 1.65, 2.5, 3.5, 1.65, 2.5, ACCENT_BLUE, 76, true);
                             b.beam(3.5, 1.65, 2.5, 3.5, 1.65, 3.5, ACCENT_BLUE, 76, true);
                             b.beam(3.5, 1.65, 3.5, 4.5, 1.65, 3.5, ACCENT_BLUE, 76, true);
                             b.text(

@@ -37,6 +37,7 @@ public class ClientModEvents {
         PipeClient.registerScreens(event);
         event.register(RelayFeature.MENU.get(), RelayScreen::new);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkBlockPickClient::onPickBlock);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(PipeClient::onInteractionKey);
         event.register(ModMenuTypes.GRID_MENU.get(), GridScreen::new);
         event.register(ModMenuTypes.CONTROLLER_MENU.get(), ControllerScreen::new);
         event.register(ModMenuTypes.STORAGE_BUS_MENU.get(), StorageBusScreen::new);

@@ -31,8 +31,9 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import java.util.function.Consumer;
 
 /**
- * SRN Wrench (Гаечный ключ): exclusive configuration tool for logistic pipes (RMB on a connector arm opens endpoint
- * settings; Shift+RMB toggles face/seam disconnection) plus rotation and lossless dismantling of SRN blocks.
+ * SRN Wrench (Гаечный ключ): exclusive configuration tool for logistic pipes (Ctrl+RMB on a connected functional-block
+ * face opens endpoint settings; Shift+RMB toggles face/seam disconnection) plus rotation and lossless dismantling of
+ * SRN blocks.
  */
 public final class WrenchItem extends Item {
     public WrenchItem(Properties properties) {
@@ -49,8 +50,11 @@ public final class WrenchItem extends Item {
             return InteractionResult.PASS;
         }
 
-        // 1. Logistic Pipe interaction (exclusive Wrench control)
+        // 1. Logistic Pipe interaction (Shift+RMB toggles seam; Ctrl+RMB config is handled via PipeOpenConfigPayload)
         if (state.getBlock() instanceof LogisticPipeBlock pipeBlock) {
+            if (!player.isShiftKeyDown()) {
+                return InteractionResult.PASS;
+            }
             Direction targetFace =
                     LogisticPipeBlock.resolveTargetedFace(
                             level, pos, context.getClickLocation(), context.getClickedFace(), pipeBlock.getPipeType());
@@ -61,32 +65,25 @@ public final class WrenchItem extends Item {
                 return InteractionResult.PASS;
             }
 
-            if (player.isShiftKeyDown()) {
-                boolean disconnected = pipeBe.toggleSideDisconnected(targetFace);
-                // Keep pipe-to-pipe seam symmetric on both adjacent pipes.
-                BlockPos neighborPos = pos.relative(targetFace);
-                if (level.getBlockEntity(neighborPos) instanceof LogisticPipeBlockEntity neighborPipe) {
-                    neighborPipe.setSideDisconnected(targetFace.getOpposite(), disconnected);
-                }
-                LogisticPipeBlock.rebuildNearbyNetworks(level, pos);
-                level.playSound(
-                        null,
-                        pos,
-                        disconnected ? SoundEvents.UI_BUTTON_CLICK.value() : SoundType.METAL.getPlaceSound(),
-                        SoundSource.BLOCKS,
-                        0.65f,
-                        disconnected ? 0.85f : 1.15f);
-                player.sendOverlayMessage(
-                        Component.literal(
-                                        (disconnected ? "Соединение отключено: " : "Соединение включено: ")
-                                                + directionLabel(targetFace))
-                                .withStyle(disconnected ? ChatFormatting.YELLOW : ChatFormatting.AQUA));
-                return InteractionResult.SUCCESS;
+            boolean disconnected = pipeBe.toggleSideDisconnected(targetFace);
+            // Keep pipe-to-pipe seam symmetric on both adjacent pipes.
+            BlockPos neighborPos = pos.relative(targetFace);
+            if (level.getBlockEntity(neighborPos) instanceof LogisticPipeBlockEntity neighborPipe) {
+                neighborPipe.setSideDisconnected(targetFace.getOpposite(), disconnected);
             }
-
-            if (player instanceof ServerPlayer serverPlayer) {
-                openPipeEndpointMenu(serverPlayer, pipeBe, targetFace);
-            }
+            LogisticPipeBlock.rebuildNearbyNetworks(level, pos);
+            level.playSound(
+                    null,
+                    pos,
+                    disconnected ? SoundEvents.UI_BUTTON_CLICK.value() : SoundType.METAL.getPlaceSound(),
+                    SoundSource.BLOCKS,
+                    0.65f,
+                    disconnected ? 0.85f : 1.15f);
+            player.sendOverlayMessage(
+                    Component.literal(
+                                    (disconnected ? "Соединение отключено: " : "Соединение включено: ")
+                                            + directionLabel(targetFace))
+                            .withStyle(disconnected ? ChatFormatting.YELLOW : ChatFormatting.AQUA));
             return InteractionResult.SUCCESS;
         }
 
@@ -117,6 +114,37 @@ public final class WrenchItem extends Item {
             return InteractionResult.SUCCESS;
         }
         return InteractionResult.PASS;
+    }
+
+    /**
+     * Server-authoritative entry point for Ctrl + RMB pipe configuration. Verifies Wrench possession, distance, and
+     * that the target face is actively connected to a compatible functional block before opening the menu.
+     */
+    public static boolean tryOpenPipeEndpointMenu(ServerPlayer player, BlockPos pos, Direction face) {
+        if (player == null || pos == null || face == null || player.isSpectator()) {
+            return false;
+        }
+        boolean holdingWrench =
+                player.getMainHandItem().is(PipeFeature.WRENCH.get())
+                        || player.getOffhandItem().is(PipeFeature.WRENCH.get());
+        if (!holdingWrench) {
+            return false;
+        }
+        Level level = player.level();
+        if (!level.isLoaded(pos) || pos.distToCenterSqr(player.position()) > 64.0) {
+            return false;
+        }
+        if (!(level.getBlockEntity(pos) instanceof LogisticPipeBlockEntity pipe)) {
+            return false;
+        }
+        if (!LogisticPipeBlock.isConfigurableEndpoint(level, pos, face, pipe.getPipeType())) {
+            player.sendOverlayMessage(
+                    Component.literal("Настройка доступна только у стороны, подключённой к блоку")
+                            .withStyle(ChatFormatting.YELLOW));
+            return false;
+        }
+        openPipeEndpointMenu(player, pipe, face);
+        return true;
     }
 
     public static void openPipeEndpointMenu(ServerPlayer player, LogisticPipeBlockEntity pipe, Direction face) {
@@ -173,7 +201,8 @@ public final class WrenchItem extends Item {
             TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
         tooltip.accept(
-                Component.literal("ПКМ по торцу трубы: настройка каналов и фильтров").withStyle(ChatFormatting.AQUA));
+                Component.literal("Ctrl + ПКМ по торцу трубы у блока: настройка каналов и фильтров")
+                        .withStyle(ChatFormatting.AQUA));
         tooltip.accept(
                 Component.literal("Shift + ПКМ по грани трубы: отключить/включить соединение")
                         .withStyle(ChatFormatting.GRAY));

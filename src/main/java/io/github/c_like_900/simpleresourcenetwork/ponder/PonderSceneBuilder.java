@@ -255,6 +255,29 @@ public final class PonderSceneBuilder {
         return this;
     }
 
+    public static Vec3 pt(double x, double y, double z) {
+        return new Vec3(x, y, z);
+    }
+
+    public PonderSceneBuilder moveItemPath(ItemStack stack, int durationTicks, Vec3... waypoints) {
+        return moveItemPathDelayed(0, stack, durationTicks, waypoints);
+    }
+
+    public PonderSceneBuilder moveItemPathDelayed(
+            int delayTicks, ItemStack stack, int durationTicks, Vec3... waypoints) {
+        int start = cursor + Math.max(0, delayTicks);
+        items.add(
+                new PonderTimeline.ItemTrack(
+                        stack.copy(),
+                        List.of(waypoints),
+                        start,
+                        start + Math.max(1, durationTicks),
+                        false,
+                        true,
+                        0.52f));
+        return this;
+    }
+
     public PonderSceneBuilder floatingItem(
             ItemStack stack, double x, double y, double z, int durationTicks, float scale) {
         Vec3 pos = new Vec3(x, y, z);

@@ -4,6 +4,7 @@ import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuild
 import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.ACCENT_GOLD;
 import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.ACCENT_GREEN;
 import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.ACCENT_ORANGE;
+import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuilder.pt;
 
 import io.github.c_like_900.simpleresourcenetwork.block.AutocraftTerminalBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.ControllerBlock;
@@ -100,9 +101,14 @@ final class PonderAutocraftScenes {
                                     "В Кодировщике шаблонов запишите рецепт верстака на Пустой шаблон и перенесите его"
                                             + " в Поставщик шаблонов.");
                             b.idle(40);
-                            b.moveItem(
-                                    new ItemStack(ModItems.CRAFTING_PATTERN.get()), 1.5, 2.48, 3.5, 3.5, 2.48, 3.5, 28);
-                            b.idle(32);
+                            b.moveItemPath(
+                                    new ItemStack(ModItems.CRAFTING_PATTERN.get()),
+                                    32,
+                                    pt(1.5, 2.12, 3.5),
+                                    pt(1.5, 2.52, 3.5),
+                                    pt(3.5, 2.52, 3.5),
+                                    pt(3.5, 2.12, 3.5));
+                            b.idle(34);
 
                             b.chapter("Заказ и выполнение");
                             b.swapBlock(
@@ -116,8 +122,25 @@ final class PonderAutocraftScenes {
                                             .setValue(CrafterBlock.CRAFTING, true));
                             b.highlight(3, 1, 3, ACCENT_ORANGE, 68);
                             b.beam(5.5, 1.88, 3.5, 3.5, 1.88, 3.5, ACCENT_ORANGE, 68, true);
-                            b.moveItem(new ItemStack(Items.IRON_INGOT), 5.5, 2.48, 1.5, 3.5, 2.48, 3.5, 30);
-                            b.moveItemDelayed(32, new ItemStack(Items.IRON_BLOCK), 3.5, 2.48, 3.5, 5.5, 2.48, 1.5, 34);
+                            b.moveItemPath(
+                                    new ItemStack(Items.IRON_INGOT),
+                                    34,
+                                    pt(5.5, 2.12, 1.5),
+                                    pt(5.5, 2.48, 1.5),
+                                    pt(5.5, 2.48, 2.5),
+                                    pt(3.5, 2.48, 2.5),
+                                    pt(3.5, 2.48, 3.5),
+                                    pt(3.5, 2.12, 3.5));
+                            b.moveItemPathDelayed(
+                                    34,
+                                    new ItemStack(Items.IRON_BLOCK),
+                                    36,
+                                    pt(3.5, 2.12, 3.5),
+                                    pt(3.5, 2.48, 3.5),
+                                    pt(3.5, 2.48, 2.5),
+                                    pt(5.5, 2.48, 2.5),
+                                    pt(5.5, 2.48, 1.5),
+                                    pt(5.5, 2.12, 1.5));
                             b.particles(3.5, 2.1, 3.5, ACCENT_GOLD, 8, 60, 0.4f);
                             b.text(
                                     68,
@@ -184,7 +207,17 @@ final class PonderAutocraftScenes {
                                             .setValue(CrafterBlock.FACING, Direction.DOWN)
                                             .setValue(CrafterBlock.CRAFTING, true));
                             b.idle(16);
-                            b.moveItem(new ItemStack(Items.RAW_GOLD), 1.5, 2.52, 3.5, 4.5, 5.45, 2.5, 34);
+                            b.moveItemPath(
+                                    new ItemStack(Items.RAW_GOLD),
+                                    36,
+                                    pt(1.5, 2.12, 3.5),
+                                    pt(1.5, 2.55, 3.5),
+                                    pt(2.6, 2.65, 2.95),
+                                    pt(2.6, 4.65, 2.95),
+                                    pt(4.5, 5.28, 2.5),
+                                    pt(4.5, 5.12, 2.5));
+                            b.moveItemPathDelayed(
+                                    32, new ItemStack(Items.RAW_GOLD), 20, pt(4.5, 4.12, 3.05), pt(4.5, 3.58, 3.05));
                             b.text(
                                     66,
                                     4.5,
@@ -223,7 +256,13 @@ final class PonderAutocraftScenes {
                                             .defaultBlockState()
                                             .setValue(ImportBusBlock.FACING, Direction.UP));
                             b.highlight(4, 2, 2, ACCENT_GREEN, 68);
-                            b.moveItem(new ItemStack(Items.GOLD_INGOT), 4.5, 2.52, 3.1, 1.5, 2.52, 3.5, 44);
+                            b.moveItemPath(
+                                    new ItemStack(Items.GOLD_INGOT),
+                                    46,
+                                    pt(4.5, 2.92, 3.05),
+                                    pt(4.5, 2.40, 3.05),
+                                    pt(1.5, 2.48, 3.5),
+                                    pt(1.5, 2.12, 3.5));
                             b.text(
                                     66,
                                     4.5,
@@ -398,9 +437,32 @@ final class PonderAutocraftScenes {
 
                             b.highlight(1, 1, 2, ACCENT_GREEN, 76);
                             b.beam(2.5, 2.55, 2.5, 5.5, 2.55, 2.5, ACCENT_GREEN, 100, true, 0.10f);
-                            b.moveItem(new ItemStack(Items.RAW_IRON), 1.5, 3.35, 2.5, 3.5, 3.35, 3.5, 30);
-                            b.moveItemDelayed(12, new ItemStack(Items.RAW_IRON), 1.5, 3.35, 2.5, 4.5, 3.35, 3.5, 32);
-                            b.moveItemDelayed(24, new ItemStack(Items.RAW_IRON), 1.5, 3.35, 2.5, 5.5, 3.35, 3.5, 34);
+                            b.moveItemPath(
+                                    new ItemStack(Items.RAW_IRON),
+                                    40,
+                                    pt(1.5, 2.12, 2.5),
+                                    pt(1.5, 3.15, 2.5),
+                                    pt(3.5, 3.15, 2.5),
+                                    pt(3.5, 3.15, 3.5),
+                                    pt(3.5, 2.26, 3.5));
+                            b.moveItemPathDelayed(
+                                    14,
+                                    new ItemStack(Items.RAW_IRON),
+                                    44,
+                                    pt(1.5, 2.12, 2.5),
+                                    pt(1.5, 3.15, 2.5),
+                                    pt(4.5, 3.15, 2.5),
+                                    pt(4.5, 3.15, 3.5),
+                                    pt(4.5, 2.26, 3.5));
+                            b.moveItemPathDelayed(
+                                    28,
+                                    new ItemStack(Items.RAW_IRON),
+                                    48,
+                                    pt(1.5, 2.12, 2.5),
+                                    pt(1.5, 3.15, 2.5),
+                                    pt(5.5, 3.15, 2.5),
+                                    pt(5.5, 3.15, 3.5),
+                                    pt(5.5, 2.26, 3.5));
                             b.text(
                                     78,
                                     3.5,
