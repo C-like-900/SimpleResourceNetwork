@@ -1,17 +1,32 @@
 package io.github.c_like_900.simpleresourcenetwork.ponder;
 
 import io.github.c_like_900.simpleresourcenetwork.block.CableBlock;
+import io.github.c_like_900.simpleresourcenetwork.block.ControllerBlock;
+import io.github.c_like_900.simpleresourcenetwork.block.CrafterBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.ExportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.ImportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
+import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergySourceBlock;
+import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellBlock;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledCableBlock;
+import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledPatternStorageBlock;
+import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledProviderBlock;
+import io.github.c_like_900.simpleresourcenetwork.essence.SoulPhylacteryBlock;
+import io.github.c_like_900.simpleresourcenetwork.essence.SourceVesselBlock;
+import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskBlock;
+import io.github.c_like_900.simpleresourcenetwork.fluid.FluidDrawerBlock;
+import io.github.c_like_900.simpleresourcenetwork.fluid.FluidVaultBlock;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasDrawerBlock;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasVaultBlock;
 import io.github.c_like_900.simpleresourcenetwork.pipe.LogisticPipeBlock;
+import io.github.c_like_900.simpleresourcenetwork.pipe.PipeType;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
@@ -278,6 +293,11 @@ public final class PonderTimeline {
             double ix = item.from().x + (item.to().x - item.from().x) * eased;
             double iy = item.from().y + (item.to().y - item.from().y) * eased;
             double iz = item.from().z + (item.to().z - item.from().z) * eased;
+            double horizDist = Math.hypot(item.to().x - item.from().x, item.to().z - item.from().z);
+            if (horizDist > 0.25) {
+                // Smooth Create-style upward arc so flying items always read clearly above blocks & pipes.
+                iy += Math.sin(progress * Math.PI) * 0.26;
+            }
             if (item.bob()) {
                 iy += Math.sin(time * 0.16) * 0.06;
             }
@@ -374,10 +394,18 @@ public final class PonderTimeline {
                     if (nb instanceof LogisticPipeBlock otherPipe) {
                         connect = selfPipe.getPipeType().connectsTo(otherPipe.getPipeType());
                     } else {
-                        connect = !neighbor.state().isAir();
+                        connect = pipeConnectsToNonPipe(selfPipe.getPipeType(), nb);
                     }
                 } else if (isEntangled) {
-                    connect = nb instanceof EntangledCableBlock || isModBlock(nb);
+                    if (nb instanceof EntangledCableBlock) {
+                        connect = true;
+                    } else if (nb instanceof EntangledProviderBlock) {
+                        connect = neighbor.state().getValue(EntangledProviderBlock.FACING) != dir.getOpposite();
+                    } else if (nb instanceof EntangledPatternStorageBlock) {
+                        connect = neighbor.state().getValue(CrafterBlock.FACING) == dir.getOpposite();
+                    } else if (nb instanceof CrafterBlock) {
+                        connect = neighbor.state().getValue(CrafterBlock.FACING) != dir.getOpposite();
+                    }
                 } else if (isCrafting) {
                     connect = nb instanceof CraftingCableBlock || isModBlock(nb);
                 } else {
@@ -388,14 +416,44 @@ public final class PonderTimeline {
                         connect = neighbor.state().getValue(ImportBusBlock.FACING).getOpposite() == dir.getOpposite();
                     } else if (nb instanceof ExportBusBlock) {
                         connect = neighbor.state().getValue(ExportBusBlock.FACING).getOpposite() == dir.getOpposite();
+                    } else if (nb instanceof EntangledPatternStorageBlock) {
+                        connect = neighbor.state().getValue(CrafterBlock.FACING) != dir.getOpposite();
                     } else {
-                        connect = isModBlock(nb) && !(nb instanceof EntangledCableBlock);
+                        connect =
+                                isModBlock(nb)
+                                        && !(nb instanceof EntangledCableBlock)
+                                        && !(nb instanceof EntangledProviderBlock);
                     }
                 }
             }
             updated = updated.setValue(prop, connect);
         }
         return updated;
+    }
+
+    private static boolean pipeConnectsToNonPipe(PipeType pipeType, Block nb) {
+        if (nb instanceof CableBlock || nb instanceof ControllerBlock) {
+            return true;
+        }
+        if (!(nb instanceof EntityBlock)) {
+            return false;
+        }
+        boolean isFluid = nb instanceof FluidDrawerBlock || nb instanceof FluidVaultBlock;
+        boolean isEnergy = nb instanceof EnergyCellBlock || nb instanceof CreativeEnergySourceBlock;
+        boolean isGas = nb instanceof GasDrawerBlock || nb instanceof GasVaultBlock;
+        boolean isXp = nb instanceof XpObeliskBlock;
+        boolean isSource = nb instanceof SourceVesselBlock;
+        boolean isSoul = nb instanceof SoulPhylacteryBlock;
+        return switch (pipeType) {
+            case UNIVERSAL -> true;
+            case FLUID -> isFluid;
+            case ENERGY -> isEnergy;
+            case GAS -> isGas;
+            case EXPERIENCE -> isXp;
+            case SOURCE -> isSource;
+            case SOUL -> isSoul;
+            case ITEM -> !isFluid && !isEnergy && !isGas && !isXp && !isSource && !isSoul;
+        };
     }
 
     private static boolean isModBlock(Block block) {

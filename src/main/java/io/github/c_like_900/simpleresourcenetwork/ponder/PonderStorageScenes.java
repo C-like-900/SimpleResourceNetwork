@@ -71,8 +71,8 @@ final class PonderStorageScenes {
                                             .setValue(AntimatterCondenserBlock.FACING, Direction.SOUTH));
                             b.idle(14);
                             b.highlight(3, 1, 2, ACCENT_PURPLE, 68);
-                            b.moveItem(new ItemStack(Items.COBBLESTONE), 3.5, 3.0, 2.5, 3.5, 1.9, 2.5, 26);
-                            b.moveItemDelayed(22, new ItemStack(Items.DIRT), 3.5, 3.0, 2.5, 3.5, 1.9, 2.5, 26);
+                            b.moveItem(new ItemStack(Items.COBBLESTONE), 3.5, 3.25, 2.5, 3.5, 2.40, 2.5, 26);
+                            b.moveItemDelayed(22, new ItemStack(Items.DIRT), 3.5, 3.25, 2.5, 3.5, 2.40, 2.5, 26);
                             b.particles(3.5, 2.0, 2.5, ACCENT_PURPLE, 10, 74, 0.45f);
                             b.text(
                                     70,
@@ -87,7 +87,7 @@ final class PonderStorageScenes {
 
                             b.chapter("Получение антиматерии");
                             b.floatingItem(
-                                    new ItemStack(AntimatterFeature.ANTIMATTER.get()), 3.5, 2.45, 2.5, 62, 0.55f);
+                                    new ItemStack(AntimatterFeature.ANTIMATTER.get()), 3.5, 2.58, 2.5, 62, 0.55f);
                             b.beam(3.5, 1.88, 2.5, 1.5, 1.88, 2.5, ACCENT_PURPLE, 62, true);
                             b.text(
                                     64,
@@ -132,7 +132,7 @@ final class PonderStorageScenes {
                                             .setValue(MatterSynthesizerBlock.FACING, Direction.SOUTH));
                             b.idle(14);
                             b.highlight(3, 1, 2, ACCENT_PURPLE, 68);
-                            b.floatingItem(new ItemStack(Items.DIAMOND), 3.5, 2.25, 2.5, 150, 0.52f);
+                            b.floatingItem(new ItemStack(Items.DIAMOND), 3.5, 2.52, 2.5, 150, 0.52f);
                             b.beam(1.5, 1.88, 2.5, 3.5, 1.88, 2.5, ACCENT_GOLD, 180, true);
                             b.text(
                                     72,
@@ -190,8 +190,8 @@ final class PonderStorageScenes {
                             b.idle(12);
                             b.highlight(4, 1, 2, ACCENT_CYAN, 70);
                             b.beam(4.5, 1.88, 2.5, 1.5, 1.88, 1.5, ACCENT_CYAN, 70, true);
-                            b.moveItem(new ItemStack(Items.DIAMOND), 3.5, 2.15, 2.5, 4.5, 2.15, 2.5, 24);
-                            b.moveItemDelayed(24, new ItemStack(Items.DIAMOND), 4.5, 2.15, 2.5, 1.5, 2.15, 1.5, 34);
+                            b.moveItem(new ItemStack(Items.DIAMOND), 3.5, 2.48, 2.5, 4.5, 2.48, 2.5, 24);
+                            b.moveItemDelayed(24, new ItemStack(Items.DIAMOND), 4.5, 2.48, 2.5, 1.5, 2.48, 1.5, 34);
                             b.text(
                                     72,
                                     4.5,
@@ -257,6 +257,8 @@ final class PonderStorageScenes {
 
                             b.chapter("Объёмное хранилище и совместимость");
                             b.highlight(4, 1, 3, ACCENT_GOLD, 68);
+                            b.placeBlock(6, 1, 2, ModBlocks.CABLE.get().defaultBlockState());
+                            b.placeBlock(6, 1, 3, ModBlocks.CABLE.get().defaultBlockState());
                             b.placeBlock(
                                     5,
                                     1,
@@ -317,8 +319,8 @@ final class PonderStorageScenes {
                             b.idle(16);
                             b.highlight(2, 1, 3, ACCENT_BLUE, 66);
                             b.highlight(4, 1, 3, ACCENT_CYAN, 66);
-                            b.moveItem(new ItemStack(Items.WATER_BUCKET), 2.5, 2.6, 3.5, 2.5, 1.8, 3.5, 34);
-                            b.moveItemDelayed(26, new ItemStack(Items.LAVA_BUCKET), 4.5, 2.6, 3.5, 4.5, 1.8, 3.5, 34);
+                            b.moveItem(new ItemStack(Items.WATER_BUCKET), 2.5, 3.15, 3.5, 2.5, 2.40, 3.5, 34);
+                            b.moveItemDelayed(26, new ItemStack(Items.LAVA_BUCKET), 4.5, 3.15, 3.5, 4.5, 2.40, 3.5, 34);
                             b.text(
                                     72,
                                     3.5,
@@ -426,7 +428,7 @@ final class PonderStorageScenes {
                             b.chapter("Обелиск опыта и магнит сфер");
                             b.highlightBox(2.5, 1.0, 1.5, 6.5, 2.3, 5.0, ACCENT_GREEN, 76);
                             b.particles(4.5, 2.0, 3.5, ACCENT_GREEN, 12, 76, 0.9f);
-                            b.moveItem(new ItemStack(Items.EXPERIENCE_BOTTLE), 4.5, 2.7, 3.5, 4.5, 1.9, 3.5, 34);
+                            b.moveItem(new ItemStack(Items.EXPERIENCE_BOTTLE), 4.5, 3.15, 3.5, 4.5, 2.40, 3.5, 34);
                             b.text(
                                     76,
                                     4.5,

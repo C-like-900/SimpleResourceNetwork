@@ -12,6 +12,7 @@ import io.github.c_like_900.simpleresourcenetwork.block.ImportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.PatternStorageBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.PatternTerminalBlock;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledFeature;
+import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledProviderBlock;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlock;
@@ -88,7 +89,7 @@ final class PonderAutocraftScenes {
                             b.idle(16);
 
                             b.highlight(1, 1, 3, ACCENT_CYAN, 58);
-                            b.floatingItem(new ItemStack(ModItems.BLANK_PATTERN.get()), 1.5, 2.35, 3.5, 36, 0.55f);
+                            b.floatingItem(new ItemStack(ModItems.BLANK_PATTERN.get()), 1.5, 2.52, 3.5, 36, 0.55f);
                             b.text(
                                     62,
                                     1.5,
@@ -100,7 +101,7 @@ final class PonderAutocraftScenes {
                                             + " в Поставщик шаблонов.");
                             b.idle(40);
                             b.moveItem(
-                                    new ItemStack(ModItems.CRAFTING_PATTERN.get()), 1.5, 2.2, 3.5, 3.5, 2.2, 3.5, 28);
+                                    new ItemStack(ModItems.CRAFTING_PATTERN.get()), 1.5, 2.48, 3.5, 3.5, 2.48, 3.5, 28);
                             b.idle(32);
 
                             b.chapter("Заказ и выполнение");
@@ -115,8 +116,8 @@ final class PonderAutocraftScenes {
                                             .setValue(CrafterBlock.CRAFTING, true));
                             b.highlight(3, 1, 3, ACCENT_ORANGE, 68);
                             b.beam(5.5, 1.88, 3.5, 3.5, 1.88, 3.5, ACCENT_ORANGE, 68, true);
-                            b.moveItem(new ItemStack(Items.IRON_INGOT), 5.5, 2.1, 1.5, 3.5, 2.1, 3.5, 30);
-                            b.moveItemDelayed(32, new ItemStack(Items.IRON_BLOCK), 3.5, 2.1, 3.5, 5.5, 2.1, 1.5, 34);
+                            b.moveItem(new ItemStack(Items.IRON_INGOT), 5.5, 2.48, 1.5, 3.5, 2.48, 3.5, 30);
+                            b.moveItemDelayed(32, new ItemStack(Items.IRON_BLOCK), 3.5, 2.48, 3.5, 5.5, 2.48, 1.5, 34);
                             b.particles(3.5, 2.1, 3.5, ACCENT_GOLD, 8, 60, 0.4f);
                             b.text(
                                     68,
@@ -139,7 +140,7 @@ final class PonderAutocraftScenes {
                         7,
                         5,
                         b -> {
-                            b.showBasePlate().cameraFocus(3.5, 1.5, 2.5);
+                            b.showBasePlate().cameraFocus(3.5, 2.3, 2.5);
                             b.chapter("Поставщик + механизм");
                             b.placeBlock(
                                     1,
@@ -150,45 +151,59 @@ final class PonderAutocraftScenes {
                                             .defaultBlockState()
                                             .setValue(ControllerBlock.FACING, Direction.SOUTH)
                                             .setValue(ControllerBlock.LIT, true));
-                            b.placeBlock(2, 1, 2, ModBlocks.CABLE.get().defaultBlockState());
                             b.placeBlock(
-                                    3,
                                     1,
-                                    2,
-                                    ModBlocks.CRAFTER
+                                    1,
+                                    3,
+                                    BulkStorageFeature.BLOCK
                                             .get()
                                             .defaultBlockState()
-                                            .setValue(CrafterBlock.FACING, Direction.EAST)
-                                            .setValue(CrafterBlock.CRAFTING, true));
+                                            .setValue(BulkStorageBlock.FACING, Direction.SOUTH));
+                            b.placeBlock(2, 1, 2, ModBlocks.CABLE.get().defaultBlockState());
+                            b.placeBlock(3, 1, 2, ModBlocks.CABLE.get().defaultBlockState());
+                            b.placeBlock(4, 1, 2, ModBlocks.CABLE.get().defaultBlockState());
+                            b.placeBlock(3, 2, 2, ModBlocks.CABLE.get().defaultBlockState());
+                            b.placeBlock(3, 3, 2, ModBlocks.CABLE.get().defaultBlockState());
+                            b.placeBlock(3, 4, 2, ModBlocks.CABLE.get().defaultBlockState());
                             b.placeBlock(
                                     4,
-                                    1,
+                                    3,
                                     2,
                                     Blocks.FURNACE
                                             .defaultBlockState()
                                             .setValue(FurnaceBlock.FACING, Direction.SOUTH)
                                             .setValue(FurnaceBlock.LIT, true));
+                            // Pattern Provider sits ON TOP of the furnace (vanilla top = ore smelting input!)
+                            b.placeBlock(
+                                    4,
+                                    4,
+                                    2,
+                                    ModBlocks.CRAFTER
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(CrafterBlock.FACING, Direction.DOWN)
+                                            .setValue(CrafterBlock.CRAFTING, true));
                             b.idle(16);
-                            b.moveItem(new ItemStack(Items.RAW_GOLD), 3.5, 2.1, 2.5, 4.5, 2.1, 2.5, 30);
+                            b.moveItem(new ItemStack(Items.RAW_GOLD), 1.5, 2.52, 3.5, 4.5, 5.45, 2.5, 34);
                             b.text(
                                     66,
-                                    3.5,
-                                    2.0,
+                                    4.5,
+                                    4.6,
                                     2.5,
                                     ACCENT_ORANGE,
                                     "Шаблон обработки",
-                                    "Поставьте Поставщик лицом к печи или машине — при заказе он сам загрузит входные"
-                                            + " ингредиенты.");
+                                    "Поставьте Поставщик сверху печи (или лицом ко входу машины) — при заказе он сам"
+                                            + " загрузит сырьё.");
                             b.idle(72);
 
                             b.chapter("Питание механизма энергией FE");
-                            b.beam(3.5, 1.88, 2.5, 4.5, 1.88, 2.5, ACCENT_GOLD, 72, true, 0.11f);
-                            b.highlight(4, 1, 2, ACCENT_GOLD, 68);
-                            b.particles(4.5, 2.1, 2.5, ACCENT_GOLD, 8, 66, 0.4f);
+                            b.beam(4.5, 4.2, 2.5, 4.5, 3.5, 2.5, ACCENT_GOLD, 72, true, 0.11f);
+                            b.highlight(4, 3, 2, ACCENT_GOLD, 68);
+                            b.particles(4.5, 3.8, 2.5, ACCENT_GOLD, 8, 66, 0.4f);
                             b.text(
                                     70,
                                     4.5,
-                                    2.0,
+                                    3.5,
                                     2.5,
                                     ACCENT_GOLD,
                                     "Передача энергии (3 режима)",
@@ -197,8 +212,8 @@ final class PonderAutocraftScenes {
                             b.idle(76);
 
                             b.chapter("Возврат готового результата");
-                            b.placeBlock(4, 1, 1, ModBlocks.CABLE.get().defaultBlockState());
-                            b.placeLine(2, 1, 1, 3, 1, 1, ModBlocks.CABLE.get().defaultBlockState(), Direction.UP, 2);
+                            // Import Bus sits UNDER the furnace (vanilla bottom = smelted output!), back connects to
+                            // Cable at (4,1,2)
                             b.placeBlock(
                                     4,
                                     2,
@@ -206,18 +221,18 @@ final class PonderAutocraftScenes {
                                     ModBlocks.IMPORT_BUS
                                             .get()
                                             .defaultBlockState()
-                                            .setValue(ImportBusBlock.FACING, Direction.DOWN));
-                            b.placeBlock(4, 2, 1, ModBlocks.CABLE.get().defaultBlockState());
-                            b.moveItem(new ItemStack(Items.GOLD_INGOT), 4.5, 2.1, 2.5, 1.5, 2.1, 2.5, 46);
+                                            .setValue(ImportBusBlock.FACING, Direction.UP));
+                            b.highlight(4, 2, 2, ACCENT_GREEN, 68);
+                            b.moveItem(new ItemStack(Items.GOLD_INGOT), 4.5, 2.52, 3.1, 1.5, 2.52, 3.5, 44);
                             b.text(
                                     66,
                                     4.5,
-                                    2.8,
+                                    2.5,
                                     2.5,
                                     ACCENT_GREEN,
                                     "Замыкаем цикл",
-                                    "Шина импорта (или возврат в сам Поставщик) отправляет готовые слитки обратно в"
-                                            + " сеть — задача завершается!");
+                                    "Шина импорта снизу печи (подключённая тыльной стороной к кабелю) возвращает"
+                                            + " готовые слитки в сеть!");
                             b.idle(72);
                         });
 
@@ -310,13 +325,21 @@ final class PonderAutocraftScenes {
                                             .defaultBlockState()
                                             .setValue(ControllerBlock.FACING, Direction.SOUTH)
                                             .setValue(ControllerBlock.LIT, true));
-                            b.placeBlock(1, 1, 2, EntangledFeature.STORAGE_BLOCK.get().defaultBlockState());
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    2,
+                                    EntangledFeature.STORAGE_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(CrafterBlock.FACING, Direction.EAST));
+                            b.placeBlock(2, 1, 2, EntangledFeature.CABLE_BLOCK.get().defaultBlockState());
                             b.placeLine(
                                     2,
-                                    1,
+                                    2,
                                     2,
                                     5,
-                                    1,
+                                    2,
                                     2,
                                     EntangledFeature.CABLE_BLOCK.get().defaultBlockState(),
                                     Direction.UP,
@@ -346,25 +369,47 @@ final class PonderAutocraftScenes {
                                             .defaultBlockState()
                                             .setValue(FurnaceBlock.FACING, Direction.SOUTH)
                                             .setValue(FurnaceBlock.LIT, true));
-                            b.placeBlock(3, 2, 3, EntangledFeature.CABLE_BLOCK.get().defaultBlockState());
-                            b.placeBlock(4, 2, 3, EntangledFeature.CABLE_BLOCK.get().defaultBlockState());
-                            b.placeBlock(5, 2, 3, EntangledFeature.CABLE_BLOCK.get().defaultBlockState());
+                            // Entangled Providers sit ON TOP of each furnace (vanilla top = ore input!)
+                            b.placeBlock(
+                                    3,
+                                    2,
+                                    3,
+                                    EntangledFeature.PROVIDER_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(EntangledProviderBlock.FACING, Direction.DOWN));
+                            b.placeBlock(
+                                    4,
+                                    2,
+                                    3,
+                                    EntangledFeature.PROVIDER_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(EntangledProviderBlock.FACING, Direction.DOWN));
+                            b.placeBlock(
+                                    5,
+                                    2,
+                                    3,
+                                    EntangledFeature.PROVIDER_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(EntangledProviderBlock.FACING, Direction.DOWN));
                             b.idle(14);
 
                             b.highlight(1, 1, 2, ACCENT_GREEN, 76);
-                            b.beam(1.5, 1.88, 2.5, 5.5, 1.88, 2.5, ACCENT_GREEN, 100, true, 0.10f);
-                            b.moveItem(new ItemStack(Items.RAW_IRON), 1.5, 2.2, 2.5, 3.5, 2.2, 3.5, 30);
-                            b.moveItemDelayed(12, new ItemStack(Items.RAW_IRON), 1.5, 2.2, 2.5, 4.5, 2.2, 3.5, 32);
-                            b.moveItemDelayed(24, new ItemStack(Items.RAW_IRON), 1.5, 2.2, 2.5, 5.5, 2.2, 3.5, 34);
+                            b.beam(2.5, 2.55, 2.5, 5.5, 2.55, 2.5, ACCENT_GREEN, 100, true, 0.10f);
+                            b.moveItem(new ItemStack(Items.RAW_IRON), 1.5, 3.35, 2.5, 3.5, 3.35, 3.5, 30);
+                            b.moveItemDelayed(12, new ItemStack(Items.RAW_IRON), 1.5, 3.35, 2.5, 4.5, 3.35, 3.5, 32);
+                            b.moveItemDelayed(24, new ItemStack(Items.RAW_IRON), 1.5, 3.35, 2.5, 5.5, 3.35, 3.5, 34);
                             b.text(
                                     78,
                                     3.5,
-                                    2.4,
+                                    2.7,
                                     2.5,
                                     ACCENT_GREEN,
                                     "Параллельная раздача задач",
-                                    "Запутанное хранилище по Зелёному кабелю само распределяет крупные заказы по всем"
-                                            + " подключённым свободным машинам!");
+                                    "Запутанное хранилище по Зелёному кабелю и Запутанным поставщикам (сверху печей)"
+                                            + " само распределяет крупные заказы по свободным машинам!");
                             b.rotateCamera(22.0f, 0.0f, 76);
                             b.idle(84);
                         });

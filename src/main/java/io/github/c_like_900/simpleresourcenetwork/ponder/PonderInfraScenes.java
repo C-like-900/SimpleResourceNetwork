@@ -37,6 +37,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FurnaceBlock;
+import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Ponder storyboards for core network infrastructure, buses, routing, relays, terminals, monitors, and anchors. */
@@ -272,8 +273,8 @@ final class PonderInfraScenes {
 
                             b.chapter("Приоритет и фильтры");
                             b.beam(4.5, 1.88, 2.5, 1.5, 1.88, 2.5, ACCENT_CYAN, 62, true);
-                            b.moveItem(new ItemStack(Items.OAK_LOG), 4.5, 2.1, 2.5, 1.5, 2.1, 3.5, 45);
-                            b.moveItemDelayed(20, new ItemStack(Items.DIAMOND), 1.5, 2.1, 3.5, 4.5, 2.1, 2.5, 45);
+                            b.moveItem(new ItemStack(Items.OAK_LOG), 4.5, 2.52, 2.5, 1.5, 2.52, 3.5, 45);
+                            b.moveItemDelayed(20, new ItemStack(Items.DIAMOND), 1.5, 2.52, 3.5, 4.5, 2.52, 2.5, 45);
                             b.text(
                                     66,
                                     4.5,
@@ -295,7 +296,7 @@ final class PonderInfraScenes {
                         7,
                         5,
                         b -> {
-                            b.showBasePlate().cameraFocus(3.5, 1.4, 2.5);
+                            b.showBasePlate().cameraFocus(3.5, 1.8, 2.5);
                             b.chapter("Сбор готовой продукции");
                             b.placeBlock(
                                     1,
@@ -306,7 +307,7 @@ final class PonderInfraScenes {
                                             .defaultBlockState()
                                             .setValue(ControllerBlock.FACING, Direction.SOUTH)
                                             .setValue(ControllerBlock.LIT, true));
-                            b.placeBlock(2, 1, 2, ModBlocks.CABLE.get().defaultBlockState());
+                            b.placeLine(2, 1, 2, 4, 1, 2, ModBlocks.CABLE.get().defaultBlockState(), Direction.UP, 3);
                             b.placeBlock(
                                     1,
                                     1,
@@ -317,36 +318,40 @@ final class PonderInfraScenes {
                                             .setValue(BulkStorageBlock.FACING, Direction.SOUTH));
                             b.placeBlock(
                                     4,
-                                    1,
+                                    3,
                                     2,
                                     Blocks.FURNACE
                                             .defaultBlockState()
                                             .setValue(FurnaceBlock.FACING, Direction.SOUTH)
                                             .setValue(FurnaceBlock.LIT, true));
                             b.idle(12);
+                            // Import Bus sits UNDER the furnace (vanilla bottom = smelted output!), back connects to
+                            // Cable at (4,1,2)
                             b.placeBlock(
-                                    3,
-                                    1,
+                                    4,
+                                    2,
                                     2,
                                     ModBlocks.IMPORT_BUS
                                             .get()
                                             .defaultBlockState()
-                                            .setValue(ImportBusBlock.FACING, Direction.EAST));
-                            b.highlight(3, 1, 2, ACCENT_GREEN, 68);
+                                            .setValue(ImportBusBlock.FACING, Direction.UP));
+                            b.highlight(4, 2, 2, ACCENT_GREEN, 68);
                             b.text(
                                     70,
-                                    3.5,
-                                    1.9,
+                                    4.5,
+                                    2.5,
                                     2.5,
                                     ACCENT_GREEN,
                                     "Автозабор в сеть",
-                                    "Шина импорта ставится лицом к печи или сундуку и перекачивает предметы по кабелю в"
-                                            + " хранилище сети.");
+                                    "Шина импорта ставится снизу печи (или к любой стороне сундука) и вытягивает"
+                                            + " готовые слитки по кабелю в хранилище сети.");
                             b.idle(18);
-                            b.beam(4.3, 1.88, 2.5, 1.5, 1.88, 2.5, ACCENT_GREEN, 95, true);
-                            b.moveItem(new ItemStack(Items.IRON_INGOT), 4.5, 2.0, 2.5, 1.5, 2.0, 1.5, 34);
-                            b.moveItemDelayed(24, new ItemStack(Items.GOLD_INGOT), 4.5, 2.0, 2.5, 1.5, 2.0, 1.5, 34);
-                            b.moveItemDelayed(48, new ItemStack(Items.COPPER_INGOT), 4.5, 2.0, 2.5, 1.5, 2.0, 1.5, 34);
+                            b.beam(4.5, 3.0, 2.5, 4.5, 1.88, 2.5, ACCENT_GREEN, 95, true);
+                            b.beam(4.5, 1.88, 2.5, 1.5, 1.88, 2.5, ACCENT_GREEN, 95, true);
+                            b.moveItem(new ItemStack(Items.IRON_INGOT), 3.65, 2.52, 2.5, 1.5, 2.52, 1.5, 34);
+                            b.moveItemDelayed(24, new ItemStack(Items.GOLD_INGOT), 3.65, 2.52, 2.5, 1.5, 2.52, 1.5, 34);
+                            b.moveItemDelayed(
+                                    48, new ItemStack(Items.COPPER_INGOT), 3.65, 2.52, 2.5, 1.5, 2.52, 1.5, 34);
                             b.idle(58);
 
                             b.chapter("Фильтр и скорость");
@@ -416,13 +421,13 @@ final class PonderInfraScenes {
                                     2.5,
                                     ACCENT_RED,
                                     "Подача по фильтру",
-                                    "Задайте нужные предметы в слотах Шины экспорта — она будет непрерывно подавать их"
-                                            + " из сети в печь или сундук.");
+                                    "Задайте топливо в слотах Шины экспорта — она подаёт уголь в бок печи (а для сырья"
+                                            + " ставьте шину сверху, как в ванильном Minecraft).");
                             b.idle(16);
                             b.beam(1.5, 1.88, 2.5, 4.3, 1.88, 2.5, ACCENT_ORANGE, 95, true);
-                            b.moveItem(new ItemStack(Items.COAL), 1.5, 2.0, 1.5, 4.5, 2.0, 2.5, 34);
-                            b.moveItemDelayed(26, new ItemStack(Items.RAW_IRON), 1.5, 2.0, 1.5, 4.5, 2.0, 2.5, 34);
-                            b.moveItemDelayed(52, new ItemStack(Items.COAL), 1.5, 2.0, 1.5, 4.5, 2.0, 2.5, 34);
+                            b.moveItem(new ItemStack(Items.COAL), 1.5, 2.52, 1.5, 4.5, 2.52, 2.5, 34);
+                            b.moveItemDelayed(26, new ItemStack(Items.CHARCOAL), 1.5, 2.52, 1.5, 4.5, 2.52, 2.5, 34);
+                            b.moveItemDelayed(52, new ItemStack(Items.COAL), 1.5, 2.52, 1.5, 4.5, 2.52, 2.5, 34);
                             b.idle(60);
 
                             b.chapter("Прокачка экспорта");
@@ -479,13 +484,17 @@ final class PonderInfraScenes {
                                     "Укажите нужные предметы в настройке интерфейса — он сам поддерживает заданный"
                                             + " запас из сети.");
                             b.beam(1.5, 1.88, 2.5, 3.5, 1.88, 2.5, ACCENT_BLUE, 60, true);
-                            b.moveItem(new ItemStack(Items.REDSTONE), 1.5, 2.0, 1.5, 3.5, 2.0, 2.5, 34);
+                            b.moveItem(new ItemStack(Items.REDSTONE), 1.5, 2.52, 1.5, 3.5, 2.52, 2.5, 34);
                             b.idle(74);
 
                             b.chapter("Ввод из труб и воронок");
-                            b.placeBlock(4, 1, 2, Blocks.HOPPER.defaultBlockState());
-                            b.moveItem(new ItemStack(Items.DIAMOND), 4.5, 2.1, 2.5, 3.5, 1.8, 2.5, 26);
-                            b.moveItemDelayed(26, new ItemStack(Items.DIAMOND), 3.5, 1.8, 2.5, 1.5, 2.0, 1.5, 30);
+                            b.placeBlock(
+                                    4,
+                                    1,
+                                    2,
+                                    Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.WEST));
+                            b.moveItem(new ItemStack(Items.DIAMOND), 4.5, 2.52, 2.5, 3.5, 2.52, 2.5, 26);
+                            b.moveItemDelayed(26, new ItemStack(Items.DIAMOND), 3.5, 2.52, 2.5, 1.5, 2.52, 1.5, 30);
                             b.text(
                                     66,
                                     4.5,
@@ -580,7 +589,7 @@ final class PonderInfraScenes {
                                     "Шлюз открывает сеть А как внешний контейнер для шины сети Б — контроллеры не"
                                             + " конфликтуют, есть защита от петель.");
                             b.beam(1.5, 1.88, 2.5, 5.5, 1.88, 2.5, ACCENT_CYAN, 72, true);
-                            b.moveItem(new ItemStack(Items.EMERALD), 1.5, 2.1, 1.5, 5.5, 2.1, 1.5, 48);
+                            b.moveItem(new ItemStack(Items.EMERALD), 1.5, 2.52, 1.5, 5.5, 2.52, 1.5, 48);
                             b.idle(78);
 
                             b.chapter("Переключение режимов ПКМ");
@@ -593,7 +602,7 @@ final class PonderInfraScenes {
                                             .defaultBlockState()
                                             .setValue(NetworkGatewayBlock.MODE, GatewayMode.INSERT));
                             b.highlight(3, 1, 2, ACCENT_ORANGE, 64);
-                            b.moveItem(new ItemStack(Items.DIAMOND), 5.5, 2.1, 1.5, 1.5, 2.1, 1.5, 48);
+                            b.moveItem(new ItemStack(Items.DIAMOND), 5.5, 2.52, 1.5, 1.5, 2.52, 1.5, 48);
                             b.text(
                                     66,
                                     3.5,
@@ -640,7 +649,7 @@ final class PonderInfraScenes {
                             b.idle(16);
 
                             b.chapter("Связывание инструментом");
-                            b.floatingItem(new ItemStack(ModItems.NETWORK_LINKER.get()), 3.5, 3.1, 2.5, 72, 0.6f);
+                            b.floatingItem(new ItemStack(ModItems.NETWORK_LINKER.get()), 3.5, 3.30, 2.5, 72, 0.6f);
                             b.beam(1.5, 2.5, 2.5, 5.5, 2.5, 2.5, ACCENT_BLUE, 120, true, 0.11f);
                             b.particles(1.5, 2.9, 2.5, ACCENT_CYAN, 6, 80, 0.35f);
                             b.particles(5.5, 2.9, 2.5, ACCENT_CYAN, 6, 80, 0.35f);
@@ -914,15 +923,18 @@ final class PonderInfraScenes {
                         7,
                         5,
                         b -> {
-                            b.showBasePlate().cameraFocus(3.5, 1.5, 2.5);
+                            b.showBasePlate().cameraFocus(3.5, 1.8, 2.5);
                             b.chapter("Работа без контроллера");
+                            b.placeBlock(1, 1, 2, Blocks.POLISHED_DEEPSLATE.defaultBlockState());
                             b.placeBlock(
                                     1,
-                                    1,
                                     2,
-                                    Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP));
+                                    2,
+                                    Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.SOUTH));
+                            // Overhead item pipe feeds RAW_IRON into the TOP of both furnaces (vanilla top = ore input)
                             b.placeLine(
-                                    2, 1, 2, 4, 1, 2, PipeFeature.ITEM_PIPE.get().defaultBlockState(), Direction.UP, 3);
+                                    2, 2, 2, 5, 2, 2, PipeFeature.ITEM_PIPE.get().defaultBlockState(), Direction.UP, 3);
+                            b.placeBlock(4, 2, 3, PipeFeature.ITEM_PIPE.get().defaultBlockState());
                             b.placeBlock(
                                     5,
                                     1,
@@ -941,12 +953,12 @@ final class PonderInfraScenes {
                                             .setValue(FurnaceBlock.LIT, true));
                             b.idle(16);
 
-                            b.highlight(2, 1, 2, ACCENT_ORANGE, 72);
-                            b.floatingItem(new ItemStack(PipeFeature.WRENCH.get()), 2.5, 2.35, 2.5, 72, 0.56f);
+                            b.highlight(2, 2, 2, ACCENT_ORANGE, 72);
+                            b.floatingItem(new ItemStack(PipeFeature.WRENCH.get()), 2.5, 3.45, 2.5, 72, 0.56f);
                             b.text(
                                     74,
                                     2.5,
-                                    2.1,
+                                    3.0,
                                     2.5,
                                     ACCENT_ORANGE,
                                     "Настройка Гаечным ключом",
@@ -955,18 +967,19 @@ final class PonderInfraScenes {
                             b.idle(78);
 
                             b.chapter("Распределение по кругу");
-                            b.moveItem(new ItemStack(Items.RAW_IRON), 1.5, 2.0, 2.5, 5.5, 2.0, 2.5, 34);
-                            b.moveItemDelayed(22, new ItemStack(Items.RAW_IRON), 1.5, 2.0, 2.5, 4.5, 2.0, 3.5, 34);
-                            b.beam(1.5, 1.65, 2.5, 5.5, 1.65, 2.5, ACCENT_ORANGE, 72, true);
+                            b.moveItem(new ItemStack(Items.RAW_IRON), 1.5, 3.48, 2.5, 5.5, 3.48, 2.5, 34);
+                            b.moveItemDelayed(22, new ItemStack(Items.RAW_IRON), 1.5, 3.48, 2.5, 4.5, 3.48, 3.5, 34);
+                            b.beam(1.5, 2.55, 2.5, 5.5, 2.55, 2.5, ACCENT_ORANGE, 72, true);
                             b.text(
                                     72,
                                     4.5,
-                                    2.0,
+                                    2.8,
                                     3.0,
                                     ACCENT_CYAN,
                                     "7 типов труб — 0 энергии",
-                                    "Профильные трубы работают автономно и не слипаются с трубами другого типа."
-                                            + " Ускорение, объём, Втягивание и приоритеты открываются в Контроллере.");
+                                    "Сверху печей трубы подают сырьё (верх — руда, бок — топливо, низ — выход)."
+                                            + " Профильные трубы не слипаются с другими типами и усиливаются в"
+                                            + " Контроллере.");
                             b.rotateCamera(22.0f, 0.0f, 68);
                             b.idle(76);
                         });
@@ -980,18 +993,25 @@ final class PonderInfraScenes {
                         7,
                         5,
                         b -> {
-                            b.showBasePlate().cameraFocus(3.5, 1.6, 2.5);
+                            b.showBasePlate().cameraFocus(3.5, 1.5, 2.5);
                             b.chapter("Общая магистраль → развилка");
+                            // Three real sources on the left (items, fluid, FE) merging into one Universal trunk
+                            b.placeBlock(
+                                    0,
+                                    1,
+                                    2,
+                                    Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.SOUTH));
                             b.placeBlock(
                                     1,
                                     1,
-                                    2,
-                                    Blocks.FURNACE
+                                    3,
+                                    FluidFeature.DRAWER_BLOCK
+                                            .get()
                                             .defaultBlockState()
-                                            .setValue(FurnaceBlock.FACING, Direction.SOUTH)
-                                            .setValue(FurnaceBlock.LIT, true));
+                                            .setValue(FluidDrawerBlock.FACING, Direction.SOUTH));
+                            b.placeBlock(1, 1, 1, CreativeEnergyFeature.BLOCK.get().defaultBlockState());
                             b.placeLine(
-                                    2,
+                                    1,
                                     1,
                                     2,
                                     3,
@@ -1000,6 +1020,7 @@ final class PonderInfraScenes {
                                     PipeFeature.UNIVERSAL_PIPE.get().defaultBlockState(),
                                     Direction.UP,
                                     3);
+                            // Three specialized branches splitting out cleanly from (3,1,2)
                             b.placeBlock(3, 1, 1, PipeFeature.ITEM_PIPE.get().defaultBlockState());
                             b.placeBlock(
                                     4,
@@ -1020,9 +1041,12 @@ final class PonderInfraScenes {
                             b.idle(16);
 
                             b.highlight(3, 1, 2, ACCENT_GOLD, 76);
-                            b.moveItem(new ItemStack(Items.IRON_INGOT), 1.5, 2.0, 2.5, 4.5, 2.0, 1.5, 36);
-                            b.beam(5.5, 1.65, 2.5, 1.5, 1.65, 2.5, ACCENT_GOLD, 76, true);
-                            b.beam(3.5, 1.65, 2.5, 4.5, 1.65, 3.5, ACCENT_BLUE, 76, true);
+                            b.moveItem(new ItemStack(Items.IRON_INGOT), 0.5, 2.52, 2.5, 4.5, 2.52, 1.5, 38);
+                            b.beam(1.5, 1.65, 1.5, 1.5, 1.65, 2.5, ACCENT_GOLD, 76, true);
+                            b.beam(1.5, 1.65, 2.5, 5.5, 1.65, 2.5, ACCENT_GOLD, 76, true);
+                            b.beam(1.5, 1.65, 3.5, 1.5, 1.65, 2.5, ACCENT_BLUE, 76, true);
+                            b.beam(3.5, 1.65, 2.5, 3.5, 1.65, 3.5, ACCENT_BLUE, 76, true);
+                            b.beam(3.5, 1.65, 3.5, 4.5, 1.65, 3.5, ACCENT_BLUE, 76, true);
                             b.text(
                                     76,
                                     3.5,
@@ -1037,9 +1061,9 @@ final class PonderInfraScenes {
                             b.chapter("Усиление касанием к сети");
                             b.placeBlock(2, 1, 1, ModBlocks.CABLE.get().defaultBlockState());
                             b.placeBlock(
+                                    2,
                                     1,
-                                    1,
-                                    1,
+                                    0,
                                     ModBlocks.CONTROLLER
                                             .get()
                                             .defaultBlockState()
@@ -1047,7 +1071,7 @@ final class PonderInfraScenes {
                                             .setValue(ControllerBlock.LIT, true));
                             b.idle(12);
                             b.highlight(2, 1, 1, ACCENT_CYAN, 74);
-                            b.beam(1.5, 1.88, 1.5, 2.5, 1.65, 2.5, ACCENT_CYAN, 74, true);
+                            b.beam(2.5, 1.88, 0.5, 2.5, 1.65, 2.5, ACCENT_CYAN, 74, true);
                             b.particles(2.5, 2.0, 2.5, ACCENT_GOLD, 8, 72, 0.4f);
                             b.text(
                                     76,
