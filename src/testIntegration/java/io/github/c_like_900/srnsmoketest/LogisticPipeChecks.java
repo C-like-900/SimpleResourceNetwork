@@ -330,12 +330,16 @@ final class LogisticPipeChecks {
                 "controller hub count reports both synced logistic pipe segments");
         check(controller.getNetwork().getPipeDrain() == 0, "synced pipe branch with 0 pipe upgrades drains 0 FE/t");
 
-        // Verify Ctrl+RMB endpoint config requires Wrench AND a connected functional block (rejects air/pipe/cable)
+        // Verify RMB endpoint config requires Wrench AND a connected functional block, while Ctrl+RMB toggles seams
+        // symmetrically between adjacent pipes
         player.setPos(ox + 3.5, oy, oz + 1.5);
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         check(
                 !WrenchItem.tryOpenPipeEndpointMenu(player, iPipe.getBlockPos(), Direction.EAST),
                 "config rejects opening without SRN Wrench in hand");
+        check(
+                !WrenchItem.tryTogglePipeSeam(player, uPipe.getBlockPos(), Direction.EAST),
+                "Ctrl+RMB seam toggle rejects without SRN Wrench in hand");
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(PipeFeature.WRENCH.get()));
         check(
                 !LogisticPipeBlock.isConfigurableEndpoint(
@@ -349,14 +353,24 @@ final class LogisticPipeChecks {
                 "pipe face touching air is not configurable");
         check(
                 !WrenchItem.tryOpenPipeEndpointMenu(player, iPipe.getBlockPos(), Direction.UP),
-                "Ctrl+RMB config refuses face not connected to a functional block");
+                "RMB config refuses face not connected to a functional block");
         check(
                 LogisticPipeBlock.isConfigurableEndpoint(level, iPipe.getBlockPos(), Direction.EAST, PipeType.ITEM),
                 "pipe face connected to a functional barrel is configurable");
+        check(
+                WrenchItem.tryTogglePipeSeam(player, uPipe.getBlockPos(), Direction.EAST)
+                        && uPipe.isSideDisconnected(Direction.EAST)
+                        && iPipe.isSideDisconnected(Direction.WEST),
+                "Ctrl+RMB seam toggle symmetrically disconnects two adjacent pipes");
+        check(
+                WrenchItem.tryTogglePipeSeam(player, uPipe.getBlockPos(), Direction.EAST)
+                        && !uPipe.isSideDisconnected(Direction.EAST)
+                        && !iPipe.isSideDisconnected(Direction.WEST),
+                "Ctrl+RMB seam toggle symmetrically reconnects two adjacent pipes");
         iPipe.setSideDisconnected(Direction.EAST, true);
         check(
                 !LogisticPipeBlock.isConfigurableEndpoint(level, iPipe.getBlockPos(), Direction.EAST, PipeType.ITEM),
-                "Wrench-disconnected face is not configurable");
+                "disconnected face is not configurable");
         iPipe.setSideDisconnected(Direction.EAST, false);
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 

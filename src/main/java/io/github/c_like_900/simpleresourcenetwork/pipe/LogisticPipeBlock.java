@@ -231,30 +231,12 @@ public final class LogisticPipeBlock extends Block implements EntityBlock {
     }
 
     /**
-     * Resolves a configurable functional-block face for Ctrl + RMB with the Wrench, or returns {@code null} when the
-     * clicked arm / pipe has no attached functional block to configure.
+     * Resolves a configurable functional-block face for RMB with the Wrench, or returns {@code null} when the clicked
+     * arm / pipe has no attached functional block to configure.
      */
     public static @Nullable Direction resolveConfigurableFace(
             Level level, BlockPos pos, Vec3 hitLocation, Direction clickedFace, PipeType pipeType) {
-        double lx = hitLocation.x - pos.getX();
-        double ly = hitLocation.y - pos.getY();
-        double lz = hitLocation.z - pos.getZ();
-
-        Direction armDir = null;
-        if (lx < 5.0 / 16.0 - 1e-3) {
-            armDir = Direction.WEST;
-        } else if (lx > 11.0 / 16.0 + 1e-3) {
-            armDir = Direction.EAST;
-        } else if (ly < 5.0 / 16.0 - 1e-3) {
-            armDir = Direction.DOWN;
-        } else if (ly > 11.0 / 16.0 + 1e-3) {
-            armDir = Direction.UP;
-        } else if (lz < 5.0 / 16.0 - 1e-3) {
-            armDir = Direction.NORTH;
-        } else if (lz > 11.0 / 16.0 + 1e-3) {
-            armDir = Direction.SOUTH;
-        }
-
+        Direction armDir = resolveHitArm(pos, hitLocation);
         if (armDir != null) {
             return isConfigurableEndpoint(level, pos, armDir, pipeType) ? armDir : null;
         }
@@ -282,12 +264,16 @@ public final class LogisticPipeBlock extends Block implements EntityBlock {
     }
 
     /**
-     * Resolves which arm/face of the pipe the player clicked with the Wrench for Shift + RMB seam toggling. Clicking on
-     * an extended arm selects that arm's direction; clicking the center core prefers the hit face (or the only
-     * connected container face if unambiguous).
+     * Resolves which arm/face of the pipe the player clicked with Ctrl + RMB to toggle a seam connection. Clicking on
+     * an extended arm toggles that arm's direction; clicking on the center core toggles the exact clicked face so
+     * severed pipe-to-pipe seams can always be reconnected unambiguously.
      */
-    public static Direction resolveTargetedFace(
-            Level level, BlockPos pos, Vec3 hitLocation, Direction clickedFace, PipeType pipeType) {
+    public static Direction resolveSeamToggleFace(BlockPos pos, Vec3 hitLocation, Direction clickedFace) {
+        Direction armDir = resolveHitArm(pos, hitLocation);
+        return armDir != null ? armDir : clickedFace;
+    }
+
+    private static @Nullable Direction resolveHitArm(BlockPos pos, Vec3 hitLocation) {
         double lx = hitLocation.x - pos.getX();
         double ly = hitLocation.y - pos.getY();
         double lz = hitLocation.z - pos.getZ();
@@ -310,21 +296,7 @@ public final class LogisticPipeBlock extends Block implements EntityBlock {
         if (lz > 11.0 / 16.0 + 1e-3) {
             return Direction.SOUTH;
         }
-
-        // Clicked on the center core: if clickedFace points directly at a container/neighbor, use it; otherwise if
-        // there is a single connected container face on this pipe, select it for quick ergonomic setup.
-        if (PipeResourceAdapter.supportsAny(level, pos.relative(clickedFace), clickedFace.getOpposite(), pipeType)) {
-            return clickedFace;
-        }
-        Direction singleContainerFace = null;
-        int containerFaces = 0;
-        for (Direction dir : Direction.values()) {
-            if (PipeResourceAdapter.supportsAny(level, pos.relative(dir), dir.getOpposite(), pipeType)) {
-                singleContainerFace = dir;
-                containerFaces++;
-            }
-        }
-        return containerFaces == 1 ? singleContainerFace : clickedFace;
+        return null;
     }
 
     public static void rebuildNearbyNetworks(Level level, BlockPos pos) {

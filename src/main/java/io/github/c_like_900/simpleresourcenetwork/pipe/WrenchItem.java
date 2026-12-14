@@ -31,9 +31,9 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import java.util.function.Consumer;
 
 /**
- * SRN Wrench (Гаечный ключ): exclusive configuration tool for logistic pipes (Ctrl+RMB on a connected functional-block
- * face opens endpoint settings; Shift+RMB toggles face/seam disconnection) plus rotation and lossless dismantling of
- * SRN blocks.
+ * SRN Wrench (Гаечный ключ): exclusive configuration tool for logistic pipes (RMB on a connected functional-block face
+ * opens endpoint settings; Ctrl+RMB toggles face/seam disconnection between pipes or blocks; Shift+RMB cleanly
+ * dismantles) plus rotation and lossless dismantling of SRN blocks.
  */
 public final class WrenchItem extends Item {
     public WrenchItem(Properties properties) {
@@ -50,13 +50,11 @@ public final class WrenchItem extends Item {
             return InteractionResult.PASS;
         }
 
-        // 1. Logistic Pipe interaction (Shift+RMB toggles seam; Ctrl+RMB config is handled via PipeOpenConfigPayload)
-        if (state.getBlock() instanceof LogisticPipeBlock pipeBlock) {
-            if (!player.isShiftKeyDown()) {
-                return InteractionResult.PASS;
-            }
+        // 1. Logistic Pipe interaction: RMB opens settings on a connected functional-block face; Shift+RMB falls
+        // through to lossless SRN dismantle; Ctrl+RMB seam toggling is handled via PipeToggleSeamPayload.
+        if (state.getBlock() instanceof LogisticPipeBlock pipeBlock && !player.isShiftKeyDown()) {
             Direction targetFace =
-                    LogisticPipeBlock.resolveTargetedFace(
+                    LogisticPipeBlock.resolveConfigurableFace(
                             level, pos, context.getClickLocation(), context.getClickedFace(), pipeBlock.getPipeType());
             if (level.isClientSide()) {
                 return InteractionResult.SUCCESS;
@@ -64,26 +62,15 @@ public final class WrenchItem extends Item {
             if (!(level.getBlockEntity(pos) instanceof LogisticPipeBlockEntity pipeBe)) {
                 return InteractionResult.PASS;
             }
-
-            boolean disconnected = pipeBe.toggleSideDisconnected(targetFace);
-            // Keep pipe-to-pipe seam symmetric on both adjacent pipes.
-            BlockPos neighborPos = pos.relative(targetFace);
-            if (level.getBlockEntity(neighborPos) instanceof LogisticPipeBlockEntity neighborPipe) {
-                neighborPipe.setSideDisconnected(targetFace.getOpposite(), disconnected);
+            if (targetFace == null) {
+                player.sendOverlayMessage(
+                        Component.literal("Настройка доступна только у стороны, подключённой к блоку")
+                                .withStyle(ChatFormatting.YELLOW));
+                return InteractionResult.CONSUME;
             }
-            LogisticPipeBlock.rebuildNearbyNetworks(level, pos);
-            level.playSound(
-                    null,
-                    pos,
-                    disconnected ? SoundEvents.UI_BUTTON_CLICK.value() : SoundType.METAL.getPlaceSound(),
-                    SoundSource.BLOCKS,
-                    0.65f,
-                    disconnected ? 0.85f : 1.15f);
-            player.sendOverlayMessage(
-                    Component.literal(
-                                    (disconnected ? "Соединение отключено: " : "Соединение включено: ")
-                                            + directionLabel(targetFace))
-                            .withStyle(disconnected ? ChatFormatting.YELLOW : ChatFormatting.AQUA));
+            if (player instanceof ServerPlayer serverPlayer) {
+                openPipeEndpointMenu(serverPlayer, pipeBe, targetFace);
+            }
             return InteractionResult.SUCCESS;
         }
 
@@ -117,8 +104,50 @@ public final class WrenchItem extends Item {
     }
 
     /**
-     * Server-authoritative entry point for Ctrl + RMB pipe configuration. Verifies Wrench possession, distance, and
-     * that the target face is actively connected to a compatible functional block before opening the menu.
+     * Server-authoritative entry point for Ctrl + RMB seam toggling. Symmetrically disconnects or reconnects a pipe
+     * face so adjacent pipes (or a pipe and a block) stop touching each other.
+     */
+    public static boolean tryTogglePipeSeam(ServerPlayer player, BlockPos pos, Direction face) {
+        if (player == null || pos == null || face == null || player.isSpectator()) {
+            return false;
+        }
+        boolean holdingWrench =
+                player.getMainHandItem().is(PipeFeature.WRENCH.get())
+                        || player.getOffhandItem().is(PipeFeature.WRENCH.get());
+        if (!holdingWrench) {
+            return false;
+        }
+        Level level = player.level();
+        if (!level.isLoaded(pos) || pos.distToCenterSqr(player.position()) > 64.0) {
+            return false;
+        }
+        if (!(level.getBlockEntity(pos) instanceof LogisticPipeBlockEntity pipeBe)) {
+            return false;
+        }
+        boolean disconnected = pipeBe.toggleSideDisconnected(face);
+        BlockPos neighborPos = pos.relative(face);
+        if (level.getBlockEntity(neighborPos) instanceof LogisticPipeBlockEntity neighborPipe) {
+            neighborPipe.setSideDisconnected(face.getOpposite(), disconnected);
+        }
+        LogisticPipeBlock.rebuildNearbyNetworks(level, pos);
+        level.playSound(
+                null,
+                pos,
+                disconnected ? SoundEvents.UI_BUTTON_CLICK.value() : SoundType.METAL.getPlaceSound(),
+                SoundSource.BLOCKS,
+                0.65f,
+                disconnected ? 0.85f : 1.15f);
+        player.sendOverlayMessage(
+                Component.literal(
+                                (disconnected ? "Соединение отключено: " : "Соединение включено: ")
+                                        + directionLabel(face))
+                        .withStyle(disconnected ? ChatFormatting.YELLOW : ChatFormatting.AQUA));
+        return true;
+    }
+
+    /**
+     * Server-authoritative helper for opening pipe configuration. Verifies Wrench possession, distance, and that the
+     * target face is actively connected to a compatible functional block before opening the menu.
      */
     public static boolean tryOpenPipeEndpointMenu(ServerPlayer player, BlockPos pos, Direction face) {
         if (player == null || pos == null || face == null || player.isSpectator()) {
@@ -201,10 +230,10 @@ public final class WrenchItem extends Item {
             TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
         tooltip.accept(
-                Component.literal("Ctrl + ПКМ по торцу трубы у блока: настройка каналов и фильтров")
+                Component.literal("ПКМ по торцу трубы у блока: настройка каналов и фильтров")
                         .withStyle(ChatFormatting.AQUA));
         tooltip.accept(
-                Component.literal("Shift + ПКМ по грани трубы: отключить/включить соединение")
+                Component.literal("Ctrl + ПКМ по грани трубы: отключить/включить соединение")
                         .withStyle(ChatFormatting.GRAY));
         tooltip.accept(
                 Component.literal("На блоках SRN: ПКМ — поворот, Shift + ПКМ — аккуратно снять")

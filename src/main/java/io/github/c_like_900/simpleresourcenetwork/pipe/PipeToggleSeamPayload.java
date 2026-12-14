@@ -9,20 +9,20 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
-/** Client -> Server packet requesting to open PipeEndpointMenu on Ctrl + RMB with the SRN Wrench. */
-public record PipeOpenConfigPayload(BlockPos pos, int faceOrdinal) implements CustomPacketPayload {
-    public static final Type<PipeOpenConfigPayload> TYPE =
-            new Type<>(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "pipe_open_config"));
+/** Client -> Server packet toggling a logistic pipe face/seam disconnection on Ctrl + RMB with the SRN Wrench. */
+public record PipeToggleSeamPayload(BlockPos pos, int faceOrdinal) implements CustomPacketPayload {
+    public static final Type<PipeToggleSeamPayload> TYPE =
+            new Type<>(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "pipe_toggle_seam"));
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, PipeOpenConfigPayload> STREAM_CODEC =
+    public static final StreamCodec<RegistryFriendlyByteBuf, PipeToggleSeamPayload> STREAM_CODEC =
             new StreamCodec<>() {
                 @Override
-                public PipeOpenConfigPayload decode(RegistryFriendlyByteBuf buf) {
-                    return new PipeOpenConfigPayload(buf.readBlockPos(), buf.readByte());
+                public PipeToggleSeamPayload decode(RegistryFriendlyByteBuf buf) {
+                    return new PipeToggleSeamPayload(buf.readBlockPos(), buf.readByte());
                 }
 
                 @Override
-                public void encode(RegistryFriendlyByteBuf buf, PipeOpenConfigPayload value) {
+                public void encode(RegistryFriendlyByteBuf buf, PipeToggleSeamPayload value) {
                     buf.writeBlockPos(value.pos());
                     buf.writeByte(value.faceOrdinal());
                 }

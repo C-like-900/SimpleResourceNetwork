@@ -113,13 +113,13 @@ public final class PipeFeature {
                                     }
                                 }));
         registrar.playToServer(
-                PipeOpenConfigPayload.TYPE,
-                PipeOpenConfigPayload.STREAM_CODEC,
+                PipeToggleSeamPayload.TYPE,
+                PipeToggleSeamPayload.STREAM_CODEC,
                 (payload, context) ->
                         context.enqueueWork(
                                 () -> {
                                     if (context.player() instanceof ServerPlayer player) {
-                                        WrenchItem.tryOpenPipeEndpointMenu(player, payload.pos(), payload.face());
+                                        WrenchItem.tryTogglePipeSeam(player, payload.pos(), payload.face());
                                     }
                                 }));
     }
