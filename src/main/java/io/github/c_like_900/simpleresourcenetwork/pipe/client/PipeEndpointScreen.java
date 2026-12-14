@@ -230,12 +230,13 @@ public final class PipeEndpointScreen extends AbstractContainerScreen<PipeEndpoi
                 boolean selected = ch == selectedChannel;
                 boolean supported = (supportedMask & ch.bit()) != 0;
                 PipeFaceMode chMode = menu.getChannelConfig(ch).mode();
-                int fillCol = selected ? 0xFF283242 : supported ? 0xFF151A22 : 0xFF11141A;
-                int borderCol = selected ? ch.color() : supported ? 0xFF3E4A5C : 0xFF28303D;
+                int fillCol = selected ? 0xFF283242 : 0xFF141820;
+                int borderCol = selected ? ch.color() : supported ? 0xFF3A4658 : 0xFF262D39;
                 graphics.fill(tx, ty, tx + tabW, ty + TAB_H, fillCol);
                 graphics.outline(tx, ty, tabW, TAB_H, borderCol);
+                // Small corner status dot for channels currently set to EXTRACT (orange) or PULL (cyan)
                 if (chMode.isActiveDriver()) {
-                    graphics.fill(tx + 1, ty + TAB_H - 2, tx + tabW - 1, ty + TAB_H - 1, chMode.color());
+                    graphics.fill(tx + tabW - 4, ty + 2, tx + tabW - 2, ty + 4, chMode.color());
                 }
             }
         } else {
@@ -316,12 +317,13 @@ public final class PipeEndpointScreen extends AbstractContainerScreen<PipeEndpoi
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         PipeType type = menu.getPipeType();
-        String titleStr = fit(type.displayName() + " · " + WrenchItem.directionLabel(menu.getFace()), 146);
-        graphics.text(font, titleStr, 8, 7, TEXT, false);
-
         String syncBadge = menu.isSyncedActive() ? "Сеть ✓" : "Автономно";
         int syncColor = menu.isSyncedActive() ? CYAN : MUTED;
-        graphics.text(font, syncBadge, imageWidth - font.width(syncBadge) - 8, 7, syncColor, false);
+        int syncW = font.width(syncBadge);
+        int maxTitleW = Math.max(80, imageWidth - 16 - syncW - 6);
+        String titleStr = fit(type.displayName() + " · " + WrenchItem.directionLabel(menu.getFace()), maxTitleW);
+        graphics.text(font, titleStr, 8, 7, TEXT, false);
+        graphics.text(font, syncBadge, imageWidth - syncW - 8, 7, syncColor, false);
 
         int supportedMask = menu.getSupportedChannelMask();
         if (type.isUniversal()) {
@@ -331,7 +333,7 @@ public final class PipeEndpointScreen extends AbstractContainerScreen<PipeEndpoi
                 int tx = 8 + i * (tabW + 1);
                 boolean selected = ch == selectedChannel;
                 boolean supported = (supportedMask & ch.bit()) != 0;
-                int col = selected ? ch.color() : supported ? TEXT : 0xFF5F6B7B;
+                int col = selected ? ch.color() : supported ? 0xFFAAB8C8 : 0xFF667282;
                 graphics.centeredText(font, Component.literal(ch.shortLabel()), tx + tabW / 2, TAB_Y + 4, col);
             }
         } else {
@@ -369,7 +371,7 @@ public final class PipeEndpointScreen extends AbstractContainerScreen<PipeEndpoi
             graphics.text(font, "Поток: до " + formatLong(rate) + " раз в " + interval + " т.", 14, 111, TEXT, false);
             String tip =
                     menu.isPullUnlocked()
-                            ? "Доступны режимы Извлечение и Втягивание."
+                            ? "Режимы: Извлечение и Втягивание."
                             : "Откройте «Режим втягивания» в Контроллере.";
             graphics.text(font, fit(tip, 200), 14, 126, MUTED, false);
         } else if (selectedChannel != PipeChannel.ITEM) {
