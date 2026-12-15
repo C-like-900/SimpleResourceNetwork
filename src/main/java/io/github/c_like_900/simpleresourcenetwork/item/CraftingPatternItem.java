@@ -56,7 +56,7 @@ public class CraftingPatternItem extends Item {
                 tooltipAdder.accept(Component.literal("[ ⚒ Рецепт верстака ]").withStyle(ChatFormatting.YELLOW));
             }
             List<ItemStack> outputs = data.outputs();
-            if (outputs.size() > 1) {
+            if (outputs.size() > 1 || (outputs.size() >= 1 && data.hasResourceOutputs())) {
                 tooltipAdder.accept(Component.literal("Выходы:").withStyle(ChatFormatting.GOLD));
                 for (ItemStack out : outputs) {
                     if (out != null && !out.isEmpty()) {
@@ -65,7 +65,7 @@ public class CraftingPatternItem extends Item {
                                         .withStyle(ChatFormatting.YELLOW));
                     }
                 }
-            } else {
+            } else if (!outputs.isEmpty() && !data.output().isEmpty()) {
                 ItemStack output = data.output();
                 tooltipAdder.accept(
                         Component.translatable(
@@ -73,6 +73,21 @@ public class CraftingPatternItem extends Item {
                                         output.getHoverName(),
                                         output.getCount())
                                 .withStyle(ChatFormatting.GOLD));
+            } else if (data.hasResourceOutputs()) {
+                tooltipAdder.accept(Component.literal("Выходы:").withStyle(ChatFormatting.GOLD));
+            }
+            for (PatternResourceEntry resOut : data.resourceOutputs()) {
+                ChatFormatting color =
+                        resOut.kind() == PatternResourceEntry.Kind.FLUID ? ChatFormatting.AQUA : ChatFormatting.GREEN;
+                tooltipAdder.accept(
+                        Component.literal(
+                                        "  + ["
+                                                + resOut.kind().label()
+                                                + "] "
+                                                + resOut.displayName()
+                                                + " "
+                                                + resOut.formatAmount())
+                                .withStyle(color));
             }
 
             tooltipAdder.accept(
@@ -80,7 +95,10 @@ public class CraftingPatternItem extends Item {
                             .withStyle(ChatFormatting.GRAY));
 
             if (data.isProcessing()) {
-                tooltipAdder.accept(Component.literal("Шаги выполняются по порядку:").withStyle(ChatFormatting.GRAY));
+                if (data.hasItemInputs()) {
+                    tooltipAdder.accept(
+                            Component.literal("Шаги выполняются по порядку:").withStyle(ChatFormatting.GRAY));
+                }
                 for (int i = 0; i < data.inputs().size(); i++) {
                     ItemStack ingredient = data.inputs().get(i);
                     if (ingredient.isEmpty()) {
@@ -103,6 +121,21 @@ public class CraftingPatternItem extends Item {
                                                     + step.mode().label()
                                                     + options)
                                     .withStyle(ChatFormatting.DARK_GRAY));
+                }
+                for (PatternResourceEntry resIn : data.resourceInputs()) {
+                    ChatFormatting color =
+                            resIn.kind() == PatternResourceEntry.Kind.FLUID
+                                    ? ChatFormatting.AQUA
+                                    : ChatFormatting.GREEN;
+                    tooltipAdder.accept(
+                            Component.literal(
+                                            "  • ["
+                                                    + resIn.kind().label()
+                                                    + "] "
+                                                    + resIn.displayName()
+                                                    + " "
+                                                    + resIn.formatAmount())
+                                    .withStyle(color));
                 }
             } else {
                 Map<String, Integer> counts = new LinkedHashMap<>();

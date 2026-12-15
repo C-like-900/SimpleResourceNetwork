@@ -22,14 +22,17 @@ import io.github.c_like_900.simpleresourcenetwork.essence.SoulPhylacteryBlockEnt
 import io.github.c_like_900.simpleresourcenetwork.essence.SourceVesselBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidDrawerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidVaultBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
 import io.github.c_like_900.simpleresourcenetwork.gas.GasDrawerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasFeature;
 import io.github.c_like_900.simpleresourcenetwork.gas.GasVaultBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.gas.IChemicalStorageHandler;
 import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternResourceEntry;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord;
 import io.github.c_like_900.simpleresourcenetwork.pipe.LogisticPipeBlockEntity;
@@ -42,7 +45,9 @@ import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
@@ -552,6 +557,43 @@ public class ResourceNetwork {
         }
     }
 
+    private static boolean samePrimaryOutput(PatternData first, PatternData second) {
+        if (first == null || second == null) {
+            return false;
+        }
+        if (first.hasItemOutputs() && second.hasItemOutputs()) {
+            return ItemStack.isSameItemSameComponents(first.output(), second.output());
+        }
+        if (!first.hasItemOutputs() && !second.hasItemOutputs()) {
+            PatternResourceEntry a = first.primaryResourceOutput();
+            PatternResourceEntry b = second.primaryResourceOutput();
+            return a != null && a.sameType(b);
+        }
+        return false;
+    }
+
+    /** Returns a non-empty display stack for any valid pattern, including fluid/gas-only processing patterns. */
+    public static ItemStack representativeOutputStack(@Nullable PatternData pattern) {
+        if (pattern == null) {
+            return ItemStack.EMPTY;
+        }
+        if (pattern.hasItemOutputs()) {
+            return pattern.output().copy();
+        }
+        PatternResourceEntry primary = pattern.primaryResourceOutput();
+        if (primary == null) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack icon =
+                primary.kind() == PatternResourceEntry.Kind.FLUID
+                        ? new ItemStack(FluidFeature.DRAWER_ITEM.get(), 1)
+                        : new ItemStack(GasFeature.DRAWER_ITEM.get(), 1);
+        icon.set(
+                DataComponents.CUSTOM_NAME,
+                Component.literal(primary.displayName() + " (" + primary.formatAmount() + ")"));
+        return icon;
+    }
+
     public List<PatternData> getAllAvailablePatterns() {
         if (!active) {
             return Collections.emptyList();
@@ -562,7 +604,7 @@ public class ResourceNetwork {
                 for (PatternData pattern : crafter.getAvailablePatterns()) {
                     boolean duplicate = false;
                     for (PatternData existing : list) {
-                        if (ItemStack.isSameItemSameComponents(existing.output(), pattern.output())) {
+                        if (samePrimaryOutput(existing, pattern)) {
                             duplicate = true;
                             break;
                         }
@@ -580,7 +622,7 @@ public class ResourceNetwork {
                     for (PatternData pattern : storage.getValidPatterns()) {
                         boolean duplicate = false;
                         for (PatternData existing : list) {
-                            if (ItemStack.isSameItemSameComponents(existing.output(), pattern.output())) {
+                            if (samePrimaryOutput(existing, pattern)) {
                                 duplicate = true;
                                 break;
                             }
@@ -598,6 +640,7 @@ public class ResourceNetwork {
     public static class CraftJob {
         public final int jobId;
         public final ItemStack rootOutput;
+        public final @Nullable PatternResourceEntry rootResourceOutput;
         public final int rootTotal;
         public int rootRemaining;
         public final Map<ItemKey, Integer> takenResources = new LinkedHashMap<>();
@@ -608,8 +651,14 @@ public class ResourceNetwork {
         public boolean cancelled;
 
         public CraftJob(int jobId, ItemStack rootOutput, int rootTotal) {
+            this(jobId, rootOutput, rootTotal, null);
+        }
+
+        public CraftJob(
+                int jobId, ItemStack rootOutput, int rootTotal, @Nullable PatternResourceEntry rootResourceOutput) {
             this.jobId = jobId;
             this.rootOutput = rootOutput;
+            this.rootResourceOutput = rootResourceOutput;
             this.rootTotal = rootTotal;
             this.rootRemaining = rootTotal;
         }
@@ -670,11 +719,38 @@ public class ResourceNetwork {
             return null;
         }
         for (PatternData pattern : getAllAvailablePatterns()) {
-            if (pattern != null && pattern.isValid() && ItemStack.isSameItemSameComponents(pattern.output(), target)) {
+            if (pattern != null
+                    && pattern.isValid()
+                    && pattern.hasItemOutputs()
+                    && ItemStack.isSameItemSameComponents(pattern.output(), target)) {
                 return pattern;
             }
         }
         return null;
+    }
+
+    public @Nullable PatternData findPatternForResourceOutput(@Nullable PatternResourceEntry target) {
+        if (!active || target == null) {
+            return null;
+        }
+        PatternData secondaryMatch = null;
+        for (PatternData pattern : getAllAvailablePatterns()) {
+            if (pattern == null || !pattern.isValid() || !pattern.hasResourceOutputs()) {
+                continue;
+            }
+            if (!pattern.hasItemOutputs() && target.sameType(pattern.primaryResourceOutput())) {
+                return pattern;
+            }
+            if (secondaryMatch == null) {
+                for (PatternResourceEntry out : pattern.resourceOutputs()) {
+                    if (out.sameType(target)) {
+                        secondaryMatch = pattern;
+                        break;
+                    }
+                }
+            }
+        }
+        return secondaryMatch;
     }
 
     public List<CraftResourceRecord> getAllTakenResources() {
@@ -712,24 +788,28 @@ public class ResourceNetwork {
             if (crafter != null && !crafter.isRemoved()) {
                 if (crafter.isBusy() && crafter.getCurrentJobId() > 0 && crafter.getCurrentJob() != null) {
                     int cJobId = crafter.getCurrentJobId();
+                    PatternData cPattern = crafter.getCurrentJob();
+                    int cPerCycle = cPattern.hasItemOutputs() ? Math.max(1, cPattern.output().getCount()) : 1;
                     activeJobs.putIfAbsent(
                             cJobId,
                             new CraftJob(
                                     cJobId,
-                                    crafter.getCurrentJob().output(),
-                                    crafter.getTotalCount()
-                                            * Math.max(1, crafter.getCurrentJob().output().getCount())));
+                                    representativeOutputStack(cPattern),
+                                    crafter.getTotalCount() * cPerCycle,
+                                    cPattern.hasItemOutputs() ? null : cPattern.primaryResourceOutput()));
                     nextJobId = Math.max(nextJobId, cJobId + 1);
                 }
                 for (CrafterBlockEntity.QueuedCraft queuedCraft : crafter.getJobQueue()) {
                     if (queuedCraft.jobId() > 0 && queuedCraft.pattern() != null && queuedCraft.pattern().isValid()) {
+                        PatternData qPattern = queuedCraft.pattern();
+                        int qPerCycle = qPattern.hasItemOutputs() ? Math.max(1, qPattern.output().getCount()) : 1;
                         activeJobs.putIfAbsent(
                                 queuedCraft.jobId(),
                                 new CraftJob(
                                         queuedCraft.jobId(),
-                                        queuedCraft.pattern().output(),
-                                        queuedCraft.totalCount()
-                                                * Math.max(1, queuedCraft.pattern().output().getCount())));
+                                        representativeOutputStack(qPattern),
+                                        queuedCraft.totalCount() * qPerCycle,
+                                        qPattern.hasItemOutputs() ? null : qPattern.primaryResourceOutput()));
                         nextJobId = Math.max(nextJobId, queuedCraft.jobId() + 1);
                     }
                 }
@@ -793,8 +873,8 @@ public class ResourceNetwork {
                         && crafter.isBusy()
                         && crafter.getCurrentJobId() == job.jobId
                         && crafter.getCurrentJob() != null) {
-                    ItemStack currentStepOutput = crafter.getCurrentJob().output();
-                    boolean isSub = !ItemStack.isSameItemSameComponents(currentStepOutput, job.rootOutput);
+                    ItemStack currentStepOutput = representativeOutputStack(crafter.getCurrentJob());
+                    boolean isSub = !patternMatchesJobRoot(crafter.getCurrentJob(), job);
                     int status;
                     if (crafter.isWaitingForResources()) {
                         status = ActiveCraftRecord.STATUS_WAITING_RESOURCES;
@@ -831,8 +911,8 @@ public class ResourceNetwork {
                         if (queuedCraft.jobId() == job.jobId
                                 && queuedCraft.pattern() != null
                                 && queuedCraft.pattern().isValid()) {
-                            ItemStack stepOutput = queuedCraft.pattern().output();
-                            boolean isSub = !ItemStack.isSameItemSameComponents(stepOutput, job.rootOutput);
+                            ItemStack stepOutput = representativeOutputStack(queuedCraft.pattern());
+                            boolean isSub = !patternMatchesJobRoot(queuedCraft.pattern(), job);
                             records.add(
                                     new ActiveCraftRecord(
                                             job.jobId,
@@ -872,14 +952,15 @@ public class ResourceNetwork {
                 } else {
                     status = ActiveCraftRecord.STATUS_ACTIVE;
                 }
+                ItemStack standaloneOutput = representativeOutputStack(crafter.getCurrentJob());
                 records.add(
                         new ActiveCraftRecord(
                                 0,
                                 crafter.getBlockPos(),
-                                crafter.getCurrentJob().output(),
+                                standaloneOutput,
                                 crafter.getRemainingCount(),
                                 crafter.getTotalCount(),
-                                crafter.getCurrentJob().output(),
+                                standaloneOutput,
                                 crafter.getRemainingCount(),
                                 crafter.getTotalCount(),
                                 crafter.getProgress(),
@@ -906,22 +987,30 @@ public class ResourceNetwork {
                 || crafter.getJobQueue().stream().anyMatch(queued -> queued.jobId() == jobId);
     }
 
+    private static boolean patternMatchesJobRoot(@Nullable PatternData pattern, CraftJob job) {
+        if (pattern == null || !pattern.isValid()) {
+            return false;
+        }
+        if (job.rootResourceOutput != null) {
+            return !pattern.hasItemOutputs() && job.rootResourceOutput.sameType(pattern.primaryResourceOutput());
+        }
+        return pattern.hasItemOutputs() && ItemStack.isSameItemSameComponents(pattern.output(), job.rootOutput);
+    }
+
     private static int rootWork(CrafterBlockEntity crafter, CraftJob job) {
         long cycles = 0;
         if (crafter.isBusy()
                 && crafter.getCurrentJobId() == job.jobId
-                && crafter.getCurrentJob() != null
-                && ItemStack.isSameItemSameComponents(crafter.getCurrentJob().output(), job.rootOutput)) {
+                && patternMatchesJobRoot(crafter.getCurrentJob(), job)) {
             cycles += crafter.getRemainingCount();
         }
         for (CrafterBlockEntity.QueuedCraft queued : crafter.getJobQueue()) {
-            if (queued.jobId() == job.jobId
-                    && queued.pattern() != null
-                    && ItemStack.isSameItemSameComponents(queued.pattern().output(), job.rootOutput)) {
+            if (queued.jobId() == job.jobId && patternMatchesJobRoot(queued.pattern(), job)) {
                 cycles += queued.count();
             }
         }
-        return (int) Math.min(Integer.MAX_VALUE, cycles * Math.max(1, job.rootOutput.getCount()));
+        long perCycle = job.rootResourceOutput != null ? 1L : Math.max(1, job.rootOutput.getCount());
+        return (int) Math.min(Integer.MAX_VALUE, cycles * perCycle);
     }
 
     public boolean cancelJob(int jobId) {
@@ -1047,7 +1136,12 @@ public class ResourceNetwork {
         // Recover persisted crafter IDs before allocating, even if no terminal has sampled the job list yet.
         getActiveCraftJobs();
         int jobId = nextJobId++;
-        CraftJob job = new CraftJob(jobId, pattern.output().copy(), count);
+        CraftJob job =
+                new CraftJob(
+                        jobId,
+                        representativeOutputStack(pattern),
+                        count,
+                        pattern.hasItemOutputs() ? null : pattern.primaryResourceOutput());
         activeJobs.put(jobId, job);
 
         boolean scheduled = executePlan(jobId, plan);
@@ -1065,10 +1159,13 @@ public class ResourceNetwork {
 
     private record PlannedCraft(PatternData pattern, int cycles, List<CrafterBlockEntity> crafters) {}
 
+    private record PatternResourceKey(PatternResourceEntry.Kind kind, Identifier id) {}
+
     private static final class CraftPlan {
         private final List<PlannedCraft> steps = new ArrayList<>();
         private final List<PatternData> visiting = new ArrayList<>();
         private final Map<ItemKey, Long> outputs = new HashMap<>();
+        private final Map<PatternResourceKey, Long> resourceOutputs = new HashMap<>();
         private int visited;
     }
 
@@ -1098,11 +1195,10 @@ public class ResourceNetwork {
         if (availableCrafters.isEmpty()) {
             return false;
         }
-        int outputPerCraft = Math.max(1, pattern.output().getCount());
+        int outputPerCraft = pattern.hasItemOutputs() ? Math.max(1, pattern.output().getCount()) : 1;
         int cyclesNeeded = (int) ((count + (long) outputPerCraft - 1) / outputPerCraft);
 
-        // Group required inputs across slots so recipes with multiple of same item (e.g. 4 Oak Planks)
-        // are correctly calculated against inventory and sub-crafted
+        // Group required item inputs across slots
         Map<ItemKey, Integer> consolidatedInputs = new LinkedHashMap<>();
         Map<ItemKey, ItemStack> sampleInputs = new LinkedHashMap<>();
         for (ItemStack input : pattern.inputs()) {
@@ -1114,6 +1210,18 @@ public class ResourceNetwork {
                 }
                 consolidatedInputs.put(key, (int) required);
                 sampleInputs.putIfAbsent(key, input.copyWithCount(1));
+            }
+        }
+
+        // Group required fluid & gas inputs across slots
+        Map<PatternResourceKey, Long> consolidatedResources = new LinkedHashMap<>();
+        Map<PatternResourceKey, PatternResourceEntry> sampleResources = new LinkedHashMap<>();
+        for (PatternResourceEntry resInput : pattern.resourceInputs()) {
+            if (resInput != null) {
+                PatternResourceKey key = new PatternResourceKey(resInput.kind(), resInput.resourceId());
+                long added = resInput.amount() * (long) cyclesNeeded;
+                consolidatedResources.merge(key, added, ResourceNetwork::addSaturated);
+                sampleResources.putIfAbsent(key, resInput);
             }
         }
 
@@ -1130,6 +1238,7 @@ public class ResourceNetwork {
                 for (PatternData subPattern : getAllAvailablePatterns()) {
                     if (subPattern != null
                             && subPattern.isValid()
+                            && subPattern.hasItemOutputs()
                             && (ItemStack.isSameItemSameComponents(subPattern.output(), sample)
                                     || (sample.isComponentsPatchEmpty() && subPattern.output().is(sample.getItem())))) {
                         if (!planCraft(subPattern, deficit, plan)) {
@@ -1141,9 +1250,56 @@ public class ResourceNetwork {
             }
         }
 
+        // Resolve fluid & gas sub-craft dependencies
+        for (Map.Entry<PatternResourceKey, Long> entry : consolidatedResources.entrySet()) {
+            PatternResourceEntry sample = sampleResources.get(entry.getKey());
+            long totalRequired = entry.getValue();
+            long inNetwork = getStoredPatternResourceAmount(sample);
+            long inFlight = getInFlightResourceCraftAmount(sample);
+            long available =
+                    addSaturated(
+                            addSaturated(inNetwork, inFlight), plan.resourceOutputs.getOrDefault(entry.getKey(), 0L));
+            if (available < totalRequired) {
+                long deficit = totalRequired - available;
+                PatternData subPattern = findPatternForResourceOutput(sample);
+                if (subPattern != null) {
+                    long producedPerCycle = 0L;
+                    for (PatternResourceEntry resOut : subPattern.resourceOutputs()) {
+                        if (resOut.sameType(sample)) {
+                            producedPerCycle = addSaturated(producedPerCycle, resOut.amount());
+                        }
+                    }
+                    if (producedPerCycle > 0L) {
+                        long subCycles = (deficit + producedPerCycle - 1L) / producedPerCycle;
+                        if (subCycles > Integer.MAX_VALUE) {
+                            return false;
+                        }
+                        int subArg =
+                                subPattern.hasItemOutputs()
+                                        ? (int)
+                                                Math.min(
+                                                        Integer.MAX_VALUE,
+                                                        subCycles * Math.max(1L, subPattern.output().getCount()))
+                                        : (int) subCycles;
+                        if (!planCraft(subPattern, subArg, plan)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+
         plan.visiting.removeLast();
         plan.steps.add(new PlannedCraft(pattern, cyclesNeeded, availableCrafters));
-        plan.outputs.merge(new ItemKey(pattern.output()), (long) cyclesNeeded * outputPerCraft, Long::sum);
+        if (pattern.hasItemOutputs()) {
+            plan.outputs.merge(new ItemKey(pattern.output()), (long) cyclesNeeded * outputPerCraft, Long::sum);
+        }
+        for (PatternResourceEntry resOut : pattern.resourceOutputs()) {
+            if (resOut != null) {
+                PatternResourceKey key = new PatternResourceKey(resOut.kind(), resOut.resourceId());
+                plan.resourceOutputs.merge(key, resOut.amount() * (long) cyclesNeeded, ResourceNetwork::addSaturated);
+            }
+        }
         return true;
     }
 
@@ -1253,6 +1409,70 @@ public class ResourceNetwork {
             }
         }
         return (int) Math.min(Integer.MAX_VALUE, count);
+    }
+
+    public long getStoredFluidAmount(@Nullable FluidResource fluid) {
+        if (!active || fluid == null || fluid.isEmpty()) {
+            return 0L;
+        }
+        long total = 0L;
+        for (FluidEntry entry : getAllStoredFluids()) {
+            if (entry.resource().equals(fluid)) {
+                total = addSaturated(total, entry.amount());
+            }
+        }
+        return total;
+    }
+
+    public long getStoredChemicalAmount(@Nullable ChemicalResource chemical) {
+        if (!active || chemical == null || chemical.isEmpty()) {
+            return 0L;
+        }
+        long total = 0L;
+        for (ChemicalEntry entry : getAllStoredChemicals()) {
+            if (entry.resource().equals(chemical)) {
+                total = addSaturated(total, entry.amount());
+            }
+        }
+        return total;
+    }
+
+    public long getStoredPatternResourceAmount(@Nullable PatternResourceEntry entry) {
+        if (entry == null) {
+            return 0L;
+        }
+        return entry.kind() == PatternResourceEntry.Kind.FLUID
+                ? getStoredFluidAmount(entry.toFluidResource())
+                : getStoredChemicalAmount(entry.toChemicalResource());
+    }
+
+    public long getInFlightResourceCraftAmount(@Nullable PatternResourceEntry target) {
+        if (!active || target == null) {
+            return 0L;
+        }
+        long total = 0L;
+        for (CrafterBlockEntity crafter : crafters) {
+            if (crafter == null || crafter.isRemoved()) {
+                continue;
+            }
+            if (crafter.isBusy() && crafter.getCurrentJob() != null) {
+                for (PatternResourceEntry resOut : crafter.getCurrentJob().resourceOutputs()) {
+                    if (resOut.sameType(target)) {
+                        total = addSaturated(total, resOut.amount() * (long) crafter.getRemainingCount());
+                    }
+                }
+            }
+            for (CrafterBlockEntity.QueuedCraft queued : crafter.getJobQueue()) {
+                if (queued.pattern() != null) {
+                    for (PatternResourceEntry resOut : queued.pattern().resourceOutputs()) {
+                        if (resOut.sameType(target)) {
+                            total = addSaturated(total, resOut.amount() * (long) queued.count());
+                        }
+                    }
+                }
+            }
+        }
+        return total;
     }
 
     public void addStorageNode(IStorageNode node) {

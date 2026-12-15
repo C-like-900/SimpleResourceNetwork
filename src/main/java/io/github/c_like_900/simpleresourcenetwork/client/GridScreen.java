@@ -16,6 +16,7 @@ import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
 import io.github.c_like_900.simpleresourcenetwork.gas.GasFormat;
 import io.github.c_like_900.simpleresourcenetwork.gas.client.GasVisuals;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternResourceEntry;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.SlotPositioner;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
@@ -40,6 +41,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -192,13 +194,37 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         }
 
         static DisplayEntry fluid(FluidResource fluid, long amount) {
+            return fluid(fluid, amount, false, null);
+        }
+
+        static DisplayEntry fluid(FluidResource fluid, long amount, boolean isCraftable, PatternData pattern) {
             return new DisplayEntry(
-                    EntryKind.FLUID, ItemStack.EMPTY, false, null, 0, fluid, ChemicalResource.EMPTY, amount, null);
+                    EntryKind.FLUID,
+                    ItemStack.EMPTY,
+                    isCraftable,
+                    pattern,
+                    0,
+                    fluid,
+                    ChemicalResource.EMPTY,
+                    amount,
+                    null);
         }
 
         static DisplayEntry chemical(ChemicalResource chemical, long amount) {
+            return chemical(chemical, amount, false, null);
+        }
+
+        static DisplayEntry chemical(ChemicalResource chemical, long amount, boolean isCraftable, PatternData pattern) {
             return new DisplayEntry(
-                    EntryKind.CHEMICAL, ItemStack.EMPTY, false, null, 0, FluidResource.EMPTY, chemical, amount, null);
+                    EntryKind.CHEMICAL,
+                    ItemStack.EMPTY,
+                    isCraftable,
+                    pattern,
+                    0,
+                    FluidResource.EMPTY,
+                    chemical,
+                    amount,
+                    null);
         }
 
         static DisplayEntry pool(ResourceNetwork.PoolSummary pool, ItemStack icon) {
@@ -238,7 +264,57 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     }
 
     public record IngredientRequirement(
-            ItemStack item, int countNeeded, int countInStorage, int countToCraft, boolean isSubCraft) {}
+            EntryKind kind,
+            ItemStack item,
+            FluidResource fluid,
+            ChemicalResource chemical,
+            long countNeeded,
+            long countInStorage,
+            long countToCraft,
+            boolean isSubCraft) {
+        static IngredientRequirement ofItem(
+                ItemStack item, long countNeeded, long countInStorage, long countToCraft, boolean isSubCraft) {
+            return new IngredientRequirement(
+                    EntryKind.ITEM,
+                    item,
+                    FluidResource.EMPTY,
+                    ChemicalResource.EMPTY,
+                    countNeeded,
+                    countInStorage,
+                    countToCraft,
+                    isSubCraft);
+        }
+
+        static IngredientRequirement ofFluid(
+                FluidResource fluid, long countNeeded, long countInStorage, long countToCraft, boolean isSubCraft) {
+            return new IngredientRequirement(
+                    EntryKind.FLUID,
+                    ItemStack.EMPTY,
+                    fluid,
+                    ChemicalResource.EMPTY,
+                    countNeeded,
+                    countInStorage,
+                    countToCraft,
+                    isSubCraft);
+        }
+
+        static IngredientRequirement ofChemical(
+                ChemicalResource chemical,
+                long countNeeded,
+                long countInStorage,
+                long countToCraft,
+                boolean isSubCraft) {
+            return new IngredientRequirement(
+                    EntryKind.CHEMICAL,
+                    ItemStack.EMPTY,
+                    FluidResource.EMPTY,
+                    chemical,
+                    countNeeded,
+                    countInStorage,
+                    countToCraft,
+                    isSubCraft);
+        }
+    }
 
     private EditBox searchBox;
     private TerminalFilterSidebar filterSidebar;
@@ -482,14 +558,33 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
     public List<DisplayEntry> getFilteredEntries() {
         List<DisplayEntry> list = new ArrayList<>();
         boolean customItemFilter = menu.terminalFilterState().selected() != null;
+        List<PatternData> patterns = menu.getCraftablePatterns();
+
+        // Index fluid-only and gas-only craftable patterns for ALL / FLUIDS / GASES / CRAFTABLE tabs
+        Map<Identifier, PatternData> fluidPatternMap = new LinkedHashMap<>();
+        Map<Identifier, PatternData> chemicalPatternMap = new LinkedHashMap<>();
+        for (PatternData pattern : patterns) {
+            if (pattern == null || !pattern.isValid() || !pattern.hasResourceOutputs()) {
+                continue;
+            }
+            if (!pattern.hasItemOutputs()) {
+                PatternResourceEntry primary = pattern.primaryResourceOutput();
+                if (primary != null) {
+                    if (primary.kind() == PatternResourceEntry.Kind.FLUID) {
+                        fluidPatternMap.putIfAbsent(primary.resourceId(), pattern);
+                    } else {
+                        chemicalPatternMap.putIfAbsent(primary.resourceId(), pattern);
+                    }
+                }
+            }
+        }
 
         // 1. Items (stored + craftable)
         if (currentTab == TabFilter.ALL || currentTab == TabFilter.ITEMS || currentTab == TabFilter.CRAFTABLE) {
             List<ItemStack> stored = menu.getStoredItems();
-            List<PatternData> patterns = menu.getCraftablePatterns();
             Map<String, PatternData> patternMap = new HashMap<>();
             for (PatternData pattern : patterns) {
-                if (pattern != null && pattern.isValid()) {
+                if (pattern != null && pattern.isValid() && pattern.hasItemOutputs()) {
                     String key = BuiltInRegistries.ITEM.getKey(pattern.output().getItem()).toString();
                     patternMap.put(key, pattern);
                 }
@@ -511,7 +606,7 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 }
             }
             for (PatternData pattern : patterns) {
-                if (pattern != null && pattern.isValid()) {
+                if (pattern != null && pattern.isValid() && pattern.hasItemOutputs()) {
                     String key = BuiltInRegistries.ITEM.getKey(pattern.output().getItem()).toString();
                     if (!addedItemKeys.contains(key)) {
                         addedItemKeys.add(key);
@@ -524,20 +619,67 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             }
         }
 
-        // 2. Fluids (shown in ALL when no item-specific bookmark is active, and in FLUIDS)
-        if ((currentTab == TabFilter.ALL && !customItemFilter) || currentTab == TabFilter.FLUIDS) {
+        // 2. Fluids (shown in ALL/CRAFTABLE when no item-specific bookmark is active, and in FLUIDS)
+        if ((currentTab == TabFilter.ALL && !customItemFilter)
+                || (currentTab == TabFilter.CRAFTABLE && !customItemFilter)
+                || currentTab == TabFilter.FLUIDS) {
+            Set<Identifier> addedFluids = new HashSet<>();
             for (ResourceNetwork.FluidEntry fluidEntry : menu.getStoredFluids()) {
                 if (fluidEntry != null && !fluidEntry.resource().isEmpty() && fluidEntry.amount() > 0L) {
-                    list.add(DisplayEntry.fluid(fluidEntry.resource(), fluidEntry.amount()));
+                    Identifier fluidId = BuiltInRegistries.FLUID.getKey(fluidEntry.resource().getFluid());
+                    PatternData fluidPattern = fluidId != null ? fluidPatternMap.get(fluidId) : null;
+                    if (currentTab == TabFilter.CRAFTABLE && fluidPattern == null) {
+                        continue;
+                    }
+                    if (fluidId != null) {
+                        addedFluids.add(fluidId);
+                    }
+                    list.add(
+                            DisplayEntry.fluid(
+                                    fluidEntry.resource(), fluidEntry.amount(), fluidPattern != null, fluidPattern));
+                }
+            }
+            for (Map.Entry<Identifier, PatternData> entry : fluidPatternMap.entrySet()) {
+                if (addedFluids.contains(entry.getKey())) {
+                    continue;
+                }
+                PatternResourceEntry primary = entry.getValue().primaryResourceOutput();
+                FluidResource fluid = primary != null ? primary.toFluidResource() : null;
+                if (fluid != null && !fluid.isEmpty()) {
+                    list.add(DisplayEntry.fluid(fluid, 0L, true, entry.getValue()));
                 }
             }
         }
 
-        // 2b. Gases / Mekanism chemicals (shown in ALL when no item-specific bookmark is active, and in GASES)
-        if ((currentTab == TabFilter.ALL && !customItemFilter) || currentTab == TabFilter.GASES) {
+        // 2b. Gases / Mekanism chemicals (shown in ALL/CRAFTABLE when no item-specific bookmark is active, and in
+        // GASES)
+        if ((currentTab == TabFilter.ALL && !customItemFilter)
+                || (currentTab == TabFilter.CRAFTABLE && !customItemFilter)
+                || currentTab == TabFilter.GASES) {
+            Set<Identifier> addedChemicals = new HashSet<>();
             for (ResourceNetwork.ChemicalEntry chemicalEntry : menu.getStoredChemicals()) {
                 if (chemicalEntry != null && !chemicalEntry.resource().isEmpty() && chemicalEntry.amount() > 0L) {
-                    list.add(DisplayEntry.chemical(chemicalEntry.resource(), chemicalEntry.amount()));
+                    Identifier chemId = chemicalEntry.resource().id();
+                    PatternData chemPattern = chemicalPatternMap.get(chemId);
+                    if (currentTab == TabFilter.CRAFTABLE && chemPattern == null) {
+                        continue;
+                    }
+                    addedChemicals.add(chemId);
+                    list.add(
+                            DisplayEntry.chemical(
+                                    chemicalEntry.resource(),
+                                    chemicalEntry.amount(),
+                                    chemPattern != null,
+                                    chemPattern));
+                }
+            }
+            for (Map.Entry<Identifier, PatternData> entry : chemicalPatternMap.entrySet()) {
+                if (addedChemicals.contains(entry.getKey())) {
+                    continue;
+                }
+                ChemicalResource chem = ChemicalResource.of(entry.getKey());
+                if (!chem.isEmpty()) {
+                    list.add(DisplayEntry.chemical(chem, 0L, true, entry.getValue()));
                 }
             }
         }
@@ -609,10 +751,11 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
 
         List<PatternData> allPatterns = menu.getCraftablePatterns();
         List<ItemStack> stored = menu.getStoredItems();
+        List<ResourceNetwork.FluidEntry> storedFluids = menu.getStoredFluids();
+        List<ResourceNetwork.ChemicalEntry> storedChemicals = menu.getStoredChemicals();
 
         Map<String, Integer> virtualStorage = new HashMap<>();
         Map<String, ItemStack> sampleItems = new LinkedHashMap<>();
-
         for (ItemStack storedStack : stored) {
             if (storedStack != null && !storedStack.isEmpty()) {
                 String key = BuiltInRegistries.ITEM.getKey(storedStack.getItem()).toString();
@@ -621,66 +764,162 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
             }
         }
 
-        Map<String, Integer> rawNeeded = new LinkedHashMap<>();
-        Map<String, Integer> toCraftCounts = new LinkedHashMap<>();
-
-        record CraftGoal(ItemStack stack, int count) {}
-        Deque<CraftGoal> queue = new ArrayDeque<>();
-
-        int rootPerCraft = Math.max(1, rootPattern.output().getCount());
-        int rootCycles = (int) Math.ceil((double) orderCount / rootPerCraft);
-        for (ItemStack input : rootPattern.inputs()) {
-            if (input != null && !input.isEmpty()) {
-                queue.add(new CraftGoal(input, input.getCount() * rootCycles));
+        Map<String, Long> virtualResources = new HashMap<>();
+        Map<String, Long> realResources = new HashMap<>();
+        Map<String, PatternResourceEntry> sampleResources = new LinkedHashMap<>();
+        for (ResourceNetwork.FluidEntry fe : storedFluids) {
+            if (fe != null && !fe.resource().isEmpty() && fe.amount() > 0L) {
+                Identifier id = BuiltInRegistries.FLUID.getKey(fe.resource().getFluid());
+                if (id != null) {
+                    String key = "fluid:" + id;
+                    virtualResources.merge(key, fe.amount(), Long::sum);
+                    realResources.merge(key, fe.amount(), Long::sum);
+                }
+            }
+        }
+        for (ResourceNetwork.ChemicalEntry ce : storedChemicals) {
+            if (ce != null && !ce.resource().isEmpty() && ce.amount() > 0L) {
+                String key = "gas:" + ce.resource().id();
+                virtualResources.merge(key, ce.amount(), Long::sum);
+                realResources.merge(key, ce.amount(), Long::sum);
             }
         }
 
-        Set<String> visited = new HashSet<>();
+        Map<String, Integer> rawNeeded = new LinkedHashMap<>();
+        Map<String, Integer> toCraftCounts = new LinkedHashMap<>();
+        Map<String, Long> rawResNeeded = new LinkedHashMap<>();
+        Map<String, Long> toCraftResCounts = new LinkedHashMap<>();
+
+        record CraftGoal(ItemStack stack, int count) {}
+        record ResourceGoal(PatternResourceEntry entry, long amount) {}
+        Deque<CraftGoal> itemQueue = new ArrayDeque<>();
+        Deque<ResourceGoal> resQueue = new ArrayDeque<>();
+
+        int rootCycles =
+                rootPattern.hasItemOutputs()
+                        ? (int) Math.ceil((double) orderCount / Math.max(1, rootPattern.output().getCount()))
+                        : orderCount;
+        for (ItemStack input : rootPattern.inputs()) {
+            if (input != null && !input.isEmpty()) {
+                itemQueue.add(new CraftGoal(input, input.getCount() * rootCycles));
+            }
+        }
+        for (PatternResourceEntry resInput : rootPattern.resourceInputs()) {
+            if (resInput != null) {
+                resQueue.add(new ResourceGoal(resInput, resInput.amount() * (long) rootCycles));
+            }
+        }
+
+        Set<String> visitedItems = new HashSet<>();
+        Set<String> visitedResources = new HashSet<>();
         int iterations = 0;
 
-        while (!queue.isEmpty() && iterations++ < MAX_INGREDIENT_EXPANSIONS) {
-            CraftGoal goal = queue.poll();
-            ItemStack item = goal.stack();
-            String key = BuiltInRegistries.ITEM.getKey(item.getItem()).toString();
-            sampleItems.putIfAbsent(key, item.copyWithCount(1));
+        while ((!itemQueue.isEmpty() || !resQueue.isEmpty()) && iterations++ < MAX_INGREDIENT_EXPANSIONS) {
+            if (!itemQueue.isEmpty()) {
+                CraftGoal goal = itemQueue.poll();
+                ItemStack item = goal.stack();
+                String key = BuiltInRegistries.ITEM.getKey(item.getItem()).toString();
+                sampleItems.putIfAbsent(key, item.copyWithCount(1));
 
-            int needed = goal.count();
-            int inVirtual = virtualStorage.getOrDefault(key, 0);
+                int needed = goal.count();
+                int inVirtual = virtualStorage.getOrDefault(key, 0);
 
-            if (inVirtual >= needed) {
-                virtualStorage.put(key, inVirtual - needed);
-                rawNeeded.put(key, rawNeeded.getOrDefault(key, 0) + needed);
-            } else {
-                int available = inVirtual;
-                virtualStorage.put(key, 0);
-                if (available > 0) {
-                    rawNeeded.put(key, rawNeeded.getOrDefault(key, 0) + available);
-                }
-                int deficit = needed - available;
-
-                PatternData subPattern = null;
-                for (PatternData pattern : allPatterns) {
-                    if (pattern != null
-                            && pattern.isValid()
-                            && ItemStack.isSameItemSameComponents(pattern.output(), item)) {
-                        subPattern = pattern;
-                        break;
+                if (inVirtual >= needed) {
+                    virtualStorage.put(key, inVirtual - needed);
+                    rawNeeded.put(key, rawNeeded.getOrDefault(key, 0) + needed);
+                } else {
+                    int available = inVirtual;
+                    virtualStorage.put(key, 0);
+                    if (available > 0) {
+                        rawNeeded.put(key, rawNeeded.getOrDefault(key, 0) + available);
                     }
-                }
+                    int deficit = needed - available;
 
-                if (subPattern != null && !visited.contains(key)) {
-                    visited.add(key);
-                    int perSubCraft = Math.max(1, subPattern.output().getCount());
-                    int subCycles = (int) Math.ceil((double) deficit / perSubCraft);
-                    toCraftCounts.put(key, toCraftCounts.getOrDefault(key, 0) + subCycles * perSubCraft);
-
-                    for (ItemStack subInput : subPattern.inputs()) {
-                        if (subInput != null && !subInput.isEmpty()) {
-                            queue.add(new CraftGoal(subInput, subInput.getCount() * subCycles));
+                    PatternData subPattern = null;
+                    for (PatternData pattern : allPatterns) {
+                        if (pattern != null
+                                && pattern.isValid()
+                                && pattern.hasItemOutputs()
+                                && ItemStack.isSameItemSameComponents(pattern.output(), item)) {
+                            subPattern = pattern;
+                            break;
                         }
                     }
+
+                    if (subPattern != null && !visitedItems.contains(key)) {
+                        visitedItems.add(key);
+                        int perSubCraft = Math.max(1, subPattern.output().getCount());
+                        int subCycles = (int) Math.ceil((double) deficit / perSubCraft);
+                        toCraftCounts.put(key, toCraftCounts.getOrDefault(key, 0) + subCycles * perSubCraft);
+
+                        for (ItemStack subInput : subPattern.inputs()) {
+                            if (subInput != null && !subInput.isEmpty()) {
+                                itemQueue.add(new CraftGoal(subInput, subInput.getCount() * subCycles));
+                            }
+                        }
+                        for (PatternResourceEntry subRes : subPattern.resourceInputs()) {
+                            if (subRes != null) {
+                                resQueue.add(new ResourceGoal(subRes, subRes.amount() * (long) subCycles));
+                            }
+                        }
+                    } else {
+                        rawNeeded.put(key, rawNeeded.getOrDefault(key, 0) + deficit);
+                    }
+                }
+            } else {
+                ResourceGoal goal = resQueue.poll();
+                PatternResourceEntry entry = goal.entry();
+                String key = entry.kind().key() + ":" + entry.resourceId();
+                sampleResources.putIfAbsent(key, entry);
+
+                long needed = goal.amount();
+                long inVirtual = virtualResources.getOrDefault(key, 0L);
+                if (inVirtual >= needed) {
+                    virtualResources.put(key, inVirtual - needed);
+                    rawResNeeded.merge(key, needed, Long::sum);
                 } else {
-                    rawNeeded.put(key, rawNeeded.getOrDefault(key, 0) + deficit);
+                    long available = inVirtual;
+                    virtualResources.put(key, 0L);
+                    if (available > 0L) {
+                        rawResNeeded.merge(key, available, Long::sum);
+                    }
+                    long deficit = needed - available;
+
+                    PatternData subPattern = findClientResourcePattern(allPatterns, entry);
+                    if (subPattern != null && !visitedResources.contains(key)) {
+                        visitedResources.add(key);
+                        long producedPerCycle = 0L;
+                        for (PatternResourceEntry ro : subPattern.resourceOutputs()) {
+                            if (ro.sameType(entry)) {
+                                producedPerCycle += ro.amount();
+                            }
+                        }
+                        long subCycles =
+                                producedPerCycle > 0L ? (deficit + producedPerCycle - 1L) / producedPerCycle : 0L;
+                        if (subCycles > 0L && subCycles <= Integer.MAX_VALUE) {
+                            toCraftResCounts.merge(key, subCycles * producedPerCycle, Long::sum);
+                            for (ItemStack subInput : subPattern.inputs()) {
+                                if (subInput != null && !subInput.isEmpty()) {
+                                    itemQueue.add(
+                                            new CraftGoal(
+                                                    subInput,
+                                                    (int)
+                                                            Math.min(
+                                                                    Integer.MAX_VALUE,
+                                                                    subInput.getCount() * subCycles)));
+                                }
+                            }
+                            for (PatternResourceEntry subRes : subPattern.resourceInputs()) {
+                                if (subRes != null) {
+                                    resQueue.add(new ResourceGoal(subRes, subRes.amount() * subCycles));
+                                }
+                            }
+                        } else {
+                            rawResNeeded.merge(key, deficit, Long::sum);
+                        }
+                    } else {
+                        rawResNeeded.merge(key, deficit, Long::sum);
+                    }
                 }
             }
         }
@@ -697,7 +936,16 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 }
             }
             int totalNeeded = rawNeeded.getOrDefault(key, 0) + toCraft;
-            result.add(new IngredientRequirement(sample, totalNeeded, inStorage, toCraft, true));
+            result.add(IngredientRequirement.ofItem(sample, totalNeeded, inStorage, toCraft, true));
+        }
+
+        for (Map.Entry<String, Long> entry : toCraftResCounts.entrySet()) {
+            String key = entry.getKey();
+            PatternResourceEntry sample = sampleResources.get(key);
+            long toCraft = entry.getValue();
+            long inStorage = realResources.getOrDefault(key, 0L);
+            long totalNeeded = rawResNeeded.getOrDefault(key, 0L) + toCraft;
+            addResourceRequirement(result, sample, totalNeeded, inStorage, toCraft, true);
         }
 
         for (Map.Entry<String, Integer> entry : rawNeeded.entrySet()) {
@@ -713,10 +961,65 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                     inStorage += storedStack.getCount();
                 }
             }
-            result.add(new IngredientRequirement(sample, needed, inStorage, 0, false));
+            result.add(IngredientRequirement.ofItem(sample, needed, inStorage, 0, false));
+        }
+
+        for (Map.Entry<String, Long> entry : rawResNeeded.entrySet()) {
+            String key = entry.getKey();
+            if (toCraftResCounts.containsKey(key)) {
+                continue;
+            }
+            PatternResourceEntry sample = sampleResources.get(key);
+            long needed = entry.getValue();
+            long inStorage = realResources.getOrDefault(key, 0L);
+            addResourceRequirement(result, sample, needed, inStorage, 0L, false);
         }
 
         return result;
+    }
+
+    private static PatternData findClientResourcePattern(List<PatternData> allPatterns, PatternResourceEntry target) {
+        PatternData fallback = null;
+        for (PatternData pattern : allPatterns) {
+            if (pattern == null || !pattern.isValid() || !pattern.hasResourceOutputs()) {
+                continue;
+            }
+            if (!pattern.hasItemOutputs() && target.sameType(pattern.primaryResourceOutput())) {
+                return pattern;
+            }
+            if (fallback == null) {
+                for (PatternResourceEntry ro : pattern.resourceOutputs()) {
+                    if (ro.sameType(target)) {
+                        fallback = pattern;
+                        break;
+                    }
+                }
+            }
+        }
+        return fallback;
+    }
+
+    private static void addResourceRequirement(
+            List<IngredientRequirement> out,
+            PatternResourceEntry sample,
+            long needed,
+            long inStorage,
+            long toCraft,
+            boolean isSubCraft) {
+        if (sample == null) {
+            return;
+        }
+        if (sample.kind() == PatternResourceEntry.Kind.FLUID) {
+            FluidResource fluid = sample.toFluidResource();
+            if (fluid != null && !fluid.isEmpty()) {
+                out.add(IngredientRequirement.ofFluid(fluid, needed, inStorage, toCraft, isSubCraft));
+            }
+        } else {
+            ChemicalResource chem = sample.toChemicalResource();
+            if (chem != null && !chem.isEmpty()) {
+                out.add(IngredientRequirement.ofChemical(chem, needed, inStorage, toCraft, isSubCraft));
+            }
+        }
     }
 
     public static String formatCount(int count) {
@@ -817,17 +1120,47 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 COLOR_CRAFT_ACCENT,
                 false);
 
-        ItemStack output = dialogPattern.output();
-        extractor.item(output, dialogX + 10, dialogY + 22);
-
-        String outputName = output.getHoverName().getString();
+        String outputName;
+        String orderSubtitle;
+        if (dialogPattern.hasItemOutputs()) {
+            ItemStack output = dialogPattern.output();
+            extractor.item(output, dialogX + 10, dialogY + 22);
+            outputName = output.getHoverName().getString();
+            orderSubtitle = "Заказ: " + orderCount + " шт.";
+        } else {
+            PatternResourceEntry primary = dialogPattern.primaryResourceOutput();
+            if (primary != null && primary.kind() == PatternResourceEntry.Kind.FLUID) {
+                FluidResource fluid = primary.toFluidResource();
+                renderDialogFluidIcon(extractor, dialogX + 10, dialogY + 22, 16, fluid);
+                outputName = primary.displayName();
+                orderSubtitle =
+                        "Заказ: "
+                                + orderCount
+                                + " цикл. ("
+                                + FluidFormat.formatAmount(primary.amount() * (long) orderCount)
+                                + ")";
+            } else if (primary != null) {
+                ChemicalResource chem = primary.toChemicalResource();
+                GasVisuals.renderGasFill(extractor, dialogX + 10, dialogY + 22, 16, 16, chem);
+                outputName = primary.displayName();
+                orderSubtitle =
+                        "Заказ: "
+                                + orderCount
+                                + " цикл. ("
+                                + GasFormat.formatAmount(primary.amount() * (long) orderCount)
+                                + ")";
+            } else {
+                outputName = "Ресурс";
+                orderSubtitle = "Заказ: " + orderCount;
+            }
+        }
         if (this.font.width(outputName) > 185) {
             outputName = this.font.plainSubstrByWidth(outputName, 178) + "…";
         }
         extractor.text(this.font, Component.literal(outputName), dialogX + 32, dialogY + 21, 0xFFFFFFFF, true);
         extractor.text(
                 this.font,
-                Component.literal("Заказ: " + orderCount + " шт.").withStyle(ChatFormatting.YELLOW),
+                Component.literal(orderSubtitle).withStyle(ChatFormatting.YELLOW),
                 dialogX + 32,
                 dialogY + 31,
                 COLOR_COUNT_TEXT,
@@ -863,23 +1196,43 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         for (int i = 0; i < Math.min(DIALOG_VISIBLE_INGREDIENTS, requirements.size()); i++) {
             IngredientRequirement requirement = requirements.get(firstRequirementIndex + i);
             int rowY = listY + 1 + i * 18;
-            extractor.item(requirement.item(), dialogX + 11, rowY);
-
-            String ingredientName = requirement.item().getHoverName().getString();
-            if (this.font.width(ingredientName) > 115) {
-                ingredientName = this.font.plainSubstrByWidth(ingredientName, 108) + "…";
+            String ingredientName;
+            switch (requirement.kind()) {
+                case FLUID -> {
+                    renderDialogFluidIcon(extractor, dialogX + 12, rowY + 1, 14, requirement.fluid());
+                    ingredientName = requirement.fluid().getHoverName().getString();
+                }
+                case CHEMICAL -> {
+                    GasVisuals.renderGasFill(extractor, dialogX + 12, rowY + 1, 14, 14, requirement.chemical());
+                    ingredientName = requirement.chemical().getHoverName().getString();
+                }
+                default -> {
+                    extractor.item(requirement.item(), dialogX + 11, rowY);
+                    ingredientName = requirement.item().getHoverName().getString();
+                }
             }
-            extractor.text(this.font, Component.literal(ingredientName), dialogX + 32, rowY + 4, 0xFFDDDDDD, false);
+            if (this.font.width(ingredientName) > 105) {
+                ingredientName = this.font.plainSubstrByWidth(ingredientName, 98) + "…";
+            }
+            int nameColor =
+                    requirement.kind() == EntryKind.FLUID
+                            ? 0xFF9BE6FA
+                            : requirement.kind() == EntryKind.CHEMICAL ? 0xFF9BF2C8 : 0xFFDDDDDD;
+            extractor.text(this.font, Component.literal(ingredientName), dialogX + 32, rowY + 4, nameColor, false);
 
             if (requirement.isSubCraft()) {
-                String craftText = "Крафт: " + requirement.countToCraft();
+                String craftAmount = formatRequirementAmount(requirement.kind(), requirement.countToCraft());
+                String craftText = "Крафт: " + craftAmount;
                 int badgeX = dialogX + dialogWidth - 20;
                 int countX = badgeX - 4 - this.font.width(craftText);
                 extractor.text(this.font, Component.literal(craftText), countX, rowY + 4, 0xFF00E5FF, false);
                 extractor.text(this.font, Component.literal("⚙"), badgeX, rowY + 4, COLOR_CRAFT_ACCENT, false);
             } else {
                 boolean hasEnough = requirement.countInStorage() >= requirement.countNeeded();
-                String countText = requirement.countInStorage() + "/" + requirement.countNeeded();
+                String countText =
+                        formatRequirementAmount(requirement.kind(), requirement.countInStorage())
+                                + "/"
+                                + formatRequirementAmount(requirement.kind(), requirement.countNeeded());
                 String badge = hasEnough ? "✓" : "✖";
                 int badgeColor = hasEnough ? 0xFF55FF55 : 0xFFFF5555;
 
@@ -926,6 +1279,24 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 actionY + 4,
                 0xFFFFFFFF,
                 false);
+    }
+
+    private static void renderDialogFluidIcon(
+            GuiGraphicsExtractor extractor, int x, int y, int size, FluidResource fluid) {
+        TextureAtlasSprite sprite = fluid != null ? FluidVisuals.stillSprite(fluid) : null;
+        if (sprite != null) {
+            extractor.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, size, size, FluidVisuals.tintColor(fluid));
+        } else {
+            extractor.fill(x, y, x + size, y + size, FluidVisuals.accentColor(fluid));
+        }
+    }
+
+    private static String formatRequirementAmount(EntryKind kind, long value) {
+        return switch (kind) {
+            case FLUID -> FluidFormat.compactCellAmount(value);
+            case CHEMICAL -> GasFormat.compactCellAmount(value);
+            default -> Long.toString(value);
+        };
     }
 
     private void drawDialogButton(
@@ -1006,6 +1377,14 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                                                         entry.resourceAmount(),
                                                         FluidFormat.formatAmount(entry.resourceAmount())))
                                         .withStyle(ChatFormatting.AQUA));
+                        if (entry.isCraftable()) {
+                            lines.add(
+                                    Component.literal(
+                                                    entry.resourceAmount() == 0L
+                                                            ? "ЛКМ / СКМ — заказать автокрафт"
+                                                            : "СКМ — заказать автокрафт")
+                                            .withStyle(ChatFormatting.GOLD));
+                        }
                         lines.add(
                                 Component.literal("ЛКМ ведром — залить / набрать · ПКМ — набрать")
                                         .withStyle(ChatFormatting.DARK_GRAY));
@@ -1025,6 +1404,14 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                         lines.add(
                                 Component.literal(entry.chemical().id().toString())
                                         .withStyle(ChatFormatting.DARK_GRAY));
+                        if (entry.isCraftable()) {
+                            lines.add(
+                                    Component.literal(
+                                                    entry.resourceAmount() == 0L
+                                                            ? "ЛКМ / СКМ — заказать автокрафт"
+                                                            : "СКМ — заказать автокрафт")
+                                            .withStyle(ChatFormatting.GOLD));
+                        }
                         lines.add(
                                 Component.literal("ЛКМ баллоном — залить / набрать · ПКМ — набрать")
                                         .withStyle(ChatFormatting.DARK_GRAY));
@@ -1090,6 +1477,19 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                 DisplayEntry clicked = entries.get(itemIndex);
                 switch (clicked.kind()) {
                     case FLUID -> {
+                        boolean wantCraft =
+                                clicked.isCraftable()
+                                        && (button == 2
+                                                || (clicked.resourceAmount() == 0L
+                                                        && carried.isEmpty()
+                                                        && button == 0));
+                        if (wantCraft) {
+                            this.dialogPattern = clicked.pattern();
+                            this.orderCount = 1;
+                            this.dialogScrollOffset = 0;
+                            this.dialogOpen = true;
+                            return true;
+                        }
                         if (button == 0 || button == 1) {
                             if (!carried.isEmpty() && hasFluidCapability(carried)) {
                                 ClientPacketDistributor.sendToServer(
@@ -1105,6 +1505,19 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                         return true;
                     }
                     case CHEMICAL -> {
+                        boolean wantCraft =
+                                clicked.isCraftable()
+                                        && (button == 2
+                                                || (clicked.resourceAmount() == 0L
+                                                        && carried.isEmpty()
+                                                        && button == 0));
+                        if (wantCraft) {
+                            this.dialogPattern = clicked.pattern();
+                            this.orderCount = 1;
+                            this.dialogScrollOffset = 0;
+                            this.dialogOpen = true;
+                            return true;
+                        }
                         if (button == 0 || button == 1) {
                             if (!carried.isEmpty() && MekanismChemicalBridge.hasItemHandler(carried)) {
                                 ClientPacketDistributor.sendToServer(
@@ -1421,14 +1834,28 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                     if (hovered) {
                         extractor.fill(itemX, itemY, itemX + 16, itemY + 16, 0x44FFFFFF);
                     }
-                    drawScaledCellBadge(extractor, itemX, itemY, FluidFormat.compactCellAmount(entry.resourceAmount()));
+                    if (entry.resourceAmount() > 0L) {
+                        drawScaledCellBadge(
+                                extractor, itemX, itemY, FluidFormat.compactCellAmount(entry.resourceAmount()));
+                    }
+                    if (entry.isCraftable()) {
+                        extractor.text(
+                                this.font, Component.literal("+"), itemX + 2, itemY + 1, COLOR_CRAFT_ACCENT, true);
+                    }
                 }
                 case CHEMICAL -> {
                     GasVisuals.renderGasFill(extractor, itemX, itemY, 16, 16, entry.chemical());
                     if (hovered) {
                         extractor.fill(itemX, itemY, itemX + 16, itemY + 16, 0x44FFFFFF);
                     }
-                    drawScaledCellBadge(extractor, itemX, itemY, GasFormat.compactCellAmount(entry.resourceAmount()));
+                    if (entry.resourceAmount() > 0L) {
+                        drawScaledCellBadge(
+                                extractor, itemX, itemY, GasFormat.compactCellAmount(entry.resourceAmount()));
+                    }
+                    if (entry.isCraftable()) {
+                        extractor.text(
+                                this.font, Component.literal("+"), itemX + 2, itemY + 1, COLOR_CRAFT_ACCENT, true);
+                    }
                 }
                 case POOL -> {
                     ResourceNetwork.PoolSummary pool = entry.pool();

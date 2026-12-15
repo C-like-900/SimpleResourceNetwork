@@ -1,11 +1,17 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
 import io.github.c_like_900.simpleresourcenetwork.block.CrafterBlock;
+import io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledCableBlock;
+import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasDrawerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.gas.GasVaultBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.gas.IChemicalStorageHandler;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternResourceEntry;
 import io.github.c_like_900.simpleresourcenetwork.menu.CrafterMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
@@ -20,7 +26,9 @@ import io.github.c_like_900.simpleresourcenetwork.processing.ProcessingSequence;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -40,6 +48,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
@@ -47,6 +57,7 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.ItemUtil;
 import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
@@ -146,9 +157,12 @@ public class CrafterBlockEntity extends BlockEntity
     private int totalCount = 0;
     private int progress = 0;
     private int partialOutputCount = 0;
+    private long partialResourceOutput = 0L;
 
-    // Upfront memory buffer: holds reserved ingredients for the current job
+    // Upfront memory buffers: hold reserved ingredients (items, fluids, gases) for the current job
     private final List<ItemStack> memoryBuffer = new ArrayList<>();
+    private final Map<FluidResource, Long> fluidMemoryBuffer = new LinkedHashMap<>();
+    private final Map<ChemicalResource, Long> chemicalMemoryBuffer = new LinkedHashMap<>();
 
     // Status flags
     private boolean itemsLoadedInCrafter = false;
@@ -164,9 +178,132 @@ public class CrafterBlockEntity extends BlockEntity
 
     private record ReturnedCredit(int jobId, ItemStack stack) {}
 
+    private record ReturnedFluidCredit(int jobId, FluidResource resource, long amount) {}
+
     private final List<ReturnedCredit> returnedCredits = new ArrayList<>();
+    private final List<ReturnedFluidCredit> returnedFluidCredits = new ArrayList<>();
     // Slot snapshots remain entirely reversible; completion logic runs only on the next server tick.
     private final ReturnTransferJournal returnTransfers = new ReturnTransferJournal();
+    private final FluidReturnTransferJournal fluidReturnTransfers = new FluidReturnTransferJournal();
+
+    private final class FluidReturnTransferJournal extends SnapshotJournal<Map<FluidResource, Long>> {
+        private Map<FluidResource, Long> inserted = new LinkedHashMap<>();
+
+        @Override
+        protected Map<FluidResource, Long> createSnapshot() {
+            return new LinkedHashMap<>(inserted);
+        }
+
+        @Override
+        protected void revertToSnapshot(Map<FluidResource, Long> snapshot) {
+            inserted = snapshot;
+        }
+
+        @Override
+        protected void onRootCommit(Map<FluidResource, Long> initial) {
+            inserted.forEach(CrafterBlockEntity.this::queueReturnedFluidCredit);
+            inserted.clear();
+        }
+
+        void record(FluidResource resource, long amount, TransactionContext transaction) {
+            if (resource == null || resource.isEmpty() || amount <= 0L) {
+                return;
+            }
+            updateSnapshots(transaction);
+            inserted.merge(resource, amount, Long::sum);
+        }
+    }
+
+    private final ResourceHandler<FluidResource> fluidReturnHandler =
+            new ResourceHandler<>() {
+                @Override
+                public int size() {
+                    return isReturnSinkOnline() ? 1 : 0;
+                }
+
+                @Override
+                public FluidResource getResource(int slot) {
+                    return FluidResource.EMPTY;
+                }
+
+                @Override
+                public long getAmountAsLong(int slot) {
+                    return 0L;
+                }
+
+                @Override
+                public long getCapacityAsLong(int slot, FluidResource resource) {
+                    return isReturnSinkOnline() && slot == 0 ? Integer.MAX_VALUE : 0L;
+                }
+
+                @Override
+                public boolean isValid(int slot, FluidResource resource) {
+                    return isReturnSinkOnline() && slot == 0 && resource != null && !resource.isEmpty();
+                }
+
+                @Override
+                public int insert(int slot, FluidResource resource, int amount, TransactionContext transaction) {
+                    if (!isValid(slot, resource) || amount <= 0) {
+                        return 0;
+                    }
+                    int inserted = network.insertFluid(resource, amount, transaction);
+                    if (inserted > 0) {
+                        fluidReturnTransfers.record(resource, inserted, transaction);
+                    }
+                    return inserted;
+                }
+
+                @Override
+                public int extract(int slot, FluidResource resource, int amount, TransactionContext transaction) {
+                    return 0;
+                }
+            };
+
+    private final IChemicalStorageHandler chemicalReturnHandler =
+            new IChemicalStorageHandler() {
+                @Override
+                public int size() {
+                    return isReturnSinkOnline() ? 1 : 0;
+                }
+
+                @Override
+                public ChemicalResource getResource(int slot) {
+                    return ChemicalResource.EMPTY;
+                }
+
+                @Override
+                public long getAmount(int slot) {
+                    return 0L;
+                }
+
+                @Override
+                public long getCapacity(int slot, ChemicalResource resource) {
+                    return isReturnSinkOnline() && slot == 0 ? Integer.MAX_VALUE : 0L;
+                }
+
+                @Override
+                public boolean isValid(int slot, ChemicalResource resource) {
+                    return isReturnSinkOnline() && slot == 0 && resource != null && !resource.isEmpty();
+                }
+
+                @Override
+                public long insert(int slot, ChemicalResource resource, long amount, boolean simulate) {
+                    if (!isValid(slot, resource) || amount <= 0L) {
+                        return 0L;
+                    }
+                    long inserted = network.insertChemical(resource, amount, simulate);
+                    if (!simulate && inserted > 0L) {
+                        creditReturnedChemical(resource, inserted);
+                        setChanged();
+                    }
+                    return inserted;
+                }
+
+                @Override
+                public long extract(int slot, ChemicalResource resource, long amount, boolean simulate) {
+                    return 0L;
+                }
+            };
 
     private final class ReturnTransferJournal extends SnapshotJournal<Map<Integer, ItemStack>> {
         private Map<Integer, ItemStack> inserted = new HashMap<>();
@@ -209,6 +346,7 @@ public class CrafterBlockEntity extends BlockEntity
 
     private boolean executingProcessingInteraction;
     private int earlyProcessingOutput;
+    private long earlyProcessingResourceOutput;
     private CrafterEnergyMode energyMode = CrafterEnergyMode.OFF;
 
     private final ContainerData energyDataAccess =
@@ -552,6 +690,26 @@ public class CrafterBlockEntity extends BlockEntity
         return returnInventory;
     }
 
+    private boolean isReturnSinkOnline() {
+        return level != null && !level.isClientSide() && !isRemoved() && network != null && network.isActive();
+    }
+
+    public ResourceHandler<FluidResource> getFluidReturnHandler(@Nullable Direction side) {
+        return fluidReturnHandler;
+    }
+
+    public IChemicalStorageHandler getChemicalReturnHandler() {
+        return chemicalReturnHandler;
+    }
+
+    public long getBufferedFluidAmount(@Nullable FluidResource fluid) {
+        return fluid == null || fluid.isEmpty() ? 0L : fluidMemoryBuffer.getOrDefault(fluid, 0L);
+    }
+
+    public long getBufferedChemicalAmount(@Nullable ChemicalResource chemical) {
+        return chemical == null || chemical.isEmpty() ? 0L : chemicalMemoryBuffer.getOrDefault(chemical, 0L);
+    }
+
     public List<ItemStack> getInputsForDisplay() {
         if (currentJob == null || !currentJob.isValid()) {
             return List.of();
@@ -575,7 +733,7 @@ public class CrafterBlockEntity extends BlockEntity
         if (currentJob == null || !currentJob.isValid()) {
             return ItemStack.EMPTY;
         }
-        return currentJob.output();
+        return ResourceNetwork.representativeOutputStack(currentJob);
     }
 
     public int getSpeedDelay() {
@@ -724,8 +882,15 @@ public class CrafterBlockEntity extends BlockEntity
                             && !(machineEntity instanceof net.minecraft.world.level.block.entity.CrafterBlockEntity))) {
                 return true;
             }
-            return level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite()) != null
-                    || level.getCapability(Capabilities.Item.BLOCK, targetPos, Direction.UP) != null;
+            if (level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite()) != null
+                    || level.getCapability(Capabilities.Item.BLOCK, targetPos, Direction.UP) != null) {
+                return true;
+            }
+            if (pattern.hasFluidOrGas()) {
+                return resolveMachineFluidHandler(level, targetPos, facing.getOpposite(), false) != null
+                        || resolveMachineChemicalHandler(level, targetPos, facing.getOpposite()) != null;
+            }
+            return false;
         }
     }
 
@@ -810,8 +975,11 @@ public class CrafterBlockEntity extends BlockEntity
         this.waitingForMachine = false;
         this.waitingForResources = false;
         this.memoryBuffer.clear();
+        this.fluidMemoryBuffer.clear();
+        this.chemicalMemoryBuffer.clear();
         this.resetProcessingSequence();
         this.partialOutputCount = 0;
+        this.partialResourceOutput = 0L;
 
         this.jobReserved = tryReserveUpfront();
         setChanged();
@@ -844,6 +1012,21 @@ public class CrafterBlockEntity extends BlockEntity
             ItemStack extracted = network.extractItem(sample, requiredCount, true);
             if (extracted.getCount() < requiredCount) {
                 return false;
+            }
+        }
+        if (pattern.hasResourceInputs()) {
+            Map<FluidResource, Long> neededFluids = new LinkedHashMap<>();
+            Map<ChemicalResource, Long> neededChemicals = new LinkedHashMap<>();
+            collectResourceInputs(pattern, count, neededFluids, neededChemicals);
+            for (Map.Entry<FluidResource, Long> entry : neededFluids.entrySet()) {
+                if (extractFluidFromNetwork(entry.getKey(), entry.getValue(), true) < entry.getValue()) {
+                    return false;
+                }
+            }
+            for (Map.Entry<ChemicalResource, Long> entry : neededChemicals.entrySet()) {
+                if (network.extractChemical(entry.getKey(), entry.getValue(), true) < entry.getValue()) {
+                    return false;
+                }
             }
         }
         return true;
@@ -882,8 +1065,13 @@ public class CrafterBlockEntity extends BlockEntity
                 neededPerCycle.put(key, neededPerCycle.getOrDefault(key, 0) + input.getCount());
             }
         }
+        Map<FluidResource, Long> neededFluidsPerCycle = new LinkedHashMap<>();
+        Map<ChemicalResource, Long> neededChemicalsPerCycle = new LinkedHashMap<>();
+        if (currentJob.hasResourceInputs()) {
+            collectResourceInputs(currentJob, 1, neededFluidsPerCycle, neededChemicalsPerCycle);
+        }
 
-        // 3. Verify if network can provide at least enough for 1 cycle (including what's already in buffer)
+        // 3. Verify if network can provide at least enough for 1 cycle (including what's already in buffers)
         for (Map.Entry<ItemResource, Integer> entry : neededPerCycle.entrySet()) {
             ItemStack sample = entry.getKey().toStack();
             int neededForOne = entry.getValue();
@@ -895,6 +1083,22 @@ public class CrafterBlockEntity extends BlockEntity
                     this.waitingForResources = true;
                     return false;
                 }
+            }
+        }
+        for (Map.Entry<FluidResource, Long> entry : neededFluidsPerCycle.entrySet()) {
+            long inBuf = fluidMemoryBuffer.getOrDefault(entry.getKey(), 0L);
+            long deficitForOne = Math.max(0L, entry.getValue() - inBuf);
+            if (deficitForOne > 0L && extractFluidFromNetwork(entry.getKey(), deficitForOne, true) < deficitForOne) {
+                this.waitingForResources = true;
+                return false;
+            }
+        }
+        for (Map.Entry<ChemicalResource, Long> entry : neededChemicalsPerCycle.entrySet()) {
+            long inBuf = chemicalMemoryBuffer.getOrDefault(entry.getKey(), 0L);
+            long deficitForOne = Math.max(0L, entry.getValue() - inBuf);
+            if (deficitForOne > 0L && network.extractChemical(entry.getKey(), deficitForOne, true) < deficitForOne) {
+                this.waitingForResources = true;
+                return false;
             }
         }
 
@@ -922,6 +1126,28 @@ public class CrafterBlockEntity extends BlockEntity
                 toExtract -= extracted.getCount();
             }
         }
+        for (Map.Entry<FluidResource, Long> entry : neededFluidsPerCycle.entrySet()) {
+            long neededTarget = entry.getValue() * (long) targetCycles;
+            long inBuf = fluidMemoryBuffer.getOrDefault(entry.getKey(), 0L);
+            long toExtract = Math.max(0L, neededTarget - inBuf);
+            if (toExtract > 0L) {
+                long extracted = extractFluidFromNetwork(entry.getKey(), toExtract, false);
+                if (extracted > 0L) {
+                    fluidMemoryBuffer.merge(entry.getKey(), extracted, Long::sum);
+                }
+            }
+        }
+        for (Map.Entry<ChemicalResource, Long> entry : neededChemicalsPerCycle.entrySet()) {
+            long neededTarget = entry.getValue() * (long) targetCycles;
+            long inBuf = chemicalMemoryBuffer.getOrDefault(entry.getKey(), 0L);
+            long toExtract = Math.max(0L, neededTarget - inBuf);
+            if (toExtract > 0L) {
+                long extracted = network.extractChemical(entry.getKey(), toExtract, false);
+                if (extracted > 0L) {
+                    chemicalMemoryBuffer.merge(entry.getKey(), extracted, Long::sum);
+                }
+            }
+        }
 
         setChanged();
 
@@ -936,7 +1162,7 @@ public class CrafterBlockEntity extends BlockEntity
     }
 
     public void returnMemoryBufferToNetwork() {
-        if (memoryBuffer.isEmpty()) {
+        if (memoryBuffer.isEmpty() && fluidMemoryBuffer.isEmpty() && chemicalMemoryBuffer.isEmpty()) {
             return;
         }
         for (ItemStack st : memoryBuffer) {
@@ -962,6 +1188,20 @@ public class CrafterBlockEntity extends BlockEntity
             }
         }
         memoryBuffer.clear();
+        if (network != null && network.isActive()) {
+            for (Map.Entry<FluidResource, Long> entry : fluidMemoryBuffer.entrySet()) {
+                if (entry.getValue() > 0L) {
+                    insertFluidIntoNetwork(entry.getKey(), entry.getValue());
+                }
+            }
+            for (Map.Entry<ChemicalResource, Long> entry : chemicalMemoryBuffer.entrySet()) {
+                if (entry.getValue() > 0L) {
+                    network.insertChemical(entry.getKey(), entry.getValue(), false);
+                }
+            }
+        }
+        fluidMemoryBuffer.clear();
+        chemicalMemoryBuffer.clear();
         setChanged();
     }
 
@@ -992,6 +1232,7 @@ public class CrafterBlockEntity extends BlockEntity
         clearItemsFromVanillaCrafter();
         returnMemoryBufferToNetwork();
         this.partialOutputCount = 0;
+        this.partialResourceOutput = 0L;
         if (!jobQueue.isEmpty()) {
             QueuedCraft chosen = null;
             Iterator<QueuedCraft> it = jobQueue.iterator();
@@ -1016,6 +1257,8 @@ public class CrafterBlockEntity extends BlockEntity
             waitingForMachine = false;
             waitingForResources = false;
             memoryBuffer.clear();
+            fluidMemoryBuffer.clear();
+            chemicalMemoryBuffer.clear();
             lastSentInput = ItemStack.EMPTY;
             jobReserved = tryReserveUpfront();
         } else {
@@ -1029,6 +1272,8 @@ public class CrafterBlockEntity extends BlockEntity
             waitingForMachine = false;
             waitingForResources = false;
             memoryBuffer.clear();
+            fluidMemoryBuffer.clear();
+            chemicalMemoryBuffer.clear();
             lastSentInput = ItemStack.EMPTY;
             jobReserved = false;
         }
@@ -1040,6 +1285,7 @@ public class CrafterBlockEntity extends BlockEntity
         clearItemsFromVanillaCrafter();
         returnMemoryBufferToNetwork();
         this.partialOutputCount = 0;
+        this.partialResourceOutput = 0L;
         this.jobQueue.clear();
         this.currentJobId = 0;
         this.currentJob = null;
@@ -1138,7 +1384,231 @@ public class CrafterBlockEntity extends BlockEntity
                 return false;
             }
         }
+        if (currentJob.hasResourceInputs()) {
+            Map<FluidResource, Long> neededFluids = new LinkedHashMap<>();
+            Map<ChemicalResource, Long> neededChemicals = new LinkedHashMap<>();
+            collectResourceInputs(currentJob, 1, neededFluids, neededChemicals);
+            for (Map.Entry<FluidResource, Long> entry : neededFluids.entrySet()) {
+                if (fluidMemoryBuffer.getOrDefault(entry.getKey(), 0L) < entry.getValue()) {
+                    return false;
+                }
+            }
+            for (Map.Entry<ChemicalResource, Long> entry : neededChemicals.entrySet()) {
+                if (chemicalMemoryBuffer.getOrDefault(entry.getKey(), 0L) < entry.getValue()) {
+                    return false;
+                }
+            }
+        }
         return true;
+    }
+
+    private boolean isAllMemoryBuffersEmpty() {
+        return memoryBuffer.isEmpty() && fluidMemoryBuffer.isEmpty() && chemicalMemoryBuffer.isEmpty();
+    }
+
+    private static void collectResourceInputs(
+            PatternData pattern,
+            int cycles,
+            Map<FluidResource, Long> fluidsOut,
+            Map<ChemicalResource, Long> chemicalsOut) {
+        if (pattern == null || cycles <= 0) {
+            return;
+        }
+        for (PatternResourceEntry entry : pattern.resourceInputs()) {
+            if (entry == null) {
+                continue;
+            }
+            long amount = entry.amount() * (long) cycles;
+            if (entry.kind() == PatternResourceEntry.Kind.FLUID) {
+                FluidResource fluid = entry.toFluidResource();
+                if (fluid != null && !fluid.isEmpty()) {
+                    fluidsOut.merge(fluid, amount, Long::sum);
+                }
+            } else {
+                ChemicalResource gas = entry.toChemicalResource();
+                if (gas != null && !gas.isEmpty()) {
+                    chemicalsOut.merge(gas, amount, Long::sum);
+                }
+            }
+        }
+    }
+
+    private long extractFluidFromNetwork(FluidResource fluid, long amount, boolean simulate) {
+        if (network == null || !network.isActive() || fluid == null || fluid.isEmpty() || amount <= 0L) {
+            return 0L;
+        }
+        long total = 0L;
+        long remaining = amount;
+        try (Transaction tx = Transaction.openRoot()) {
+            while (remaining > 0L) {
+                int req = (int) Math.min(remaining, Integer.MAX_VALUE);
+                int moved = network.extractFluid(fluid, req, tx);
+                if (moved <= 0) {
+                    break;
+                }
+                total += moved;
+                remaining -= moved;
+            }
+            if (!simulate && total > 0L) {
+                tx.commit();
+            }
+        } catch (RuntimeException ignored) {
+            return 0L;
+        }
+        return total;
+    }
+
+    private long insertFluidIntoNetwork(FluidResource fluid, long amount) {
+        if (network == null || !network.isActive() || fluid == null || fluid.isEmpty() || amount <= 0L) {
+            return 0L;
+        }
+        long total = 0L;
+        long remaining = amount;
+        try (Transaction tx = Transaction.openRoot()) {
+            while (remaining > 0L) {
+                int req = (int) Math.min(remaining, Integer.MAX_VALUE);
+                int moved = network.insertFluid(fluid, req, tx);
+                if (moved <= 0) {
+                    break;
+                }
+                total += moved;
+                remaining -= moved;
+            }
+            if (total > 0L) {
+                tx.commit();
+            }
+        } catch (RuntimeException ignored) {
+            return 0L;
+        }
+        return total;
+    }
+
+    private @Nullable ResourceHandler<FluidResource> resolveMachineFluidHandler(
+            Level targetLevel, BlockPos targetPos, @Nullable Direction preferredSide, boolean forExtract) {
+        if (targetLevel == null || !targetLevel.isLoaded(targetPos)) {
+            return null;
+        }
+        BlockEntity targetBe = targetLevel.getBlockEntity(targetPos);
+        if (targetBe instanceof INetworkNode node && node.getNetwork() == this.network) {
+            return null;
+        }
+        Direction fallback = forExtract ? Direction.DOWN : Direction.UP;
+        Direction[] sides = new Direction[] {preferredSide, fallback, null};
+        for (Direction side : sides) {
+            ResourceHandler<FluidResource> handler =
+                    targetLevel.getCapability(Capabilities.Fluid.BLOCK, targetPos, side);
+            if (handler != null) {
+                return handler;
+            }
+        }
+        return null;
+    }
+
+    private @Nullable IChemicalStorageHandler resolveMachineChemicalHandler(
+            Level targetLevel, BlockPos targetPos, @Nullable Direction preferredSide) {
+        if (targetLevel == null || !targetLevel.isLoaded(targetPos)) {
+            return null;
+        }
+        BlockEntity targetBe = targetLevel.getBlockEntity(targetPos);
+        if (targetBe instanceof INetworkNode node && node.getNetwork() == this.network) {
+            return null;
+        }
+        if (targetBe instanceof GasDrawerBlockEntity drawer) {
+            return drawer.getChemicalHandler();
+        }
+        if (targetBe instanceof GasVaultBlockEntity vault) {
+            return vault.getChemicalHandler();
+        }
+        if (targetBe instanceof InterfaceBlockEntity iface) {
+            return iface.getChemicalHandler();
+        }
+        if (targetBe instanceof CrafterBlockEntity otherCrafter) {
+            return otherCrafter.getChemicalReturnHandler();
+        }
+        Direction[] sides = new Direction[] {preferredSide, Direction.UP, Direction.DOWN, null};
+        for (Direction side : sides) {
+            IChemicalStorageHandler handler = MekanismChemicalBridge.getBlockHandler(targetLevel, targetPos, side);
+            if (handler != null) {
+                return handler;
+            }
+        }
+        return null;
+    }
+
+    private long tryInsertFluidIntoMachine(
+            Level targetLevel,
+            BlockPos targetPos,
+            @Nullable Direction preferredSide,
+            FluidResource fluid,
+            long amount,
+            boolean simulate) {
+        if (fluid == null || fluid.isEmpty() || amount <= 0L) {
+            return 0L;
+        }
+        ResourceHandler<FluidResource> handler =
+                resolveMachineFluidHandler(targetLevel, targetPos, preferredSide, false);
+        if (handler == null) {
+            return 0L;
+        }
+        long total = 0L;
+        long remaining = amount;
+        try (Transaction tx = Transaction.openRoot()) {
+            for (int slot = 0, size = handler.size(); slot < size && remaining > 0L; slot++) {
+                int req = (int) Math.min(remaining, Integer.MAX_VALUE);
+                int moved = handler.insert(slot, fluid, req, tx);
+                if (moved > 0) {
+                    total += moved;
+                    remaining -= moved;
+                }
+            }
+            if (!simulate && total > 0L) {
+                tx.commit();
+            }
+        } catch (RuntimeException ignored) {
+            return 0L;
+        }
+        return total;
+    }
+
+    private long tryInsertChemicalIntoMachine(
+            Level targetLevel,
+            BlockPos targetPos,
+            @Nullable Direction preferredSide,
+            ChemicalResource gas,
+            long amount,
+            boolean simulate) {
+        if (gas == null || gas.isEmpty() || amount <= 0L) {
+            return 0L;
+        }
+        IChemicalStorageHandler handler = resolveMachineChemicalHandler(targetLevel, targetPos, preferredSide);
+        if (handler == null) {
+            return 0L;
+        }
+        try {
+            return MekanismChemicalBridge.insertAcrossSlots(handler, gas, amount, simulate);
+        } catch (RuntimeException ignored) {
+            return 0L;
+        }
+    }
+
+    private void deductBufferedFluid(FluidResource fluid, long amount) {
+        long cur = fluidMemoryBuffer.getOrDefault(fluid, 0L);
+        long rem = cur - amount;
+        if (rem <= 0L) {
+            fluidMemoryBuffer.remove(fluid);
+        } else {
+            fluidMemoryBuffer.put(fluid, rem);
+        }
+    }
+
+    private void deductBufferedChemical(ChemicalResource gas, long amount) {
+        long cur = chemicalMemoryBuffer.getOrDefault(gas, 0L);
+        long rem = cur - amount;
+        if (rem <= 0L) {
+            chemicalMemoryBuffer.remove(gas);
+        } else {
+            chemicalMemoryBuffer.put(gas, rem);
+        }
     }
 
     private boolean hasInBufferedMemory(ItemStack requiredInput, int count) {
@@ -1546,7 +2016,7 @@ public class CrafterBlockEntity extends BlockEntity
     }
 
     private boolean trySupplyToProcessingMachine(BlockPos targetPos, Direction facing) {
-        if (level == null || currentJob == null || !currentJob.isValid() || memoryBuffer.isEmpty()) {
+        if (level == null || currentJob == null || !currentJob.isValid() || isAllMemoryBuffersEmpty()) {
             return false;
         }
 
@@ -1557,32 +2027,21 @@ public class CrafterBlockEntity extends BlockEntity
                 totalInputsPerCraft += ingredient.getCount();
             }
         }
-        if (totalInputsPerCraft <= 0) {
-            totalInputsPerCraft = 1;
-        }
+        int maxBatches =
+                totalInputsPerCraft > 0
+                        ? Math.max(1, getTransferRate() / totalInputsPerCraft)
+                        : Math.max(1, Math.min(MAX_RESERVED_CYCLES, getTransferRate()));
 
-        int maxBatches = Math.max(1, getTransferRate() / totalInputsPerCraft);
+        Map<FluidResource, Long> fluidsPerCycle = new LinkedHashMap<>();
+        Map<ChemicalResource, Long> chemicalsPerCycle = new LinkedHashMap<>();
+        if (currentJob.hasResourceInputs()) {
+            collectResourceInputs(currentJob, 1, fluidsPerCycle, chemicalsPerCycle);
+        }
 
         int batchesPushed = 0;
         while (batchesPushed < maxBatches) {
-            // 1. Check if memoryBuffer has at least 1 craft's inputs
-            Map<Item, Integer> neededForOne = new HashMap<>();
-            for (ItemStack ingredient : currentJob.inputs()) {
-                if (ingredient != null && !ingredient.isEmpty()) {
-                    neededForOne.put(
-                            ingredient.getItem(),
-                            neededForOne.getOrDefault(ingredient.getItem(), 0) + ingredient.getCount());
-                }
-            }
-            boolean hasInputs = true;
-            for (Map.Entry<Item, Integer> entry : neededForOne.entrySet()) {
-                ItemStack sample = new ItemStack(entry.getKey());
-                if (countInBufferedMemory(sample) < entry.getValue()) {
-                    hasInputs = false;
-                    break;
-                }
-            }
-            if (!hasInputs) {
+            // 1. Check if buffers have at least 1 craft's inputs (items + fluids + gases)
+            if (!hasBufferedIngredientsForOneCycle()) {
                 break;
             }
 
@@ -1591,6 +2050,26 @@ public class CrafterBlockEntity extends BlockEntity
             for (ItemStack ingredient : currentJob.inputs()) {
                 if (ingredient != null && !ingredient.isEmpty()) {
                     if (tryInsertIntoMachine(targetPos, facing, ingredient, true) < ingredient.getCount()) {
+                        canAcceptAll = false;
+                        break;
+                    }
+                }
+            }
+            if (canAcceptAll) {
+                for (Map.Entry<FluidResource, Long> entry : fluidsPerCycle.entrySet()) {
+                    if (tryInsertFluidIntoMachine(
+                                    level, targetPos, facing.getOpposite(), entry.getKey(), entry.getValue(), true)
+                            < entry.getValue()) {
+                        canAcceptAll = false;
+                        break;
+                    }
+                }
+            }
+            if (canAcceptAll) {
+                for (Map.Entry<ChemicalResource, Long> entry : chemicalsPerCycle.entrySet()) {
+                    if (tryInsertChemicalIntoMachine(
+                                    level, targetPos, facing.getOpposite(), entry.getKey(), entry.getValue(), true)
+                            < entry.getValue()) {
                         canAcceptAll = false;
                         break;
                     }
@@ -1611,15 +2090,131 @@ public class CrafterBlockEntity extends BlockEntity
                     }
                 }
             }
+            for (Map.Entry<FluidResource, Long> entry : fluidsPerCycle.entrySet()) {
+                long delivered =
+                        tryInsertFluidIntoMachine(
+                                level, targetPos, facing.getOpposite(), entry.getKey(), entry.getValue(), false);
+                if (delivered > 0L) {
+                    deductBufferedFluid(entry.getKey(), delivered);
+                }
+            }
+            for (Map.Entry<ChemicalResource, Long> entry : chemicalsPerCycle.entrySet()) {
+                long delivered =
+                        tryInsertChemicalIntoMachine(
+                                level, targetPos, facing.getOpposite(), entry.getKey(), entry.getValue(), false);
+                if (delivered > 0L) {
+                    deductBufferedChemical(entry.getKey(), delivered);
+                }
+            }
             batchesPushed++;
         }
 
         return batchesPushed > 0;
     }
 
+    private boolean deliverResourcesAcrossEndpoints(PatternData pattern, List<ProcessingEndpoint> endpoints) {
+        if (pattern == null || !pattern.hasResourceInputs()) {
+            return true;
+        }
+        Map<FluidResource, Long> fluidsPerCycle = new LinkedHashMap<>();
+        Map<ChemicalResource, Long> chemicalsPerCycle = new LinkedHashMap<>();
+        collectResourceInputs(pattern, 1, fluidsPerCycle, chemicalsPerCycle);
+        for (Map.Entry<FluidResource, Long> entry : fluidsPerCycle.entrySet()) {
+            if (fluidMemoryBuffer.getOrDefault(entry.getKey(), 0L) < entry.getValue()) {
+                return false;
+            }
+        }
+        for (Map.Entry<ChemicalResource, Long> entry : chemicalsPerCycle.entrySet()) {
+            if (chemicalMemoryBuffer.getOrDefault(entry.getKey(), 0L) < entry.getValue()) {
+                return false;
+            }
+        }
+
+        Map<FluidResource, ProcessingEndpoint> matchedFluidEndpoints = new LinkedHashMap<>();
+        for (Map.Entry<FluidResource, Long> entry : fluidsPerCycle.entrySet()) {
+            ProcessingEndpoint chosen = null;
+            for (ProcessingEndpoint endpoint : endpoints) {
+                if (!endpoint.level().isLoaded(endpoint.targetPos())) {
+                    continue;
+                }
+                if (tryInsertFluidIntoMachine(
+                                endpoint.level(),
+                                endpoint.targetPos(),
+                                endpoint.targetFace(),
+                                entry.getKey(),
+                                entry.getValue(),
+                                true)
+                        >= entry.getValue()) {
+                    chosen = endpoint;
+                    break;
+                }
+            }
+            if (chosen == null) {
+                return false;
+            }
+            matchedFluidEndpoints.put(entry.getKey(), chosen);
+        }
+
+        Map<ChemicalResource, ProcessingEndpoint> matchedChemEndpoints = new LinkedHashMap<>();
+        for (Map.Entry<ChemicalResource, Long> entry : chemicalsPerCycle.entrySet()) {
+            ProcessingEndpoint chosen = null;
+            for (ProcessingEndpoint endpoint : endpoints) {
+                if (!endpoint.level().isLoaded(endpoint.targetPos())) {
+                    continue;
+                }
+                if (tryInsertChemicalIntoMachine(
+                                endpoint.level(),
+                                endpoint.targetPos(),
+                                endpoint.targetFace(),
+                                entry.getKey(),
+                                entry.getValue(),
+                                true)
+                        >= entry.getValue()) {
+                    chosen = endpoint;
+                    break;
+                }
+            }
+            if (chosen == null) {
+                return false;
+            }
+            matchedChemEndpoints.put(entry.getKey(), chosen);
+        }
+
+        for (Map.Entry<FluidResource, Long> entry : fluidsPerCycle.entrySet()) {
+            ProcessingEndpoint endpoint = matchedFluidEndpoints.get(entry.getKey());
+            long delivered =
+                    tryInsertFluidIntoMachine(
+                            endpoint.level(),
+                            endpoint.targetPos(),
+                            endpoint.targetFace(),
+                            entry.getKey(),
+                            entry.getValue(),
+                            false);
+            if (delivered > 0L) {
+                deductBufferedFluid(entry.getKey(), delivered);
+            }
+        }
+        for (Map.Entry<ChemicalResource, Long> entry : chemicalsPerCycle.entrySet()) {
+            ProcessingEndpoint endpoint = matchedChemEndpoints.get(entry.getKey());
+            long delivered =
+                    tryInsertChemicalIntoMachine(
+                            endpoint.level(),
+                            endpoint.targetPos(),
+                            endpoint.targetFace(),
+                            entry.getKey(),
+                            entry.getValue(),
+                            false);
+            if (delivered > 0L) {
+                deductBufferedChemical(entry.getKey(), delivered);
+            }
+        }
+        return true;
+    }
+
     private void resetProcessingSequence() {
         processingSequence.reset();
         earlyProcessingOutput = 0;
+        earlyProcessingResourceOutput = 0L;
     }
 
     private void tickOrderedProcessing() {
@@ -1668,6 +2263,12 @@ public class CrafterBlockEntity extends BlockEntity
                                         }
                                     }
                                 }
+
+                                @Override
+                                public boolean deliverResources(
+                                        PatternData activePattern, List<ProcessingEndpoint> targets) {
+                                    return deliverResourcesAcrossEndpoints(activePattern, targets);
+                                }
                             });
         } finally {
             executingProcessingInteraction = false;
@@ -1692,8 +2293,14 @@ public class CrafterBlockEntity extends BlockEntity
             earlyProcessingOutput = 0;
             recordCraftedCycles(processingSequence.receive(received));
         }
+        if (currentJob == pattern && earlyProcessingResourceOutput > 0L && processingSequence.awaitingOutput()) {
+            long received = earlyProcessingResourceOutput;
+            earlyProcessingResourceOutput = 0L;
+            recordCraftedResourceCycles(processingSequence.receive((int) Math.min(Integer.MAX_VALUE, received)));
+        }
         if (currentJob != pattern || !processingSequence.isActive() || processingSequence.awaitingOutput()) {
             earlyProcessingOutput = 0;
+            earlyProcessingResourceOutput = 0L;
         }
         if (currentJobId == jobId && currentJob == pattern) {
             waitingForResources = false;
@@ -1793,6 +2400,12 @@ public class CrafterBlockEntity extends BlockEntity
                         receiveCraftedOutput(extracted);
                     }
                 }
+                if (currentJob == pattern && processingSequence.awaitingOutput() && pattern.hasResourceOutputs()) {
+                    tryExtractFluidsFromMachine(endpoint.level(), endpoint.targetPos(), endpoint.targetFace());
+                    if (currentJob == pattern && processingSequence.awaitingOutput()) {
+                        tryExtractChemicalsFromMachine(endpoint.level(), endpoint.targetPos(), endpoint.targetFace());
+                    }
+                }
             } catch (RuntimeException unavailableMachine) {
                 waitingForMachine = true;
             }
@@ -1800,10 +2413,152 @@ public class CrafterBlockEntity extends BlockEntity
     }
 
     /**
-     * Actively extracts output items from the machine at targetPos into this pattern provider. Extraction batch size is
-     * governed by getTransferRate().
+     * Actively extracts output items, fluids, and gases from the machine at targetPos into this pattern provider.
+     * Extraction batch size is governed by getTransferRate().
      */
     private boolean tryExtractFromMachine(BlockPos targetPos, Direction facing) {
+        if (level == null || !level.isLoaded(targetPos)) {
+            return false;
+        }
+        boolean extractedItems = tryExtractItemsFromMachine(targetPos, facing);
+        boolean extractedFluids = tryExtractFluidsFromMachine(level, targetPos, facing.getOpposite());
+        boolean extractedChemicals = tryExtractChemicalsFromMachine(level, targetPos, facing.getOpposite());
+        return extractedItems || extractedFluids || extractedChemicals;
+    }
+
+    private boolean isExpectedFluidOutput(FluidResource resource) {
+        if (resource == null || resource.isEmpty()) {
+            return false;
+        }
+        if (currentJob != null && currentJob.isValid()) {
+            for (PatternResourceEntry entry : currentJob.resourceOutputs()) {
+                if (entry.kind() == PatternResourceEntry.Kind.FLUID && resource.equals(entry.toFluidResource())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        for (PatternData pattern : getAvailablePatterns()) {
+            for (PatternResourceEntry entry : pattern.resourceOutputs()) {
+                if (entry.kind() == PatternResourceEntry.Kind.FLUID && resource.equals(entry.toFluidResource())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isExpectedChemicalOutput(ChemicalResource resource) {
+        if (resource == null || resource.isEmpty()) {
+            return false;
+        }
+        if (currentJob != null && currentJob.isValid()) {
+            for (PatternResourceEntry entry : currentJob.resourceOutputs()) {
+                if (entry.kind() == PatternResourceEntry.Kind.GAS && resource.equals(entry.toChemicalResource())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        for (PatternData pattern : getAvailablePatterns()) {
+            for (PatternResourceEntry entry : pattern.resourceOutputs()) {
+                if (entry.kind() == PatternResourceEntry.Kind.GAS && resource.equals(entry.toChemicalResource())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean tryExtractFluidsFromMachine(
+            Level targetLevel, BlockPos targetPos, @Nullable Direction preferredSide) {
+        if (targetLevel == null || network == null || !network.isActive()) {
+            return false;
+        }
+        ResourceHandler<FluidResource> handler =
+                resolveMachineFluidHandler(targetLevel, targetPos, preferredSide, true);
+        if (handler == null) {
+            return false;
+        }
+        long budget = Math.max(1_000L, (long) getTransferRate() * 1_000L);
+        boolean movedAny = false;
+        for (int slot = 0, size = handler.size(); slot < size && budget > 0L; slot++) {
+            FluidResource resource = handler.getResource(slot);
+            if (resource == null || resource.isEmpty() || !isExpectedFluidOutput(resource)) {
+                continue;
+            }
+            long stored = handler.getAmountAsLong(slot);
+            if (stored <= 0L) {
+                continue;
+            }
+            int toTake = (int) Math.min(Math.min(budget, stored), Integer.MAX_VALUE);
+            int extracted = 0;
+            try (Transaction tx = Transaction.openRoot()) {
+                extracted = handler.extract(slot, resource, toTake, tx);
+                if (extracted > 0) {
+                    tx.commit();
+                }
+            } catch (RuntimeException ignored) {
+                extracted = 0;
+            }
+            if (extracted > 0) {
+                long accepted = receiveCraftedFluid(resource, extracted);
+                long remainder = extracted - accepted;
+                if (remainder > 0L) {
+                    try (Transaction refundTx = Transaction.openRoot()) {
+                        handler.insert(slot, resource, (int) Math.min(remainder, Integer.MAX_VALUE), refundTx);
+                        refundTx.commit();
+                    } catch (RuntimeException ignored) {
+                        // Ignore failed refund on external tank.
+                    }
+                }
+                if (accepted > 0L) {
+                    budget -= accepted;
+                    movedAny = true;
+                }
+            }
+        }
+        return movedAny;
+    }
+
+    private boolean tryExtractChemicalsFromMachine(
+            Level targetLevel, BlockPos targetPos, @Nullable Direction preferredSide) {
+        if (targetLevel == null || network == null || !network.isActive()) {
+            return false;
+        }
+        IChemicalStorageHandler handler = resolveMachineChemicalHandler(targetLevel, targetPos, preferredSide);
+        if (handler == null) {
+            return false;
+        }
+        long budget = Math.max(1_000L, (long) getTransferRate() * 1_000L);
+        boolean movedAny = false;
+        for (int slot = 0, size = handler.size(); slot < size && budget > 0L; slot++) {
+            ChemicalResource resource = handler.getResource(slot);
+            if (resource == null || resource.isEmpty() || !isExpectedChemicalOutput(resource)) {
+                continue;
+            }
+            long stored = handler.getAmount(slot);
+            if (stored <= 0L) {
+                continue;
+            }
+            long toTake = Math.min(budget, stored);
+            long extracted = handler.extract(slot, resource, toTake, false);
+            if (extracted > 0L) {
+                long accepted = receiveCraftedChemical(resource, extracted);
+                long remainder = extracted - accepted;
+                if (remainder > 0L) {
+                    handler.insert(slot, resource, remainder, false);
+                }
+                if (accepted > 0L) {
+                    budget -= accepted;
+                    movedAny = true;
+                }
+            }
+        }
+        return movedAny;
+    }
+
+    private boolean tryExtractItemsFromMachine(BlockPos targetPos, Direction facing) {
         if (level == null || !level.isLoaded(targetPos)) {
             return false;
         }
@@ -1936,6 +2691,14 @@ public class CrafterBlockEntity extends BlockEntity
         for (ReturnedCredit receipt : committed) {
             if (receipt.jobId() == currentJobId) {
                 creditReturnedOutput(receipt.stack());
+            }
+        }
+
+        List<ReturnedFluidCredit> committedFluids = List.copyOf(returnedFluidCredits);
+        returnedFluidCredits.clear();
+        for (ReturnedFluidCredit receipt : committedFluids) {
+            if (receipt.jobId() == currentJobId) {
+                creditReturnedFluid(receipt.resource(), receipt.amount());
             }
         }
 
@@ -2100,12 +2863,12 @@ public class CrafterBlockEntity extends BlockEntity
                 // 1. Actively extract any finished products from the machine
                 tryExtractFromMachine(targetPos, facing);
 
-                // 2. If the craft is still active, supply next batch of inputs from memoryBuffer to machine
+                // 2. If the craft is still active, supply next batch of inputs from memory buffers to machine
                 if (isBusy() && currentJob != null && currentJob.isProcessing() && hasAvailablePattern(currentJob)) {
                     if (!hasBufferedIngredientsForOneCycle()) {
                         tryReserveUpfront();
                     }
-                    if (!memoryBuffer.isEmpty()) {
+                    if (!isAllMemoryBuffersEmpty()) {
                         boolean pushed = trySupplyToProcessingMachine(targetPos, facing);
                         if (pushed) {
                             waitingForMachine = false;
@@ -2167,7 +2930,7 @@ public class CrafterBlockEntity extends BlockEntity
             advanceQueue();
         } else {
             if (currentJob.isProcessing()) {
-                if (memoryBuffer.isEmpty()) {
+                if (isAllMemoryBuffersEmpty()) {
                     waitingForOutput = true;
                     waitingForMachine = false;
                 } else {
@@ -2179,6 +2942,129 @@ public class CrafterBlockEntity extends BlockEntity
                 waitingForMachine = false;
             }
         }
+    }
+
+    private void recordCraftedResourceCycles(long acceptedAmount) {
+        if (currentJob == null
+                || currentJob.hasItemOutputs()
+                || !currentJob.hasResourceOutputs()
+                || acceptedAmount <= 0L) {
+            return;
+        }
+        PatternResourceEntry primary = currentJob.primaryResourceOutput();
+        if (primary == null) {
+            return;
+        }
+        long perCycle = Math.max(1L, primary.amount());
+        partialResourceOutput += acceptedAmount;
+        long cyclesFinished = partialResourceOutput / perCycle;
+        partialResourceOutput %= perCycle;
+
+        if (cyclesFinished > 0L) {
+            remainingCount = (int) Math.max(0L, remainingCount - cyclesFinished);
+        }
+
+        if (remainingCount <= 0) {
+            waitingForOutput = false;
+            waitingForMachine = false;
+            partialResourceOutput = 0L;
+            returnMemoryBufferToNetwork();
+            advanceQueue();
+        } else {
+            waitingForOutput = isAllMemoryBuffersEmpty();
+            waitingForMachine = false;
+        }
+    }
+
+    private void queueReturnedFluidCredit(FluidResource resource, long amount) {
+        if (currentJob == null
+                || resource == null
+                || resource.isEmpty()
+                || amount <= 0L
+                || (usesOrderedProcessing() && !processingSequence.isActive())) {
+            return;
+        }
+        returnedFluidCredits.add(new ReturnedFluidCredit(currentJobId, resource, amount));
+    }
+
+    private void creditReturnedFluid(FluidResource resource, long amount) {
+        if (currentJob == null
+                || !currentJob.isValid()
+                || currentJob.hasItemOutputs()
+                || resource == null
+                || resource.isEmpty()
+                || amount <= 0L) {
+            return;
+        }
+        PatternResourceEntry primary = currentJob.primaryResourceOutput();
+        if (primary == null
+                || primary.kind() != PatternResourceEntry.Kind.FLUID
+                || !resource.equals(primary.toFluidResource())) {
+            return;
+        }
+        if (usesOrderedProcessing()) {
+            if (executingProcessingInteraction
+                    || (processingSequence.isActive() && !processingSequence.awaitingOutput())) {
+                earlyProcessingResourceOutput = Math.min(primary.amount(), earlyProcessingResourceOutput + amount);
+            } else {
+                recordCraftedResourceCycles(processingSequence.receive((int) Math.min(Integer.MAX_VALUE, amount)));
+            }
+        } else {
+            recordCraftedResourceCycles(amount);
+        }
+    }
+
+    private void creditReturnedChemical(ChemicalResource resource, long amount) {
+        if (currentJob == null
+                || !currentJob.isValid()
+                || currentJob.hasItemOutputs()
+                || resource == null
+                || resource.isEmpty()
+                || amount <= 0L) {
+            return;
+        }
+        PatternResourceEntry primary = currentJob.primaryResourceOutput();
+        if (primary == null
+                || primary.kind() != PatternResourceEntry.Kind.GAS
+                || !resource.equals(primary.toChemicalResource())) {
+            return;
+        }
+        if (usesOrderedProcessing()) {
+            if (executingProcessingInteraction
+                    || (processingSequence.isActive() && !processingSequence.awaitingOutput())) {
+                earlyProcessingResourceOutput = Math.min(primary.amount(), earlyProcessingResourceOutput + amount);
+            } else {
+                recordCraftedResourceCycles(processingSequence.receive((int) Math.min(Integer.MAX_VALUE, amount)));
+            }
+        } else {
+            recordCraftedResourceCycles(amount);
+        }
+    }
+
+    /** Routes a crafted fluid into network fluid storage and advances fluid-only crafting progress. */
+    public long receiveCraftedFluid(FluidResource resource, long amount) {
+        if (resource == null || resource.isEmpty() || amount <= 0L) {
+            return 0L;
+        }
+        long accepted = insertFluidIntoNetwork(resource, amount);
+        if (accepted > 0L) {
+            creditReturnedFluid(resource, accepted);
+            setChanged();
+        }
+        return accepted;
+    }
+
+    /** Routes a crafted gas/chemical into network gas storage and advances gas-only crafting progress. */
+    public long receiveCraftedChemical(ChemicalResource resource, long amount) {
+        if (resource == null || resource.isEmpty() || amount <= 0L || network == null || !network.isActive()) {
+            return 0L;
+        }
+        long accepted = network.insertChemical(resource, amount, false);
+        if (accepted > 0L) {
+            creditReturnedChemical(resource, accepted);
+            setChanged();
+        }
+        return accepted;
     }
 
     private void queueReturnedCredit(ItemStack stack) {
@@ -2375,10 +3261,22 @@ public class CrafterBlockEntity extends BlockEntity
             output.putInt("ReturnedCreditJob_" + i, returnedCredits.get(i).jobId());
             output.store("ReturnedCredit_" + i, ItemStack.CODEC, returnedCredits.get(i).stack());
         }
+        output.putInt("ReturnedFluidCreditCount", returnedFluidCredits.size());
+        for (int i = 0; i < returnedFluidCredits.size(); i++) {
+            ReturnedFluidCredit credit = returnedFluidCredits.get(i);
+            Identifier fluidId = BuiltInRegistries.FLUID.getKey(credit.resource().getFluid());
+            if (fluidId != null) {
+                output.putInt("ReturnedFluidCreditJob_" + i, credit.jobId());
+                output.putString("ReturnedFluidCreditId_" + i, fluidId.toString());
+                output.putLong("ReturnedFluidCreditAmt_" + i, credit.amount());
+            }
+        }
         output.putInt("RemainingCount", remainingCount);
         output.putInt("TotalCount", totalCount);
         output.putInt("PartialOutputCount", partialOutputCount);
+        output.putLong("PartialResourceOutput", partialResourceOutput);
         output.putInt("EarlyProcessingOutput", earlyProcessingOutput);
+        output.putLong("EarlyProcessingResourceOutput", earlyProcessingResourceOutput);
         output.putInt("Progress", progress);
         output.putBoolean("ItemsLoadedInCrafter", itemsLoadedInCrafter);
         output.putBoolean("WaitingForOutput", waitingForOutput);
@@ -2393,6 +3291,27 @@ public class CrafterBlockEntity extends BlockEntity
         output.putInt("MemoryBufferSize", memoryBuffer.size());
         for (int i = 0; i < memoryBuffer.size(); i++) {
             output.store("Memory_" + i, ItemStack.CODEC, memoryBuffer.get(i));
+        }
+
+        output.putInt("FluidMemoryCount", fluidMemoryBuffer.size());
+        int fluidIdx = 0;
+        for (Map.Entry<FluidResource, Long> entry : fluidMemoryBuffer.entrySet()) {
+            Identifier fluidId = BuiltInRegistries.FLUID.getKey(entry.getKey().getFluid());
+            if (fluidId != null && entry.getValue() > 0L) {
+                output.putString("FluidMemoryId_" + fluidIdx, fluidId.toString());
+                output.putLong("FluidMemoryAmt_" + fluidIdx, entry.getValue());
+                fluidIdx++;
+            }
+        }
+
+        output.putInt("ChemicalMemoryCount", chemicalMemoryBuffer.size());
+        int chemIdx = 0;
+        for (Map.Entry<ChemicalResource, Long> entry : chemicalMemoryBuffer.entrySet()) {
+            if (!entry.getKey().isEmpty() && entry.getValue() > 0L) {
+                output.putString("ChemicalMemoryId_" + chemIdx, entry.getKey().id().toString());
+                output.putLong("ChemicalMemoryAmt_" + chemIdx, entry.getValue());
+                chemIdx++;
+            }
         }
 
         output.putInt("JobQueueSize", jobQueue.size());
@@ -2427,6 +3346,22 @@ public class CrafterBlockEntity extends BlockEntity
                 returnedCredits.add(new ReturnedCredit(input.getIntOr("ReturnedCreditJob_" + i, -1), stack));
             }
         }
+        returnedFluidCredits.clear();
+        int fluidReceipts = Math.clamp(input.getIntOr("ReturnedFluidCreditCount", 0), 0, 4096);
+        for (int i = 0; i < fluidReceipts; i++) {
+            Identifier fluidId = Identifier.tryParse(input.getStringOr("ReturnedFluidCreditId_" + i, ""));
+            long amount = input.getLongOr("ReturnedFluidCreditAmt_" + i, 0L);
+            if (fluidId != null && amount > 0L && BuiltInRegistries.FLUID.containsKey(fluidId)) {
+                Fluid fluid = BuiltInRegistries.FLUID.getValue(fluidId);
+                if (fluid != null && fluid != Fluids.EMPTY) {
+                    returnedFluidCredits.add(
+                            new ReturnedFluidCredit(
+                                    input.getIntOr("ReturnedFluidCreditJob_" + i, -1),
+                                    FluidResource.of(fluid),
+                                    amount));
+                }
+            }
+        }
         this.remainingCount = input.getIntOr("RemainingCount", 0);
         this.totalCount = input.getIntOr("TotalCount", this.remainingCount);
         this.progress = input.getIntOr("Progress", 0);
@@ -2444,11 +3379,23 @@ public class CrafterBlockEntity extends BlockEntity
                                 input.getIntOr("PartialOutputCount", 0),
                                 0,
                                 Math.max(0, currentJob.output().getCount() - 1));
+        PatternResourceEntry primaryRes = currentJob == null ? null : currentJob.primaryResourceOutput();
+        this.partialResourceOutput =
+                primaryRes == null
+                        ? 0L
+                        : Math.clamp(
+                                input.getLongOr("PartialResourceOutput", 0L),
+                                0L,
+                                Math.max(0L, primaryRes.amount() - 1L));
         processingSequence.load(input);
         this.earlyProcessingOutput =
                 currentJob == null
                         ? 0
                         : Math.clamp(input.getIntOr("EarlyProcessingOutput", 0), 0, currentJob.output().getCount());
+        this.earlyProcessingResourceOutput =
+                primaryRes == null
+                        ? 0L
+                        : Math.clamp(input.getLongOr("EarlyProcessingResourceOutput", 0L), 0L, primaryRes.amount());
         if (currentJob == null || !currentJob.isProcessing()) {
             resetProcessingSequence();
         }
@@ -2457,6 +3404,29 @@ public class CrafterBlockEntity extends BlockEntity
         int bufferSize = input.getIntOr("MemoryBufferSize", 0);
         for (int i = 0; i < bufferSize; i++) {
             input.read("Memory_" + i, ItemStack.CODEC).ifPresent(memoryBuffer::add);
+        }
+
+        this.fluidMemoryBuffer.clear();
+        int fluidMemCount = Math.clamp(input.getIntOr("FluidMemoryCount", 0), 0, 256);
+        for (int i = 0; i < fluidMemCount; i++) {
+            Identifier fluidId = Identifier.tryParse(input.getStringOr("FluidMemoryId_" + i, ""));
+            long amt = input.getLongOr("FluidMemoryAmt_" + i, 0L);
+            if (fluidId != null && amt > 0L && BuiltInRegistries.FLUID.containsKey(fluidId)) {
+                Fluid fluid = BuiltInRegistries.FLUID.getValue(fluidId);
+                if (fluid != null && fluid != Fluids.EMPTY) {
+                    fluidMemoryBuffer.merge(FluidResource.of(fluid), amt, Long::sum);
+                }
+            }
+        }
+
+        this.chemicalMemoryBuffer.clear();
+        int chemMemCount = Math.clamp(input.getIntOr("ChemicalMemoryCount", 0), 0, 256);
+        for (int i = 0; i < chemMemCount; i++) {
+            ChemicalResource chem = ChemicalResource.of(input.getStringOr("ChemicalMemoryId_" + i, ""));
+            long amt = input.getLongOr("ChemicalMemoryAmt_" + i, 0L);
+            if (!chem.isEmpty() && amt > 0L) {
+                chemicalMemoryBuffer.merge(chem, amt, Long::sum);
+            }
         }
 
         this.jobQueue.clear();

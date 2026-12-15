@@ -7,6 +7,7 @@ import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternResourceEntry;
 import io.github.c_like_900.simpleresourcenetwork.item.UpgradeItem;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
@@ -804,6 +805,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
                 output.putInt("JobRem_" + jobIndex, job.rootRemaining);
                 output.putBoolean("JobCancelled_" + jobIndex, job.cancelled);
                 output.store("JobOutput_" + jobIndex, PatternData.GHOST_STACK_CODEC, job.rootOutput);
+                if (job.rootResourceOutput != null) {
+                    output.store("JobRootResource_" + jobIndex, PatternResourceEntry.CODEC, job.rootResourceOutput);
+                }
                 output.putBoolean("JobParticipantsKnown_" + jobIndex, job.participantsKnown);
                 output.putInt("JobParticipants_" + jobIndex, job.participants.size());
                 int participantIndex = 0;
@@ -861,8 +865,11 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             int totalCount = input.getIntOr("JobTotal_" + i, 0);
             int remainingCount = input.getIntOr("JobRem_" + i, totalCount);
             java.util.Optional<ItemStack> savedOutput = input.read("JobOutput_" + i, PatternData.GHOST_STACK_CODEC);
+            PatternResourceEntry savedRootResource =
+                    input.read("JobRootResource_" + i, PatternResourceEntry.CODEC).orElse(null);
             if (jobId > 0 && totalCount > 0 && savedOutput.isPresent() && !savedOutput.get().isEmpty()) {
-                ResourceNetwork.CraftJob job = new ResourceNetwork.CraftJob(jobId, savedOutput.get(), totalCount);
+                ResourceNetwork.CraftJob job =
+                        new ResourceNetwork.CraftJob(jobId, savedOutput.get(), totalCount, savedRootResource);
                 job.rootRemaining = Math.clamp(remainingCount, 0, totalCount);
                 job.cancelled = input.getBooleanOr("JobCancelled_" + i, false);
                 job.participantsKnown = input.getBooleanOr("JobParticipantsKnown_" + i, false);

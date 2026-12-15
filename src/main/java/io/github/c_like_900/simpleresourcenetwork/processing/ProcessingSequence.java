@@ -15,11 +15,16 @@ public final class ProcessingSequence {
         ItemStack take(ItemStack sample, int amount);
 
         void restore(ItemStack stack);
+
+        default boolean deliverResources(PatternData pattern, List<ProcessingEndpoint> endpoints) {
+            return true;
+        }
     }
 
     private int index;
     private int delivered;
     private int pendingOutput;
+    private boolean resourcesDelivered;
     private boolean active;
     private boolean failed;
     private long resumeAt;
@@ -48,9 +53,18 @@ public final class ProcessingSequence {
         index = 0;
         delivered = 0;
         pendingOutput = 0;
+        resourcesDelivered = false;
         active = false;
         failed = false;
         resumeAt = 0;
+    }
+
+    private static int expectedPrimaryOutputAmount(PatternData pattern) {
+        if (pattern.hasItemOutputs()) {
+            return Math.max(1, pattern.output().getCount());
+        }
+        var res = pattern.primaryResourceOutput();
+        return res != null ? (int) Math.clamp(res.amount(), 1L, Integer.MAX_VALUE) : 1;
     }
 
     public int remainingPrimaryOutput() {
@@ -83,7 +97,13 @@ public final class ProcessingSequence {
             index++;
         }
         if (index >= pattern.inputs().size()) {
-            pendingOutput = Math.max(1, pattern.output().getCount());
+            if (!resourcesDelivered && pattern.hasResourceInputs()) {
+                if (!buffer.deliverResources(pattern, endpoints)) {
+                    return false;
+                }
+                resourcesDelivered = true;
+            }
+            pendingOutput = expectedPrimaryOutputAmount(pattern);
             return true;
         }
         ItemStack sample = pattern.inputs().get(index);
@@ -155,7 +175,14 @@ public final class ProcessingSequence {
                 index++;
             }
             if (index >= pattern.inputs().size()) {
-                pendingOutput = Math.max(1, pattern.output().getCount());
+                if (!resourcesDelivered && pattern.hasResourceInputs()) {
+                    if (buffer.deliverResources(pattern, endpoints)) {
+                        resourcesDelivered = true;
+                        pendingOutput = expectedPrimaryOutputAmount(pattern);
+                    }
+                } else {
+                    pendingOutput = expectedPrimaryOutputAmount(pattern);
+                }
             }
         }
         return result.delivered() > 0;
@@ -165,6 +192,7 @@ public final class ProcessingSequence {
         output.putInt("ProcessingInput", index);
         output.putInt("ProcessingDelivered", delivered);
         output.putInt("ProcessingPendingOutput", pendingOutput);
+        output.putBoolean("ProcessingResourcesDelivered", resourcesDelivered);
         output.putBoolean("ProcessingActive", active);
         output.putBoolean("ProcessingFailed", failed);
         output.putLong("ProcessingResumeAt", resumeAt);
@@ -174,6 +202,7 @@ public final class ProcessingSequence {
         index = Math.clamp(input.getIntOr("ProcessingInput", 0), 0, 81);
         delivered = Math.clamp(input.getIntOr("ProcessingDelivered", 0), 0, 9999);
         pendingOutput = Math.max(0, input.getIntOr("ProcessingPendingOutput", 0));
+        resourcesDelivered = input.getBooleanOr("ProcessingResourcesDelivered", false);
         active = input.getBooleanOr("ProcessingActive", false);
         failed = input.getBooleanOr("ProcessingFailed", false);
         resumeAt = Math.max(0, input.getLongOr("ProcessingResumeAt", 0));

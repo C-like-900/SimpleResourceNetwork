@@ -1,17 +1,23 @@
 package io.github.c_like_900.simpleresourcenetwork.menu;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternTerminalBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternResourceEntry;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternStep;
 import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternEditPayload;
 import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternEditorStatePayload;
+import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternResourceEditPayload;
+import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternResourceStatePayload;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
@@ -27,7 +33,12 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.transfer.access.ItemAccess;
+
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -86,6 +97,12 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
     private TerminalData clientTerminalData = TerminalData.LEGACY;
     private final List<PatternStep> editorSteps =
             new ArrayList<>(Collections.nCopies(GHOST_INPUT_SLOTS, PatternStep.DEFAULT));
+    private final List<Optional<PatternResourceEntry>> clientResourceInputs =
+            new ArrayList<>(Collections.nCopies(PatternResourceStatePayload.INPUT_SLOTS, Optional.empty()));
+    private final List<Optional<PatternResourceEntry>> clientResourceOutputs =
+            new ArrayList<>(Collections.nCopies(PatternResourceStatePayload.OUTPUT_SLOTS, Optional.empty()));
+    private List<Optional<PatternResourceEntry>> lastSyncedResourceInputs;
+    private List<Optional<PatternResourceEntry>> lastSyncedResourceOutputs;
     private ItemStack ghostCursor = ItemStack.EMPTY;
     private PatternStep cursorStep = PatternStep.DEFAULT;
     private boolean ghostCursorOutput;
@@ -373,6 +390,122 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
             return PatternStep.DEFAULT;
         }
         return blockEntity != null ? blockEntity.getGhostStep(index) : editorSteps.get(index);
+    }
+
+    public @Nullable PatternResourceEntry getResourceInput(int slot) {
+        if (slot < 0 || slot >= PatternResourceStatePayload.INPUT_SLOTS) {
+            return null;
+        }
+        return blockEntity != null ? blockEntity.getResourceInput(slot) : clientResourceInputs.get(slot).orElse(null);
+    }
+
+    public @Nullable PatternResourceEntry getResourceOutput(int slot) {
+        if (slot < 0 || slot >= PatternResourceStatePayload.OUTPUT_SLOTS) {
+            return null;
+        }
+        return blockEntity != null ? blockEntity.getResourceOutput(slot) : clientResourceOutputs.get(slot).orElse(null);
+    }
+
+    public int resourceInputCount() {
+        int count = 0;
+        for (int i = 0; i < PatternResourceStatePayload.INPUT_SLOTS; i++) {
+            if (getResourceInput(i) != null) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public int resourceOutputCount() {
+        int count = 0;
+        for (int i = 0; i < PatternResourceStatePayload.OUTPUT_SLOTS; i++) {
+            if (getResourceOutput(i) != null) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public void receiveResourceState(PatternResourceStatePayload payload) {
+        if (!owner.level().isClientSide() || payload.containerId() != containerId) {
+            return;
+        }
+        for (int i = 0; i < PatternResourceStatePayload.INPUT_SLOTS; i++) {
+            clientResourceInputs.set(
+                    i, i < payload.resourceInputs().size() ? payload.resourceInputs().get(i) : Optional.empty());
+        }
+        for (int i = 0; i < PatternResourceStatePayload.OUTPUT_SLOTS; i++) {
+            clientResourceOutputs.set(
+                    i, i < payload.resourceOutputs().size() ? payload.resourceOutputs().get(i) : Optional.empty());
+        }
+    }
+
+    public boolean applyResourceEdit(PatternResourceEditPayload payload, Player player) {
+        if (player.level().isClientSide()
+                || player != owner
+                || player.containerMenu != this
+                || payload.containerId() != containerId
+                || !stillValid(player)
+                || blockEntity == null
+                || !isProcessingMode()) {
+            return false;
+        }
+        int limit =
+                payload.isOutput() ? PatternResourceStatePayload.OUTPUT_SLOTS : PatternResourceStatePayload.INPUT_SLOTS;
+        if (payload.slot() < 0 || payload.slot() >= limit) {
+            return false;
+        }
+        PatternResourceEntry next;
+        switch (payload.action()) {
+            case PatternResourceEditPayload.ACTION_CLEAR -> next = null;
+            case PatternResourceEditPayload.ACTION_FROM_CURSOR -> {
+                ItemStack carried = getCarried();
+                if (carried.isEmpty()) {
+                    return false;
+                }
+                ItemAccess cursorAccess =
+                        player instanceof ServerPlayer sp ? ItemAccess.forPlayerCursor(sp, this) : null;
+                next = PatternResourceEntry.fromContainerItem(carried, cursorAccess);
+                if (next == null) {
+                    return false;
+                }
+            }
+            case PatternResourceEditPayload.ACTION_SET_EXACT -> {
+                PatternResourceEntry.Kind kind = PatternResourceEntry.Kind.byKey(payload.kind());
+                Identifier id = Identifier.tryParse(payload.resourceId());
+                if (kind == null
+                        || id == null
+                        || payload.amount() < PatternResourceEntry.MIN_AMOUNT
+                        || payload.amount() > PatternResourceEntry.MAX_AMOUNT) {
+                    return false;
+                }
+                if (kind == PatternResourceEntry.Kind.FLUID) {
+                    if (!BuiltInRegistries.FLUID.containsKey(id)) {
+                        return false;
+                    }
+                    Fluid fluid = BuiltInRegistries.FLUID.getValue(id);
+                    if (fluid == null || fluid == Fluids.EMPTY) {
+                        return false;
+                    }
+                } else {
+                    ChemicalResource chemical = ChemicalResource.of(id);
+                    if (chemical.isEmpty()) {
+                        return false;
+                    }
+                }
+                next = new PatternResourceEntry(kind, id, payload.amount());
+            }
+            default -> {
+                return false;
+            }
+        }
+        if (payload.isOutput()) {
+            blockEntity.setResourceOutput(payload.slot(), next);
+        } else {
+            blockEntity.setResourceInput(payload.slot(), next);
+        }
+        broadcastChanges();
+        return true;
     }
 
     public int editorRevision() {
@@ -685,6 +818,14 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
                         serverPlayer,
                         new PatternEditorStatePayload(
                                 containerId, editorRevision, steps, ghostCursor.copy(), cursorStep, ghostCursorOutput));
+            }
+            List<Optional<PatternResourceEntry>> curResIn = blockEntity.getResourceInputsSnapshot();
+            List<Optional<PatternResourceEntry>> curResOut = blockEntity.getResourceOutputsSnapshot();
+            if (!curResIn.equals(lastSyncedResourceInputs) || !curResOut.equals(lastSyncedResourceOutputs)) {
+                lastSyncedResourceInputs = curResIn;
+                lastSyncedResourceOutputs = curResOut;
+                PacketDistributor.sendToPlayer(
+                        serverPlayer, new PatternResourceStatePayload(containerId, curResIn, curResOut));
             }
         }
     }

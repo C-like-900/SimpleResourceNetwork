@@ -1,6 +1,8 @@
 package io.github.c_like_900.simpleresourcenetwork.entangled;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.inventory.MenuType;
@@ -75,5 +77,9 @@ public final class EntangledFeature {
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
         event.registerBlockEntity(
                 Capabilities.Item.BLOCK, STORAGE_ENTITY.get(), (storage, side) -> VanillaContainerWrapper.of(storage));
+        event.registerBlockEntity(
+                Capabilities.Fluid.BLOCK, STORAGE_ENTITY.get(), CrafterBlockEntity::getFluidReturnHandler);
+        MekanismChemicalBridge.registerBlockCapability(
+                event, STORAGE_ENTITY.get(), CrafterBlockEntity::getChemicalReturnHandler);
     }
 }

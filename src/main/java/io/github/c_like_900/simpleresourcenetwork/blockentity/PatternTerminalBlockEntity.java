@@ -6,10 +6,12 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.item.CraftingPatternItem;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternResourceEntry;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternStep;
 import io.github.c_like_900.simpleresourcenetwork.menu.PatternTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternResourceStatePayload;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -44,12 +46,16 @@ import java.util.Optional;
 public class PatternTerminalBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
     private static final int GHOST_INPUT_SLOTS = 81;
     private static final int OUTPUT_PREVIEW_SLOTS = 27;
+    public static final int RESOURCE_INPUT_SLOTS = PatternResourceStatePayload.INPUT_SLOTS;
+    public static final int RESOURCE_OUTPUT_SLOTS = PatternResourceStatePayload.OUTPUT_SLOTS;
     private static final int CRAFTING_GRID_WIDTH = 3;
     private static final int CRAFTING_GRID_SLOTS = CRAFTING_GRID_WIDTH * CRAFTING_GRID_WIDTH;
 
     private ResourceNetwork network;
     private final ItemStack[] ghostGrid = new ItemStack[GHOST_INPUT_SLOTS];
     private final PatternStep[] ghostSteps = new PatternStep[GHOST_INPUT_SLOTS];
+    private final @Nullable PatternResourceEntry[] resourceInputs = new PatternResourceEntry[RESOURCE_INPUT_SLOTS];
+    private final @Nullable PatternResourceEntry[] resourceOutputs = new PatternResourceEntry[RESOURCE_OUTPUT_SLOTS];
     private ItemStack inputPattern = ItemStack.EMPTY;
     private ItemStack outputPattern = ItemStack.EMPTY;
     private final ItemStack[] outputPreviews = new ItemStack[OUTPUT_PREVIEW_SLOTS];
@@ -108,9 +114,73 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
             }
             Arrays.fill(ghostSteps, PatternStep.DEFAULT);
             Arrays.fill(outputPreviews, ItemStack.EMPTY);
+            Arrays.fill(resourceInputs, null);
+            Arrays.fill(resourceOutputs, null);
             updateOutputPreview();
         }
         setChanged();
+    }
+
+    public @Nullable PatternResourceEntry getResourceInput(int slot) {
+        return slot >= 0 && slot < RESOURCE_INPUT_SLOTS ? resourceInputs[slot] : null;
+    }
+
+    public void setResourceInput(int slot, @Nullable PatternResourceEntry entry) {
+        if (slot >= 0 && slot < RESOURCE_INPUT_SLOTS) {
+            resourceInputs[slot] = processingMode ? entry : null;
+            setChanged();
+        }
+    }
+
+    public @Nullable PatternResourceEntry getResourceOutput(int slot) {
+        return slot >= 0 && slot < RESOURCE_OUTPUT_SLOTS ? resourceOutputs[slot] : null;
+    }
+
+    public void setResourceOutput(int slot, @Nullable PatternResourceEntry entry) {
+        if (slot >= 0 && slot < RESOURCE_OUTPUT_SLOTS) {
+            resourceOutputs[slot] = processingMode ? entry : null;
+            setChanged();
+        }
+    }
+
+    public List<Optional<PatternResourceEntry>> getResourceInputsSnapshot() {
+        List<Optional<PatternResourceEntry>> list = new ArrayList<>(RESOURCE_INPUT_SLOTS);
+        for (int i = 0; i < RESOURCE_INPUT_SLOTS; i++) {
+            list.add(Optional.ofNullable(resourceInputs[i]));
+        }
+        return List.copyOf(list);
+    }
+
+    public List<Optional<PatternResourceEntry>> getResourceOutputsSnapshot() {
+        List<Optional<PatternResourceEntry>> list = new ArrayList<>(RESOURCE_OUTPUT_SLOTS);
+        for (int i = 0; i < RESOURCE_OUTPUT_SLOTS; i++) {
+            list.add(Optional.ofNullable(resourceOutputs[i]));
+        }
+        return List.copyOf(list);
+    }
+
+    public boolean hasAnyResourceInput() {
+        if (!processingMode) {
+            return false;
+        }
+        for (PatternResourceEntry entry : resourceInputs) {
+            if (entry != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean hasAnyResourceOutput() {
+        if (!processingMode) {
+            return false;
+        }
+        for (PatternResourceEntry entry : resourceOutputs) {
+            if (entry != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public ItemStack getGhostSlot(int slot) {
@@ -162,6 +232,8 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
                 Arrays.fill(ghostGrid, ItemStack.EMPTY);
                 Arrays.fill(ghostSteps, PatternStep.DEFAULT);
                 Arrays.fill(outputPreviews, ItemStack.EMPTY);
+                Arrays.fill(resourceInputs, null);
+                Arrays.fill(resourceOutputs, null);
                 List<ItemStack> patternInputs = data.inputs();
                 for (int i = 0; i < Math.min(GHOST_INPUT_SLOTS, patternInputs.size()); i++) {
                     ghostGrid[i] = processingMode ? patternInputs.get(i).copy() : patternInputs.get(i).copyWithCount(1);
@@ -171,6 +243,14 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
                 if (processingMode) {
                     for (int i = 0; i < Math.min(OUTPUT_PREVIEW_SLOTS, patternOutputs.size()); i++) {
                         outputPreviews[i] = patternOutputs.get(i).copy();
+                    }
+                    List<PatternResourceEntry> resIn = data.resourceInputs();
+                    for (int i = 0; i < Math.min(RESOURCE_INPUT_SLOTS, resIn.size()); i++) {
+                        resourceInputs[i] = resIn.get(i);
+                    }
+                    List<PatternResourceEntry> resOut = data.resourceOutputs();
+                    for (int i = 0; i < Math.min(RESOURCE_OUTPUT_SLOTS, resOut.size()); i++) {
+                        resourceOutputs[i] = resOut.get(i);
                     }
                 } else {
                     updateOutputPreview();
@@ -265,7 +345,21 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
                 nonNullOutputs.add(outputPreviews[0].copy());
             }
         }
-        if (nonNullOutputs.isEmpty()) {
+        List<PatternResourceEntry> copiedResInputs = new ArrayList<>();
+        List<PatternResourceEntry> copiedResOutputs = new ArrayList<>();
+        if (processingMode) {
+            for (PatternResourceEntry entry : resourceInputs) {
+                if (entry != null) {
+                    copiedResInputs.add(entry);
+                }
+            }
+            for (PatternResourceEntry entry : resourceOutputs) {
+                if (entry != null) {
+                    copiedResOutputs.add(entry);
+                }
+            }
+        }
+        if (nonNullOutputs.isEmpty() && copiedResOutputs.isEmpty()) {
             return false;
         }
         if (inputPattern.isEmpty()
@@ -277,12 +371,11 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
             return false;
         }
 
-        boolean hasAnyInput = false;
+        boolean hasAnyInput = !copiedResInputs.isEmpty();
         int checkLimit = processingMode ? 81 : 9;
-        for (int i = 0; i < checkLimit; i++) {
+        for (int i = 0; i < checkLimit && !hasAnyInput; i++) {
             if (!ghostGrid[i].isEmpty()) {
                 hasAnyInput = true;
-                break;
             }
         }
         if (!hasAnyInput) {
@@ -310,7 +403,9 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         }
 
         CraftingPatternItem.setPatternData(
-                encoded, new PatternData(copiedInputs, nonNullOutputs, processingMode, copiedSteps));
+                encoded,
+                new PatternData(
+                        copiedInputs, nonNullOutputs, processingMode, copiedSteps, copiedResInputs, copiedResOutputs));
         outputPattern = encoded;
 
         if (level != null) {
@@ -325,6 +420,8 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         Arrays.fill(ghostGrid, ItemStack.EMPTY);
         Arrays.fill(ghostSteps, PatternStep.DEFAULT);
         Arrays.fill(outputPreviews, ItemStack.EMPTY);
+        Arrays.fill(resourceInputs, null);
+        Arrays.fill(resourceOutputs, null);
         if (level != null) {
             level.playSound(
                     null, worldPosition, SoundEvents.ARMOR_EQUIP_GENERIC.value(), SoundSource.BLOCKS, 0.5f, 1.2f);
@@ -356,6 +453,16 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
                     output.store("OutputPreview_" + i, PatternData.GHOST_STACK_CODEC, outputPreviews[i]);
                 }
             }
+            for (int i = 0; i < RESOURCE_INPUT_SLOTS; i++) {
+                if (resourceInputs[i] != null) {
+                    output.store("ResourceInput_" + i, PatternResourceEntry.CODEC, resourceInputs[i]);
+                }
+            }
+            for (int i = 0; i < RESOURCE_OUTPUT_SLOTS; i++) {
+                if (resourceOutputs[i] != null) {
+                    output.store("ResourceOutput_" + i, PatternResourceEntry.CODEC, resourceOutputs[i]);
+                }
+            }
         }
     }
 
@@ -376,6 +483,8 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
         inputPattern = input.read("InputPattern", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         outputPattern = input.read("OutputPattern", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         Arrays.fill(outputPreviews, ItemStack.EMPTY);
+        Arrays.fill(resourceInputs, null);
+        Arrays.fill(resourceOutputs, null);
         if (processingMode) {
             for (int i = 0; i < 27; i++) {
                 outputPreviews[i] =
@@ -383,6 +492,12 @@ public class PatternTerminalBlockEntity extends BlockEntity implements INetworkN
             }
             if (outputPreviews[0].isEmpty()) {
                 outputPreviews[0] = input.read("OutputPreview", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+            }
+            for (int i = 0; i < RESOURCE_INPUT_SLOTS; i++) {
+                resourceInputs[i] = input.read("ResourceInput_" + i, PatternResourceEntry.CODEC).orElse(null);
+            }
+            for (int i = 0; i < RESOURCE_OUTPUT_SLOTS; i++) {
+                resourceOutputs[i] = input.read("ResourceOutput_" + i, PatternResourceEntry.CODEC).orElse(null);
             }
         } else {
             updateOutputPreview();

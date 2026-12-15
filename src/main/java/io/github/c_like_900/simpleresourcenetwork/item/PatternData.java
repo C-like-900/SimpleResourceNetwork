@@ -10,17 +10,30 @@ import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
-/** Recipe samples and their ordered processing actions. Ghost amounts are independent of stack limits. */
+/**
+ * Recipe samples and their ordered processing actions. Ghost amounts are independent of stack limits. Processing
+ * patterns may also specify fluid and gas/chemical inputs and outputs in millibuckets (mB).
+ */
 public record PatternData(
-        List<ItemStack> inputs, List<ItemStack> outputs, boolean isProcessing, List<PatternStep> steps) {
+        List<ItemStack> inputs,
+        List<ItemStack> outputs,
+        boolean isProcessing,
+        List<PatternStep> steps,
+        List<PatternResourceEntry> resourceInputs,
+        List<PatternResourceEntry> resourceOutputs) {
     public static final int MAX_INPUTS = 81;
     public static final int MAX_OUTPUTS = 27;
     public static final int MAX_AMOUNT = 9999;
+    public static final int MAX_RESOURCE_INPUTS = 18;
+    public static final int MAX_RESOURCE_OUTPUTS = 9;
     public static final PatternData EMPTY = new PatternData(List.of(), List.of(), false);
 
     // Same on-disk shape as ItemStack.CODEC, whose vanilla count limit (99) is too small for recipe samples.
@@ -50,8 +63,13 @@ public record PatternData(
                 || outputs == null
                 || outputs.size() > MAX_OUTPUTS
                 || steps == null
-                || steps.size() > MAX_INPUTS) {
-            throw new IllegalArgumentException("Pattern exceeds 81 inputs, 27 outputs or 81 steps");
+                || steps.size() > MAX_INPUTS
+                || resourceInputs == null
+                || resourceInputs.size() > MAX_RESOURCE_INPUTS
+                || resourceOutputs == null
+                || resourceOutputs.size() > MAX_RESOURCE_OUTPUTS) {
+            throw new IllegalArgumentException(
+                    "Pattern exceeds 81 inputs, 27 outputs, 81 steps, 18 fluid/gas inputs or 9 fluid/gas outputs");
         }
         inputs = copySamples(inputs, !isProcessing);
         outputs = copySamples(outputs, false);
@@ -59,10 +77,12 @@ public record PatternData(
         for (int i = 0; i < inputs.size(); i++) {
             aligned.add(
                     isProcessing && !inputs.get(i).isEmpty() && i < steps.size()
-                            ? java.util.Objects.requireNonNull(steps.get(i))
+                            ? Objects.requireNonNull(steps.get(i))
                             : PatternStep.DEFAULT);
         }
         steps = List.copyOf(aligned);
+        resourceInputs = isProcessing ? copyResources(resourceInputs) : List.of();
+        resourceOutputs = isProcessing ? copyResources(resourceOutputs) : List.of();
     }
 
     private static List<ItemStack> copySamples(List<ItemStack> samples, boolean single) {
@@ -80,8 +100,22 @@ public record PatternData(
         return Collections.unmodifiableList(copies);
     }
 
+    private static List<PatternResourceEntry> copyResources(List<PatternResourceEntry> entries) {
+        List<PatternResourceEntry> copies = new ArrayList<>(entries.size());
+        for (PatternResourceEntry entry : entries) {
+            if (entry != null) {
+                copies.add(entry);
+            }
+        }
+        return List.copyOf(copies);
+    }
+
+    public PatternData(List<ItemStack> inputs, List<ItemStack> outputs, boolean isProcessing, List<PatternStep> steps) {
+        this(inputs, outputs, isProcessing, steps, List.of(), List.of());
+    }
+
     public PatternData(List<ItemStack> inputs, List<ItemStack> outputs, boolean isProcessing) {
-        this(inputs, outputs, isProcessing, List.of());
+        this(inputs, outputs, isProcessing, List.of(), List.of(), List.of());
     }
 
     public PatternData(List<ItemStack> inputs, ItemStack output, boolean isProcessing) {
@@ -94,6 +128,30 @@ public record PatternData(
 
     public ItemStack output() {
         return outputs.isEmpty() ? ItemStack.EMPTY : outputs.getFirst();
+    }
+
+    public boolean hasItemInputs() {
+        return inputs.stream().anyMatch(stack -> !stack.isEmpty());
+    }
+
+    public boolean hasItemOutputs() {
+        return outputs.stream().anyMatch(stack -> !stack.isEmpty());
+    }
+
+    public boolean hasResourceInputs() {
+        return isProcessing && !resourceInputs.isEmpty();
+    }
+
+    public boolean hasResourceOutputs() {
+        return isProcessing && !resourceOutputs.isEmpty();
+    }
+
+    public boolean hasFluidOrGas() {
+        return hasResourceInputs() || hasResourceOutputs();
+    }
+
+    public @Nullable PatternResourceEntry primaryResourceOutput() {
+        return hasResourceOutputs() ? resourceOutputs.getFirst() : null;
     }
 
     public PatternStep step(int index) {
@@ -109,7 +167,9 @@ public record PatternData(
                 && isProcessing == other.isProcessing
                 && ItemStack.listMatches(inputs, other.inputs)
                 && ItemStack.listMatches(outputs, other.outputs)
-                && steps.equals(other.steps);
+                && steps.equals(other.steps)
+                && resourceInputs.equals(other.resourceInputs)
+                && resourceOutputs.equals(other.resourceOutputs);
     }
 
     // Independently decoded item components must compare by recipe values too.
@@ -132,7 +192,9 @@ public record PatternData(
             }
             hash = 31 * hash + samplesHash;
         }
-        return 31 * hash + steps.hashCode();
+        hash = 31 * hash + steps.hashCode();
+        hash = 31 * hash + resourceInputs.hashCode();
+        return 31 * hash + resourceOutputs.hashCode();
     }
 
     public static final Codec<PatternData> CODEC =
@@ -162,10 +224,24 @@ public record PatternData(
                                                                                     .allMatch(
                                                                                             PatternStep.DEFAULT::equals)
                                                                             ? List.of()
-                                                                            : p.steps()))
+                                                                            : p.steps()),
+                                            PatternResourceEntry.CODEC
+                                                    .listOf(0, MAX_RESOURCE_INPUTS)
+                                                    .optionalFieldOf("resource_inputs", List.of())
+                                                    .forGetter(PatternData::resourceInputs),
+                                            PatternResourceEntry.CODEC
+                                                    .listOf(0, MAX_RESOURCE_OUTPUTS)
+                                                    .optionalFieldOf("resource_outputs", List.of())
+                                                    .forGetter(PatternData::resourceOutputs))
                                     .apply(
                                             inst,
-                                            (inputs, outputs, legacy, processing, steps) ->
+                                            (inputs,
+                                                    outputs,
+                                                    legacy,
+                                                    processing,
+                                                    steps,
+                                                    resourceInputs,
+                                                    resourceOutputs) ->
                                                     new PatternData(
                                                             inputs,
                                                             outputs.filter(list -> !list.isEmpty())
@@ -178,7 +254,9 @@ public record PatternData(
                                                                                             .map(List::of)
                                                                                             .orElseGet(List::of)),
                                                             processing,
-                                                            steps)));
+                                                            steps,
+                                                            resourceInputs,
+                                                            resourceOutputs)));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, PatternData> STREAM_CODEC =
             StreamCodec.of(
@@ -193,6 +271,8 @@ public record PatternData(
                                 PatternStep.STREAM_CODEC.encode(buffer, step);
                             }
                         }
+                        writeResources(buffer, data.resourceInputs());
+                        writeResources(buffer, data.resourceOutputs());
                     },
                     buffer -> {
                         List<ItemStack> inputs = readSamples(buffer, MAX_INPUTS);
@@ -203,8 +283,28 @@ public record PatternData(
                         for (int i = 0; i < size; i++) {
                             steps.add(PatternStep.STREAM_CODEC.decode(buffer));
                         }
-                        return new PatternData(inputs, outputs, processing, steps);
+                        List<PatternResourceEntry> resInputs =
+                                buffer.readableBytes() > 0 ? readResources(buffer, MAX_RESOURCE_INPUTS) : List.of();
+                        List<PatternResourceEntry> resOutputs =
+                                buffer.readableBytes() > 0 ? readResources(buffer, MAX_RESOURCE_OUTPUTS) : List.of();
+                        return new PatternData(inputs, outputs, processing, steps, resInputs, resOutputs);
                     });
+
+    private static void writeResources(RegistryFriendlyByteBuf buffer, List<PatternResourceEntry> entries) {
+        buffer.writeVarInt(entries.size());
+        for (PatternResourceEntry entry : entries) {
+            PatternResourceEntry.STREAM_CODEC.encode(buffer, entry);
+        }
+    }
+
+    private static List<PatternResourceEntry> readResources(RegistryFriendlyByteBuf buffer, int maximum) {
+        int size = boundedSize(buffer, maximum);
+        List<PatternResourceEntry> list = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            list.add(PatternResourceEntry.STREAM_CODEC.decode(buffer));
+        }
+        return list;
+    }
 
     public static void writeSamples(RegistryFriendlyByteBuf buffer, List<ItemStack> samples) {
         buffer.writeVarInt(samples.size());
@@ -241,6 +341,6 @@ public record PatternData(
     }
 
     public boolean isValid() {
-        return outputs.stream().anyMatch(stack -> !stack.isEmpty());
+        return hasItemOutputs() || (isProcessing && hasResourceOutputs());
     }
 }

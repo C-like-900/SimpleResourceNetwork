@@ -130,6 +130,14 @@ public class SimpleResourceNetwork {
                 ModBlockEntities.CRAFTER.get(),
                 (crafterBe, side) -> net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(crafterBe));
         event.registerBlockEntity(
+                net.neoforged.neoforge.capabilities.Capabilities.Fluid.BLOCK,
+                ModBlockEntities.CRAFTER.get(),
+                io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity::getFluidReturnHandler);
+        io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge.registerBlockCapability(
+                event,
+                ModBlockEntities.CRAFTER.get(),
+                io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity::getChemicalReturnHandler);
+        event.registerBlockEntity(
                 net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
                 ModBlockEntities.INTERFACE.get(),
                 (interfaceBe, side) ->
