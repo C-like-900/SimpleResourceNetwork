@@ -656,6 +656,27 @@ public class ResourceNetwork {
         }
     }
 
+    public boolean hasConnectedCrafter() {
+        for (CrafterBlockEntity crafter : crafters) {
+            if (crafter != null && !crafter.isRemoved()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public @Nullable PatternData findPatternForOutput(ItemStack target) {
+        if (!active || target == null || target.isEmpty()) {
+            return null;
+        }
+        for (PatternData pattern : getAllAvailablePatterns()) {
+            if (pattern != null && pattern.isValid() && ItemStack.isSameItemSameComponents(pattern.output(), target)) {
+                return pattern;
+            }
+        }
+        return null;
+    }
+
     public List<CraftResourceRecord> getAllTakenResources() {
         if (!active) {
             return Collections.emptyList();

@@ -14,6 +14,8 @@ import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.UpgradeResourcePayment;
 import io.github.c_like_900.simpleresourcenetwork.progression.*;
+import io.github.c_like_900.simpleresourcenetwork.stock.StockKeepEntryView;
+import io.github.c_like_900.simpleresourcenetwork.stock.StockKeepRule;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentGetter;
@@ -40,7 +42,11 @@ import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Master Controller tile entity managing network state, FE power, and global upgrades. */
 public class ControllerBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
@@ -48,6 +54,8 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     private static final int INITIAL_ENERGY_TRANSFER_LIMIT = 10_000;
     private static final int MIN_ENERGY_TRANSFER_LIMIT = 1_000_000;
     private static final int NETWORK_REBUILD_INTERVAL_TICKS = 40;
+    private static final int STOCK_KEEPER_INTERVAL_TICKS = 40;
+    private static final long STOCK_KEEPER_RETRY_COOLDOWN_TICKS = 100L;
     private static final int ENERGY_SAVE_INTERVAL_TICKS = 100;
     private static final int LEGACY_UPGRADE_SLOTS = 6;
     private static final double PERCENT_SCALE = 100.0;
@@ -153,6 +161,8 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
     private ResourceNetwork network;
     private final List<ResourceNetwork.CraftJob> restoredJobs = new ArrayList<>();
     private int restoredNextJobId = 1;
+    private final List<StockKeepRule> stockKeepRules = new ArrayList<>();
+    private final Map<ResourceNetwork.ItemKey, Long> stockRetryCooldown = new HashMap<>();
     private int tickCount = 0;
     private boolean hasConflict = false;
     private int lastDrain = 0;
@@ -183,6 +193,144 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
 
     public int getLastDrain() {
         return lastDrain;
+    }
+
+    public boolean isStockKeeperUnlocked() {
+        return DevelopmentConfig.effect(
+                        DevelopmentAttribute.STOCK_KEEPER, getDevelopmentLevel(DevelopmentAttribute.STOCK_KEEPER))
+                > 0;
+    }
+
+    public List<StockKeepRule> getStockKeepRules() {
+        return List.copyOf(stockKeepRules);
+    }
+
+    public boolean setStockKeepRule(StockKeepRule rule) {
+        if (level == null || level.isClientSide() || rule == null || rule.item().isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < stockKeepRules.size(); i++) {
+            if (stockKeepRules.get(i).matches(rule.item())) {
+                stockKeepRules.set(i, rule);
+                stockRetryCooldown.remove(new ResourceNetwork.ItemKey(rule.item()));
+                setChanged();
+                return true;
+            }
+        }
+        if (stockKeepRules.size() >= StockKeepRule.MAX_RULES) {
+            return false;
+        }
+        stockKeepRules.add(rule);
+        stockRetryCooldown.remove(new ResourceNetwork.ItemKey(rule.item()));
+        setChanged();
+        return true;
+    }
+
+    public boolean removeStockKeepRule(ItemStack item) {
+        if (level == null || level.isClientSide() || item == null || item.isEmpty()) {
+            return false;
+        }
+        boolean removed = stockKeepRules.removeIf(rule -> rule.matches(item));
+        if (removed) {
+            stockRetryCooldown.remove(new ResourceNetwork.ItemKey(item));
+            setChanged();
+        }
+        return removed;
+    }
+
+    public List<StockKeepEntryView> buildStockKeepViews() {
+        ResourceNetwork net = getNetwork();
+        if (net == null || !net.isActive()) {
+            return List.of();
+        }
+        Map<ResourceNetwork.ItemKey, StockKeepRule> ruleMap = new LinkedHashMap<>();
+        for (StockKeepRule rule : stockKeepRules) {
+            ruleMap.put(new ResourceNetwork.ItemKey(rule.item()), rule);
+        }
+        Map<ResourceNetwork.ItemKey, ItemStack> items = new LinkedHashMap<>();
+        Map<ResourceNetwork.ItemKey, Boolean> hasPatternMap = new LinkedHashMap<>();
+        for (PatternData pattern : net.getAllAvailablePatterns()) {
+            if (pattern == null || !pattern.isValid() || pattern.output().isEmpty()) {
+                continue;
+            }
+            ItemStack sample = pattern.output().copyWithCount(1);
+            ResourceNetwork.ItemKey key = new ResourceNetwork.ItemKey(sample);
+            items.putIfAbsent(key, sample);
+            hasPatternMap.put(key, true);
+        }
+        for (StockKeepRule rule : stockKeepRules) {
+            ResourceNetwork.ItemKey key = new ResourceNetwork.ItemKey(rule.item());
+            items.putIfAbsent(key, rule.item().copyWithCount(1));
+            hasPatternMap.putIfAbsent(key, false);
+        }
+        List<StockKeepEntryView> views = new ArrayList<>(items.size());
+        for (Map.Entry<ResourceNetwork.ItemKey, ItemStack> entry : items.entrySet()) {
+            ResourceNetwork.ItemKey key = entry.getKey();
+            ItemStack sample = entry.getValue();
+            StockKeepRule rule = ruleMap.get(key);
+            int stored = net.getStoredCount(sample);
+            int inFlight = net.getInFlightCraftCount(sample);
+            boolean hasPattern = Boolean.TRUE.equals(hasPatternMap.get(key));
+            views.add(
+                    new StockKeepEntryView(
+                            sample,
+                            stored,
+                            inFlight,
+                            rule != null ? rule.minAmount() : 0,
+                            rule != null ? rule.maxAmount() : 0,
+                            rule != null && rule.enabled(),
+                            hasPattern));
+        }
+        views.sort(
+                Comparator.comparing(StockKeepEntryView::enabled)
+                        .reversed()
+                        .thenComparing(StockKeepEntryView::isConfigured, Comparator.reverseOrder())
+                        .thenComparing(v -> v.item().getHoverName().getString(), String.CASE_INSENSITIVE_ORDER));
+        return List.copyOf(views);
+    }
+
+    /** Executes one Stock Keeper pass immediately (invoked periodically from {@link #serverTick()} and tests). */
+    public void runStockKeeperCheckNow() {
+        if (level == null
+                || level.isClientSide()
+                || hasConflict
+                || network == null
+                || !network.isActive()
+                || !isStockKeeperUnlocked()
+                || stockKeepRules.isEmpty()) {
+            return;
+        }
+        long now = level.getGameTime();
+        for (StockKeepRule rule : List.copyOf(stockKeepRules)) {
+            if (!rule.enabled() || rule.maxAmount() <= 0) {
+                continue;
+            }
+            ResourceNetwork.ItemKey key = new ResourceNetwork.ItemKey(rule.item());
+            Long retryAfter = stockRetryCooldown.get(key);
+            if (retryAfter != null && now < retryAfter) {
+                continue;
+            }
+            PatternData pattern = network.findPatternForOutput(rule.item());
+            if (pattern == null || !pattern.isValid()) {
+                continue;
+            }
+            int stored = network.getStoredCount(rule.item());
+            int inFlight = network.getInFlightCraftCount(rule.item());
+            long projected = (long) stored + inFlight;
+            if (projected < rule.minAmount()) {
+                long deficit = rule.maxAmount() - projected;
+                if (deficit <= 0L) {
+                    continue;
+                }
+                int toOrder = (int) Math.min(ResourceNetwork.MAX_CRAFT_REQUEST_COUNT, deficit);
+                boolean started = network.requestCraft(pattern, toOrder);
+                if (!started) {
+                    stockRetryCooldown.put(key, now + STOCK_KEEPER_RETRY_COOLDOWN_TICKS);
+                } else {
+                    stockRetryCooldown.remove(key);
+                }
+            }
+        }
     }
 
     public void setTerminalFilters(List<TerminalFilter> filters) {
@@ -620,6 +768,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         boolean isActive = hasPower;
         if (network != null) {
             network.setActive(isActive);
+            if (isActive && tickCount % STOCK_KEEPER_INTERVAL_TICKS == 0) {
+                runStockKeeperCheckNow();
+            }
         }
 
         boolean currentLit = getBlockState().getValue(ControllerBlock.LIT);
@@ -639,6 +790,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         output.putInt("energy", energy.getEnergyStored());
         output.store("ControllerDevelopment", ControllerData.CODEC, getDevelopmentData());
         output.putInt("FilterRevision", filterRevision);
+        if (!stockKeepRules.isEmpty()) {
+            output.store("StockKeepRules", StockKeepRule.LIST_CODEC, List.copyOf(stockKeepRules));
+        }
         {
             output.putInt("NextJobId", network != null ? network.getNextJobId() : restoredNextJobId);
             var jobs = network != null ? network.getActiveJobsMap().values() : restoredJobs;
@@ -691,6 +845,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
             development = new ControllerData(ControllerData.migrateLegacyLevels(legacy), List.of(), 0);
         }
         filterRevision = input.getIntOr("FilterRevision", 0);
+        stockKeepRules.clear();
+        stockRetryCooldown.clear();
+        input.read("StockKeepRules", StockKeepRule.LIST_CODEC).ifPresent(stockKeepRules::addAll);
         energy.updateCapacity();
         int savedEnergy = input.getIntOr("Energy", input.getIntOr("energy", saved != null ? saved.energy() : 0));
         energy.setEnergyDirectly(savedEnergy);

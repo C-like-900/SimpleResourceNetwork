@@ -47,7 +47,7 @@ public final class DevelopmentConfig {
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
             int maxBound =
                     switch (attribute) {
-                        case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS -> 1;
+                        case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS, STOCK_KEEPER -> 1;
                         case STORAGE_SLOTS, FLUID_VAULT_SLOTS, GAS_VAULT_SLOTS, RELAY_CONNECTIONS -> 3;
                         case ESSENCE_COLLECT_RADIUS -> 2;
                         default -> MAX_ATTRIBUTE_LEVEL;
@@ -142,6 +142,7 @@ public final class DevelopmentConfig {
         table(builder, "pipeThroughput", new int[] {4, 8, 16, 32, 48, 64}, 1, MAX_TRANSFER_BATCH);
         table(builder, "pipePullMode", new int[] {0, 1, 1, 1, 1, 1}, 0, 1);
         table(builder, "pipeSmartLogistics", new int[] {0, 1, 1, 1, 1, 1}, 0, 1);
+        table(builder, "stockKeeper", new int[] {0, 1, 1, 1, 1, 1}, 0, 1);
         builder.pop();
         SPEC = builder.build();
     }
@@ -398,6 +399,7 @@ public final class DevelopmentConfig {
             case PIPE_THROUGHPUT -> "До " + value + " шт. (масштабирует все 7 каналов)";
             case PIPE_PULL_MODE -> value <= 0 ? "Закрыто" : "Режим Втягивания открыт";
             case PIPE_SMART_LOGISTICS -> value <= 0 ? "Закрыто" : "Приоритеты и сетевые фильтры открыты";
+            case STOCK_KEEPER -> value <= 0 ? "Закрыто" : "Страница «Автозапас» в терминале открыта";
         };
     }
 }

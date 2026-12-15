@@ -483,6 +483,7 @@ public final class ServerSmokeMod {
         checks += CrafterEnergyTransferChecks.run(level);
         checks += LogisticPipeChecks.run(level);
         checks += UniversalBusGatewayChecks.run(level);
+        checks += StockKeeperChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

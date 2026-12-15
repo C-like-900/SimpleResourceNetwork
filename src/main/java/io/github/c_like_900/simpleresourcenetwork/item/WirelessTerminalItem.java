@@ -49,7 +49,7 @@ public class WirelessTerminalItem extends Item {
     private static final int BASE_RANGE_BLOCKS = 64;
     private static final int GRID_MODE = 0;
     private static final int PATTERN_MODE = 1;
-    private static final int AUTOCRAFT_MODE = 2;
+    public static final int AUTOCRAFT_MODE = 2;
 
     public WirelessTerminalItem(Properties properties) {
         super(properties.stacksTo(1));
@@ -236,6 +236,16 @@ public class WirelessTerminalItem extends Item {
 
     public void openMode(
             ServerPlayer player, ItemStack stack, ServerLevel networkLevel, BlockPos controllerPos, int mode) {
+        openMode(player, stack, networkLevel, controllerPos, mode, false);
+    }
+
+    public void openMode(
+            ServerPlayer player,
+            ItemStack stack,
+            ServerLevel networkLevel,
+            BlockPos controllerPos,
+            int mode,
+            boolean initialStockPage) {
         var session = WirelessTerminalSession.capture(player, networkLevel, controllerPos, stack);
         if ((mode < GRID_MODE || mode > AUTOCRAFT_MODE) && mode != WirelessTerminalSession.CONTROLLER_MODE
                 || session == null
@@ -279,7 +289,12 @@ public class WirelessTerminalItem extends Item {
                                 }
                                 if (mode == AUTOCRAFT_MODE) {
                                     return new AutocraftTerminalMenu(
-                                            containerId, inventory, controllerPos, networkLevel, session);
+                                            containerId,
+                                            inventory,
+                                            controllerPos,
+                                            networkLevel,
+                                            session,
+                                            initialStockPage);
                                 }
                                 return new GridMenu(containerId, inventory, controllerPos, networkLevel, session);
                             }
@@ -291,6 +306,9 @@ public class WirelessTerminalItem extends Item {
                                 FilterFeature.writeOpeningData(buffer, linkedController);
                             }
                             TerminalData.STREAM_CODEC.encode(buffer, modeOpeningData(session.getTerminalData()));
+                            if (mode == AUTOCRAFT_MODE && initialStockPage) {
+                                buffer.writeBoolean(true);
+                            }
                         });
         if (mode == GRID_MODE) {
             FilterFeature.syncOpenedMenu(player, openedMenu, linkedController);

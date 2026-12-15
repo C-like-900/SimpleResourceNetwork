@@ -153,11 +153,21 @@ final class CentralMachineDevelopmentChecks {
                         + " zero");
         var encoded = ControllerData.CODEC.encodeStart(JsonOps.INSTANCE, migrated).getOrThrow().getAsJsonObject();
         check(
-                encoded.get("schema").getAsInt() == 9
+                encoded.get("schema").getAsInt() == 10
                         && encoded.getAsJsonObject("attributes").size() == DevelopmentAttribute.COUNT
                         && !encoded.has("levels")
                         && ControllerData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow().equals(migrated),
-                "migrated controller re-encodes as the complete keyed schema9 and round-trips without loss");
+                "migrated controller re-encodes as the complete keyed schema10 and round-trips without loss");
+        var schema9 = encoded.deepCopy();
+        schema9.addProperty("schema", 9);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            if (attribute.ordinal() >= 42) {
+                schema9.getAsJsonObject("attributes").remove(attribute.key());
+            }
+        }
+        check(
+                ControllerData.CODEC.parse(JsonOps.INSTANCE, schema9).getOrThrow().equals(migrated),
+                "schema9 preserves forty-two attributes and initializes stock keeper upgrade to zero");
         var schema8 = encoded.deepCopy();
         schema8.addProperty("schema", 8);
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {

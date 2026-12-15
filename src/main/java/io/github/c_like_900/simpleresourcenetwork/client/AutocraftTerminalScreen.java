@@ -1,15 +1,24 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
+import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
+import io.github.c_like_900.simpleresourcenetwork.filter.TerminalSearch;
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CancelCraftPayload;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.UpdateStockKeepRulePayload;
+import io.github.c_like_900.simpleresourcenetwork.stock.StockKeepEntryView;
+import io.github.c_like_900.simpleresourcenetwork.stock.StockKeepRule;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
@@ -19,14 +28,18 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.*;
 
 /**
- * Screen for the Autocraft Terminal (Монитор автокрафта). Viewer-only architecture: - No player inventory (maximizes
- * monitoring space). - Window 1 (Left, width 115): Scrollable Orders list (JobGroup). - Window 2 (Right, width 177):
- * Details for selected order, subdivided into 2 scrollable sub-windows: - Sub-window 2.1 (Left, width 86): Active and
- * queued crafts/operations for selected job. - Sub-window 2.2 (Right, width 84): Resources taken/consumed from network
- * storage for selected job. - All 3 windows have independent scrolling with mouse wheel and visual scrollbars.
+ * Screen for the Autocraft Terminal (Монитор автокрафта) with two integrated pages:
+ *
+ * <ul>
+ *   <li><b>Заказы</b> — live active/queued crafting orders, sub-steps, and taken resources.
+ *   <li><b>Автозапас</b> — per-item automatic stock-keeping ({@code Мин / Макс}) unlocked via the Controller's
+ *       Autocraft branch.
+ * </ul>
  */
 public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTerminalMenu> {
 
@@ -44,6 +57,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
     private static final int ORDER_ROW_HEIGHT = 22;
     private static final int DETAIL_ROW_HEIGHT = 19;
+    private static final int STOCK_ROW_HEIGHT = 25;
 
     private static final int SCREEN_WIDTH = 310;
     private static final int SCREEN_HEIGHT = 224;
@@ -51,11 +65,31 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
     private static final int VISIBLE_ORDERS = 8;
     private static final int VISIBLE_STEPS = 9;
     private static final int VISIBLE_RESOURCES = 9;
+    private static final int VISIBLE_STOCK_ROWS = 7;
 
+    private static final int KEY_ESCAPE = 256;
+    private static final int KEY_ENTER = 257;
+    private static final int KEY_KP_ENTER = 335;
+
+    private boolean stockPage;
     private int orderScrollOffset = 0;
     private int craftsScrollOffset = 0;
     private int resourcesScrollOffset = 0;
     private int selectedJobId = -1;
+
+    // Stock Keeper page state
+    private int stockScrollOffset = 0;
+    private boolean onlyActiveRules = false;
+    private ItemStack selectedStockItem = ItemStack.EMPTY;
+    private boolean draftEnabled = false;
+    private boolean draftDirty = false;
+    private EditBox stockSearchBox;
+    private EditBox minAmountBox;
+    private EditBox maxAmountBox;
+    private DarkButton stockToggleButton;
+    private DarkButton stockSaveButton;
+    private DarkButton stockResetButton;
+    private final List<DarkButton> stockStepperButtons = new ArrayList<>();
 
     public record ItemKey(ItemStack stack) {
         @Override
@@ -122,6 +156,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
     public AutocraftTerminalScreen(AutocraftTerminalMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, Component.literal("Монитор автокрафта"), SCREEN_WIDTH, SCREEN_HEIGHT);
+        this.stockPage = menu.isInitialStockPage();
     }
 
     @Override
@@ -146,6 +181,281 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                     2,
                     menu.getTerminalData());
         }
+
+        stockStepperButtons.clear();
+
+        // Stock Keeper search box (inside Left Panel)
+        stockSearchBox =
+                addRenderableWidget(
+                        new EditBox(
+                                this.font, leftPos + 10, topPos + 22, 142, 12, Component.literal("Поиск шаблонов")));
+        stockSearchBox.setMaxLength(64);
+        stockSearchBox.setBordered(true);
+        stockSearchBox.setHint(Component.literal("Поиск…"));
+        stockSearchBox.setResponder(text -> stockScrollOffset = 0);
+
+        // Min & Max numeric boxes (inside Right Editor Panel)
+        minAmountBox =
+                addRenderableWidget(
+                        new EditBox(this.font, leftPos + 232, topPos + 74, 65, 13, Component.literal("Мин")));
+        minAmountBox.setMaxLength(7);
+        minAmountBox.setResponder(text -> draftDirty = true);
+
+        maxAmountBox =
+                addRenderableWidget(
+                        new EditBox(this.font, leftPos + 232, topPos + 111, 65, 13, Component.literal("Макс")));
+        maxAmountBox.setMaxLength(7);
+        maxAmountBox.setResponder(text -> draftDirty = true);
+
+        int[] deltas = {-64, -16, 16, 64};
+        String[] labels = {"-64", "-16", "+16", "+64"};
+        for (int i = 0; i < deltas.length; i++) {
+            int delta = deltas[i];
+            DarkButton minStep =
+                    addRenderableWidget(
+                            DarkButton.builder(
+                                            Component.literal(labels[i]),
+                                            b -> adjustBoxValue(minAmountBox, delta, true))
+                                    .bounds(leftPos + 164 + i * 34, topPos + 90, 32, 13)
+                                    .build());
+            stockStepperButtons.add(minStep);
+
+            DarkButton maxStep =
+                    addRenderableWidget(
+                            DarkButton.builder(
+                                            Component.literal(labels[i]),
+                                            b -> adjustBoxValue(maxAmountBox, delta, false))
+                                    .bounds(leftPos + 164 + i * 34, topPos + 127, 32, 13)
+                                    .build());
+            stockStepperButtons.add(maxStep);
+        }
+
+        stockToggleButton =
+                addRenderableWidget(
+                        DarkButton.builder(Component.literal("Автозапас: ВЫКЛ"), b -> toggleAndSaveSelectedRule())
+                                .bounds(leftPos + 164, topPos + 168, 134, 16)
+                                .build());
+
+        stockSaveButton =
+                addRenderableWidget(
+                        DarkButton.builder(Component.literal("Сохранить"), b -> saveSelectedRule(draftEnabled))
+                                .bounds(leftPos + 164, topPos + 189, 82, 18)
+                                .build());
+        stockSaveButton.setTooltip(
+                Tooltip.create(Component.literal("Применить заданные пороги Мин и Макс для выбранного предмета")));
+
+        stockResetButton =
+                addRenderableWidget(
+                        DarkButton.builder(Component.literal("Сброс"), b -> removeSelectedRule())
+                                .bounds(leftPos + 249, topPos + 189, 49, 18)
+                                .build());
+        stockResetButton.setTooltip(Tooltip.create(Component.literal("Удалить правило автозапаса для этого предмета")));
+
+        updateStockWidgetsVisibility();
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (stockPage) {
+            syncSelectedEntryFromServer();
+        }
+        updateStockWidgetsVisibility();
+    }
+
+    private void updateStockWidgetsVisibility() {
+        boolean showStock = stockPage && menu.isStockKeeperUnlocked();
+        List<StockKeepEntryView> entries = showStock ? filteredStockEntries() : List.of();
+        StockKeepEntryView selected = showStock ? resolveSelectedStockEntry(entries) : null;
+        boolean showEditor = showStock && selected != null;
+
+        if (stockSearchBox != null) {
+            stockSearchBox.visible = showStock;
+            stockSearchBox.active = showStock;
+            if (!showStock) {
+                stockSearchBox.setFocused(false);
+            }
+        }
+        if (minAmountBox != null) {
+            minAmountBox.visible = showEditor;
+            minAmountBox.active = showEditor;
+            if (!showEditor) {
+                minAmountBox.setFocused(false);
+            }
+        }
+        if (maxAmountBox != null) {
+            maxAmountBox.visible = showEditor;
+            maxAmountBox.active = showEditor;
+            if (!showEditor) {
+                maxAmountBox.setFocused(false);
+            }
+        }
+        for (DarkButton btn : stockStepperButtons) {
+            btn.visible = showEditor;
+            btn.active = showEditor;
+        }
+        if (stockToggleButton != null) {
+            stockToggleButton.visible = showEditor;
+            stockToggleButton.active = showEditor;
+            stockToggleButton.setMessage(
+                    Component.literal(draftEnabled ? "Автозапас: ВКЛ" : "Автозапас: ВЫКЛ")
+                            .withStyle(draftEnabled ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        }
+        if (stockSaveButton != null) {
+            stockSaveButton.visible = showEditor;
+            stockSaveButton.active = showEditor && parseBox(maxAmountBox, 0) > 0;
+        }
+        if (stockResetButton != null) {
+            stockResetButton.visible = showEditor;
+            stockResetButton.active = showEditor && selected != null && selected.isConfigured();
+        }
+    }
+
+    private void adjustBoxValue(EditBox box, int delta, boolean isMin) {
+        int current = parseBox(box, 0);
+        int updated = Math.clamp(current + delta, isMin ? 0 : 1, StockKeepRule.MAX_AMOUNT);
+        box.setValue(Integer.toString(updated));
+        if (isMin) {
+            int max = parseBox(maxAmountBox, 0);
+            if (max < Math.max(1, updated)) {
+                maxAmountBox.setValue(Integer.toString(Math.max(1, updated)));
+            }
+        } else {
+            int min = parseBox(minAmountBox, 0);
+            if (min > updated) {
+                minAmountBox.setValue(Integer.toString(updated));
+            }
+        }
+        draftDirty = true;
+    }
+
+    private void toggleAndSaveSelectedRule() {
+        StockKeepEntryView selected = resolveSelectedStockEntry(filteredStockEntries());
+        if (selected == null) {
+            return;
+        }
+        boolean nextEnabled = !draftEnabled;
+        int min = parseBox(minAmountBox, 0);
+        int max = parseBox(maxAmountBox, 0);
+        if (nextEnabled && max <= 0) {
+            min = 64;
+            max = 128;
+            minAmountBox.setValue(Integer.toString(min));
+            maxAmountBox.setValue(Integer.toString(max));
+        }
+        draftEnabled = nextEnabled;
+        saveSelectedRule(nextEnabled);
+    }
+
+    private void saveSelectedRule(boolean enabled) {
+        StockKeepEntryView selected = resolveSelectedStockEntry(filteredStockEntries());
+        if (selected == null) {
+            return;
+        }
+        int min = Math.clamp(parseBox(minAmountBox, 0), 0, StockKeepRule.MAX_AMOUNT);
+        int max = Math.clamp(parseBox(maxAmountBox, Math.max(1, min)), Math.max(1, min), StockKeepRule.MAX_AMOUNT);
+        minAmountBox.setValue(Integer.toString(min));
+        maxAmountBox.setValue(Integer.toString(max));
+        draftEnabled = enabled;
+        draftDirty = false;
+        ClientPacketDistributor.sendToServer(
+                new UpdateStockKeepRulePayload(menu.containerId, selected.item(), min, max, enabled, false));
+        playClickSound(1.1F);
+    }
+
+    private void removeSelectedRule() {
+        StockKeepEntryView selected = resolveSelectedStockEntry(filteredStockEntries());
+        if (selected == null) {
+            return;
+        }
+        draftEnabled = false;
+        draftDirty = false;
+        minAmountBox.setValue("0");
+        maxAmountBox.setValue("0");
+        ClientPacketDistributor.sendToServer(
+                new UpdateStockKeepRulePayload(menu.containerId, selected.item(), 0, 1, false, true));
+        playClickSound(0.9F);
+    }
+
+    private static int parseBox(@Nullable EditBox box, int fallback) {
+        if (box == null) {
+            return fallback;
+        }
+        String raw = box.getValue().trim();
+        if (raw.isEmpty()) {
+            return fallback;
+        }
+        try {
+            return Integer.parseInt(raw);
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private List<StockKeepEntryView> filteredStockEntries() {
+        List<StockKeepEntryView> all = menu.getStockEntries();
+        String query = stockSearchBox != null ? stockSearchBox.getValue().trim() : "";
+        List<StockKeepEntryView> out = new ArrayList<>(all.size());
+        for (StockKeepEntryView entry : all) {
+            if (onlyActiveRules && !entry.enabled()) {
+                continue;
+            }
+            if (!query.isEmpty() && !TerminalSearch.matches(entry.item(), query)) {
+                continue;
+            }
+            out.add(entry);
+        }
+        return out;
+    }
+
+    private @Nullable StockKeepEntryView resolveSelectedStockEntry(List<StockKeepEntryView> entries) {
+        if (entries.isEmpty()) {
+            return null;
+        }
+        if (!selectedStockItem.isEmpty()) {
+            for (StockKeepEntryView entry : entries) {
+                if (ItemStack.isSameItemSameComponents(entry.item(), selectedStockItem)) {
+                    return entry;
+                }
+            }
+        }
+        StockKeepEntryView first = entries.getFirst();
+        selectStockEntry(first);
+        return first;
+    }
+
+    private void selectStockEntry(StockKeepEntryView entry) {
+        selectedStockItem = entry.item().copyWithCount(1);
+        draftEnabled = entry.enabled();
+        draftDirty = false;
+        if (minAmountBox != null) {
+            minAmountBox.setValue(Integer.toString(entry.isConfigured() ? entry.minAmount() : 64));
+        }
+        if (maxAmountBox != null) {
+            maxAmountBox.setValue(Integer.toString(entry.isConfigured() ? entry.maxAmount() : 128));
+        }
+    }
+
+    private void syncSelectedEntryFromServer() {
+        if (draftDirty || selectedStockItem.isEmpty()) {
+            return;
+        }
+        for (StockKeepEntryView entry : menu.getStockEntries()) {
+            if (ItemStack.isSameItemSameComponents(entry.item(), selectedStockItem)) {
+                draftEnabled = entry.enabled();
+                if (minAmountBox != null && !minAmountBox.isFocused()) {
+                    minAmountBox.setValue(Integer.toString(entry.isConfigured() ? entry.minAmount() : 64));
+                }
+                if (maxAmountBox != null && !maxAmountBox.isFocused()) {
+                    maxAmountBox.setValue(Integer.toString(entry.isConfigured() ? entry.maxAmount() : 128));
+                }
+                return;
+            }
+        }
+    }
+
+    private void playClickSound(float pitch) {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch));
     }
 
     private List<JobGroup> groupJobs(List<ActiveCraftRecord> records) {
@@ -176,7 +486,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 return group;
             }
         }
-        // Auto-select first if previously selected job disappeared
         JobGroup first = groups.get(0);
         selectedJobId = first.jobId;
         craftsScrollOffset = 0;
@@ -188,7 +497,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         if (group == null) {
             return Collections.emptyList();
         }
-        // Collapse identical outputs without merging different item components; insertion order breaks sort ties.
         Map<ItemKey, AggregatedStep> stepMap = new LinkedHashMap<>();
         for (ActiveCraftRecord record : group.steps) {
             ItemKey key = new ItemKey(record.currentStepOutput());
@@ -240,15 +548,72 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
     }
 
     @Override
+    public boolean keyPressed(KeyEvent event) {
+        EditBox focused = focusedEditBox();
+        if (focused != null) {
+            if (event.key() == KEY_ESCAPE) {
+                focused.setFocused(false);
+                return true;
+            }
+            if ((event.key() == KEY_ENTER || event.key() == KEY_KP_ENTER) && focused != stockSearchBox) {
+                saveSelectedRule(draftEnabled);
+                focused.setFocused(false);
+                return true;
+            }
+            focused.keyPressed(event);
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        EditBox focused = focusedEditBox();
+        if (focused != null) {
+            if ((focused == minAmountBox || focused == maxAmountBox) && !Character.isDigit(event.codepoint())) {
+                return true;
+            }
+            return focused.charTyped(event);
+        }
+        return super.charTyped(event);
+    }
+
+    private @Nullable EditBox focusedEditBox() {
+        if (stockSearchBox != null && stockSearchBox.visible && stockSearchBox.isFocused()) {
+            return stockSearchBox;
+        }
+        if (minAmountBox != null && minAmountBox.visible && minAmountBox.isFocused()) {
+            return minAmountBox;
+        }
+        if (maxAmountBox != null && maxAmountBox.visible && maxAmountBox.isFocused()) {
+            return maxAmountBox;
+        }
+        return null;
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         int relX = (int) (mouseX - this.leftPos);
         int relY = (int) (mouseY - this.topPos);
+
+        if (stockPage) {
+            if (menu.isStockKeeperUnlocked() && relX >= 7 && relX <= 155 && relY >= 36 && relY <= 217) {
+                int max = Math.max(0, filteredStockEntries().size() - VISIBLE_STOCK_ROWS);
+                if (scrollY > 0) {
+                    stockScrollOffset = Math.max(0, stockScrollOffset - 1);
+                    return true;
+                } else if (scrollY < 0) {
+                    stockScrollOffset = Math.min(max, stockScrollOffset + 1);
+                    return true;
+                }
+            }
+            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
 
         if (relY >= 19 && relY <= 220) {
             List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
             JobGroup selected = getSelectedGroup(groups);
 
-            // 1. Left Window: Orders list
             if (relX >= 7 && relX <= 123) {
                 int max = Math.max(0, groups.size() - VISIBLE_ORDERS);
                 if (scrollY > 0) {
@@ -260,7 +625,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 }
             }
 
-            // 2. Right Sub-window 1: Crafts
             if (relX >= 126 && relX <= 214 && selected != null) {
                 List<AggregatedStep> steps = aggregateSteps(selected);
                 int max = Math.max(0, steps.size() - VISIBLE_STEPS);
@@ -273,7 +637,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 }
             }
 
-            // 3. Right Sub-window 2: Resources
             if (relX >= 215 && relX <= 305 && selected != null) {
                 List<CraftResourceRecord> resource = this.menu.getResourcesForJob(selected.jobId);
                 int max = Math.max(0, resource.size() - VISIBLE_RESOURCES);
@@ -299,23 +662,79 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
             int x = this.leftPos;
             int y = this.topPos;
 
-            // 1. Top Bar: Cancel All Button
-            int cancelAllX = x + 226;
-            int cancelAllY = y + 4;
-            int cancelAllWidth = 76;
-            int cancelAllHeight = 12;
-            if (mouseX >= cancelAllX
-                    && mouseX <= cancelAllX + cancelAllWidth
-                    && mouseY >= cancelAllY
-                    && mouseY <= cancelAllY + cancelAllHeight) {
-                ClientPacketDistributor.sendToServer(new CancelCraftPayload(menu.containerId, -1, BlockPos.ZERO));
-                Minecraft.getInstance()
-                        .getSoundManager()
-                        .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+            // Back to Grid button when opened from stationary GridBlock
+            if (menu.hasReturnGrid() && inside(mouseX, mouseY, x + 6, y + 4, 16, 12)) {
+                if (minecraft != null && minecraft.gameMode != null) {
+                    minecraft.gameMode.handleInventoryButtonClick(
+                            menu.containerId, AutocraftTerminalMenu.RETURN_TO_GRID_BUTTON);
+                }
+                playClickSound(1.0F);
                 return true;
             }
 
-            // 2. Left Window: Order rows selection & Cancel button
+            int tabStartX = menu.hasReturnGrid() ? x + 24 : x + 7;
+            // Tab 0: Заказы
+            if (inside(mouseX, mouseY, tabStartX, y + 4, 72, 12)) {
+                if (stockPage) {
+                    stockPage = false;
+                    updateStockWidgetsVisibility();
+                    playClickSound(1.05F);
+                }
+                return true;
+            }
+            // Tab 1: Автозапас
+            if (inside(mouseX, mouseY, tabStartX + 74, y + 4, 92, 12)) {
+                if (!stockPage) {
+                    stockPage = true;
+                    updateStockWidgetsVisibility();
+                    playClickSound(1.05F);
+                }
+                return true;
+            }
+
+            if (stockPage) {
+                // Header active-only filter toggle
+                if (menu.isStockKeeperUnlocked() && inside(mouseX, mouseY, x + 239, y + 4, 64, 12)) {
+                    onlyActiveRules = !onlyActiveRules;
+                    stockScrollOffset = 0;
+                    playClickSound(1.0F);
+                    return true;
+                }
+
+                // Stock list row selection
+                if (menu.isStockKeeperUnlocked()) {
+                    List<StockKeepEntryView> entries = filteredStockEntries();
+                    int maxScroll = Math.max(0, entries.size() - VISIBLE_STOCK_ROWS);
+                    int firstIndex = Math.min(stockScrollOffset, maxScroll);
+                    int listY = y + 37;
+                    for (int i = 0; i < VISIBLE_STOCK_ROWS; i++) {
+                        int idx = firstIndex + i;
+                        if (idx >= entries.size()) {
+                            break;
+                        }
+                        int rowX = x + 9;
+                        int rowY = listY + i * STOCK_ROW_HEIGHT;
+                        int rowW = 144 - (maxScroll > 0 ? 5 : 0);
+                        if (inside(mouseX, mouseY, rowX, rowY, rowW, STOCK_ROW_HEIGHT - 1)) {
+                            selectStockEntry(entries.get(idx));
+                            updateStockWidgetsVisibility();
+                            playClickSound(1.15F);
+                            return true;
+                        }
+                    }
+                }
+
+                return super.mouseClicked(event, doubleClick);
+            }
+
+            // Orders Tab: Top Bar Cancel All Button
+            if (inside(mouseX, mouseY, x + 226, y + 4, 76, 12)) {
+                ClientPacketDistributor.sendToServer(new CancelCraftPayload(menu.containerId, -1, BlockPos.ZERO));
+                playClickSound(1.0F);
+                return true;
+            }
+
+            // Orders Tab: Left Window row selection & Cancel button
             List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
             int orderListY = y + 33;
             int maxOrderScroll = Math.max(0, groups.size() - VISIBLE_ORDERS);
@@ -332,33 +751,24 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 int rowWidth = 105;
                 int rowHeight = 21;
 
-                if (mouseX >= rowX && mouseX <= rowX + rowWidth && mouseY >= rowY && mouseY <= rowY + rowHeight) {
-                    // Check if Cancel [✕] button clicked
+                if (inside(mouseX, mouseY, rowX, rowY, rowWidth, rowHeight)) {
                     int cancelButtonWidth = 13;
                     int cancelButtonHeight = 15;
                     int cancelButtonX = rowX + rowWidth - cancelButtonWidth - 2;
                     int cancelButtonY = rowY + 3;
 
-                    if (mouseX >= cancelButtonX
-                            && mouseX <= cancelButtonX + cancelButtonWidth
-                            && mouseY >= cancelButtonY
-                            && mouseY <= cancelButtonY + cancelButtonHeight) {
+                    if (inside(mouseX, mouseY, cancelButtonX, cancelButtonY, cancelButtonWidth, cancelButtonHeight)) {
                         ClientPacketDistributor.sendToServer(
                                 new CancelCraftPayload(menu.containerId, group.jobId, group.primaryCrafterPos));
-                        Minecraft.getInstance()
-                                .getSoundManager()
-                                .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                        playClickSound(1.0F);
                         return true;
                     }
 
-                    // Otherwise select this order
                     if (selectedJobId != group.jobId) {
                         selectedJobId = group.jobId;
                         craftsScrollOffset = 0;
                         resourcesScrollOffset = 0;
-                        Minecraft.getInstance()
-                                .getSoundManager()
-                                .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.2F));
+                        playClickSound(1.2F);
                     }
                     return true;
                 }
@@ -383,48 +793,352 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         extractor.fill(x + 5, y + 3, x + 305, y + 17, 0xFF202024);
         extractor.outline(x + 5, y + 3, 300, 14, 0xFF3E3E44);
 
-        // Top Cancel All Button
-        int cancelAllX = x + 226;
-        int cancelAllY = y + 4;
-        int cancelAllWidth = 76;
-        int cancelAllHeight = 12;
-        boolean cancelAllHover =
-                mouseX >= cancelAllX
-                        && mouseX <= cancelAllX + cancelAllWidth
-                        && mouseY >= cancelAllY
-                        && mouseY <= cancelAllY + cancelAllHeight;
-        extractor.fill(
-                cancelAllX,
-                cancelAllY,
-                cancelAllX + cancelAllWidth,
-                cancelAllY + cancelAllHeight,
-                cancelAllHover ? 0xFF8A1E1E : 0xFF5A1515);
-        extractor.outline(
-                cancelAllX, cancelAllY, cancelAllWidth, cancelAllHeight, cancelAllHover ? 0xFFFF4444 : 0xFF9E2A2B);
-        int cancelAllTextWidth = this.font.width("Отменить все");
-        extractor.text(
-                this.font,
-                Component.literal("Отменить все"),
-                cancelAllX + (cancelAllWidth - cancelAllTextWidth) / 2,
-                cancelAllY + 2,
-                0xFFFFFFFF,
-                false);
-
         List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
-        JobGroup selected = getSelectedGroup(groups);
+        long activeRulesCount = menu.getStockEntries().stream().filter(StockKeepEntryView::enabled).count();
 
-        drawOrders(extractor, mouseX, mouseY, x, y, groups);
-        drawJobDetails(extractor, mouseX, mouseY, x, y, selected);
+        drawHeaderControls(extractor, mouseX, mouseY, x, y, groups.size(), (int) activeRulesCount);
+
+        if (stockPage) {
+            drawStockKeeperPage(extractor, mouseX, mouseY, x, y);
+        } else {
+            JobGroup selected = getSelectedGroup(groups);
+            drawOrders(extractor, mouseX, mouseY, x, y, groups);
+            drawJobDetails(extractor, mouseX, mouseY, x, y, selected);
+        }
+    }
+
+    private void drawHeaderControls(
+            GuiGraphicsExtractor extractor, int mouseX, int mouseY, int x, int y, int jobCount, int activeRulesCount) {
+        if (menu.hasReturnGrid()) {
+            int bx = x + 6;
+            int by = y + 4;
+            boolean hover = inside(mouseX, mouseY, bx, by, 16, 12);
+            extractor.fill(bx, by, bx + 16, by + 12, hover ? 0xFF3A4452 : 0xFF262C36);
+            extractor.outline(bx, by, 16, 12, hover ? 0xFF88CCEE : 0xFF4C5766);
+            extractor.text(font, Component.literal("←"), bx + 5, by + 2, 0xFFEAEFF5, false);
+            if (hover) {
+                extractor.setTooltipForNextFrame(
+                        font, Component.literal("Вернуться в терминал ресурсов"), mouseX, mouseY);
+            }
+        }
+
+        int tabStartX = menu.hasReturnGrid() ? x + 24 : x + 7;
+        // Tab 0: Заказы
+        drawPageTab(
+                extractor, mouseX, mouseY, tabStartX, y + 4, 72, 12, "Заказы (" + jobCount + ")", !stockPage, false);
+        // Tab 1: Автозапас
+        boolean unlocked = menu.isStockKeeperUnlocked();
+        String stockTitle = unlocked ? "Автозапас (" + activeRulesCount + ")" : "Автозапас [×]";
+        drawPageTab(extractor, mouseX, mouseY, tabStartX + 74, y + 4, 92, 12, stockTitle, stockPage, !unlocked);
+
+        if (!stockPage) {
+            int cancelAllX = x + 226;
+            int cancelAllY = y + 4;
+            int cancelAllWidth = 76;
+            int cancelAllHeight = 12;
+            boolean cancelAllHover = inside(mouseX, mouseY, cancelAllX, cancelAllY, cancelAllWidth, cancelAllHeight);
+            extractor.fill(
+                    cancelAllX,
+                    cancelAllY,
+                    cancelAllX + cancelAllWidth,
+                    cancelAllY + cancelAllHeight,
+                    cancelAllHover ? 0xFF8A1E1E : 0xFF5A1515);
+            extractor.outline(
+                    cancelAllX, cancelAllY, cancelAllWidth, cancelAllHeight, cancelAllHover ? 0xFFFF4444 : 0xFF9E2A2B);
+            int cancelAllTextWidth = this.font.width("Отменить все");
+            extractor.text(
+                    this.font,
+                    Component.literal("Отменить все"),
+                    cancelAllX + (cancelAllWidth - cancelAllTextWidth) / 2,
+                    cancelAllY + 2,
+                    0xFFFFFFFF,
+                    false);
+        } else if (unlocked) {
+            int fx = x + 239;
+            int fy = y + 4;
+            int fw = 64;
+            int fh = 12;
+            boolean hover = inside(mouseX, mouseY, fx, fy, fw, fh);
+            extractor.fill(
+                    fx,
+                    fy,
+                    fx + fw,
+                    fy + fh,
+                    onlyActiveRules ? (hover ? 0xFF23523B : 0xFF1A3E2D) : (hover ? 0xFF323640 : 0xFF23262E));
+            extractor.outline(fx, fy, fw, fh, onlyActiveRules ? 0xFF4CD68A : (hover ? 0xFF6B7787 : 0xFF454C57));
+            String label = onlyActiveRules ? "Активные" : "Все шабл.";
+            int tw = font.width(label);
+            extractor.text(
+                    font,
+                    Component.literal(label),
+                    fx + (fw - tw) / 2,
+                    fy + 2,
+                    onlyActiveRules ? 0xFF8FF5B8 : 0xFFD0D8E0,
+                    false);
+        }
+    }
+
+    private void drawPageTab(
+            GuiGraphicsExtractor extractor,
+            int mouseX,
+            int mouseY,
+            int tx,
+            int ty,
+            int tw,
+            int th,
+            String label,
+            boolean active,
+            boolean locked) {
+        boolean hover = inside(mouseX, mouseY, tx, ty, tw, th);
+        int bg = active ? 0xFF303A48 : (hover ? 0xFF282D36 : 0xFF1A1D22);
+        int border = active ? 0xFFE5B85C : (hover ? 0xFF637082 : 0xFF39404A);
+        int textColor = locked ? 0xFFAA8866 : (active ? 0xFFFFD87A : 0xFFBAC4D0);
+        extractor.fill(tx, ty, tx + tw, ty + th, bg);
+        extractor.outline(tx, ty, tw, th, border);
+        int w = font.width(label);
+        extractor.text(font, Component.literal(label), tx + (tw - w) / 2, ty + 2, textColor, false);
+    }
+
+    private void drawStockKeeperPage(GuiGraphicsExtractor extractor, int mouseX, int mouseY, int x, int y) {
+        if (!menu.isStockKeeperUnlocked()) {
+            int bx = x + 7;
+            int by = y + 19;
+            int bw = 296;
+            int bh = 198;
+            extractor.fill(bx, by, bx + bw, by + bh, COLOR_SUBPANEL);
+            extractor.outline(bx, by, bw, bh, COLOR_SUBPANEL_BORDER);
+
+            int cx = bx + bw / 2;
+            int cy = by + bh / 2;
+            // Draw crisp industrial padlock icon
+            extractor.outline(cx - 8, cy - 48, 16, 12, 0xFFB8C4D4);
+            extractor.fill(cx - 12, cy - 38, cx + 12, cy - 20, 0xFFD98A54);
+            extractor.outline(cx - 12, cy - 38, 24, 18, 0xFFFFD088);
+            extractor.fill(cx - 2, cy - 32, cx + 2, cy - 25, 0xFF1C1F26);
+
+            drawCentered(extractor, "Улучшение «Автозапас» не открыто", cx, cy - 10, 0xFFFFC866);
+            drawCentered(extractor, "Откройте узел «Автозапас» в древе развития Контроллера,", cx, cy + 8, 0xFFC5CFD9);
+            drawCentered(
+                    extractor,
+                    "чтобы автоматически поддерживать запас предметов (Мин / Макс).",
+                    cx,
+                    cy + 20,
+                    0xFF98A6B5);
+            drawCentered(extractor, "Ветка: Поставщик шаблонов → Автозапас", cx, cy + 38, 0xFF5CE0F0);
+            String crafterHint =
+                    menu.hasConnectedCrafter()
+                            ? "Поставщик шаблонов подключён к сети ✓"
+                            : "Сначала подключите Поставщик шаблонов к сети";
+            drawCentered(extractor, crafterHint, cx, cy + 54, menu.hasConnectedCrafter() ? 0xFF66E299 : 0xFFE5867E);
+            return;
+        }
+
+        // LEFT PANEL: Scrollable craftable item list (x+7..x+155, y+19..y+217)
+        int leftX = x + 7;
+        int leftY = y + 19;
+        int leftW = 148;
+        int leftH = 198;
+        extractor.fill(leftX, leftY, leftX + leftW, leftY + leftH, COLOR_SUBPANEL);
+        extractor.outline(leftX, leftY, leftW, leftH, COLOR_SUBPANEL_BORDER);
+
+        List<StockKeepEntryView> entries = filteredStockEntries();
+        StockKeepEntryView selected = resolveSelectedStockEntry(entries);
+
+        int listY = y + 37;
+        if (entries.isEmpty()) {
+            String emptyMsg = onlyActiveRules ? "Нет активных правил" : "Нет шаблонов автокрафта";
+            drawCentered(extractor, emptyMsg, leftX + leftW / 2, leftY + leftH / 2, 0xFF7D8896);
+        } else {
+            int maxScroll = Math.max(0, entries.size() - VISIBLE_STOCK_ROWS);
+            stockScrollOffset = Math.clamp(stockScrollOffset, 0, maxScroll);
+            int firstIndex = stockScrollOffset;
+            int rowW = 144 - (maxScroll > 0 ? 5 : 0);
+
+            for (int i = 0; i < VISIBLE_STOCK_ROWS; i++) {
+                int idx = firstIndex + i;
+                if (idx >= entries.size()) {
+                    break;
+                }
+                StockKeepEntryView entry = entries.get(idx);
+                int rowX = x + 9;
+                int rowY = listY + i * STOCK_ROW_HEIGHT;
+                int rowH = STOCK_ROW_HEIGHT - 1;
+                boolean isSelected =
+                        selected != null && ItemStack.isSameItemSameComponents(entry.item(), selected.item());
+                boolean hover = inside(mouseX, mouseY, rowX, rowY, rowW, rowH);
+
+                int bg = isSelected ? 0xFF283645 : (hover ? 0xFF22252D : (i % 2 == 0 ? 0xFF181A20 : 0xFF15171C));
+                int border =
+                        isSelected ? 0xFF56D8EC : (entry.enabled() ? 0xFF2E6B4B : (hover ? 0xFF4F5968 : 0xFF2A2E37));
+                extractor.fill(rowX, rowY, rowX + rowW, rowY + rowH, bg);
+                extractor.outline(rowX, rowY, rowW, rowH, border);
+
+                // Status left stripe
+                int stripeColor =
+                        !entry.hasPattern()
+                                ? 0xFFD95B5B
+                                : entry.enabled()
+                                        ? (entry.inFlight() > 0
+                                                ? 0xFF4CE0F5
+                                                : (entry.stored() < entry.minAmount() ? 0xFFF2AA42 : 0xFF4CD682))
+                                        : (entry.isConfigured() ? 0xFF6B7482 : 0xFF2B303A);
+                extractor.fill(rowX + 1, rowY + 1, rowX + 3, rowY + rowH - 1, stripeColor);
+
+                extractor.item(entry.item(), rowX + 4, rowY + 4);
+
+                String rawName = entry.item().getHoverName().getString();
+                String badge =
+                        entry.enabled()
+                                ? compactNum(entry.minAmount()) + "→" + compactNum(entry.maxAmount())
+                                : (entry.isConfigured() ? "выкл" : "");
+                int badgeW = badge.isEmpty() ? 0 : font.width(badge) + 4;
+                String name = font.plainSubstrByWidth(rawName, Math.max(24, rowW - 26 - badgeW));
+                if (!name.equals(rawName)) {
+                    name += "…";
+                }
+                extractor.text(
+                        font,
+                        Component.literal(name),
+                        rowX + 22,
+                        rowY + 3,
+                        isSelected ? 0xFFFFE18C : 0xFFEAEFF5,
+                        false);
+
+                if (!badge.isEmpty()) {
+                    extractor.text(
+                            font,
+                            Component.literal(badge),
+                            rowX + rowW - badgeW + 1,
+                            rowY + 3,
+                            entry.enabled() ? 0xFF7AF0A8 : 0xFF8892A0,
+                            false);
+                }
+
+                String stockText = "В сети: " + compactNum(entry.stored());
+                extractor.text(font, Component.literal(stockText), rowX + 22, rowY + 13, 0xFF9BA8B8, false);
+                if (entry.inFlight() > 0) {
+                    String flightText = " +" + compactNum(entry.inFlight());
+                    extractor.text(
+                            font,
+                            Component.literal(flightText),
+                            rowX + 22 + font.width(stockText),
+                            rowY + 13,
+                            0xFF56DCF0,
+                            false);
+                }
+
+                if (hover && inside(mouseX, mouseY, rowX + 4, rowY + 4, 16, 16)) {
+                    extractor.setTooltipForNextFrame(font, entry.item(), mouseX, mouseY);
+                }
+            }
+
+            if (maxScroll > 0) {
+                int sbX = leftX + leftW - 4;
+                int sbY = listY;
+                int sbH = VISIBLE_STOCK_ROWS * STOCK_ROW_HEIGHT - 2;
+                extractor.fill(sbX, sbY, sbX + 3, sbY + sbH, COLOR_SCROLL_TRACK);
+                int thumbH = Math.max(14, sbH * VISIBLE_STOCK_ROWS / entries.size());
+                int thumbY = sbY + (int) ((float) firstIndex / maxScroll * (sbH - thumbH));
+                extractor.fill(sbX, thumbY, sbX + 3, thumbY + thumbH, COLOR_SCROLL_THUMB);
+            }
+        }
+
+        // RIGHT PANEL: Rule editor (x+158..x+303, y+19..y+217)
+        int rightX = x + 158;
+        int rightY = y + 19;
+        int rightW = 145;
+        int rightH = 198;
+        extractor.fill(rightX, rightY, rightX + rightW, rightY + rightH, COLOR_SUBPANEL);
+        extractor.outline(rightX, rightY, rightW, rightH, COLOR_SUBPANEL_BORDER);
+
+        extractor.fill(rightX + 1, rightY + 1, rightX + rightW - 1, rightY + 13, 0xFF1C1C21);
+        extractor.text(font, Component.literal("Настройка запаса"), rightX + 6, rightY + 3, COLOR_HEADING, false);
+
+        if (selected == null) {
+            drawCentered(extractor, "Выберите предмет слева", rightX + rightW / 2, rightY + rightH / 2 - 6, 0xFF7D8896);
+            drawCentered(extractor, "или добавьте шаблоны", rightX + rightW / 2, rightY + rightH / 2 + 6, 0xFF66707D);
+            return;
+        }
+
+        // Item summary card
+        extractor.item(selected.item(), rightX + 6, rightY + 18);
+        String fullName = selected.item().getHoverName().getString();
+        String itemTitle = font.plainSubstrByWidth(fullName, rightW - 30);
+        if (!itemTitle.equals(fullName)) {
+            itemTitle += "…";
+        }
+        extractor.text(font, Component.literal(itemTitle), rightX + 26, rightY + 18, 0xFFFFFFFF, false);
+
+        String telemetry =
+                "В сети: "
+                        + compactNum(selected.stored())
+                        + (selected.inFlight() > 0 ? " (⚒ +" + compactNum(selected.inFlight()) + ")" : "");
+        extractor.text(font, Component.literal(telemetry), rightX + 26, rightY + 29, 0xFFB5C4D4, false);
+
+        int parsedMin = parseBox(minAmountBox, 0);
+        String statusText;
+        int statusColor;
+        if (!selected.hasPattern()) {
+            statusText = "Нет активного шаблона";
+            statusColor = 0xFFEB7B78;
+        } else if (!draftEnabled) {
+            statusText = "Статус: Выключено";
+            statusColor = 0xFF8C97A4;
+        } else if (selected.inFlight() > 0) {
+            statusText = "Статус: Идёт докрафт";
+            statusColor = 0xFF56DCF0;
+        } else if (selected.stored() < parsedMin) {
+            statusText = "Статус: Ожидает дозаказ";
+            statusColor = 0xFFF2B34B;
+        } else {
+            statusText = "Статус: Запас в норме ✓";
+            statusColor = 0xFF6AE89C;
+        }
+        extractor.text(font, Component.literal(statusText), rightX + 6, rightY + 41, statusColor, false);
+        extractor.fill(rightX + 5, rightY + 51, rightX + rightW - 5, rightY + 52, 0xFF2E3540);
+
+        // Min & Max labels
+        extractor.text(font, Component.literal("Мин (порог):"), rightX + 6, y + 77, 0xFFD4DEE8, false);
+        extractor.text(font, Component.literal("Макс (цель):"), rightX + 6, y + 114, 0xFFD4DEE8, false);
+
+        extractor.text(font, Component.literal("Если < Мин → крафт до Макс"), rightX + 6, y + 148, 0xFF8D9DAE, false);
+        if (draftDirty) {
+            extractor.text(font, Component.literal("• Нажмите «Сохранить»"), rightX + 6, y + 158, 0xFFFFCF66, false);
+        }
+
+        if (inside(mouseX, mouseY, rightX + 6, rightY + 18, 16, 16)) {
+            extractor.setTooltipForNextFrame(font, selected.item(), mouseX, mouseY);
+        }
+    }
+
+    private void drawCentered(GuiGraphicsExtractor extractor, String text, int cx, int y, int color) {
+        int tw = font.width(text);
+        extractor.text(font, Component.literal(text), cx - tw / 2, y, color, false);
+    }
+
+    private static String compactNum(int value) {
+        if (value < 1_000) {
+            return Integer.toString(value);
+        }
+        if (value < 1_000_000) {
+            String formatted = String.format(Locale.ROOT, "%.1fk", value / 1000.0);
+            return formatted.endsWith(".0k") ? (value / 1000) + "k" : formatted;
+        }
+        String formatted = String.format(Locale.ROOT, "%.1fM", value / 1_000_000.0);
+        return formatted.endsWith(".0M") ? (value / 1_000_000) + "M" : formatted;
+    }
+
+    private static boolean inside(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
-        extractor.text(this.font, this.title, 8, 6, COLOR_HEADING, false);
+        // Header tabs and labels are drawn in extractBackground.
     }
 
     private void drawOrders(
             GuiGraphicsExtractor extractor, int mouseX, int mouseY, int x, int y, List<JobGroup> groups) {
-        // ОКНО 1 (ЛЕВОЕ: ЗАКАЗЫ) - Высота 198px (y+19 to y+217)
         int orderBoxX = x + 7;
         int orderBoxY = y + 19;
         int orderBoxWidth = 115;
@@ -432,7 +1146,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         extractor.fill(orderBoxX, orderBoxY, orderBoxX + orderBoxWidth, orderBoxY + orderBoxHeight, COLOR_SUBPANEL);
         extractor.outline(orderBoxX, orderBoxY, orderBoxWidth, orderBoxHeight, COLOR_SUBPANEL_BORDER);
 
-        // Header
         extractor.fill(orderBoxX + 1, orderBoxY + 1, orderBoxX + orderBoxWidth - 1, orderBoxY + 13, 0xFF1C1C21);
         extractor.text(
                 this.font,
@@ -469,8 +1182,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 int rowHeight = 21;
 
                 boolean selectedRow = (group.jobId == selectedJobId);
-                boolean isRowHover =
-                        mouseX >= rowX && mouseX <= rowX + rowWidth && mouseY >= rowY && mouseY <= rowY + rowHeight;
+                boolean isRowHover = inside(mouseX, mouseY, rowX, rowY, rowWidth, rowHeight);
 
                 int rowBackground;
                 int rowBorder;
@@ -485,10 +1197,8 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 extractor.fill(rowX, rowY, rowX + rowWidth, rowY + rowHeight, rowBackground);
                 extractor.outline(rowX, rowY, rowWidth, rowHeight, rowBorder);
 
-                // Output Item Icon
                 extractor.item(group.rootOutput, rowX + 3, rowY + 2);
 
-                // Text: Name & Progress
                 int rootDone = Math.max(0, group.rootTotal - group.rootRemaining);
                 String progressText = rootDone + "/" + group.rootTotal;
                 String hoverName = group.rootOutput.getHoverName().getString();
@@ -513,12 +1223,8 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                         COLOR_PROGRESS_TEXT,
                         false);
 
-                // Cancel Button [✕]
                 boolean cancelButtonHovered =
-                        mouseX >= cancelButtonX
-                                && mouseX <= cancelButtonX + cancelButtonWidth
-                                && mouseY >= cancelButtonY
-                                && mouseY <= cancelButtonY + cancelButtonHeight;
+                        inside(mouseX, mouseY, cancelButtonX, cancelButtonY, cancelButtonWidth, cancelButtonHeight);
                 extractor.fill(
                         cancelButtonX,
                         cancelButtonY,
@@ -544,7 +1250,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 }
             }
 
-            // Scrollbar for Left Window
             if (maxOrderScroll > 0) {
                 int scrollbarX = orderBoxX + orderBoxWidth - 4;
                 int scrollbarY = orderListY;
@@ -567,7 +1272,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
     private void drawJobDetails(
             GuiGraphicsExtractor extractor, int mouseX, int mouseY, int x, int y, JobGroup selected) {
-        // ОКНО 2 (ПРАВОЕ: ДЕТАЛИ ЗАКАЗА) - Высота 198px
         int detailBoxX = x + 126;
         int detailBoxY = y + 19;
         int detailBoxWidth = 177;
@@ -576,7 +1280,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 detailBoxX, detailBoxY, detailBoxX + detailBoxWidth, detailBoxY + detailBoxHeight, COLOR_SUBPANEL);
         extractor.outline(detailBoxX, detailBoxY, detailBoxWidth, detailBoxHeight, COLOR_SUBPANEL_BORDER);
 
-        // Header for Right Window
         extractor.fill(detailBoxX + 1, detailBoxY + 1, detailBoxX + detailBoxWidth - 1, detailBoxY + 13, 0xFF1C1C21);
         String rightHeaderTitle = "Детали заказа";
         if (selected != null) {
@@ -605,7 +1308,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                     0xFF777777,
                     false);
         } else {
-            // ПОД-ОКНО 2.1 (СЛЕВА: КРАФТЫ / ШАГИ)
             int craftsX = detailBoxX + 2;
             int craftsY = detailBoxY + 14;
             int craftsWidth = 86;
@@ -613,7 +1315,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
             extractor.fill(craftsX, craftsY, craftsX + craftsWidth, craftsY + craftsHeight, 0xFF111114);
             extractor.outline(craftsX, craftsY, craftsWidth, craftsHeight, 0xFF2A2A30);
 
-            // Sub-header
             extractor.fill(craftsX + 1, craftsY + 1, craftsX + craftsWidth - 1, craftsY + 10, 0xFF18181D);
             extractor.text(
                     this.font,
@@ -639,14 +1340,12 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 int rowWidth = craftsWidth - 4 - (maxCraftsScroll > 0 ? 4 : 0);
                 int rowHeight = 18;
 
-                boolean hover =
-                        mouseX >= rowX && mouseX <= rowX + rowWidth && mouseY >= rowY && mouseY <= rowY + rowHeight;
+                boolean hover = inside(mouseX, mouseY, rowX, rowY, rowWidth, rowHeight);
                 int rowBackground = detailRowBackground(hover, i);
                 extractor.fill(rowX, rowY, rowX + rowWidth, rowY + rowHeight, rowBackground);
 
                 extractor.item(step.item, rowX + 1, rowY + 1);
 
-                // Step remaining / total
                 int stepDone = Math.max(0, step.total - step.remaining);
                 String countText = stepDone + "/" + step.total;
                 extractor.text(
@@ -657,7 +1356,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                         COLOR_PROGRESS_TEXT,
                         false);
 
-                // Step status text
                 Component statusText;
                 int statusColor;
                 if (step.status == ActiveCraftRecord.STATUS_ACTIVE) {
@@ -686,7 +1384,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 }
             }
 
-            // Scrollbar for Sub-window 1
             if (maxCraftsScroll > 0) {
                 int scrollbarX = craftsX + craftsWidth - 4;
                 int scrollbarY = craftsListY;
@@ -706,9 +1403,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                         scrollbarX, thumbY, scrollbarX + scrollbarWidth, thumbY + thumbHeight, COLOR_SCROLL_THUMB);
             }
 
-            // Vertical divider
             extractor.fill(detailBoxX + 89, craftsY, detailBoxX + 90, craftsY + craftsHeight, COLOR_SUBPANEL_BORDER);
-            // ПОД-ОКНО 2.2 (СПРАВА: ЗАБРАНО ИЗ СИСТЕМЫ)
             int resourcesX = detailBoxX + 91;
             int resourcesY = detailBoxY + 14;
             int resourcesWidth = 84;
@@ -717,7 +1412,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                     resourcesX, resourcesY, resourcesX + resourcesWidth, resourcesY + resourcesHeight, 0xFF111114);
             extractor.outline(resourcesX, resourcesY, resourcesWidth, resourcesHeight, 0xFF2A2A30);
 
-            // Sub-header
             extractor.fill(
                     resourcesX + 1, resourcesY + 1, resourcesX + resourcesWidth - 1, resourcesY + 10, 0xFF18181D);
             extractor.text(
@@ -755,14 +1449,12 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                     int rowWidth = resourcesWidth - 4 - (maxResScroll > 0 ? 4 : 0);
                     int rowHeight = 18;
 
-                    boolean hover =
-                            mouseX >= rowX && mouseX <= rowX + rowWidth && mouseY >= rowY && mouseY <= rowY + rowHeight;
+                    boolean hover = inside(mouseX, mouseY, rowX, rowY, rowWidth, rowHeight);
                     int rowBackground = detailRowBackground(hover, i);
                     extractor.fill(rowX, rowY, rowX + rowWidth, rowY + rowHeight, rowBackground);
 
                     extractor.item(resource.item(), rowX + 1, rowY + 1);
 
-                    // Count taken
                     String takenText = "×" + resource.count();
                     extractor.text(
                             this.font,
@@ -777,7 +1469,6 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                     }
                 }
 
-                // Scrollbar for Sub-window 2
                 if (maxResScroll > 0) {
                     int scrollbarX = resourcesX + resourcesWidth - 4;
                     int scrollbarY = resourcesListY;

@@ -253,7 +253,13 @@ public enum DevelopmentAttribute {
             "Умная логистика",
             "Открывает приоритеты (-10..+10) и привязку сетевых фильтров на торцах труб",
             DevelopmentBranch.PIPES,
-            "pipeSmartLogistics");
+            "pipeSmartLogistics"),
+    STOCK_KEEPER(
+            "stock_keeper",
+            "Автозапас",
+            "Открывает в терминале страницу автозапаса (Мин / Макс) для автоматического поддержания ресурсов в сети",
+            DevelopmentBranch.CRAFTING,
+            "stockKeeper");
 
     public static final int COUNT = values().length;
     private final String key, label, description, effectTable;
@@ -289,7 +295,7 @@ public enum DevelopmentAttribute {
 
     public int defaultMaximum() {
         return switch (this) {
-            case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS -> 1;
+            case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS, STOCK_KEEPER -> 1;
             case PATTERN_CAPACITY, ESSENCE_COLLECT_RADIUS -> 2;
             case RELAY_CONNECTIONS -> 3;
             case STORAGE_SLOTS, FLUID_VAULT_SLOTS, GAS_VAULT_SLOTS -> 3;

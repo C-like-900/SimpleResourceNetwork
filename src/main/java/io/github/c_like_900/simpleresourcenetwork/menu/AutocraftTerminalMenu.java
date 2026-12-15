@@ -1,6 +1,9 @@
 package io.github.c_like_900.simpleresourcenetwork.menu;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.AutocraftTerminalBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.blockentity.GridBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.filter.FilterFeature;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
@@ -8,75 +11,151 @@ import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.SyncActiveJobsPayload;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.SyncStockKeepPayload;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.UpdateStockKeepRulePayload;
+import io.github.c_like_900.simpleresourcenetwork.stock.StockKeepEntryView;
+import io.github.c_like_900.simpleresourcenetwork.stock.StockKeepRule;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalData;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
+
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * Menu for the Autocraft Terminal (Монитор автокрафта). Displays active and queued crafting jobs across the network and
- * allows canceling them.
+ * Menu for the Autocraft Terminal (Монитор автокрафта) and its integrated Auto Stock-Keeping (Автозапас) page. Can be
+ * opened from a stationary Autocraft Terminal block, directly from a stationary Storage Grid block (with back
+ * navigation), or from a Wireless Terminal.
  */
 public class AutocraftTerminalMenu extends AbstractContainerMenu {
+    public static final int RETURN_TO_GRID_BUTTON = 201;
     private static final int JOB_SYNC_THRESHOLD_TICKS = 4;
 
-    private final AutocraftTerminalBlockEntity blockEntity;
+    private final @Nullable AutocraftTerminalBlockEntity blockEntity;
+    private final @Nullable GridBlockEntity sourceGrid;
     private final Player player;
     private List<ActiveCraftRecord> clientActiveJobs = new ArrayList<>();
     private List<CraftResourceRecord> clientResources = new ArrayList<>();
+    private boolean clientStockUnlocked = false;
+    private boolean clientHasCrafter = false;
+    private List<StockKeepEntryView> clientStockEntries = List.of();
     private int syncTicks = 0;
     private final boolean isWireless;
+    private final boolean initialStockPage;
+    private final boolean hasReturnGrid;
     private WirelessTerminalSession wirelessSession;
     private TerminalData clientTerminalData = TerminalData.LEGACY;
 
-    private static AutocraftTerminalBlockEntity clientEntity(Inventory inventory, RegistryFriendlyByteBuf buf) {
-        var entity = inventory.player.level().getBlockEntity(buf.readBlockPos());
-        return entity instanceof AutocraftTerminalBlockEntity terminal ? terminal : null;
+    private record ClientOpenParams(
+            @Nullable AutocraftTerminalBlockEntity terminal,
+            boolean wireless,
+            TerminalData terminalData,
+            boolean initialStockPage,
+            boolean hasReturnGrid) {}
+
+    private static ClientOpenParams readClientOpenParams(Inventory inventory, RegistryFriendlyByteBuf buf) {
+        BlockPos pos = buf.readBlockPos();
+        var entity = inventory.player.level().getBlockEntity(pos);
+        AutocraftTerminalBlockEntity terminal = entity instanceof AutocraftTerminalBlockEntity found ? found : null;
+        boolean wireless = buf.readableBytes() > 0 && buf.readBoolean();
+        TerminalData data = TerminalData.LEGACY;
+        if (wireless) {
+            data = TerminalData.STREAM_CODEC.decode(buf);
+        }
+        boolean startStock = buf.readableBytes() > 0 && buf.readBoolean();
+        boolean returnGrid = !wireless && buf.readableBytes() > 0 && buf.readBoolean();
+        return new ClientOpenParams(terminal, wireless, data, startStock, returnGrid);
     }
 
     // Client constructor
     public AutocraftTerminalMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
+        this(containerId, playerInventory, readClientOpenParams(playerInventory, extraData));
+    }
+
+    private AutocraftTerminalMenu(int containerId, Inventory playerInventory, ClientOpenParams params) {
         this(
                 containerId,
                 playerInventory,
-                clientEntity(playerInventory, extraData),
-                extraData.readableBytes() > 0 && extraData.readBoolean());
-        if (isWireless) {
-            clientTerminalData = TerminalData.STREAM_CODEC.decode(extraData);
+                params.terminal(),
+                null,
+                params.wireless(),
+                null,
+                params.initialStockPage(),
+                params.hasReturnGrid());
+        this.clientTerminalData = params.terminalData();
+    }
+
+    // Server constructor (Stationary Autocraft Terminal block)
+    public AutocraftTerminalMenu(int containerId, Inventory playerInventory, AutocraftTerminalBlockEntity blockEntity) {
+        this(containerId, playerInventory, blockEntity, null, false, null, false, false);
+    }
+
+    // Server constructor (Stationary Grid block opening Stock Keeper page)
+    public AutocraftTerminalMenu(int containerId, Inventory playerInventory, GridBlockEntity sourceGrid) {
+        this(containerId, playerInventory, null, sourceGrid, false, null, true, sourceGrid != null);
+    }
+
+    // Server constructor (Wireless legacy)
+    public AutocraftTerminalMenu(
+            int containerId, Inventory playerInventory, AutocraftTerminalBlockEntity blockEntity, boolean isWireless) {
+        this(containerId, playerInventory, blockEntity, null, isWireless, null, false, false);
+    }
+
+    // Server constructor (Wireless controller pos)
+    public AutocraftTerminalMenu(int containerId, Inventory inventory, BlockPos controllerPos, ServerLevel level) {
+        this(containerId, inventory, (AutocraftTerminalBlockEntity) null, true);
+        this.wirelessSession = WirelessTerminalSession.capture(player, level, controllerPos);
+        if (player instanceof ServerPlayer serverPlayer) {
+            syncToPlayer(serverPlayer);
         }
     }
 
-    // Server constructor (Block)
-    public AutocraftTerminalMenu(int containerId, Inventory playerInventory, AutocraftTerminalBlockEntity blockEntity) {
-        this(containerId, playerInventory, blockEntity, false);
+    // Server constructor (Wireless with captured session)
+    public AutocraftTerminalMenu(
+            int containerId, Inventory inventory, BlockPos pos, ServerLevel level, WirelessTerminalSession session) {
+        this(containerId, inventory, pos, level, session, false);
     }
 
-    // Server constructor (Wireless)
     public AutocraftTerminalMenu(
-            int containerId, Inventory playerInventory, AutocraftTerminalBlockEntity blockEntity, boolean isWireless) {
-        this(containerId, playerInventory, blockEntity, isWireless, null);
+            int containerId,
+            Inventory inventory,
+            BlockPos pos,
+            ServerLevel level,
+            WirelessTerminalSession session,
+            boolean initialStockPage) {
+        this(containerId, inventory, null, null, true, session, initialStockPage, false);
     }
 
     private AutocraftTerminalMenu(
             int containerId,
             Inventory playerInventory,
-            AutocraftTerminalBlockEntity blockEntity,
+            @Nullable AutocraftTerminalBlockEntity blockEntity,
+            @Nullable GridBlockEntity sourceGrid,
             boolean isWireless,
-            WirelessTerminalSession session) {
+            @Nullable WirelessTerminalSession session,
+            boolean initialStockPage,
+            boolean hasReturnGrid) {
         super(ModMenuTypes.AUTOCRAFT_TERMINAL_MENU.get(), containerId);
         this.blockEntity = blockEntity;
+        this.sourceGrid = sourceGrid;
         this.player = playerInventory.player;
         this.isWireless = isWireless;
+        this.initialStockPage = initialStockPage;
+        this.hasReturnGrid = hasReturnGrid;
         this.wirelessSession =
                 session != null
                         ? session
@@ -90,38 +169,53 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
         }
     }
 
-    public AutocraftTerminalMenu(
-            int containerId,
-            Inventory inventory,
-            BlockPos controllerPos,
-            net.minecraft.server.level.ServerLevel level) {
-        this(containerId, inventory, (AutocraftTerminalBlockEntity) null, true);
-        this.wirelessSession = WirelessTerminalSession.capture(player, level, controllerPos);
-        if (player instanceof ServerPlayer serverPlayer) {
-            syncToPlayer(serverPlayer);
+    /** Opens the Stock Keeper page directly from a stationary Grid terminal block with a Back button. */
+    public static void openFromGrid(ServerPlayer player, GridBlockEntity grid) {
+        if (player == null || grid == null || grid.isRemoved() || grid.getLevel() == null) {
+            return;
         }
+        player.openMenu(
+                new MenuProvider() {
+                    @Override
+                    public Component getDisplayName() {
+                        return Component.literal("Автозапас сети");
+                    }
+
+                    @Override
+                    public AbstractContainerMenu createMenu(int containerId, Inventory inv, Player ignored) {
+                        return new AutocraftTerminalMenu(containerId, inv, grid);
+                    }
+                },
+                buf -> {
+                    buf.writeBlockPos(grid.getBlockPos());
+                    buf.writeBoolean(false); // isWireless
+                    buf.writeBoolean(true); // initialStockPage
+                    buf.writeBoolean(true); // hasReturnGrid
+                });
     }
 
-    public AutocraftTerminalMenu(
-            int containerId,
-            Inventory inventory,
-            BlockPos pos,
-            net.minecraft.server.level.ServerLevel level,
-            WirelessTerminalSession session) {
-        this(containerId, inventory, (AutocraftTerminalBlockEntity) null, true, session);
-    }
-
-    public ResourceNetwork getNetwork() {
+    public @Nullable ResourceNetwork getNetwork() {
         if (isWireless) {
             return wirelessSession != null && wirelessSession.valid(player) && wirelessSession.canMode(2)
                     ? wirelessSession.network()
                     : null;
         }
+        if (sourceGrid != null) {
+            return sourceGrid.getNetwork();
+        }
         return blockEntity == null ? null : blockEntity.getNetwork();
     }
 
-    public AutocraftTerminalBlockEntity getBlockEntity() {
+    public @Nullable AutocraftTerminalBlockEntity getBlockEntity() {
         return blockEntity;
+    }
+
+    public boolean isInitialStockPage() {
+        return initialStockPage;
+    }
+
+    public boolean hasReturnGrid() {
+        return hasReturnGrid;
     }
 
     public void setClientData(List<ActiveCraftRecord> jobs, List<CraftResourceRecord> resources) {
@@ -131,6 +225,38 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
 
     public void setClientActiveJobs(List<ActiveCraftRecord> jobs) {
         this.clientActiveJobs = jobs;
+    }
+
+    public void applyStockKeepSnapshot(SyncStockKeepPayload payload) {
+        this.clientStockUnlocked = payload.unlocked();
+        this.clientHasCrafter = payload.hasCrafter();
+        this.clientStockEntries = payload.entries();
+    }
+
+    public boolean isStockKeeperUnlocked() {
+        if (this.player.level().isClientSide()) {
+            return clientStockUnlocked;
+        }
+        ResourceNetwork net = getNetwork();
+        ControllerBlockEntity controller = net == null ? null : net.getController();
+        return controller != null && controller.isStockKeeperUnlocked();
+    }
+
+    public boolean hasConnectedCrafter() {
+        if (this.player.level().isClientSide()) {
+            return clientHasCrafter;
+        }
+        ResourceNetwork net = getNetwork();
+        return net != null && net.hasConnectedCrafter();
+    }
+
+    public List<StockKeepEntryView> getStockEntries() {
+        if (this.player.level().isClientSide()) {
+            return clientStockEntries;
+        }
+        ResourceNetwork net = getNetwork();
+        ControllerBlockEntity controller = net == null ? null : net.getController();
+        return controller != null ? controller.buildStockKeepViews() : List.of();
     }
 
     public List<ActiveCraftRecord> getActiveJobs() {
@@ -175,10 +301,21 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
     }
 
     public void syncToPlayer(ServerPlayer serverPlayer) {
-        if (getNetwork() != null) {
-            List<ActiveCraftRecord> jobs = getNetwork().getActiveCraftJobs();
-            List<CraftResourceRecord> resources = getNetwork().getAllTakenResources();
+        ResourceNetwork net = getNetwork();
+        if (net != null) {
+            List<ActiveCraftRecord> jobs = net.getActiveCraftJobs();
+            List<CraftResourceRecord> resources = net.getAllTakenResources();
             PacketDistributor.sendToPlayer(serverPlayer, new SyncActiveJobsPayload(containerId, jobs, resources));
+
+            ControllerBlockEntity controller = net.getController();
+            boolean unlocked = controller != null && controller.isStockKeeperUnlocked();
+            boolean hasCrafter = net.hasConnectedCrafter();
+            List<StockKeepEntryView> stockViews = controller != null ? controller.buildStockKeepViews() : List.of();
+            PacketDistributor.sendToPlayer(
+                    serverPlayer, new SyncStockKeepPayload(containerId, unlocked, hasCrafter, stockViews));
+        } else {
+            PacketDistributor.sendToPlayer(
+                    serverPlayer, new SyncStockKeepPayload(containerId, false, false, List.of()));
         }
     }
 
@@ -210,6 +347,33 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
         }
     }
 
+    public void handleUpdateStockRule(UpdateStockKeepRulePayload payload, ServerPlayer serverPlayer) {
+        if (serverPlayer != player
+                || serverPlayer.containerMenu != this
+                || !stillValid(serverPlayer)
+                || payload == null
+                || payload.item().isEmpty()) {
+            return;
+        }
+        ResourceNetwork net = getNetwork();
+        ControllerBlockEntity controller = net == null ? null : net.getController();
+        if (controller == null || !controller.isStockKeeperUnlocked()) {
+            syncToPlayer(serverPlayer);
+            return;
+        }
+        if (payload.remove()) {
+            controller.removeStockKeepRule(payload.item());
+        } else {
+            int min = Math.clamp(payload.minAmount(), 0, StockKeepRule.MAX_AMOUNT);
+            int max = Math.clamp(payload.maxAmount(), Math.max(1, min), StockKeepRule.MAX_AMOUNT);
+            controller.setStockKeepRule(new StockKeepRule(payload.item(), min, max, payload.enabled()));
+            if (payload.enabled()) {
+                controller.runStockKeeperCheckNow();
+            }
+        }
+        syncToPlayer(serverPlayer);
+    }
+
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
         return ItemStack.EMPTY;
@@ -226,23 +390,45 @@ public class AutocraftTerminalMenu extends AbstractContainerMenu {
         if (isWireless) {
             return wirelessSession != null && wirelessSession.valid(player) && wirelessSession.canMode(2);
         }
+        if (sourceGrid != null) {
+            return !sourceGrid.isRemoved()
+                    && sourceGrid.getLevel() == player.level()
+                    && player.level().getBlockEntity(sourceGrid.getBlockPos()) == sourceGrid
+                    && stillValid(
+                            ContainerLevelAccess.create(sourceGrid.getLevel(), sourceGrid.getBlockPos()),
+                            player,
+                            ModBlocks.GRID.get());
+        }
         return blockEntity != null
                 && !blockEntity.isRemoved()
                 && blockEntity.getLevel() == player.level()
                 && player.level().getBlockEntity(blockEntity.getBlockPos()) == blockEntity
                 && stillValid(
-                        net.minecraft.world.inventory.ContainerLevelAccess.create(
-                                blockEntity.getLevel(), blockEntity.getBlockPos()),
+                        ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos()),
                         player,
                         ModBlocks.AUTOCRAFT_TERMINAL.get());
     }
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        return player.containerMenu == this
-                && stillValid(player)
-                && wirelessSession != null
-                && wirelessSession.switchMode(player, id);
+        if (player.containerMenu != this || !stillValid(player)) {
+            return false;
+        }
+        if (id == RETURN_TO_GRID_BUTTON && sourceGrid != null && player instanceof ServerPlayer serverPlayer) {
+            ControllerBlockEntity controller =
+                    sourceGrid.getNetwork() == null ? null : sourceGrid.getNetwork().getController();
+            var opened =
+                    serverPlayer.openMenu(
+                            sourceGrid,
+                            buf -> {
+                                buf.writeBlockPos(sourceGrid.getBlockPos());
+                                buf.writeBoolean(false);
+                                FilterFeature.writeOpeningData(buf, controller);
+                            });
+            FilterFeature.syncOpenedMenu(serverPlayer, opened, controller);
+            return true;
+        }
+        return wirelessSession != null && wirelessSession.switchMode(player, id);
     }
 
     public boolean isWireless() {

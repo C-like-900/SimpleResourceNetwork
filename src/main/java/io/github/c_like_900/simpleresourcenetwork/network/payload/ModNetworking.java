@@ -14,7 +14,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /** Handles payload registration and packet execution for Simple Resource Network. */
 public class ModNetworking {
-    private static final String PROTOCOL_VERSION = "15";
+    private static final String PROTOCOL_VERSION = "16";
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
@@ -110,6 +110,32 @@ public class ModNetworking {
                                             && player.containerMenu instanceof UniversalFilterBusMenu menu
                                             && menu.menuContainerId() == payload.containerId()) {
                                         menu.handleFilterClick(player, payload);
+                                    }
+                                }));
+
+        registrar.playToClient(
+                SyncStockKeepPayload.TYPE,
+                SyncStockKeepPayload.STREAM_CODEC,
+                (payload, context) ->
+                        context.enqueueWork(
+                                () -> {
+                                    if (context.player() != null
+                                            && context.player().containerMenu instanceof AutocraftTerminalMenu menu
+                                            && menu.containerId == payload.containerId()) {
+                                        menu.applyStockKeepSnapshot(payload);
+                                    }
+                                }));
+
+        registrar.playToServer(
+                UpdateStockKeepRulePayload.TYPE,
+                UpdateStockKeepRulePayload.STREAM_CODEC,
+                (payload, context) ->
+                        context.enqueueWork(
+                                () -> {
+                                    if (context.player() instanceof ServerPlayer player
+                                            && player.containerMenu instanceof AutocraftTerminalMenu menu
+                                            && menu.containerId == payload.containerId()) {
+                                        menu.handleUpdateStockRule(payload, player);
                                     }
                                 }));
     }

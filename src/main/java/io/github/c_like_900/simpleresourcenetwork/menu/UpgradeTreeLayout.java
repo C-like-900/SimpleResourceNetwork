@@ -485,6 +485,13 @@ public final class UpgradeTreeLayout {
                             2,
                             COLOR_CRAFTING,
                             pts(-3, 1, -3, 2)),
+                    nodeFromHub(
+                            DevelopmentAttribute.STOCK_KEEPER,
+                            UpgradeDeviceHub.CRAFTER,
+                            -1,
+                            1,
+                            COLOR_CRAFTING,
+                            pts(-2, 1, -1, 1)),
 
                     // WEST — Wireless Relay & Dimensional Transceiver
                     nodeFromHub(

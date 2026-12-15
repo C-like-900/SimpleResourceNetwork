@@ -66,7 +66,7 @@ public final class WirelessTerminalTabs {
             new ItemStack(ModBlocks.CONTROLLER.get())
         };
         String[] labels = {
-            "Ресурсы", "Шаблоны", "Заказы автокрафта", "Развитие терминала", "Квантовые правила", "Контроллер"
+            "Ресурсы", "Шаблоны", "Заказы и автозапас", "Развитие терминала", "Квантовые правила", "Контроллер"
         };
         boolean[] unlocked = {true, terminal.canPatterns(), terminal.canJobs(), true, true, true};
         int x = panelRight + PANEL_GAP;

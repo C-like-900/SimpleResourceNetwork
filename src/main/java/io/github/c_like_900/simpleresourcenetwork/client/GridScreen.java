@@ -348,9 +348,9 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                     craftingGridY + i / 3 * SLOT_PITCH);
         }
 
-        // Search bar: x = leftPos + 60, y = topPos + 4, width = 118
+        // Search bar: x = leftPos + 60, y = topPos + 4, width = 100 (leaving 16px on right for Stock Keeper button)
         this.searchBox =
-                new EditBox(this.font, contentLeft() + 60, this.topPos + 4, 118, 11, Component.literal("Search"));
+                new EditBox(this.font, contentLeft() + 60, this.topPos + 4, 100, 11, Component.literal("Search"));
         this.searchBox.setMaxLength(64);
         this.searchBox.setBordered(false);
         this.searchBox.setVisible(true);
@@ -363,6 +363,26 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
                                         + "@мод — поиск по моду\n"
                                         + "* — любые символы (напр. #*rod)")));
         this.addRenderableWidget(this.searchBox);
+
+        DarkButton stockButton =
+                DarkButton.builder(
+                                Component.literal("⚖"),
+                                b -> {
+                                    if (minecraft != null && minecraft.gameMode != null) {
+                                        minecraft.gameMode.handleInventoryButtonClick(
+                                                menu.containerId, GridMenu.OPEN_STOCK_KEEPER_BUTTON);
+                                    }
+                                })
+                        .bounds(contentLeft() + 164, this.topPos + 3, 15, 13)
+                        .build();
+        stockButton.active = menu.canRequestCraft();
+        stockButton.setTooltip(
+                Tooltip.create(
+                        Component.literal(
+                                menu.canRequestCraft()
+                                        ? "Автозапас (Мин / Макс)\nНастройка автоматического поддержания ресурсов"
+                                        : "Автозапас — откройте ветку заказов в развитии терминала")));
+        this.addRenderableWidget(stockButton);
 
         // Top Toolbar right above the unified grid (y = topPos + 18)
         // 1. Tab filter button [ Все ] / [ Предметы ] / [ Жидкости ] / [ Эссенции ] / [ Крафт ]
@@ -751,8 +771,8 @@ public class GridScreen extends AbstractContainerScreen<GridMenu> {
         }
 
         // Search bar background
-        extractor.fill(x + 58, y + 3, x + 179, y + 16, 0xFF18181C);
-        extractor.outline(x + 58, y + 3, 121, 13, 0xFF5A5A62);
+        extractor.fill(x + 58, y + 3, x + 162, y + 16, 0xFF18181C);
+        extractor.outline(x + 58, y + 3, 104, 13, 0xFF5A5A62);
 
         List<DisplayEntry> entries = drawStorageGridFrame(extractor, mouseX, mouseY, x, y);
 
