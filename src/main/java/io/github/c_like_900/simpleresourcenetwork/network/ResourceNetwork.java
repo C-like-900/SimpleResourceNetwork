@@ -57,6 +57,8 @@ import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.*;
 
 /** Represents a single connected resource network managed by a Controller. */
@@ -78,10 +80,16 @@ public class ResourceNetwork {
     public record PoolSummary(NetworkPoolType type, long stored, long capacity, long netRatePerTick, int nodeCount) {}
 
     private record ResolvedFluidEndpoint(
-            NetworkGraph.NodeLocation location, int priority, ResourceHandler<FluidResource> handler) {}
+            NetworkGraph.NodeLocation location,
+            int priority,
+            ResourceHandler<FluidResource> handler,
+            @Nullable StorageBusBlockEntity sourceBus) {}
 
     private record ResolvedChemicalEndpoint(
-            NetworkGraph.NodeLocation location, int priority, IChemicalStorageHandler handler) {}
+            NetworkGraph.NodeLocation location,
+            int priority,
+            IChemicalStorageHandler handler,
+            @Nullable StorageBusBlockEntity sourceBus) {}
 
     private final Level level;
     private final BlockPos controllerPos;
@@ -1380,7 +1388,7 @@ public class ResourceNetwork {
                     && !bus.isRemoved()
                     && bus.getLevel() == targetLevel
                     && targetLevel.isLoaded(bus.getBlockPos())
-                    && targetPos.equals(bus.getCanonicalTargetPos())) {
+                    && (targetPos.equals(bus.getCanonicalTargetPos()) || targetPos.equals(bus.getFacingTargetPos()))) {
                 return true;
             }
         }
@@ -1726,33 +1734,45 @@ public class ResourceNetwork {
         if (!active) {
             return List.of();
         }
-        Map<FluidResource, Long> totals = new LinkedHashMap<>();
-        for (ResolvedFluidEndpoint endpoint : resolveFluidEndpoints(true)) {
-            ResourceHandler<FluidResource> handler = endpoint.handler();
-            try {
-                for (int slot = 0, size = handler.size(); slot < size; slot++) {
-                    FluidResource resource = handler.getResource(slot);
-                    if (resource == null || resource.isEmpty()) {
-                        continue;
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return List.of();
+        }
+        try {
+            Map<FluidResource, Long> totals = new LinkedHashMap<>();
+            for (ResolvedFluidEndpoint endpoint : resolveFluidEndpoints(true)) {
+                ResourceHandler<FluidResource> handler = endpoint.handler();
+                StorageBusBlockEntity sourceBus = endpoint.sourceBus();
+                try {
+                    for (int slot = 0, size = handler.size(); slot < size; slot++) {
+                        FluidResource resource = handler.getResource(slot);
+                        if (resource == null || resource.isEmpty()) {
+                            continue;
+                        }
+                        if (sourceBus != null && !sourceBus.canAccessFluid(resource)) {
+                            continue;
+                        }
+                        long amount = handler.getAmountAsLong(slot);
+                        if (amount > 0) {
+                            totals.merge(resource, amount, ResourceNetwork::addSaturated);
+                        }
                     }
-                    long amount = handler.getAmountAsLong(slot);
-                    if (amount > 0) {
-                        totals.merge(resource, amount, ResourceNetwork::addSaturated);
-                    }
+                } catch (RuntimeException ignored) {
+                    // Skip unavailable third-party fluid handlers instead of breaking network aggregation.
                 }
-            } catch (RuntimeException ignored) {
-                // Skip unavailable third-party fluid handlers instead of breaking network aggregation.
             }
+            List<FluidEntry> entries = new ArrayList<>(totals.size());
+            for (Map.Entry<FluidResource, Long> entry : totals.entrySet()) {
+                entries.add(new FluidEntry(entry.getKey(), entry.getValue()));
+            }
+            entries.sort(
+                    Comparator.comparingLong(FluidEntry::amount)
+                            .reversed()
+                            .thenComparing(e -> BuiltInRegistries.FLUID.getKey(e.resource().getFluid()).toString()));
+            return List.copyOf(entries);
+        } finally {
+            traversal.remove(this);
         }
-        List<FluidEntry> entries = new ArrayList<>(totals.size());
-        for (Map.Entry<FluidResource, Long> entry : totals.entrySet()) {
-            entries.add(new FluidEntry(entry.getKey(), entry.getValue()));
-        }
-        entries.sort(
-                Comparator.comparingLong(FluidEntry::amount)
-                        .reversed()
-                        .thenComparing(e -> BuiltInRegistries.FLUID.getKey(e.resource().getFluid()).toString()));
-        return List.copyOf(entries);
     }
 
     public long getMonitorFluidAmount(Identifier fluidId) {
@@ -1772,50 +1792,72 @@ public class ResourceNetwork {
         if (!active || resource == null || resource.isEmpty() || amount <= 0) {
             return 0;
         }
-        int remaining = amount;
-        for (ResolvedFluidEndpoint endpoint : resolveFluidEndpoints(true)) {
-            ResourceHandler<FluidResource> handler = endpoint.handler();
-            try {
-                for (int slot = 0, size = handler.size(); slot < size && remaining > 0; slot++) {
-                    int inserted = handler.insert(slot, resource, remaining, transaction);
-                    if (inserted < 0 || inserted > remaining) {
-                        throw new IllegalStateException("Fluid handler returned an invalid insertion amount");
-                    }
-                    remaining -= inserted;
-                }
-            } catch (RuntimeException ignored) {
-                // Skip broken external fluid handlers; transaction handles atomic consistency.
-            }
-            if (remaining == 0) {
-                break;
-            }
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return 0;
         }
-        return amount - remaining;
+        try {
+            int remaining = amount;
+            for (ResolvedFluidEndpoint endpoint : resolveFluidEndpoints(true)) {
+                if (endpoint.sourceBus() != null && !endpoint.sourceBus().canAccessFluid(resource)) {
+                    continue;
+                }
+                ResourceHandler<FluidResource> handler = endpoint.handler();
+                try {
+                    for (int slot = 0, size = handler.size(); slot < size && remaining > 0; slot++) {
+                        int inserted = handler.insert(slot, resource, remaining, transaction);
+                        if (inserted < 0 || inserted > remaining) {
+                            throw new IllegalStateException("Fluid handler returned an invalid insertion amount");
+                        }
+                        remaining -= inserted;
+                    }
+                } catch (RuntimeException ignored) {
+                    // Skip broken external fluid handlers; transaction handles atomic consistency.
+                }
+                if (remaining == 0) {
+                    break;
+                }
+            }
+            return amount - remaining;
+        } finally {
+            traversal.remove(this);
+        }
     }
 
     public int extractFluid(FluidResource resource, int amount, TransactionContext transaction) {
         if (!active || resource == null || resource.isEmpty() || amount <= 0) {
             return 0;
         }
-        int remaining = amount;
-        for (ResolvedFluidEndpoint endpoint : resolveFluidEndpoints(false)) {
-            ResourceHandler<FluidResource> handler = endpoint.handler();
-            try {
-                for (int slot = 0, size = handler.size(); slot < size && remaining > 0; slot++) {
-                    int extracted = handler.extract(slot, resource, remaining, transaction);
-                    if (extracted < 0 || extracted > remaining) {
-                        throw new IllegalStateException("Fluid handler returned an invalid extraction amount");
-                    }
-                    remaining -= extracted;
-                }
-            } catch (RuntimeException ignored) {
-                // Skip broken external fluid handlers.
-            }
-            if (remaining == 0) {
-                break;
-            }
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return 0;
         }
-        return amount - remaining;
+        try {
+            int remaining = amount;
+            for (ResolvedFluidEndpoint endpoint : resolveFluidEndpoints(false)) {
+                if (endpoint.sourceBus() != null && !endpoint.sourceBus().canAccessFluid(resource)) {
+                    continue;
+                }
+                ResourceHandler<FluidResource> handler = endpoint.handler();
+                try {
+                    for (int slot = 0, size = handler.size(); slot < size && remaining > 0; slot++) {
+                        int extracted = handler.extract(slot, resource, remaining, transaction);
+                        if (extracted < 0 || extracted > remaining) {
+                            throw new IllegalStateException("Fluid handler returned an invalid extraction amount");
+                        }
+                        remaining -= extracted;
+                    }
+                } catch (RuntimeException ignored) {
+                    // Skip broken external fluid handlers.
+                }
+                if (remaining == 0) {
+                    break;
+                }
+            }
+            return amount - remaining;
+        } finally {
+            traversal.remove(this);
+        }
     }
 
     public boolean isFluidStorageExposed(Level targetLevel, BlockPos targetPos) {
@@ -1835,33 +1877,45 @@ public class ResourceNetwork {
         if (!active) {
             return List.of();
         }
-        Map<ChemicalResource, Long> totals = new LinkedHashMap<>();
-        for (ResolvedChemicalEndpoint endpoint : resolveChemicalEndpoints(true)) {
-            IChemicalStorageHandler handler = endpoint.handler();
-            try {
-                for (int slot = 0, size = handler.size(); slot < size; slot++) {
-                    ChemicalResource resource = handler.getResource(slot);
-                    if (resource == null || resource.isEmpty()) {
-                        continue;
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return List.of();
+        }
+        try {
+            Map<ChemicalResource, Long> totals = new LinkedHashMap<>();
+            for (ResolvedChemicalEndpoint endpoint : resolveChemicalEndpoints(true)) {
+                IChemicalStorageHandler handler = endpoint.handler();
+                StorageBusBlockEntity sourceBus = endpoint.sourceBus();
+                try {
+                    for (int slot = 0, size = handler.size(); slot < size; slot++) {
+                        ChemicalResource resource = handler.getResource(slot);
+                        if (resource == null || resource.isEmpty()) {
+                            continue;
+                        }
+                        if (sourceBus != null && !sourceBus.canAccessChemical(resource)) {
+                            continue;
+                        }
+                        long amount = handler.getAmount(slot);
+                        if (amount > 0L) {
+                            totals.merge(resource, amount, ResourceNetwork::addSaturated);
+                        }
                     }
-                    long amount = handler.getAmount(slot);
-                    if (amount > 0L) {
-                        totals.merge(resource, amount, ResourceNetwork::addSaturated);
-                    }
+                } catch (RuntimeException ignored) {
+                    // Skip unavailable third-party chemical handlers.
                 }
-            } catch (RuntimeException ignored) {
-                // Skip unavailable third-party chemical handlers.
             }
+            List<ChemicalEntry> entries = new ArrayList<>(totals.size());
+            for (Map.Entry<ChemicalResource, Long> entry : totals.entrySet()) {
+                entries.add(new ChemicalEntry(entry.getKey(), entry.getValue()));
+            }
+            entries.sort(
+                    Comparator.comparingLong(ChemicalEntry::amount)
+                            .reversed()
+                            .thenComparing(e -> e.resource().id().toString()));
+            return List.copyOf(entries);
+        } finally {
+            traversal.remove(this);
         }
-        List<ChemicalEntry> entries = new ArrayList<>(totals.size());
-        for (Map.Entry<ChemicalResource, Long> entry : totals.entrySet()) {
-            entries.add(new ChemicalEntry(entry.getKey(), entry.getValue()));
-        }
-        entries.sort(
-                Comparator.comparingLong(ChemicalEntry::amount)
-                        .reversed()
-                        .thenComparing(e -> e.resource().id().toString()));
-        return List.copyOf(entries);
     }
 
     public long getMonitorChemicalAmount(Identifier chemicalId) {
@@ -1881,44 +1935,67 @@ public class ResourceNetwork {
         if (!active || resource == null || resource.isEmpty() || amount <= 0L) {
             return 0L;
         }
-        long remaining = amount;
-        for (ResolvedChemicalEndpoint endpoint : resolveChemicalEndpoints(true)) {
-            try {
-                long inserted =
-                        MekanismChemicalBridge.insertAcrossSlots(endpoint.handler(), resource, remaining, simulate);
-                if (inserted > 0L) {
-                    remaining -= Math.min(remaining, inserted);
-                }
-            } catch (RuntimeException ignored) {
-                // Skip broken external chemical handlers.
-            }
-            if (remaining == 0L) {
-                break;
-            }
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return 0L;
         }
-        return amount - remaining;
+        try {
+            long remaining = amount;
+            for (ResolvedChemicalEndpoint endpoint : resolveChemicalEndpoints(true)) {
+                if (endpoint.sourceBus() != null && !endpoint.sourceBus().canAccessChemical(resource)) {
+                    continue;
+                }
+                try {
+                    long inserted =
+                            MekanismChemicalBridge.insertAcrossSlots(endpoint.handler(), resource, remaining, simulate);
+                    if (inserted > 0L) {
+                        remaining -= Math.min(remaining, inserted);
+                    }
+                } catch (RuntimeException ignored) {
+                    // Skip broken external chemical handlers.
+                }
+                if (remaining == 0L) {
+                    break;
+                }
+            }
+            return amount - remaining;
+        } finally {
+            traversal.remove(this);
+        }
     }
 
     public long extractChemical(ChemicalResource resource, long amount, boolean simulate) {
         if (!active || resource == null || resource.isEmpty() || amount <= 0L) {
             return 0L;
         }
-        long remaining = amount;
-        for (ResolvedChemicalEndpoint endpoint : resolveChemicalEndpoints(false)) {
-            try {
-                long extracted =
-                        MekanismChemicalBridge.extractAcrossSlots(endpoint.handler(), resource, remaining, simulate);
-                if (extracted > 0L) {
-                    remaining -= Math.min(remaining, extracted);
-                }
-            } catch (RuntimeException ignored) {
-                // Skip broken external chemical handlers.
-            }
-            if (remaining == 0L) {
-                break;
-            }
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return 0L;
         }
-        return amount - remaining;
+        try {
+            long remaining = amount;
+            for (ResolvedChemicalEndpoint endpoint : resolveChemicalEndpoints(false)) {
+                if (endpoint.sourceBus() != null && !endpoint.sourceBus().canAccessChemical(resource)) {
+                    continue;
+                }
+                try {
+                    long extracted =
+                            MekanismChemicalBridge.extractAcrossSlots(
+                                    endpoint.handler(), resource, remaining, simulate);
+                    if (extracted > 0L) {
+                        remaining -= Math.min(remaining, extracted);
+                    }
+                } catch (RuntimeException ignored) {
+                    // Skip broken external chemical handlers.
+                }
+                if (remaining == 0L) {
+                    break;
+                }
+            }
+            return amount - remaining;
+        } finally {
+            traversal.remove(this);
+        }
     }
 
     public boolean isChemicalStorageExposed(Level targetLevel, BlockPos targetPos) {
@@ -1938,97 +2015,122 @@ public class ResourceNetwork {
         if (!active || type == null) {
             return new PoolSummary(type == null ? NetworkPoolType.ENERGY : type, 0L, 0L, 0L, 0);
         }
-        long stored = 0L;
-        long capacity = 0L;
-        long netRate = 0L;
-        int count = 0;
-        Set<NetworkGraph.NodeLocation> seen = new HashSet<>();
-        for (INetworkPoolNode node : poolNodes) {
-            if (node == null
-                    || node.getNetwork() != this
-                    || node.getPoolType() != type
-                    || node.getLevel() == null
-                    || !node.getLevel().isLoaded(node.getBlockPos())) {
-                continue;
-            }
-            if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
-                continue;
-            }
-            NetworkGraph.NodeLocation loc =
-                    new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
-            if (!seen.add(loc)) {
-                continue;
-            }
-            stored = addSaturated(stored, Math.max(0L, node.getPoolStored()));
-            capacity = addSaturated(capacity, Math.max(0L, node.getPoolCapacity()));
-            netRate = addSignedSaturated(netRate, node.getPoolNetRatePerTick());
-            count++;
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return new PoolSummary(type, 0L, 0L, 0L, 0);
         }
-        // Also aggregate compatible external storages (and any native pool nodes) attached behind a StorageBus.
-        for (IStorageNode node : storageNodes) {
-            if (!(node instanceof StorageBusBlockEntity bus)
-                    || bus.getNetwork() != this
-                    || bus.isRemoved()
-                    || bus.getLevel() == null
-                    || !bus.getLevel().isLoaded(bus.getBlockPos())) {
-                continue;
-            }
-            BlockPos targetPos = bus.getFacingTargetPos();
-            if (targetPos == null) {
-                continue;
-            }
-            Level busLevel = bus.getLevel();
-            NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(busLevel.dimension(), targetPos);
-            if (seen.contains(loc)) {
-                continue;
-            }
-            net.minecraft.world.level.block.entity.BlockEntity targetEntity = busLevel.getBlockEntity(targetPos);
-            if (targetEntity instanceof INetworkPoolNode poolTarget) {
-                if (poolTarget.getPoolType() == type && !targetEntity.isRemoved() && seen.add(loc)) {
-                    stored = addSaturated(stored, Math.max(0L, poolTarget.getPoolStored()));
-                    capacity = addSaturated(capacity, Math.max(0L, poolTarget.getPoolCapacity()));
-                    netRate = addSignedSaturated(netRate, poolTarget.getPoolNetRatePerTick());
-                    count++;
+        try {
+            long stored = 0L;
+            long capacity = 0L;
+            long netRate = 0L;
+            int count = 0;
+            Set<NetworkGraph.NodeLocation> seen = new HashSet<>();
+            for (INetworkPoolNode node : poolNodes) {
+                if (node == null
+                        || node.getNetwork() != this
+                        || node.getPoolType() != type
+                        || node.getLevel() == null
+                        || !node.getLevel().isLoaded(node.getBlockPos())) {
+                    continue;
                 }
-                continue;
+                if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
+                    continue;
+                }
+                if (hasStorageBusTargeting(node.getLevel(), node.getBlockPos())) {
+                    continue;
+                }
+                NetworkGraph.NodeLocation loc =
+                        new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
+                if (!seen.add(loc)) {
+                    continue;
+                }
+                stored = addSaturated(stored, Math.max(0L, node.getPoolStored()));
+                capacity = addSaturated(capacity, Math.max(0L, node.getPoolCapacity()));
+                netRate = addSignedSaturated(netRate, node.getPoolNetRatePerTick());
+                count++;
             }
-            Direction inputSide = bus.getTargetInputSide();
-            switch (type) {
-                case ENERGY -> {
-                    EnergyHandler energy = bus.getEnergyHandler();
-                    if (energy != null && seen.add(loc)) {
-                        try {
-                            stored = addSaturated(stored, Math.max(0L, energy.getAmountAsLong()));
-                            capacity = addSaturated(capacity, Math.max(0L, energy.getCapacityAsLong()));
+            // Also aggregate compatible external storages (and any native pool nodes / gateways) behind a StorageBus.
+            for (IStorageNode node : storageNodes) {
+                if (!(node instanceof StorageBusBlockEntity bus)
+                        || bus.getNetwork() != this
+                        || bus.isRemoved()
+                        || !bus.canAccessPool(type)
+                        || bus.getLevel() == null
+                        || !bus.getLevel().isLoaded(bus.getBlockPos())) {
+                    continue;
+                }
+                BlockPos targetPos = bus.getFacingTargetPos();
+                if (targetPos == null) {
+                    continue;
+                }
+                Level busLevel = bus.getLevel();
+                NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(busLevel.dimension(), targetPos);
+                if (seen.contains(loc)) {
+                    continue;
+                }
+                net.minecraft.world.level.block.entity.BlockEntity targetEntity = busLevel.getBlockEntity(targetPos);
+                if (targetEntity instanceof NetworkGatewayBlockEntity gateway) {
+                    if (gateway.getNetwork() != this && seen.add(loc)) {
+                        long gwStored = gateway.getGatewayPoolStored(type);
+                        long gwCap = gateway.getGatewayPoolCapacity(type);
+                        if (gwStored > 0L || gwCap > 0L) {
+                            stored = addSaturated(stored, gwStored);
+                            capacity = addSaturated(capacity, gwCap);
                             count++;
-                        } catch (RuntimeException ignored) {
-                            // Ignore broken external energy handlers.
                         }
                     }
+                    continue;
                 }
-                case SOURCE -> {
-                    ArsNouveauBridge.StorageStats stats = ArsNouveauBridge.inspectBlock(busLevel, targetPos, inputSide);
-                    if (stats != null && seen.add(loc)) {
-                        stored = addSaturated(stored, Math.max(0L, stats.stored()));
-                        capacity = addSaturated(capacity, Math.max(0L, stats.capacity()));
+                if (targetEntity instanceof INetworkPoolNode poolTarget) {
+                    if (poolTarget.getPoolType() == type && !targetEntity.isRemoved() && seen.add(loc)) {
+                        stored = addSaturated(stored, Math.max(0L, poolTarget.getPoolStored()));
+                        capacity = addSaturated(capacity, Math.max(0L, poolTarget.getPoolCapacity()));
+                        netRate = addSignedSaturated(netRate, poolTarget.getPoolNetRatePerTick());
                         count++;
                     }
+                    continue;
                 }
-                case SOULS -> {
-                    IndustrialForegoingSoulsBridge.StorageStats stats =
-                            IndustrialForegoingSoulsBridge.inspectBlock(busLevel, targetPos, inputSide);
-                    if (stats != null && seen.add(loc)) {
-                        stored = addSaturated(stored, Math.max(0L, stats.stored()));
-                        capacity = addSaturated(capacity, Math.max(0L, stats.capacity()));
-                        count++;
+                Direction inputSide = bus.getTargetInputSide();
+                switch (type) {
+                    case ENERGY -> {
+                        EnergyHandler energy = bus.getEnergyHandler();
+                        if (energy != null && seen.add(loc)) {
+                            try {
+                                stored = addSaturated(stored, Math.max(0L, energy.getAmountAsLong()));
+                                capacity = addSaturated(capacity, Math.max(0L, energy.getCapacityAsLong()));
+                                count++;
+                            } catch (RuntimeException ignored) {
+                                // Ignore broken external energy handlers.
+                            }
+                        }
                     }
-                }
-                case EXPERIENCE -> {
-                    // External non-native XP blocks are handled as fluids when they expose Capabilities.Fluid.BLOCK.
+                    case SOURCE -> {
+                        ArsNouveauBridge.StorageStats stats =
+                                ArsNouveauBridge.inspectBlock(busLevel, targetPos, inputSide);
+                        if (stats != null && seen.add(loc)) {
+                            stored = addSaturated(stored, Math.max(0L, stats.stored()));
+                            capacity = addSaturated(capacity, Math.max(0L, stats.capacity()));
+                            count++;
+                        }
+                    }
+                    case SOULS -> {
+                        IndustrialForegoingSoulsBridge.StorageStats stats =
+                                IndustrialForegoingSoulsBridge.inspectBlock(busLevel, targetPos, inputSide);
+                        if (stats != null && seen.add(loc)) {
+                            stored = addSaturated(stored, Math.max(0L, stats.stored()));
+                            capacity = addSaturated(capacity, Math.max(0L, stats.capacity()));
+                            count++;
+                        }
+                    }
+                    case EXPERIENCE -> {
+                        // Native XpObelisk and NetworkGateway are handled above.
+                    }
                 }
             }
+            return new PoolSummary(type, stored, capacity, netRate, count);
+        } finally {
+            traversal.remove(this);
         }
-        return new PoolSummary(type, stored, capacity, netRate, count);
     }
 
     /** Inserts into a network resource pool (both direct cable nodes and StorageBus-attached storages). */
@@ -2036,90 +2138,111 @@ public class ResourceNetwork {
         if (!active || type == null || amount <= 0L) {
             return 0L;
         }
-        long remaining = amount;
-        Set<NetworkGraph.NodeLocation> seen = new HashSet<>();
-        for (INetworkPoolNode node : poolNodes) {
-            if (remaining <= 0L) {
-                break;
-            }
-            if (node == null
-                    || node.getNetwork() != this
-                    || node.getPoolType() != type
-                    || node.getLevel() == null
-                    || !node.getLevel().isLoaded(node.getBlockPos())) {
-                continue;
-            }
-            if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
-                continue;
-            }
-            NetworkGraph.NodeLocation loc =
-                    new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
-            if (!seen.add(loc)) {
-                continue;
-            }
-            long moved = Math.max(0L, node.insertPool(remaining));
-            remaining -= Math.min(remaining, moved);
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return 0L;
         }
-        if (remaining <= 0L) {
-            return amount;
-        }
-        List<StorageBusBlockEntity> buses = sortedStorageBuses(true);
-        for (StorageBusBlockEntity bus : buses) {
-            if (remaining <= 0L) {
-                break;
-            }
-            BlockPos targetPos = bus.getFacingTargetPos();
-            if (targetPos == null) {
-                continue;
-            }
-            Level busLevel = bus.getLevel();
-            NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(busLevel.dimension(), targetPos);
-            if (!seen.add(loc)) {
-                continue;
-            }
-            net.minecraft.world.level.block.entity.BlockEntity targetEntity = busLevel.getBlockEntity(targetPos);
-            if (targetEntity instanceof INetworkPoolNode poolTarget) {
-                if (poolTarget.getPoolType() == type && !targetEntity.isRemoved()) {
-                    long moved = Math.max(0L, poolTarget.insertPool(remaining));
-                    remaining -= Math.min(remaining, moved);
+        try {
+            long remaining = amount;
+            Set<NetworkGraph.NodeLocation> seen = new HashSet<>();
+            for (INetworkPoolNode node : poolNodes) {
+                if (remaining <= 0L) {
+                    break;
                 }
-                continue;
+                if (node == null
+                        || node.getNetwork() != this
+                        || node.getPoolType() != type
+                        || node.getLevel() == null
+                        || !node.getLevel().isLoaded(node.getBlockPos())) {
+                    continue;
+                }
+                if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
+                    continue;
+                }
+                if (hasStorageBusTargeting(node.getLevel(), node.getBlockPos())) {
+                    continue;
+                }
+                NetworkGraph.NodeLocation loc =
+                        new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
+                if (!seen.add(loc)) {
+                    continue;
+                }
+                long moved = Math.max(0L, node.insertPool(remaining));
+                remaining -= Math.min(remaining, moved);
             }
-            Direction inputSide = bus.getTargetInputSide();
-            int chunk = (int) Math.min(Integer.MAX_VALUE, remaining);
-            switch (type) {
-                case ENERGY -> {
-                    EnergyHandler energy = bus.getEnergyHandler();
-                    if (energy != null) {
-                        try (Transaction tx = Transaction.openRoot()) {
-                            int inserted = energy.insert(chunk, tx);
-                            if (inserted > 0) {
-                                tx.commit();
-                                remaining -= inserted;
+            if (remaining <= 0L) {
+                return amount;
+            }
+            List<StorageBusBlockEntity> buses = sortedStorageBuses(true);
+            for (StorageBusBlockEntity bus : buses) {
+                if (remaining <= 0L) {
+                    break;
+                }
+                if (!bus.canAccessPool(type)) {
+                    continue;
+                }
+                BlockPos targetPos = bus.getFacingTargetPos();
+                if (targetPos == null) {
+                    continue;
+                }
+                Level busLevel = bus.getLevel();
+                NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(busLevel.dimension(), targetPos);
+                if (!seen.add(loc)) {
+                    continue;
+                }
+                net.minecraft.world.level.block.entity.BlockEntity targetEntity = busLevel.getBlockEntity(targetPos);
+                if (targetEntity instanceof NetworkGatewayBlockEntity gateway) {
+                    if (gateway.getNetwork() != this) {
+                        long moved = Math.max(0L, gateway.insertGatewayPool(type, remaining));
+                        remaining -= Math.min(remaining, moved);
+                    }
+                    continue;
+                }
+                if (targetEntity instanceof INetworkPoolNode poolTarget) {
+                    if (poolTarget.getPoolType() == type && !targetEntity.isRemoved()) {
+                        long moved = Math.max(0L, poolTarget.insertPool(remaining));
+                        remaining -= Math.min(remaining, moved);
+                    }
+                    continue;
+                }
+                Direction inputSide = bus.getTargetInputSide();
+                int chunk = (int) Math.min(Integer.MAX_VALUE, remaining);
+                switch (type) {
+                    case ENERGY -> {
+                        EnergyHandler energy = bus.getEnergyHandler();
+                        if (energy != null) {
+                            try (Transaction tx = Transaction.openRoot()) {
+                                int inserted = energy.insert(chunk, tx);
+                                if (inserted > 0) {
+                                    tx.commit();
+                                    remaining -= inserted;
+                                }
+                            } catch (RuntimeException ignored) {
+                                // Ignore broken external energy handlers.
                             }
-                        } catch (RuntimeException ignored) {
-                            // Ignore broken external energy handlers.
                         }
                     }
-                }
-                case SOURCE -> {
-                    int pushed = ArsNouveauBridge.pushToBlock(busLevel, targetPos, inputSide, chunk);
-                    if (pushed > 0) {
-                        remaining -= pushed;
+                    case SOURCE -> {
+                        int pushed = ArsNouveauBridge.pushToBlock(busLevel, targetPos, inputSide, chunk);
+                        if (pushed > 0) {
+                            remaining -= pushed;
+                        }
                     }
-                }
-                case SOULS -> {
-                    int pushed = IndustrialForegoingSoulsBridge.pushToBlock(busLevel, targetPos, inputSide, chunk);
-                    if (pushed > 0) {
-                        remaining -= pushed;
+                    case SOULS -> {
+                        int pushed = IndustrialForegoingSoulsBridge.pushToBlock(busLevel, targetPos, inputSide, chunk);
+                        if (pushed > 0) {
+                            remaining -= pushed;
+                        }
                     }
-                }
-                case EXPERIENCE -> {
-                    // Only native XpObelisk nodes store EXPERIENCE pool points directly.
+                    case EXPERIENCE -> {
+                        // Native XpObelisk and NetworkGateway are handled above.
+                    }
                 }
             }
+            return amount - remaining;
+        } finally {
+            traversal.remove(this);
         }
-        return amount - remaining;
     }
 
     /** Extracts from a network resource pool (both direct cable nodes and StorageBus-attached storages). */
@@ -2127,90 +2250,112 @@ public class ResourceNetwork {
         if (!active || type == null || amount <= 0L) {
             return 0L;
         }
-        long remaining = amount;
-        Set<NetworkGraph.NodeLocation> seen = new HashSet<>();
-        for (INetworkPoolNode node : poolNodes) {
-            if (remaining <= 0L) {
-                break;
-            }
-            if (node == null
-                    || node.getNetwork() != this
-                    || node.getPoolType() != type
-                    || node.getLevel() == null
-                    || !node.getLevel().isLoaded(node.getBlockPos())) {
-                continue;
-            }
-            if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
-                continue;
-            }
-            NetworkGraph.NodeLocation loc =
-                    new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
-            if (!seen.add(loc)) {
-                continue;
-            }
-            long moved = Math.max(0L, node.extractPool(remaining));
-            remaining -= Math.min(remaining, moved);
+        Set<ResourceNetwork> traversal = ACTIVE_GATEWAY_TRAVERSAL.get();
+        if (!traversal.add(this)) {
+            return 0L;
         }
-        if (remaining <= 0L) {
-            return amount;
-        }
-        List<StorageBusBlockEntity> buses = sortedStorageBuses(false);
-        for (StorageBusBlockEntity bus : buses) {
-            if (remaining <= 0L) {
-                break;
-            }
-            BlockPos targetPos = bus.getFacingTargetPos();
-            if (targetPos == null) {
-                continue;
-            }
-            Level busLevel = bus.getLevel();
-            NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(busLevel.dimension(), targetPos);
-            if (!seen.add(loc)) {
-                continue;
-            }
-            net.minecraft.world.level.block.entity.BlockEntity targetEntity = busLevel.getBlockEntity(targetPos);
-            if (targetEntity instanceof INetworkPoolNode poolTarget) {
-                if (poolTarget.getPoolType() == type && !targetEntity.isRemoved()) {
-                    long moved = Math.max(0L, poolTarget.extractPool(remaining));
-                    remaining -= Math.min(remaining, moved);
+        try {
+            long remaining = amount;
+            Set<NetworkGraph.NodeLocation> seen = new HashSet<>();
+            for (INetworkPoolNode node : poolNodes) {
+                if (remaining <= 0L) {
+                    break;
                 }
-                continue;
+                if (node == null
+                        || node.getNetwork() != this
+                        || node.getPoolType() != type
+                        || node.getLevel() == null
+                        || !node.getLevel().isLoaded(node.getBlockPos())) {
+                    continue;
+                }
+                if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
+                    continue;
+                }
+                if (hasStorageBusTargeting(node.getLevel(), node.getBlockPos())) {
+                    continue;
+                }
+                NetworkGraph.NodeLocation loc =
+                        new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
+                if (!seen.add(loc)) {
+                    continue;
+                }
+                long moved = Math.max(0L, node.extractPool(remaining));
+                remaining -= Math.min(remaining, moved);
             }
-            Direction inputSide = bus.getTargetInputSide();
-            int chunk = (int) Math.min(Integer.MAX_VALUE, remaining);
-            switch (type) {
-                case ENERGY -> {
-                    EnergyHandler energy = bus.getEnergyHandler();
-                    if (energy != null) {
-                        try (Transaction tx = Transaction.openRoot()) {
-                            int extracted = energy.extract(chunk, tx);
-                            if (extracted > 0) {
-                                tx.commit();
-                                remaining -= extracted;
+            if (remaining <= 0L) {
+                return amount;
+            }
+            List<StorageBusBlockEntity> buses = sortedStorageBuses(false);
+            for (StorageBusBlockEntity bus : buses) {
+                if (remaining <= 0L) {
+                    break;
+                }
+                if (!bus.canAccessPool(type)) {
+                    continue;
+                }
+                BlockPos targetPos = bus.getFacingTargetPos();
+                if (targetPos == null) {
+                    continue;
+                }
+                Level busLevel = bus.getLevel();
+                NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(busLevel.dimension(), targetPos);
+                if (!seen.add(loc)) {
+                    continue;
+                }
+                net.minecraft.world.level.block.entity.BlockEntity targetEntity = busLevel.getBlockEntity(targetPos);
+                if (targetEntity instanceof NetworkGatewayBlockEntity gateway) {
+                    if (gateway.getNetwork() != this) {
+                        long moved = Math.max(0L, gateway.extractGatewayPool(type, remaining));
+                        remaining -= Math.min(remaining, moved);
+                    }
+                    continue;
+                }
+                if (targetEntity instanceof INetworkPoolNode poolTarget) {
+                    if (poolTarget.getPoolType() == type && !targetEntity.isRemoved()) {
+                        long moved = Math.max(0L, poolTarget.extractPool(remaining));
+                        remaining -= Math.min(remaining, moved);
+                    }
+                    continue;
+                }
+                Direction inputSide = bus.getTargetInputSide();
+                int chunk = (int) Math.min(Integer.MAX_VALUE, remaining);
+                switch (type) {
+                    case ENERGY -> {
+                        EnergyHandler energy = bus.getEnergyHandler();
+                        if (energy != null) {
+                            try (Transaction tx = Transaction.openRoot()) {
+                                int extracted = energy.extract(chunk, tx);
+                                if (extracted > 0) {
+                                    tx.commit();
+                                    remaining -= extracted;
+                                }
+                            } catch (RuntimeException ignored) {
+                                // Ignore broken external energy handlers.
                             }
-                        } catch (RuntimeException ignored) {
-                            // Ignore broken external energy handlers.
                         }
                     }
-                }
-                case SOURCE -> {
-                    int pulled = ArsNouveauBridge.pullFromBlock(busLevel, targetPos, inputSide, chunk);
-                    if (pulled > 0) {
-                        remaining -= pulled;
+                    case SOURCE -> {
+                        int pulled = ArsNouveauBridge.pullFromBlock(busLevel, targetPos, inputSide, chunk);
+                        if (pulled > 0) {
+                            remaining -= pulled;
+                        }
                     }
-                }
-                case SOULS -> {
-                    int pulled = IndustrialForegoingSoulsBridge.pullFromBlock(busLevel, targetPos, inputSide, chunk);
-                    if (pulled > 0) {
-                        remaining -= pulled;
+                    case SOULS -> {
+                        int pulled =
+                                IndustrialForegoingSoulsBridge.pullFromBlock(busLevel, targetPos, inputSide, chunk);
+                        if (pulled > 0) {
+                            remaining -= pulled;
+                        }
                     }
-                }
-                case EXPERIENCE -> {
-                    // Only native XpObelisk nodes store EXPERIENCE pool points directly.
+                    case EXPERIENCE -> {
+                        // Native XpObelisk and NetworkGateway are handled above.
+                    }
                 }
             }
+            return amount - remaining;
+        } finally {
+            traversal.remove(this);
         }
-        return amount - remaining;
     }
 
     /** Returns true if this network actively exposes the given block's energy via a StorageBus. */
@@ -2381,6 +2526,9 @@ public class ResourceNetwork {
             if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
                 continue;
             }
+            if (hasStorageBusTargeting(node.getLevel(), node.getBlockPos())) {
+                continue;
+            }
             ResourceHandler<FluidResource> handler = node.getFluidHandler();
             if (handler == null) {
                 continue;
@@ -2388,7 +2536,7 @@ public class ResourceNetwork {
             NetworkGraph.NodeLocation loc =
                     new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
             if (seenLocations.add(loc) && seenHandlers.add(handler)) {
-                endpoints.add(new ResolvedFluidEndpoint(loc, node.getFluidPriority(), handler));
+                endpoints.add(new ResolvedFluidEndpoint(loc, node.getFluidPriority(), handler, null));
             }
         }
 
@@ -2407,7 +2555,12 @@ public class ResourceNetwork {
             }
             NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(bus.getLevel().dimension(), targetPos);
             if (seenLocations.add(loc) && seenHandlers.add(handler)) {
-                endpoints.add(new ResolvedFluidEndpoint(loc, bus.getPriority(), handler));
+                int effectivePriority = bus.getPriority();
+                if (effectivePriority == 0
+                        && bus.getLevel().getBlockEntity(targetPos) instanceof IFluidStorageNode nativeFluid) {
+                    effectivePriority = nativeFluid.getFluidPriority();
+                }
+                endpoints.add(new ResolvedFluidEndpoint(loc, effectivePriority, handler, bus));
             }
         }
 
@@ -2438,6 +2591,9 @@ public class ResourceNetwork {
             if (node instanceof net.minecraft.world.level.block.entity.BlockEntity be && be.isRemoved()) {
                 continue;
             }
+            if (hasStorageBusTargeting(node.getLevel(), node.getBlockPos())) {
+                continue;
+            }
             IChemicalStorageHandler handler = node.getChemicalHandler();
             if (handler == null) {
                 continue;
@@ -2445,7 +2601,7 @@ public class ResourceNetwork {
             NetworkGraph.NodeLocation loc =
                     new NetworkGraph.NodeLocation(node.getLevel().dimension(), node.getBlockPos());
             if (seenLocations.add(loc) && seenHandlers.add(handler)) {
-                endpoints.add(new ResolvedChemicalEndpoint(loc, node.getChemicalPriority(), handler));
+                endpoints.add(new ResolvedChemicalEndpoint(loc, node.getChemicalPriority(), handler, null));
             }
         }
 
@@ -2464,7 +2620,12 @@ public class ResourceNetwork {
             }
             NetworkGraph.NodeLocation loc = new NetworkGraph.NodeLocation(bus.getLevel().dimension(), targetPos);
             if (seenLocations.add(loc) && seenHandlers.add(handler)) {
-                endpoints.add(new ResolvedChemicalEndpoint(loc, bus.getPriority(), handler));
+                int effectivePriority = bus.getPriority();
+                if (effectivePriority == 0
+                        && bus.getLevel().getBlockEntity(targetPos) instanceof IChemicalStorageNode nativeChem) {
+                    effectivePriority = nativeChem.getChemicalPriority();
+                }
+                endpoints.add(new ResolvedChemicalEndpoint(loc, effectivePriority, handler, bus));
             }
         }
 

@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.pipe;
 
+import io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.compat.ArsNouveauBridge;
 import io.github.c_like_900.simpleresourcenetwork.compat.IndustrialForegoingSoulsBridge;
 import io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge;
@@ -9,7 +10,9 @@ import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskBlockEntit
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalFilter;
 import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
 import io.github.c_like_900.simpleresourcenetwork.gas.IChemicalStorageHandler;
+import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.network.IChemicalStorageNode;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -48,12 +51,16 @@ public final class PipeResourceAdapter {
             case FLUID -> level.getCapability(Capabilities.Fluid.BLOCK, targetPos, accessSide) != null;
             case ENERGY -> level.getCapability(Capabilities.Energy.BLOCK, targetPos, accessSide) != null;
             case GAS -> resolveChemicalHandler(level, targetPos, accessSide) != null;
-            case EXPERIENCE -> level.getBlockEntity(targetPos) instanceof XpObeliskBlockEntity;
+            case EXPERIENCE ->
+                    level.getBlockEntity(targetPos) instanceof XpObeliskBlockEntity
+                            || level.getBlockEntity(targetPos) instanceof NetworkGatewayBlockEntity;
             case SOURCE ->
                     level.getBlockEntity(targetPos) instanceof SourceVesselBlockEntity
+                            || level.getBlockEntity(targetPos) instanceof NetworkGatewayBlockEntity
                             || ArsNouveauBridge.inspectBlock(level, targetPos, accessSide) != null;
             case SOUL ->
                     level.getBlockEntity(targetPos) instanceof SoulPhylacteryBlockEntity
+                            || level.getBlockEntity(targetPos) instanceof NetworkGatewayBlockEntity
                             || IndustrialForegoingSoulsBridge.inspectBlock(level, targetPos, accessSide) != null;
         };
     }
@@ -363,30 +370,76 @@ public final class PipeResourceAdapter {
         if (be instanceof IChemicalStorageNode node) {
             return node.getChemicalHandler();
         }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.getChemicalHandler();
+        }
+        if (be instanceof InterfaceBlockEntity networkInterface) {
+            return networkInterface.getChemicalHandler();
+        }
         return MekanismChemicalBridge.getBlockHandler(level, pos, side);
     }
 
     private static long transferExperience(Level level, BlockPos srcPos, BlockPos dstPos, long maxAmount) {
-        if (!(level.getBlockEntity(srcPos) instanceof XpObeliskBlockEntity src)
-                || !(level.getBlockEntity(dstPos) instanceof XpObeliskBlockEntity dst)
-                || src == dst) {
+        BlockEntity srcBe = level.getBlockEntity(srcPos);
+        BlockEntity dstBe = level.getBlockEntity(dstPos);
+        if (srcBe == null || dstBe == null || srcBe == dstBe) {
             return 0L;
         }
-        long available = Math.min(maxAmount, src.getStoredXp());
-        long space = Math.max(0L, dst.getCapacity() - dst.getStoredXp());
-        long toMove = Math.min(available, space);
+        long srcAvail = inspectXpAvailable(srcBe);
+        long dstSpace = inspectXpSpace(dstBe);
+        long toMove = Math.min(maxAmount, Math.min(srcAvail, dstSpace));
         if (toMove <= 0L) {
             return 0L;
         }
-        long extracted = src.extractXp(toMove);
+        long extracted = extractXp(srcBe, toMove);
         if (extracted <= 0L) {
             return 0L;
         }
-        long inserted = dst.insertXp(extracted);
+        long inserted = insertXp(dstBe, extracted);
         if (inserted < extracted) {
-            src.insertXp(extracted - inserted);
+            insertXp(srcBe, extracted - inserted);
         }
         return inserted;
+    }
+
+    private static long inspectXpAvailable(BlockEntity be) {
+        if (be instanceof XpObeliskBlockEntity obelisk) {
+            return obelisk.getStoredXp();
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.getGatewayPoolStored(NetworkPoolType.EXPERIENCE);
+        }
+        return 0L;
+    }
+
+    private static long inspectXpSpace(BlockEntity be) {
+        if (be instanceof XpObeliskBlockEntity obelisk) {
+            return Math.max(0L, obelisk.getCapacity() - obelisk.getStoredXp());
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.getGatewayPoolCapacity(NetworkPoolType.EXPERIENCE);
+        }
+        return 0L;
+    }
+
+    private static long extractXp(BlockEntity be, long amount) {
+        if (be instanceof XpObeliskBlockEntity obelisk) {
+            return obelisk.extractXp(amount);
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.extractGatewayPool(NetworkPoolType.EXPERIENCE, amount);
+        }
+        return 0L;
+    }
+
+    private static long insertXp(BlockEntity be, long amount) {
+        if (be instanceof XpObeliskBlockEntity obelisk) {
+            return obelisk.insertXp(amount);
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.insertGatewayPool(NetworkPoolType.EXPERIENCE, amount);
+        }
+        return 0L;
     }
 
     private static long transferSource(
@@ -409,31 +462,47 @@ public final class PipeResourceAdapter {
     }
 
     private static long inspectSourceAvailable(Level level, BlockPos pos, Direction side) {
-        if (level.getBlockEntity(pos) instanceof SourceVesselBlockEntity vessel) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof SourceVesselBlockEntity vessel) {
             return vessel.getStoredSource();
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.getGatewayPoolStored(NetworkPoolType.SOURCE);
         }
         var stats = ArsNouveauBridge.inspectBlock(level, pos, side);
         return stats == null ? 0L : stats.stored();
     }
 
     private static long inspectSourceSpace(Level level, BlockPos pos, Direction side) {
-        if (level.getBlockEntity(pos) instanceof SourceVesselBlockEntity vessel) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof SourceVesselBlockEntity vessel) {
             return Math.max(0L, vessel.getCapacity() - vessel.getStoredSource());
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.getGatewayPoolCapacity(NetworkPoolType.SOURCE);
         }
         var stats = ArsNouveauBridge.inspectBlock(level, pos, side);
         return stats == null ? 0L : Math.max(0L, stats.capacity() - stats.stored());
     }
 
     private static long extractSource(Level level, BlockPos pos, Direction side, long amount) {
-        if (level.getBlockEntity(pos) instanceof SourceVesselBlockEntity vessel) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof SourceVesselBlockEntity vessel) {
             return vessel.extractSource(amount);
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.extractGatewayPool(NetworkPoolType.SOURCE, amount);
         }
         return ArsNouveauBridge.pullFromBlock(level, pos, side, (int) Math.min(Integer.MAX_VALUE, amount));
     }
 
     private static long insertSource(Level level, BlockPos pos, Direction side, long amount) {
-        if (level.getBlockEntity(pos) instanceof SourceVesselBlockEntity vessel) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof SourceVesselBlockEntity vessel) {
             return vessel.insertSource(amount);
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.insertGatewayPool(NetworkPoolType.SOURCE, amount);
         }
         return ArsNouveauBridge.pushToBlock(level, pos, side, (int) Math.min(Integer.MAX_VALUE, amount));
     }
@@ -458,32 +527,48 @@ public final class PipeResourceAdapter {
     }
 
     private static long inspectSoulAvailable(Level level, BlockPos pos, Direction side) {
-        if (level.getBlockEntity(pos) instanceof SoulPhylacteryBlockEntity phylactery) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof SoulPhylacteryBlockEntity phylactery) {
             return phylactery.getStoredSouls();
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.getGatewayPoolStored(NetworkPoolType.SOULS);
         }
         var stats = IndustrialForegoingSoulsBridge.inspectBlock(level, pos, side);
         return stats == null ? 0L : stats.stored();
     }
 
     private static long inspectSoulSpace(Level level, BlockPos pos, Direction side) {
-        if (level.getBlockEntity(pos) instanceof SoulPhylacteryBlockEntity phylactery) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof SoulPhylacteryBlockEntity phylactery) {
             return Math.max(0L, phylactery.getCapacity() - phylactery.getStoredSouls());
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.getGatewayPoolCapacity(NetworkPoolType.SOULS);
         }
         var stats = IndustrialForegoingSoulsBridge.inspectBlock(level, pos, side);
         return stats == null ? 0L : Math.max(0L, stats.capacity() - stats.stored());
     }
 
     private static long extractSoul(Level level, BlockPos pos, Direction side, long amount) {
-        if (level.getBlockEntity(pos) instanceof SoulPhylacteryBlockEntity phylactery) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof SoulPhylacteryBlockEntity phylactery) {
             return phylactery.extractSouls(amount);
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.extractGatewayPool(NetworkPoolType.SOULS, amount);
         }
         return IndustrialForegoingSoulsBridge.pullFromBlock(
                 level, pos, side, (int) Math.min(Integer.MAX_VALUE, amount));
     }
 
     private static long insertSoul(Level level, BlockPos pos, Direction side, long amount) {
-        if (level.getBlockEntity(pos) instanceof SoulPhylacteryBlockEntity phylactery) {
+        BlockEntity be = level.getBlockEntity(pos);
+        if (be instanceof SoulPhylacteryBlockEntity phylactery) {
             return phylactery.insertSouls(amount);
+        }
+        if (be instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.insertGatewayPool(NetworkPoolType.SOULS, amount);
         }
         return IndustrialForegoingSoulsBridge.pushToBlock(level, pos, side, (int) Math.min(Integer.MAX_VALUE, amount));
     }

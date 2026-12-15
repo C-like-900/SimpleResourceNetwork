@@ -3,9 +3,10 @@ package io.github.c_like_900.simpleresourcenetwork.blockentity;
 import io.github.c_like_900.simpleresourcenetwork.block.ImportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.menu.ImportBusMenu;
-import io.github.c_like_900.simpleresourcenetwork.network.FilterMatching;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.network.UniversalBusFilter;
+import io.github.c_like_900.simpleresourcenetwork.network.UniversalBusTransfer;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,18 +15,12 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.transfer.ResourceHandler;
-import net.neoforged.neoforge.transfer.item.ItemResource;
-import net.neoforged.neoforge.transfer.item.ItemUtil;
-import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -34,7 +29,6 @@ import org.jetbrains.annotations.Nullable;
  * upgrades.
  */
 public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
-    private static final int FILTER_SLOTS = 9;
     private static final int DEFAULT_TRANSFER_INTERVAL_TICKS = 20;
     private static final int DEFAULT_TRANSFER_BATCH = 4;
     private static final int DATA_BLACKLIST = 0;
@@ -44,13 +38,7 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
     private static final int REDSTONE_REQUIRES_SIGNAL = 1;
     private static final int REDSTONE_REQUIRES_NO_SIGNAL = 2;
 
-    private final ItemStackHandler filterInventory =
-            new ItemStackHandler(FILTER_SLOTS) {
-                @Override
-                protected void onContentsChanged(int slot) {
-                    setChanged();
-                }
-            };
+    private final UniversalBusFilter universalFilter = new UniversalBusFilter(this::setChanged);
 
     private ResourceNetwork network;
     private int tickCount = 0;
@@ -90,7 +78,11 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
     }
 
     public ItemStackHandler getFilterInventory() {
-        return filterInventory;
+        return universalFilter.getLegacyItemHandler();
+    }
+
+    public UniversalBusFilter getUniversalFilter() {
+        return universalFilter;
     }
 
     public boolean isBlacklist() {
@@ -164,68 +156,16 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
             return;
         }
 
-        ResourceHandler<ItemResource> handler =
-                level.getCapability(Capabilities.Item.BLOCK, targetPos, facing.getOpposite());
-        if (handler == null) {
-            handler = level.getCapability(Capabilities.Item.BLOCK, targetPos, null);
-        }
-        if (handler == null) {
-            return;
-        }
-
-        int remainingLimit = stackLimit;
-        for (int slot = 0; slot < handler.size() && remainingLimit > 0; slot++) {
-            ItemResource resource = handler.getResource(slot);
-            if (resource == null || resource.isEmpty()) {
-                continue;
-            }
-
-            ItemStack preview = ItemUtil.getStack(handler, slot);
-            if (!matchesFilter(preview)) {
-                continue;
-            }
-
-            int toExtract = Math.min(remainingLimit, preview.getCount());
-            ItemStack candidate = resource.toStack(toExtract);
-            ItemStack remainder = network.insertItem(candidate, true);
-            int accepted = candidate.getCount() - remainder.getCount();
-            if (accepted > 0) {
-                int extracted = 0;
-                try (Transaction transaction = Transaction.openRoot()) {
-                    extracted = handler.extract(slot, resource, accepted, transaction);
-                    if (extracted > 0) {
-                        transaction.commit();
-                    }
-                }
-                if (extracted > 0) {
-                    ItemStack dropped = network.insertItem(resource.toStack(extracted), false);
-                    if (!dropped.isEmpty()) {
-                        net.minecraft.world.Containers.dropItemStack(
-                                level, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(), dropped);
-                    }
-                    remainingLimit -= extracted;
-                }
-            }
-        }
-    }
-
-    private boolean matchesFilter(ItemStack stack) {
-        boolean hasAnyFilter = false;
-        boolean matched = false;
-        for (int i = 0; i < filterInventory.getSlots(); i++) {
-            ItemStack filter = filterInventory.getStackInSlot(i);
-            if (!filter.isEmpty()) {
-                hasAnyFilter = true;
-                if (FilterMatching.matches(filter, stack, FilterMatching.FilterMode.byId(filterMode))) {
-                    matched = true;
-                    break;
-                }
-            }
-        }
-        if (!hasAnyFilter) {
-            return true;
-        }
-        return isBlacklist ? !matched : matched;
+        UniversalBusTransfer.executeImport(
+                level,
+                worldPosition,
+                targetPos,
+                facing.getOpposite(),
+                network,
+                universalFilter,
+                isBlacklist,
+                filterMode,
+                stackLimit);
     }
 
     @Override
@@ -266,12 +206,7 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
         output.putBoolean("IsBlacklist", isBlacklist);
         output.putInt("RedstoneMode", redstoneMode);
         output.putInt("FilterMode", filterMode);
-        for (int i = 0; i < filterInventory.getSlots(); i++) {
-            ItemStack stack = filterInventory.getStackInSlot(i);
-            if (!stack.isEmpty()) {
-                output.store("Filter_" + i, ItemStack.CODEC, stack);
-            }
-        }
+        universalFilter.save(output);
     }
 
     @Override
@@ -280,9 +215,6 @@ public class ImportBusBlockEntity extends BlockEntity implements INetworkNode, M
         this.isBlacklist = input.getBooleanOr("IsBlacklist", false);
         this.redstoneMode = input.getIntOr("RedstoneMode", 0);
         this.filterMode = input.getIntOr("FilterMode", 0);
-        for (int i = 0; i < filterInventory.getSlots(); i++) {
-            ItemStack stack = input.read("Filter_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
-            filterInventory.setStackInSlot(i, stack);
-        }
+        universalFilter.load(input);
     }
 }

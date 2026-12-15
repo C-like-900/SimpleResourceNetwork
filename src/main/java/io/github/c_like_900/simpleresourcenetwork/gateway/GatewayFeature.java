@@ -46,5 +46,11 @@ public final class GatewayFeature {
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
         event.registerBlockEntity(
                 Capabilities.Item.BLOCK, BLOCK_ENTITY.get(), NetworkGatewayBlockEntity::getItemHandler);
+        event.registerBlockEntity(
+                Capabilities.Fluid.BLOCK, BLOCK_ENTITY.get(), NetworkGatewayBlockEntity::getFluidHandler);
+        event.registerBlockEntity(
+                Capabilities.Energy.BLOCK, BLOCK_ENTITY.get(), NetworkGatewayBlockEntity::getEnergyHandler);
+        io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge.registerBlockCapability(
+                event, BLOCK_ENTITY.get(), NetworkGatewayBlockEntity::getChemicalHandler);
     }
 }

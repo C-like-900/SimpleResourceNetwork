@@ -3,16 +3,26 @@ package io.github.c_like_900.simpleresourcenetwork.menu;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
+import io.github.c_like_900.simpleresourcenetwork.network.BusFilterEntry;
+import io.github.c_like_900.simpleresourcenetwork.network.UniversalBusFilter;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.BusFilterClickPayload;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.*;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.SimpleContainerData;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.SlotItemHandler;
 
-/** Container menu for the Storage Bus. Manages storage priority (-10, -1, +1, +10) and 9 filter slots. */
-public class StorageBusMenu extends AbstractContainerMenu {
+import java.util.Arrays;
+import java.util.List;
+
+/** Container menu for the Storage Bus. Manages storage priority (-10, -1, +1, +10) and 9 universal filter slots. */
+public class StorageBusMenu extends AbstractContainerMenu implements UniversalFilterBusMenu {
     private static final int DATA_PRIORITY_LOW = 0;
     private static final int DATA_PRIORITY_HIGH = 1;
     private static final int DATA_BLACKLIST = 2;
@@ -24,15 +34,21 @@ public class StorageBusMenu extends AbstractContainerMenu {
     private static final int CYCLE_FILTER_BUTTON = 5;
     private static final int LARGE_PRIORITY_STEP = 10;
 
-    private static final int FILTER_SLOTS = 9;
     private static final int INVENTORY_COLUMNS = 9;
     private static final int INVENTORY_ROWS = 3;
     private static final int SLOT_SPACING = 18;
     private static final int FILTER_MODE_COUNT = 3;
 
+    public static final int FILTER_ROW_Y = 62;
+    public static final int INVENTORY_START_Y = 114;
+    public static final int HOTBAR_Y = INVENTORY_START_Y + 58;
+
     private final StorageBusBlockEntity blockEntity;
+    private final Player owner;
     private final ContainerLevelAccess access;
     private final ContainerData data;
+    private final BusFilterEntry[] clientFilter = new BusFilterEntry[UniversalBusFilter.SLOTS];
+    private int lastSyncedFilterRevision = -1;
 
     // Client constructor
     public StorageBusMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
@@ -48,28 +64,18 @@ public class StorageBusMenu extends AbstractContainerMenu {
             int containerId, Inventory playerInventory, StorageBusBlockEntity blockEntity, ContainerData data) {
         super(ModMenuTypes.STORAGE_BUS_MENU.get(), containerId);
         this.blockEntity = blockEntity;
+        this.owner = playerInventory.player;
         this.access =
                 blockEntity != null && blockEntity.getLevel() != null
                         ? ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos())
                         : ContainerLevelAccess.NULL;
         this.data = data;
-
-        // 9 Filter Slots (horizontal row)
+        Arrays.fill(clientFilter, BusFilterEntry.EMPTY);
         if (blockEntity != null) {
-            for (int i = 0; i < FILTER_SLOTS; i++) {
-                this.addSlot(
-                        new SlotItemHandler(blockEntity.getFilterInventory(), i, 8 + i * SLOT_SPACING, 63) {
-                            @Override
-                            public int getMaxStackSize() {
-                                return 1;
-                            }
-                        });
-            }
+            applyClientFilterEntries(blockEntity.getUniversalFilter().snapshot());
         }
 
-        // Player Inventory (3 rows x 9 cols)
         int startX = 8;
-        int startY = 96;
         for (int row = 0; row < INVENTORY_ROWS; row++) {
             for (int col = 0; col < INVENTORY_COLUMNS; col++) {
                 this.addSlot(
@@ -77,14 +83,11 @@ public class StorageBusMenu extends AbstractContainerMenu {
                                 playerInventory,
                                 col + row * INVENTORY_COLUMNS + INVENTORY_COLUMNS,
                                 startX + col * SLOT_SPACING,
-                                startY + row * SLOT_SPACING));
+                                INVENTORY_START_Y + row * SLOT_SPACING));
             }
         }
-
-        // Player Hotbar (1 row x 9 cols)
-        int hotbarY = startY + 58;
         for (int col = 0; col < INVENTORY_COLUMNS; col++) {
-            this.addSlot(new Slot(playerInventory, col, startX + col * SLOT_SPACING, hotbarY));
+            this.addSlot(new Slot(playerInventory, col, startX + col * SLOT_SPACING, HOTBAR_Y));
         }
 
         addDataSlots(data);
@@ -106,6 +109,49 @@ public class StorageBusMenu extends AbstractContainerMenu {
 
     public int getFilterMode() {
         return data.get(DATA_FILTER_MODE);
+    }
+
+    @Override
+    public int menuContainerId() {
+        return containerId;
+    }
+
+    @Override
+    public BusFilterEntry getFilterEntry(int slot) {
+        if (blockEntity != null && !owner.level().isClientSide()) {
+            return blockEntity.getUniversalFilter().get(slot);
+        }
+        return slot >= 0 && slot < clientFilter.length ? clientFilter[slot] : BusFilterEntry.EMPTY;
+    }
+
+    @Override
+    public void applyClientFilterEntries(List<BusFilterEntry> entries) {
+        Arrays.fill(clientFilter, BusFilterEntry.EMPTY);
+        if (entries != null) {
+            for (int i = 0; i < Math.min(clientFilter.length, entries.size()); i++) {
+                clientFilter[i] = entries.get(i);
+            }
+        }
+    }
+
+    @Override
+    public void handleFilterClick(ServerPlayer player, BusFilterClickPayload payload) {
+        if (blockEntity != null && player == owner) {
+            UniversalFilterBusMenu.applyFilterClick(this, player, blockEntity.getUniversalFilter(), payload);
+            lastSyncedFilterRevision = blockEntity.getUniversalFilter().getRevision();
+        }
+    }
+
+    @Override
+    public void broadcastChanges() {
+        super.broadcastChanges();
+        if (blockEntity != null && owner instanceof ServerPlayer serverPlayer) {
+            int rev = blockEntity.getUniversalFilter().getRevision();
+            if (rev != lastSyncedFilterRevision) {
+                lastSyncedFilterRevision = rev;
+                UniversalFilterBusMenu.sendFilterSnapshot(serverPlayer, containerId, blockEntity.getUniversalFilter());
+            }
+        }
     }
 
     @Override
@@ -133,95 +179,16 @@ public class StorageBusMenu extends AbstractContainerMenu {
         return false;
     }
 
-    private boolean isAlreadyInFilter(ItemStack stack, int excludeSlotId) {
-        for (int i = 0; i < FILTER_SLOTS; i++) {
-            if (i == excludeSlotId) {
-                continue;
-            }
-            Slot filterSlot = this.slots.get(i);
-            if (filterSlot != null
-                    && filterSlot.hasItem()
-                    && ItemStack.isSameItemSameComponents(filterSlot.getItem(), stack)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    @Override
-    public void clicked(int slotId, int button, ContainerInput input, Player player) {
-        if (slotId >= 0 && slotId < FILTER_SLOTS) {
-            Slot slot = this.slots.get(slotId);
-            if (slot == null) {
-                return;
-            }
-
-            if (input == ContainerInput.QUICK_MOVE || input == ContainerInput.THROW) {
-                slot.set(ItemStack.EMPTY);
-                return;
-            }
-
-            if (input == ContainerInput.SWAP) {
-                ItemStack hotbarStack = player.getInventory().getItem(button);
-                if (hotbarStack.isEmpty()) {
-                    slot.set(ItemStack.EMPTY);
-                } else if (!isAlreadyInFilter(hotbarStack, slotId)) {
-                    slot.set(hotbarStack.copyWithCount(1));
-                }
-                return;
-            }
-
-            if (input == ContainerInput.PICKUP || input == ContainerInput.PICKUP_ALL) {
-                if (button == 1) {
-                    slot.set(ItemStack.EMPTY);
-                    return;
-                }
-                ItemStack carried = getCarried();
-                if (carried.isEmpty()) {
-                    slot.set(ItemStack.EMPTY);
-                } else {
-                    if (!isAlreadyInFilter(carried, slotId)) {
-                        slot.set(carried.copyWithCount(1));
-                    }
-                }
-                return;
-            }
-            return;
-        }
-        super.clicked(slotId, button, input, player);
-    }
-
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
         Slot slot = this.slots.get(index);
-        if (slot == null || !slot.hasItem()) {
+        if (slot == null || !slot.hasItem() || blockEntity == null) {
             return ItemStack.EMPTY;
         }
-
-        if (index < FILTER_SLOTS) {
-            // Shift-clicking a filter slot clears it
-            slot.set(ItemStack.EMPTY);
-            return ItemStack.EMPTY;
-        } else {
-            // Shift-clicking from player inventory sets ghost copy
-            ItemStack stackInSlot = slot.getItem();
-            if (stackInSlot.isEmpty()) {
-                return ItemStack.EMPTY;
-            }
-
-            if (isAlreadyInFilter(stackInSlot, -1)) {
-                return ItemStack.EMPTY;
-            }
-
-            for (int i = 0; i < FILTER_SLOTS; i++) {
-                Slot filterSlot = this.slots.get(i);
-                if (filterSlot != null && !filterSlot.hasItem()) {
-                    filterSlot.set(stackInSlot.copyWithCount(1));
-                    break;
-                }
-            }
-            return ItemStack.EMPTY;
+        if (!player.level().isClientSide()) {
+            UniversalFilterBusMenu.addQuickMoveItem(blockEntity.getUniversalFilter(), slot.getItem());
         }
+        return ItemStack.EMPTY;
     }
 
     @Override

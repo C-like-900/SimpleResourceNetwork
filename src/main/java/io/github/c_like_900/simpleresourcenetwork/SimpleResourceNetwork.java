@@ -136,6 +136,18 @@ public class SimpleResourceNetwork {
                         net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(
                                 interfaceBe.getBufferInventory()));
         event.registerBlockEntity(
+                net.neoforged.neoforge.capabilities.Capabilities.Fluid.BLOCK,
+                ModBlockEntities.INTERFACE.get(),
+                io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity::getFluidHandler);
+        event.registerBlockEntity(
+                net.neoforged.neoforge.capabilities.Capabilities.Energy.BLOCK,
+                ModBlockEntities.INTERFACE.get(),
+                io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity::getEnergyHandler);
+        io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge.registerBlockCapability(
+                event,
+                ModBlockEntities.INTERFACE.get(),
+                io.github.c_like_900.simpleresourcenetwork.blockentity.InterfaceBlockEntity::getChemicalHandler);
+        event.registerBlockEntity(
                 net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
                 ModBlockEntities.STORAGE_DRAWER.get(),
                 (drawerBe, side) -> drawerBe.getItemHandler());

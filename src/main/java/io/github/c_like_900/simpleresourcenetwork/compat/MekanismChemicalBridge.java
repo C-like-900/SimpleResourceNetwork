@@ -65,6 +65,14 @@ public final class MekanismChemicalBridge {
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static <T extends BlockEntity & IChemicalStorageNode> void registerBlockCapability(
             RegisterCapabilitiesEvent event, BlockEntityType<T> blockEntityType) {
+        registerBlockCapability(event, blockEntityType, IChemicalStorageNode::getChemicalHandler);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static <T extends BlockEntity> void registerBlockCapability(
+            RegisterCapabilitiesEvent event,
+            BlockEntityType<T> blockEntityType,
+            java.util.function.Function<T, IChemicalStorageHandler> handlerGetter) {
         if (!isModLoaded()) {
             return;
         }
@@ -75,7 +83,7 @@ public final class MekanismChemicalBridge {
         try {
             BlockCapability rawCap = blockCapability;
             event.registerBlockEntity(
-                    rawCap, blockEntityType, (be, side) -> createMekanismProxy(be.getChemicalHandler()));
+                    rawCap, blockEntityType, (be, side) -> createMekanismProxy(handlerGetter.apply(be)));
         } catch (Throwable ignored) {
             // Safely ignore if Mekanism version uses an incompatible capability signature.
         }

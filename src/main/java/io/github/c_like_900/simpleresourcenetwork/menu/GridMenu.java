@@ -910,17 +910,21 @@ public class GridMenu extends AbstractContainerMenu implements FilteredMenu {
         try (Transaction tx = Transaction.openRoot()) {
             extracted = itemEnergy.extract(want, tx);
             if (extracted > 0) {
-                long accepted = net.insertPool(NetworkPoolType.ENERGY, extracted);
-                if (accepted == extracted) {
-                    tx.commit();
-                    return true;
-                }
-                if (accepted > 0L) {
-                    net.extractPool(NetworkPoolType.ENERGY, accepted);
+                tx.commit();
+            }
+        }
+        if (extracted <= 0) {
+            return false;
+        }
+        long accepted = net.insertPool(NetworkPoolType.ENERGY, extracted);
+        if (accepted < extracted) {
+            try (Transaction refundTx = Transaction.openRoot()) {
+                if (itemEnergy.insert((int) Math.min(Integer.MAX_VALUE, extracted - accepted), refundTx) > 0) {
+                    refundTx.commit();
                 }
             }
         }
-        return false;
+        return accepted > 0L;
     }
 
     @Override

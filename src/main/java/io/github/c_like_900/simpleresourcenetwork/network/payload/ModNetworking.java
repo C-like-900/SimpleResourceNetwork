@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.GridMenu;
+import io.github.c_like_900.simpleresourcenetwork.menu.UniversalFilterBusMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.WirelessBlockPick;
 
 import net.minecraft.server.level.ServerPlayer;
@@ -85,6 +86,32 @@ public class ModNetworking {
                 TerminalPoolClickPayload.TYPE,
                 TerminalPoolClickPayload.STREAM_CODEC,
                 ModNetworking::handleTerminalPoolClick);
+
+        registrar.playToClient(
+                SyncBusFilterPayload.TYPE,
+                SyncBusFilterPayload.STREAM_CODEC,
+                (payload, context) ->
+                        context.enqueueWork(
+                                () -> {
+                                    if (context.player() != null
+                                            && context.player().containerMenu instanceof UniversalFilterBusMenu menu
+                                            && menu.menuContainerId() == payload.containerId()) {
+                                        menu.applyClientFilterEntries(payload.entries());
+                                    }
+                                }));
+
+        registrar.playToServer(
+                BusFilterClickPayload.TYPE,
+                BusFilterClickPayload.STREAM_CODEC,
+                (payload, context) ->
+                        context.enqueueWork(
+                                () -> {
+                                    if (context.player() instanceof ServerPlayer player
+                                            && player.containerMenu instanceof UniversalFilterBusMenu menu
+                                            && menu.menuContainerId() == payload.containerId()) {
+                                        menu.handleFilterClick(player, payload);
+                                    }
+                                }));
     }
 
     public static void handleSyncGridItems(SyncGridItemsPayload payload, IPayloadContext context) {

@@ -1,11 +1,15 @@
 package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
+import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
+import io.github.c_like_900.simpleresourcenetwork.gas.IChemicalStorageHandler;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.menu.InterfaceMenu;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
@@ -18,6 +22,11 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.energy.EnergyHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -52,8 +61,166 @@ public class InterfaceBlockEntity extends BlockEntity implements INetworkNode, M
     private ResourceNetwork network;
     private int tickCount = 0;
 
+    private long pendingEnergyInsert;
+    private final SnapshotJournal<Long> energyInsertJournal =
+            new SnapshotJournal<>() {
+                @Override
+                protected Long createSnapshot() {
+                    return pendingEnergyInsert;
+                }
+
+                @Override
+                protected void revertToSnapshot(Long snapshot) {
+                    pendingEnergyInsert = snapshot;
+                }
+
+                @Override
+                protected void onRootCommit(Long snapshot) {
+                    long toInsert = pendingEnergyInsert;
+                    pendingEnergyInsert = 0L;
+                    if (toInsert > 0L && isNetworkOnline()) {
+                        network.insertPool(NetworkPoolType.ENERGY, toInsert);
+                    }
+                }
+            };
+
+    private final ResourceHandler<FluidResource> fluidSink =
+            new ResourceHandler<>() {
+                @Override
+                public int size() {
+                    return isNetworkOnline() ? 1 : 0;
+                }
+
+                @Override
+                public FluidResource getResource(int slot) {
+                    return FluidResource.EMPTY;
+                }
+
+                @Override
+                public long getAmountAsLong(int slot) {
+                    return 0L;
+                }
+
+                @Override
+                public long getCapacityAsLong(int slot, FluidResource resource) {
+                    return isNetworkOnline() && slot == 0 ? Integer.MAX_VALUE : 0L;
+                }
+
+                @Override
+                public boolean isValid(int slot, FluidResource resource) {
+                    return isNetworkOnline() && slot == 0 && resource != null && !resource.isEmpty();
+                }
+
+                @Override
+                public int insert(int slot, FluidResource resource, int amount, TransactionContext transaction) {
+                    if (!isValid(slot, resource) || amount <= 0) {
+                        return 0;
+                    }
+                    return network.insertFluid(resource, amount, transaction);
+                }
+
+                @Override
+                public int extract(int slot, FluidResource resource, int amount, TransactionContext transaction) {
+                    return 0;
+                }
+            };
+
+    private final EnergyHandler energySink =
+            new EnergyHandler() {
+                @Override
+                public long getAmountAsLong() {
+                    return 0L;
+                }
+
+                @Override
+                public long getCapacityAsLong() {
+                    if (!isNetworkOnline()) {
+                        return 0L;
+                    }
+                    ResourceNetwork.PoolSummary summary = network.getPoolSummary(NetworkPoolType.ENERGY);
+                    return Math.max(0L, summary.capacity() - summary.stored() - pendingEnergyInsert);
+                }
+
+                @Override
+                public int insert(int amount, TransactionContext transaction) {
+                    if (!isNetworkOnline() || amount <= 0) {
+                        return 0;
+                    }
+                    ResourceNetwork.PoolSummary summary = network.getPoolSummary(NetworkPoolType.ENERGY);
+                    long free = Math.max(0L, summary.capacity() - summary.stored() - pendingEnergyInsert);
+                    int accepted = (int) Math.min(amount, free);
+                    if (accepted > 0) {
+                        energyInsertJournal.updateSnapshots(transaction);
+                        pendingEnergyInsert += accepted;
+                    }
+                    return accepted;
+                }
+
+                @Override
+                public int extract(int amount, TransactionContext transaction) {
+                    return 0;
+                }
+            };
+
+    private final IChemicalStorageHandler chemicalSink =
+            new IChemicalStorageHandler() {
+                @Override
+                public int size() {
+                    return isNetworkOnline() ? 1 : 0;
+                }
+
+                @Override
+                public ChemicalResource getResource(int slot) {
+                    return ChemicalResource.EMPTY;
+                }
+
+                @Override
+                public long getAmount(int slot) {
+                    return 0L;
+                }
+
+                @Override
+                public long getCapacity(int slot, ChemicalResource resource) {
+                    return isNetworkOnline() && slot == 0 ? Integer.MAX_VALUE : 0L;
+                }
+
+                @Override
+                public boolean isValid(int slot, ChemicalResource resource) {
+                    return isNetworkOnline() && slot == 0 && resource != null && !resource.isEmpty();
+                }
+
+                @Override
+                public long insert(int slot, ChemicalResource resource, long amount, boolean simulate) {
+                    if (!isNetworkOnline() || slot != 0 || resource == null || resource.isEmpty() || amount <= 0L) {
+                        return 0L;
+                    }
+                    return network.insertChemical(resource, amount, simulate);
+                }
+
+                @Override
+                public long extract(int slot, ChemicalResource resource, long amount, boolean simulate) {
+                    return 0L;
+                }
+            };
+
     public InterfaceBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.INTERFACE.get(), pos, state);
+    }
+
+    private boolean isNetworkOnline() {
+        return level != null && !level.isClientSide() && !isRemoved() && network != null && network.isActive();
+    }
+
+    public ResourceHandler<FluidResource> getFluidHandler(@Nullable Direction side) {
+        return fluidSink;
+    }
+
+    public EnergyHandler getEnergyHandler(@Nullable Direction side) {
+        return energySink;
+    }
+
+    public IChemicalStorageHandler getChemicalHandler() {
+        return chemicalSink;
     }
 
     public SimpleContainer getFilterInventory() {

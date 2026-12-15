@@ -1,21 +1,23 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
+import io.github.c_like_900.simpleresourcenetwork.client.gui.BusFilterUi;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.menu.StorageBusMenu;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
-/** Screen for the Storage Bus. Allows setting storage priority (-10, -1, +1, +10) and configuring filter items. */
+/** Screen for the universal Storage Bus. Manages storage priority and 9 universal resource filter slots. */
 public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
     private DarkButton listModeButton;
     private DarkButton filterModeButton;
 
     public StorageBusScreen(StorageBusMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 176, 178);
-        this.inventoryLabelY = 85;
+        super(menu, playerInventory, title, 176, 196);
+        this.inventoryLabelY = 103;
     }
 
     @Override
@@ -24,7 +26,6 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Priority Buttons (total width = 162, aligned with 9-slot inventory from x + 7 to x + 169)
         this.addRenderableWidget(
                 DarkButton.builder(Component.literal("-10"), b -> sendButton(0)).bounds(x + 7, y + 27, 30, 14).build());
         this.addRenderableWidget(
@@ -38,7 +39,6 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
                         .bounds(x + 139, y + 27, 30, 14)
                         .build());
 
-        // Mode Buttons (aligned with slots from x + 7 to x + 169)
         this.listModeButton =
                 this.addRenderableWidget(
                         DarkButton.builder(getListModeText(), b -> sendButton(4))
@@ -54,7 +54,7 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
                                 .build());
         this.filterModeButton.setTooltip(
                 net.minecraft.client.gui.components.Tooltip.create(
-                        Component.literal("Фильтрация: Точно / Нечётко / По тегам")));
+                        Component.literal("Фильтрация предметов: Точно / Нечётко / По тегам")));
     }
 
     @Override
@@ -87,34 +87,32 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
     }
 
     @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (BusFilterUi.handleMouseClicked(
+                menu, leftPos, topPos, StorageBusMenu.FILTER_ROW_Y, event.x(), event.y(), event.button())) {
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
     public void extractBackground(GuiGraphicsExtractor extractor, int mouseX, int mouseY, float partialTick) {
         extractor.fillGradient(0, 0, this.width, this.height, 0xC0101010, 0xD0101010);
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Dark industrial background panel
         extractor.fill(x, y, x + imageWidth, y + imageHeight, 0xFF2B2B2B);
         extractor.outline(x, y, imageWidth, imageHeight, 0xFF1B6B40);
         extractor.outline(x + 1, y + 1, imageWidth - 2, imageHeight - 2, 0xFF181818);
-
-        // Header bar
         extractor.fill(x + 2, y + 2, x + imageWidth - 2, y + 15, 0xFF1B3D2B);
 
-        // Priority display box (centered in 162px row from x + 67 to x + 109)
         extractor.fill(x + 67, y + 27, x + 109, y + 41, 0xFF181818);
         extractor.outline(x + 67, y + 27, 42, 14, 0xFF228850);
 
-        // 9 Filter slots backdrop
-        for (int i = 0; i < 9; i++) {
-            int px = x + 7 + i * 18;
-            int py = y + 62;
-            extractor.fill(px, py, px + 18, py + 18, 0xFF1E1E1E);
-            extractor.outline(px, py, 18, 18, 0xFF1F804C);
-        }
+        BusFilterUi.render(extractor, font, menu, x, y, StorageBusMenu.FILTER_ROW_Y, 0xFF1F804C, mouseX, mouseY);
 
-        // Player Inventory backdrop
         int startX = x + 7;
-        int startY = y + 95;
+        int startY = y + StorageBusMenu.INVENTORY_START_Y - 1;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 int px = startX + col * 18;
@@ -124,8 +122,7 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
             }
         }
 
-        // Hotbar backdrop
-        int hotbarY = startY + 58;
+        int hotbarY = y + StorageBusMenu.HOTBAR_Y - 1;
         for (int col = 0; col < 9; col++) {
             int px = startX + col * 18;
             extractor.fill(px, hotbarY, px + 18, hotbarY + 18, 0xFF1E1E1E);
@@ -141,13 +138,17 @@ public class StorageBusScreen extends AbstractContainerScreen<StorageBusMenu> {
         String prioText = String.valueOf(prio);
         int textX = 67 + (42 - this.font.width(prioText)) / 2;
         extractor.text(this.font, Component.literal(prioText), textX, 30, 0xFF44FF99, false);
-
-        // "Приоритет:" label aligned with slots at x = 7
-        Component prioLabel = Component.literal("Приоритет:");
-        int prioLabelX = 7;
-        extractor.text(this.font, prioLabel, prioLabelX, 16, 0xFFAAAAAA, false);
-
+        extractor.text(this.font, Component.literal("Приоритет:"), 7, 16, 0xFFAAAAAA, false);
         extractor.text(
                 this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFF888888, false);
+    }
+
+    @Override
+    protected void extractTooltip(GuiGraphicsExtractor extractor, int mouseX, int mouseY) {
+        if (BusFilterUi.renderTooltip(
+                extractor, font, menu, leftPos, topPos, StorageBusMenu.FILTER_ROW_Y, mouseX, mouseY)) {
+            return;
+        }
+        super.extractTooltip(extractor, mouseX, mouseY);
     }
 }

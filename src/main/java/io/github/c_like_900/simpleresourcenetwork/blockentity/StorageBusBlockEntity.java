@@ -2,16 +2,18 @@ package io.github.c_like_900.simpleresourcenetwork.blockentity;
 
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge;
+import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
 import io.github.c_like_900.simpleresourcenetwork.gas.IChemicalStorageHandler;
 import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlockEntities;
 import io.github.c_like_900.simpleresourcenetwork.menu.StorageBusMenu;
-import io.github.c_like_900.simpleresourcenetwork.network.FilterMatching;
 import io.github.c_like_900.simpleresourcenetwork.network.IChemicalStorageNode;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkStorageEndpoint;
 import io.github.c_like_900.simpleresourcenetwork.network.IStorageNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.network.UniversalBusFilter;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -41,7 +43,6 @@ import org.jetbrains.annotations.Nullable;
  * filtering, and GUI.
  */
 public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, MenuProvider {
-    private static final int FILTER_SLOTS = 9;
     private static final int DATA_PRIORITY_LOW = 0;
     private static final int DATA_PRIORITY_HIGH = 1;
     private static final int DATA_BLACKLIST = 2;
@@ -50,13 +51,7 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
     private static final int DATA_WORD_BITS = 16;
     private static final int DATA_WORD_MASK = 0xFFFF;
 
-    private final ItemStackHandler filterInventory =
-            new ItemStackHandler(FILTER_SLOTS) {
-                @Override
-                protected void onContentsChanged(int slot) {
-                    setChanged();
-                }
-            };
+    private final UniversalBusFilter universalFilter = new UniversalBusFilter(this::setChanged);
 
     private ResourceNetwork network;
     private int priority = 0;
@@ -103,7 +98,11 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
     }
 
     public ItemStackHandler getFilterInventory() {
-        return filterInventory;
+        return universalFilter.getLegacyItemHandler();
+    }
+
+    public UniversalBusFilter getUniversalFilter() {
+        return universalFilter;
     }
 
     @Override
@@ -148,23 +147,20 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         setChanged();
     }
 
+    public boolean canAccessFluid(FluidResource resource) {
+        return universalFilter.matchesFluid(resource, isBlacklist);
+    }
+
+    public boolean canAccessChemical(ChemicalResource resource) {
+        return universalFilter.matchesChemical(resource, isBlacklist);
+    }
+
+    public boolean canAccessPool(NetworkPoolType pool) {
+        return universalFilter.matchesPool(pool, isBlacklist);
+    }
+
     private boolean matchesFilter(ItemStack stack) {
-        boolean hasAnyFilter = false;
-        boolean matched = false;
-        for (int i = 0; i < filterInventory.getSlots(); i++) {
-            ItemStack filter = filterInventory.getStackInSlot(i);
-            if (!filter.isEmpty()) {
-                hasAnyFilter = true;
-                if (FilterMatching.matches(filter, stack, FilterMatching.FilterMode.byId(filterMode))) {
-                    matched = true;
-                    break;
-                }
-            }
-        }
-        if (!hasAnyFilter) {
-            return true;
-        }
-        return isBlacklist ? !matched : matched;
+        return universalFilter.matchesItem(stack, isBlacklist, filterMode);
     }
 
     @Override
@@ -272,8 +268,8 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
             return null;
         }
         BlockEntity targetEntity = level.getBlockEntity(targetPos);
-        if (targetEntity instanceof NetworkGatewayBlockEntity gateway && gateway.getNetwork() == this.network) {
-            return null;
+        if (targetEntity instanceof NetworkGatewayBlockEntity gateway) {
+            return gateway.getNetwork() == this.network ? null : gateway.getChemicalHandler();
         }
         if (targetEntity instanceof IChemicalStorageNode nativeNode) {
             return nativeNode.getChemicalHandler();
@@ -393,12 +389,7 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         output.putInt("Priority", priority);
         output.putBoolean("IsBlacklist", isBlacklist);
         output.putInt("FilterMode", filterMode);
-        for (int i = 0; i < filterInventory.getSlots(); i++) {
-            ItemStack stack = filterInventory.getStackInSlot(i);
-            if (!stack.isEmpty()) {
-                output.store("Filter_" + i, ItemStack.CODEC, stack);
-            }
-        }
+        universalFilter.save(output);
     }
 
     @Override
@@ -407,9 +398,6 @@ public class StorageBusBlockEntity extends BlockEntity implements IStorageNode, 
         this.priority = input.getIntOr("Priority", 0);
         this.isBlacklist = input.getBooleanOr("IsBlacklist", false);
         this.filterMode = input.getIntOr("FilterMode", 0);
-        for (int i = 0; i < filterInventory.getSlots(); i++) {
-            ItemStack stack = input.read("Filter_" + i, ItemStack.CODEC).orElse(ItemStack.EMPTY);
-            filterInventory.setStackInSlot(i, stack);
-        }
+        universalFilter.load(input);
     }
 }
