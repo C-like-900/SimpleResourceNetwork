@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "C": "minecraft:copper_ingot",
+    "I": "minecraft:iron_ingot"
+  },
+  "pattern": [
+    "  A",
+    " C ",
+    "I  "
+  ],
+  "result": {
+    "id": "simple_resource_network:blueprint_scanner"
+  }
+}

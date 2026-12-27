@@ -41,6 +41,7 @@ import io.github.c_like_900.simpleresourcenetwork.pipe.PipeGraph;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentEnergy;
 import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
+import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity;
 
 import net.minecraft.core.BlockPos;
@@ -2709,6 +2710,8 @@ public class ResourceNetwork {
             counts[UpgradeDeviceHub.EXPORT_BUS.ordinal()]++;
         } else if (entity instanceof StorageBusBlockEntity) {
             counts[UpgradeDeviceHub.STORAGE_BUS.ordinal()]++;
+        } else if (entity instanceof MatterProjectorBlockEntity) {
+            counts[UpgradeDeviceHub.MATTER_PROJECTOR.ordinal()]++;
         }
     }
 

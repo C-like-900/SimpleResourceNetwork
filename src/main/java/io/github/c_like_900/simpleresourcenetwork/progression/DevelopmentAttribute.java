@@ -259,7 +259,31 @@ public enum DevelopmentAttribute {
             "Автозапас",
             "Открывает в терминале страницу автозапаса (Мин / Макс) для автоматического поддержания ресурсов в сети",
             DevelopmentBranch.CRAFTING,
-            "stockKeeper");
+            "stockKeeper"),
+    PROJECTOR_SPEED(
+            "projector_speed",
+            "Скорость проекции",
+            "Ускоряет материализацию блоков Проектором материи",
+            DevelopmentBranch.PROJECTOR,
+            "projectorSpeed"),
+    PROJECTOR_RANGE(
+            "projector_range",
+            "Дальность проекции",
+            "Увеличивает максимальный радиус постройки от Проектора материи",
+            DevelopmentBranch.PROJECTOR,
+            "projectorRange"),
+    PROJECTOR_TILING(
+            "projector_tiling",
+            "Масштаб шаблонирования",
+            "Открывает 3D-шаблонирование чертежей и увеличивает допустимый итоговый размер и объём схемы",
+            DevelopmentBranch.PROJECTOR,
+            "projectorTiling"),
+    PROJECTOR_SMART_BUILD(
+            "projector_smart_build",
+            "Демонтаж и автодозаказ",
+            "Открывает разбор мешающих блоков прямо в сеть и заказ недостающих материалов в автокрафте",
+            DevelopmentBranch.PROJECTOR,
+            "projectorSmartBuild");
 
     public static final int COUNT = values().length;
     private final String key, label, description, effectTable;
@@ -295,11 +319,11 @@ public enum DevelopmentAttribute {
 
     public int defaultMaximum() {
         return switch (this) {
-            case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS, STOCK_KEEPER -> 1;
+            case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS, STOCK_KEEPER, PROJECTOR_SMART_BUILD -> 1;
             case PATTERN_CAPACITY, ESSENCE_COLLECT_RADIUS -> 2;
-            case RELAY_CONNECTIONS -> 3;
+            case RELAY_CONNECTIONS, PROJECTOR_TILING -> 3;
             case STORAGE_SLOTS, FLUID_VAULT_SLOTS, GAS_VAULT_SLOTS -> 3;
-            case INTERFACE_SPEED, INTERFACE_BATCH -> 4;
+            case INTERFACE_SPEED, INTERFACE_BATCH, PROJECTOR_RANGE -> 4;
             default -> 5;
         };
     }

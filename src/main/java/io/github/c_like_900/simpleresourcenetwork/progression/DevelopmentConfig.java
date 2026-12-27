@@ -1,5 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.progression;
 
+import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicLimits;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
@@ -47,8 +49,10 @@ public final class DevelopmentConfig {
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
             int maxBound =
                     switch (attribute) {
-                        case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS, STOCK_KEEPER -> 1;
-                        case STORAGE_SLOTS, FLUID_VAULT_SLOTS, GAS_VAULT_SLOTS, RELAY_CONNECTIONS -> 3;
+                        case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS, STOCK_KEEPER, PROJECTOR_SMART_BUILD -> 1;
+                        case STORAGE_SLOTS, FLUID_VAULT_SLOTS, GAS_VAULT_SLOTS, RELAY_CONNECTIONS, PROJECTOR_TILING ->
+                                3;
+                        case PROJECTOR_RANGE -> 4;
                         case ESSENCE_COLLECT_RADIUS -> 2;
                         default -> MAX_ATTRIBUTE_LEVEL;
                     };
@@ -143,6 +147,10 @@ public final class DevelopmentConfig {
         table(builder, "pipePullMode", new int[] {0, 1, 1, 1, 1, 1}, 0, 1);
         table(builder, "pipeSmartLogistics", new int[] {0, 1, 1, 1, 1, 1}, 0, 1);
         table(builder, "stockKeeper", new int[] {0, 1, 1, 1, 1, 1}, 0, 1);
+        table(builder, "projectorSpeed", new int[] {1, 2, 4, 8, 16, 32}, 1, 64);
+        table(builder, "projectorRange", new int[] {32, 64, 128, 192, 256, 256}, 16, 512);
+        table(builder, "projectorTiling", new int[] {0, 48, 96, 192, 192, 192}, 0, 256);
+        table(builder, "projectorSmartBuild", new int[] {0, 1, 1, 1, 1, 1}, 0, 1);
         builder.pop();
         SPEC = builder.build();
     }
@@ -310,6 +318,14 @@ public final class DevelopmentConfig {
                                     "ender_eye");
                     case GASES -> List.of("copper_ingot", "iron_ingot", "redstone", "emerald", "quartz", "ender_eye");
                     case PIPES -> List.of("copper_ingot", "iron_ingot", "redstone", "hopper", "quartz", "ender_eye");
+                    case PROJECTOR ->
+                            List.of(
+                                    "amethyst_shard",
+                                    "quartz",
+                                    "prismarine_crystals",
+                                    "redstone",
+                                    "diamond",
+                                    "ender_eye");
                 };
         int entryCount =
                 switch (level) {
@@ -352,6 +368,7 @@ public final class DevelopmentConfig {
                     case ESSENCES -> "minecraft:amethyst_block=" + (1 << level);
                     case GASES -> "minecraft:tinted_glass=" + (1 << level);
                     case PIPES -> "minecraft:hopper=" + (1 << (level - 1));
+                    case PROJECTOR -> "minecraft:sea_lantern=" + (1 << (level - 1));
                 };
         return List.of(material, secondary);
     }
@@ -400,6 +417,15 @@ public final class DevelopmentConfig {
             case PIPE_PULL_MODE -> value <= 0 ? "Закрыто" : "Режим Втягивания открыт";
             case PIPE_SMART_LOGISTICS -> value <= 0 ? "Закрыто" : "Приоритеты и сетевые фильтры открыты";
             case STOCK_KEEPER -> value <= 0 ? "Закрыто" : "Страница «Автозапас» в терминале открыта";
+            case PROJECTOR_SPEED ->
+                    SchematicLimits.blocksPerPulse(level)
+                            + " бл. раз в "
+                            + SchematicLimits.intervalTicks(level)
+                            + " т.";
+            case PROJECTOR_RANGE -> "Радиус до " + value + " блоков";
+            case PROJECTOR_TILING -> SchematicLimits.describeTilingLimit(level);
+            case PROJECTOR_SMART_BUILD ->
+                    value <= 0 ? "Закрыто" : "Разбор мешающих блоков в сеть и автодозаказ открыты";
         };
     }
 }

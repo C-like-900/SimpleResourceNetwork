@@ -29,6 +29,8 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorBlock;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
+import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlock;
+import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlock;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 
@@ -1227,6 +1229,113 @@ final class PonderInfraScenes {
                             b.idle(80);
                         });
 
+        PonderScene matterProjectorScene =
+                new PonderScene(
+                        "matter_projector",
+                        "Проектор материи и 3D-шаблонирование",
+                        "Захват чертежей Сканером, размножение шаблона по 3 осям и сборка из сети",
+                        new ItemStack(SchematicFeature.PROJECTOR_ITEM.get()),
+                        7,
+                        5,
+                        b -> {
+                            b.showBasePlate().cameraFocus(3.5, 1.8, 2.5);
+                            b.chapter("1. Сканирование и выбор .nbt");
+                            // Original decorative pillar/arch module to scan
+                            b.placeBlock(5, 1, 1, Blocks.DEEPSLATE_BRICKS.defaultBlockState());
+                            b.placeBlock(5, 2, 1, Blocks.DEEPSLATE_BRICKS.defaultBlockState());
+                            b.placeBlock(5, 3, 1, Blocks.SEA_LANTERN.defaultBlockState());
+                            b.idle(12);
+                            b.highlight(5, 1, 1, ACCENT_CYAN, 74);
+                            b.highlight(5, 2, 1, ACCENT_CYAN, 74);
+                            b.highlight(5, 3, 1, ACCENT_CYAN, 74);
+                            b.text(
+                                    74,
+                                    5.5,
+                                    2.6,
+                                    1.5,
+                                    ACCENT_CYAN,
+                                    "Сканер чертежей",
+                                    "ЛКМ и ПКМ выделяют углы, Ctrl+Колесо двигает грани, а Shift+ПКМ сохраняет"
+                                            + " локальный .nbt (совместим с Create и ваниллой).");
+                            b.idle(78);
+
+                            b.chapter("2. Сеть и Проектор материи");
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    3,
+                                    ModBlocks.CONTROLLER
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(ControllerBlock.FACING, Direction.SOUTH)
+                                            .setValue(ControllerBlock.LIT, true));
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    2,
+                                    BulkStorageFeature.BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(BulkStorageBlock.FACING, Direction.SOUTH));
+                            b.placeBlock(2, 1, 3, ModBlocks.CABLE.get().defaultBlockState());
+                            b.placeBlock(
+                                    3,
+                                    1,
+                                    3,
+                                    SchematicFeature.PROJECTOR_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(MatterProjectorBlock.FACING, Direction.SOUTH)
+                                            .setValue(MatterProjectorBlock.ACTIVE, true));
+                            b.idle(12);
+                            b.highlight(3, 1, 3, ACCENT_CYAN, 68);
+                            b.text(
+                                    68,
+                                    3.5,
+                                    2.0,
+                                    3.5,
+                                    ACCENT_CYAN,
+                                    "Проектор материи",
+                                    "Подключите к сети, вставьте Чертёж (или выберите .nbt прямо в интерфейсе) и"
+                                            + " нажмите Пуск — ресурсы и FE берутся прямо из сети.");
+                            b.idle(72);
+
+                            b.chapter("3. 3D-шаблонирование и материализация");
+                            b.text(
+                                    86,
+                                    3.5,
+                                    2.8,
+                                    1.5,
+                                    ACCENT_GOLD,
+                                    "Повтор по 3 осям",
+                                    "С улучшением «Масштаб шаблонирования» в Контроллере можно продлевать чертёж"
+                                            + " по ±X, ±Y, ±Z (Ctrl+Колесо в мире) и строить длинные стены за один"
+                                            + " запуск!");
+                            // Tile copy #2 at x=3, z=1
+                            b.beam(3.5, 1.95, 3.5, 3.5, 1.5, 1.5, ACCENT_CYAN, 18, true);
+                            b.particles(3.5, 1.5, 1.5, ACCENT_CYAN, 8, 16, 0.35f);
+                            b.placeBlock(3, 1, 1, Blocks.DEEPSLATE_BRICKS.defaultBlockState());
+                            b.idle(14);
+                            b.beam(3.5, 1.95, 3.5, 3.5, 2.5, 1.5, ACCENT_CYAN, 18, true);
+                            b.placeBlock(3, 2, 1, Blocks.DEEPSLATE_BRICKS.defaultBlockState());
+                            b.idle(14);
+                            b.beam(3.5, 1.95, 3.5, 3.5, 3.5, 1.5, ACCENT_CYAN, 18, true);
+                            b.placeBlock(3, 3, 1, Blocks.SEA_LANTERN.defaultBlockState());
+                            b.idle(16);
+                            // Tile copy #3 at x=1, z=1
+                            b.beam(3.5, 1.95, 3.5, 1.5, 1.5, 1.5, ACCENT_CYAN, 18, true);
+                            b.particles(1.5, 1.5, 1.5, ACCENT_CYAN, 8, 16, 0.35f);
+                            b.placeBlock(1, 1, 1, Blocks.DEEPSLATE_BRICKS.defaultBlockState());
+                            b.idle(14);
+                            b.beam(3.5, 1.95, 3.5, 1.5, 2.5, 1.5, ACCENT_CYAN, 18, true);
+                            b.placeBlock(1, 2, 1, Blocks.DEEPSLATE_BRICKS.defaultBlockState());
+                            b.idle(14);
+                            b.beam(3.5, 1.95, 3.5, 1.5, 3.5, 1.5, ACCENT_CYAN, 18, true);
+                            b.placeBlock(1, 3, 1, Blocks.SEA_LANTERN.defaultBlockState());
+                            b.rotateCamera(28.0f, 0.0f, 64);
+                            b.idle(68);
+                        });
+
         // Register scenes per primary/related item (first registered scene opens by default!)
         PonderRegistry.register(
                 controllerBasics, ModBlocks.CONTROLLER.get(), ModBlocks.CABLE.get(), CreativeEnergyFeature.ITEM.get());
@@ -1255,6 +1364,12 @@ final class PonderInfraScenes {
                 PipeFeature.SOUL_PIPE_ITEM.get(),
                 PipeFeature.WRENCH.get());
         PonderRegistry.register(universalPipeSplitScene, PipeFeature.UNIVERSAL_ITEM.get());
+        PonderRegistry.register(
+                matterProjectorScene,
+                SchematicFeature.PROJECTOR_ITEM.get(),
+                SchematicFeature.BLUEPRINT_SCANNER.get(),
+                SchematicFeature.BLANK_BLUEPRINT.get(),
+                SchematicFeature.BLUEPRINT.get());
 
         PonderRegistry.registerGroup(
                 "Ядро и инфраструктура сети",
@@ -1264,7 +1379,10 @@ final class PonderInfraScenes {
                 ModBlocks.GRID.get(),
                 ModItems.WIRELESS_TERMINAL.get(),
                 MonitorFeature.ITEM.get(),
-                AnchorFeature.ITEM.get());
+                AnchorFeature.ITEM.get(),
+                SchematicFeature.PROJECTOR_ITEM.get(),
+                SchematicFeature.BLUEPRINT_SCANNER.get(),
+                SchematicFeature.BLUEPRINT.get());
         PonderRegistry.registerGroup(
                 "Шины, маршрутизация и связь",
                 ACCENT_CYAN,

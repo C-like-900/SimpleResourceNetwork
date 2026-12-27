@@ -14,6 +14,7 @@ import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
+import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 
 import net.minecraft.core.registries.Registries;
@@ -50,6 +51,7 @@ public class ModCreativeTabs {
                                                 output.accept(ModBlocks.INTERFACE.get());
                                                 output.accept(GatewayFeature.ITEM.get());
                                                 output.accept(AnchorFeature.ITEM.get());
+                                                output.accept(SchematicFeature.PROJECTOR_ITEM.get());
                                                 output.accept(ModBlocks.WIRELESS_TRANSCEIVER.get());
                                                 output.accept(ModBlocks.DIMENSIONAL_TRANSCEIVER.get());
                                                 output.accept(ModBlocks.PATTERN_STORAGE.get());
@@ -90,6 +92,9 @@ public class ModCreativeTabs {
                                                 output.accept(ModItems.CRAFTING_PATTERN.get());
                                                 output.accept(ModItems.NETWORK_LINKER.get());
                                                 output.accept(PipeFeature.WRENCH.get());
+                                                output.accept(SchematicFeature.BLUEPRINT_SCANNER.get());
+                                                output.accept(SchematicFeature.BLANK_BLUEPRINT.get());
+                                                output.accept(SchematicFeature.BLUEPRINT.get());
 
                                                 // Wireless Terminal
                                                 output.accept(ModItems.WIRELESS_TERMINAL.get().getDefaultInstance());

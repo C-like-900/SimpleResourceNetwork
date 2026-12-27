@@ -13,6 +13,7 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.pipe.client.PipeClient;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayScreen;
+import io.github.c_like_900.simpleresourcenetwork.schematic.client.SchematicClient;
 import io.github.c_like_900.simpleresourcenetwork.storage.client.StorageClient;
 import io.github.c_like_900.simpleresourcenetwork.terminal.client.TerminalClient;
 
@@ -35,6 +36,7 @@ public class ClientModEvents {
         EntangledClient.registerScreens(event);
         AnchorClient.registerScreens(event);
         PipeClient.registerScreens(event);
+        SchematicClient.registerScreens(event);
         event.register(RelayFeature.MENU.get(), RelayScreen::new);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkBlockPickClient::onPickBlock);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(PipeClient::onInteractionKey);

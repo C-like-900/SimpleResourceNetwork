@@ -10,6 +10,7 @@ import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
+import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 
 import net.minecraft.world.item.ItemStack;
@@ -49,7 +50,11 @@ public enum UpgradeDeviceHub {
     PIPES(
             "pipes",
             "Логистические трубы",
-            "Автономные трубы всех 7 типов ресурсов; касание к сетевому кабелю передаёт им усиления контроллера.");
+            "Автономные трубы всех 7 типов ресурсов; касание к сетевому кабелю передаёт им усиления контроллера."),
+    MATTER_PROJECTOR(
+            "matter_projector",
+            "Проектор материи",
+            "Материализует голографические чертежи и 3D-шаблоны напрямую из хранилища и энергии сети.");
 
     public static final int COUNT = values().length;
 
@@ -99,6 +104,7 @@ public enum UpgradeDeviceHub {
             case IMPORT_SPEED, IMPORT_BATCH -> IMPORT_BUS;
             case EXPORT_SPEED, EXPORT_BATCH -> EXPORT_BUS;
             case PIPE_SPEED, PIPE_THROUGHPUT, PIPE_PULL_MODE, PIPE_SMART_LOGISTICS -> PIPES;
+            case PROJECTOR_SPEED, PROJECTOR_RANGE, PROJECTOR_TILING, PROJECTOR_SMART_BUILD -> MATTER_PROJECTOR;
         };
     }
 
@@ -155,6 +161,7 @@ public enum UpgradeDeviceHub {
             case EXPORT_BUS -> new ItemStack(ModItems.EXPORT_BUS.get());
             case STORAGE_BUS -> new ItemStack(ModItems.STORAGE_BUS.get());
             case PIPES -> new ItemStack(PipeFeature.UNIVERSAL_ITEM.get());
+            case MATTER_PROJECTOR -> new ItemStack(SchematicFeature.PROJECTOR_ITEM.get());
         };
     }
 }

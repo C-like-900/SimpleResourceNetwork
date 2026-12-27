@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "facing=north,active=false": { "model": "simple_resource_network:block/matter_projector" },
+    "facing=south,active=false": { "model": "simple_resource_network:block/matter_projector", "y": 180 },
+    "facing=west,active=false":  { "model": "simple_resource_network:block/matter_projector", "y": 270 },
+    "facing=east,active=false":  { "model": "simple_resource_network:block/matter_projector", "y": 90 },
+    "facing=north,active=true":  { "model": "simple_resource_network:block/matter_projector_active" },
+    "facing=south,active=true":  { "model": "simple_resource_network:block/matter_projector_active", "y": 180 },
+    "facing=west,active=true":   { "model": "simple_resource_network:block/matter_projector_active", "y": 270 },
+    "facing=east,active=true":   { "model": "simple_resource_network:block/matter_projector_active", "y": 90 }
+  }
+}

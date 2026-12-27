@@ -117,6 +117,11 @@
   "block.simple_resource_network.soul_pipe": "Soul Pipe",
   "block.simple_resource_network.universal_pipe": "Universal Pipe",
   "item.simple_resource_network.srn_wrench": "SRN Wrench",
+  "block.simple_resource_network.matter_projector": "Matter Projector",
+  "gui.simple_resource_network.matter_projector": "Matter Projector",
+  "item.simple_resource_network.blueprint_scanner": "Blueprint Scanner",
+  "item.simple_resource_network.blank_blueprint": "Blank Blueprint",
+  "item.simple_resource_network.blueprint": "Blueprint",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Ponder (hold while hovering item)",
   "key.simple_resource_network.open_wireless_terminal": "Open Wireless Terminal"

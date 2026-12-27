@@ -90,7 +90,11 @@ public final class ControllerDataTest {
                                 PIPE_THROUGHPUT,
                                 PIPE_PULL_MODE,
                                 PIPE_SMART_LOGISTICS,
-                                STOCK_KEEPER ->
+                                STOCK_KEEPER,
+                                PROJECTOR_SPEED,
+                                PROJECTOR_RANGE,
+                                PROJECTOR_TILING,
+                                PROJECTOR_SMART_BUILD ->
                                 0;
                         case PATTERN_CAPACITY -> 2;
                         case INTERFACE_BATCH -> 4;
@@ -123,9 +127,9 @@ public final class ControllerDataTest {
                 "actual block NBT codec retains all fields");
         JsonObject encoded = encode(source);
         check(
-                encoded.get("schema").getAsInt() == 10 && !encoded.has("levels"),
-                "new saves exclusively use keyed schema 10");
-        check(encoded.getAsJsonObject("attributes").size() == 43, "all forty-three attributes are persisted");
+                encoded.get("schema").getAsInt() == 11 && !encoded.has("levels"),
+                "new saves exclusively use keyed schema 11");
+        check(encoded.getAsJsonObject("attributes").size() == 47, "all forty-seven attributes are persisted");
         // Key order is deliberately reversed: decoding must never depend on map iteration order.
         JsonObject reversed = new JsonObject();
         List<DevelopmentAttribute> attributes = new ArrayList<>(List.of(DevelopmentAttribute.values()));
@@ -231,6 +235,16 @@ public final class ControllerDataTest {
         check(
                 decode(schemaNine).equals(positional),
                 "schema nine preserves old 42 attributes and grants no stock keeper upgrade");
+        JsonObject schemaTen = encode(positional);
+        schemaTen.addProperty("schema", 10);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            if (attribute.ordinal() >= 43) {
+                schemaTen.getAsJsonObject("attributes").remove(attribute.key());
+            }
+        }
+        check(
+                decode(schemaTen).equals(positional),
+                "schema ten preserves old 43 attributes and grants no matter projector upgrades");
         schemaTwo.getAsJsonObject("attributes").remove("wireless_efficiency");
         schemaTwo.getAsJsonObject("attributes").addProperty("unknown_storage", 5);
         rejects(schemaTwo, "schema two unknown keys cannot replace a known legacy key");
@@ -264,7 +278,7 @@ public final class ControllerDataTest {
         invalidSchema.getAsJsonObject("attributes").addProperty("unknown", 1);
         rejects(invalidSchema, "unknown key rejected");
         invalidSchema = encode(ControllerData.EMPTY);
-        invalidSchema.addProperty("schema", 11);
+        invalidSchema.addProperty("schema", 12);
         rejects(invalidSchema, "future schema rejected instead of losing levels");
         invalidSchema = encode(ControllerData.EMPTY);
         invalidSchema.addProperty("energy", -1);
@@ -313,10 +327,10 @@ public final class ControllerDataTest {
 
     private static void independentAttributes() {
         check(
-                DevelopmentBranch.COUNT == 13 && DevelopmentAttribute.values().length == 43,
-                "thirteen families contain forty-three independent attributes");
+                DevelopmentBranch.COUNT == 14 && DevelopmentAttribute.values().length == 47,
+                "fourteen families contain forty-seven independent attributes");
         check(
-                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 43,
+                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 47,
                 "stable attribute keys are unique");
         for (DevelopmentAttribute changed : DevelopmentAttribute.values()) {
             List<Integer> levels = new ArrayList<>(ControllerData.EMPTY.levels());
@@ -367,8 +381,11 @@ public final class ControllerDataTest {
                 DevelopmentAttribute.STORAGE_SLOTS.defaultMaximum() == 3
                         && DevelopmentAttribute.FLUID_VAULT_SLOTS.defaultMaximum() == 3
                         && DevelopmentAttribute.GAS_VAULT_SLOTS.defaultMaximum() == 3
-                        && DevelopmentAttribute.ESSENCE_COLLECT_RADIUS.defaultMaximum() == 2,
-                "storage slots, fluid/gas vault slots, and xp magnet have expected purchase steps");
+                        && DevelopmentAttribute.ESSENCE_COLLECT_RADIUS.defaultMaximum() == 2
+                        && DevelopmentAttribute.PROJECTOR_TILING.defaultMaximum() == 3
+                        && DevelopmentAttribute.PROJECTOR_RANGE.defaultMaximum() == 4
+                        && DevelopmentAttribute.PROJECTOR_SMART_BUILD.defaultMaximum() == 1,
+                "storage slots, fluid/gas vault slots, xp magnet, and projector tracks have expected purchase steps");
         check(
                 DevelopmentConfig.effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, 0) == 3
                         && DevelopmentConfig.effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, 1) == 5

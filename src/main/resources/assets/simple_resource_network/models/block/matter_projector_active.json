@@ -1,0 +1,7 @@
+{
+  "parent": "simple_resource_network:block/matter_projector",
+  "textures": {
+    "front": "simple_resource_network:block/matter_projector_front_active",
+    "top": "simple_resource_network:block/matter_projector_top_active"
+  }
+}

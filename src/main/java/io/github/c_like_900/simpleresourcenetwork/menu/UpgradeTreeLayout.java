@@ -63,6 +63,7 @@ public final class UpgradeTreeLayout {
     private static final int COLOR_EXPORT = 0xFFEB6E5C;
     private static final int COLOR_STORAGE_BUS = 0xFF66D1C6;
     private static final int COLOR_PIPES = 0xFF4CD3A9;
+    private static final int COLOR_PROJECTOR = 0xFF48E5FF;
 
     /** World-space waypoint on an orthogonal conduit polyline. */
     public record Point(int x, int y) {}
@@ -280,7 +281,17 @@ public final class UpgradeTreeLayout {
                             5,
                             2,
                             COLOR_PIPES,
-                            pts(0, 0, 1.5, 0, 1.5, 1.5, 5, 1.5, 5, 2)));
+                            pts(0, 0, 1.5, 0, 1.5, 1.5, 5, 1.5, 5, 2)),
+
+                    // NORTH-EAST — Matter Projector (Holographic Blueprint & 3D-Tiling Builder)
+                    hub(
+                            UpgradeDeviceHub.MATTER_PROJECTOR,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            6,
+                            -1,
+                            COLOR_PROJECTOR,
+                            pts(0, 0, 1.5, 0, 1.5, -0.5, 4, -0.5, 6, -0.5, 6, -1)));
 
     private static final List<Node> NODES =
             List.of(
@@ -615,7 +626,40 @@ public final class UpgradeTreeLayout {
                             4,
                             3,
                             COLOR_PIPES,
-                            pts(5, 3, 4, 3)));
+                            pts(5, 3, 4, 3)),
+
+                    // NORTH-EAST — Matter Projector Speed, Range, 3D-Tiling Scale & Smart Build
+                    nodeFromHub(
+                            DevelopmentAttribute.PROJECTOR_SPEED,
+                            UpgradeDeviceHub.MATTER_PROJECTOR,
+                            6,
+                            -2,
+                            COLOR_PROJECTOR,
+                            pts(6, -1, 6, -2)),
+                    nodeFromAttr(
+                            DevelopmentAttribute.PROJECTOR_RANGE,
+                            UpgradeDeviceHub.MATTER_PROJECTOR,
+                            DevelopmentAttribute.PROJECTOR_SPEED,
+                            6,
+                            -3,
+                            COLOR_PROJECTOR,
+                            pts(6, -2, 6, -3)),
+                    nodeFromAttr(
+                            DevelopmentAttribute.PROJECTOR_TILING,
+                            UpgradeDeviceHub.MATTER_PROJECTOR,
+                            DevelopmentAttribute.PROJECTOR_RANGE,
+                            5,
+                            -3,
+                            COLOR_PROJECTOR,
+                            pts(6, -3, 5, -3)),
+                    nodeFromAttr(
+                            DevelopmentAttribute.PROJECTOR_SMART_BUILD,
+                            UpgradeDeviceHub.MATTER_PROJECTOR,
+                            DevelopmentAttribute.PROJECTOR_TILING,
+                            4,
+                            -3,
+                            COLOR_PROJECTOR,
+                            pts(5, -3, 4, -3)));
 
     private static final Map<UpgradeDeviceHub, HubNode> HUBS_BY_TYPE = new EnumMap<>(UpgradeDeviceHub.class);
     private static final Map<DevelopmentAttribute, Node> NODES_BY_ATTRIBUTE = new EnumMap<>(DevelopmentAttribute.class);

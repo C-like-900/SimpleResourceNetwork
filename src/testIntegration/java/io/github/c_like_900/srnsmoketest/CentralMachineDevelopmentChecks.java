@@ -153,11 +153,21 @@ final class CentralMachineDevelopmentChecks {
                         + " zero");
         var encoded = ControllerData.CODEC.encodeStart(JsonOps.INSTANCE, migrated).getOrThrow().getAsJsonObject();
         check(
-                encoded.get("schema").getAsInt() == 10
+                encoded.get("schema").getAsInt() == 11
                         && encoded.getAsJsonObject("attributes").size() == DevelopmentAttribute.COUNT
                         && !encoded.has("levels")
                         && ControllerData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow().equals(migrated),
-                "migrated controller re-encodes as the complete keyed schema10 and round-trips without loss");
+                "migrated controller re-encodes as the complete keyed schema11 and round-trips without loss");
+        var schema10 = encoded.deepCopy();
+        schema10.addProperty("schema", 10);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            if (attribute.ordinal() >= 43) {
+                schema10.getAsJsonObject("attributes").remove(attribute.key());
+            }
+        }
+        check(
+                ControllerData.CODEC.parse(JsonOps.INSTANCE, schema10).getOrThrow().equals(migrated),
+                "schema10 preserves forty-three attributes and initializes matter projector upgrades to zero");
         var schema9 = encoded.deepCopy();
         schema9.addProperty("schema", 9);
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {

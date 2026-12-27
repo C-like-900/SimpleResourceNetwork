@@ -636,6 +636,22 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         return getCrafterEnergyTransferLevel() > 0 && getCrafterEnergyTransferRate() > 0;
     }
 
+    public int getProjectorSpeedLevel() {
+        return getDevelopmentLevel(DevelopmentAttribute.PROJECTOR_SPEED);
+    }
+
+    public int getProjectorRangeLevel() {
+        return getDevelopmentLevel(DevelopmentAttribute.PROJECTOR_RANGE);
+    }
+
+    public int getProjectorTilingLevel() {
+        return getDevelopmentLevel(DevelopmentAttribute.PROJECTOR_TILING);
+    }
+
+    public int getProjectorSmartBuildLevel() {
+        return getDevelopmentLevel(DevelopmentAttribute.PROJECTOR_SMART_BUILD);
+    }
+
     public int getInterfaceBatchSize() {
         return effect(DevelopmentAttribute.INTERFACE_BATCH, "interfaceBatch");
     }
