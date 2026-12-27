@@ -430,7 +430,7 @@ public final class BlueprintConfigScreen extends Screen {
             int reqLv = SchematicLimits.requiredTilingLevel(data);
             String line2 =
                     reqLv == 0
-                            ? "Одиночный модуль (без тайлинга)"
+                            ? "Одиночный модуль (1×1×1)"
                             : reqLv > 0 ? ("Нужен Тайлинг ур. " + reqLv + "+ в Контроллере") : "Превышен макс. лимит!";
             int line2Color = reqLv == 0 ? 0xFF66E896 : reqLv > 0 ? GOLD : 0xFFFF7A6B;
             graphics.text(

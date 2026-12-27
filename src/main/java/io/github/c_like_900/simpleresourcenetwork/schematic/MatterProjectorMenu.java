@@ -71,13 +71,18 @@ public final class MatterProjectorMenu extends AbstractContainerMenu {
         this.blockPos = pos;
         this.owner = playerInventory.player;
         this.slotHandler =
-                blockEntity != null
+                blockEntity != null && !playerInventory.player.level().isClientSide()
                         ? blockEntity.getBlueprintInventory()
                         : new ItemStackHandler(1) {
                             @Override
                             public boolean isItemValid(int slot, ItemStack stack) {
                                 return stack.is(SchematicFeature.BLUEPRINT.get())
                                         || stack.is(SchematicFeature.BLANK_BLUEPRINT.get());
+                            }
+
+                            @Override
+                            public int getSlotLimit(int slot) {
+                                return 1;
                             }
                         };
 

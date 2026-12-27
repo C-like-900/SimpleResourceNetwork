@@ -515,6 +515,8 @@ public final class MatterProjectorScreen extends AbstractContainerScreen<MatterP
 
         // Blueprint card info
         BlueprintData bp = snap.blueprint();
+        ItemStack slotStack = menu.getSlot(MatterProjectorMenu.BLUEPRINT_SLOT).getItem();
+        boolean hasBlankInSlot = slotStack.is(SchematicFeature.BLANK_BLUEPRINT.get());
         if (bp.hasSchematic()) {
             graphics.text(font, fit(bp.schematicName(), 128), 36, 28, TEXT, false);
             var b = bp.tiledBounds();
@@ -528,6 +530,9 @@ public final class MatterProjectorScreen extends AbstractContainerScreen<MatterP
                                     + (b.isTiled() ? " · ×" + bp.transform().totalCopies() : ""))
                             : "Поставьте голограмму (ПКМ)";
             graphics.text(font, fit(sub, 128), 36, 40, bp.placed() ? (b.isTiled() ? GOLD : CYAN) : RED, false);
+        } else if (hasBlankInSlot) {
+            graphics.text(font, "Пустой чертёж", 36, 28, TEXT, false);
+            graphics.text(font, "Нажмите «Файлы .nbt»", 36, 40, CYAN, false);
         } else {
             graphics.text(font, "Вставьте Чертёж", 36, 28, TEXT, false);
             graphics.text(font, "в слот слева", 36, 40, MUTED, false);
@@ -545,7 +550,10 @@ public final class MatterProjectorScreen extends AbstractContainerScreen<MatterP
                             : "Чертёж не готов";
             graphics.centeredText(font, Component.literal(prog), WIDTH / 2, 81, 0xFFFFFFFF);
 
-            String statusText = resolveStatusLine(snap);
+            String statusText =
+                    (!bp.hasSchematic() && hasBlankInSlot)
+                            ? "Выберите .nbt файл кнопкой «Файлы .nbt»"
+                            : resolveStatusLine(snap);
             graphics.text(font, fit(statusText, WIDTH - 24), 12, 93, statusColor(snap), false);
         } else {
             graphics.text(font, "Необходимые блоки", 12, 81, TEXT, false);
@@ -586,11 +594,11 @@ public final class MatterProjectorScreen extends AbstractContainerScreen<MatterP
                 SchematicLimits.blocksPerPulse(snap.speedLevel())
                         + " бл/"
                         + SchematicLimits.intervalTicks(snap.speedLevel())
-                        + "т · Рад "
+                        + "т · Рад. "
                         + snap.maxRange()
-                        + "б · "
+                        + " · "
                         + snap.energyPerBlock()
-                        + " FE/б · Тайл "
+                        + " FE/бл · Тайл "
                         + snap.tilingLevel()
                         + "/3";
         graphics.text(font, fit(footer, WIDTH - 16), 8, 148, snap.networkActive() ? GOLD : MUTED, false);

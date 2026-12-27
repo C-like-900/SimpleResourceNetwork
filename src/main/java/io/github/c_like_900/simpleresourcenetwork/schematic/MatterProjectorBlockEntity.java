@@ -949,29 +949,33 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
         super.loadAdditional(input);
         loading = true;
         try {
-            ItemStack stack = input.read("Blueprint", ItemStack.CODEC).orElse(ItemStack.EMPTY);
-            blueprintInventory.setStackInSlot(0, stack);
+            boolean clientSync = input.getBooleanOr("ClientSync", false);
+            if (!clientSync) {
+                ItemStack stack = input.read("Blueprint", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+                blueprintInventory.setStackInSlot(0, stack);
+                statusDetail = input.getStringOr("StatusDetail", "");
+                replaceMode = ReplaceMode.byKey(input.getStringOr("ReplaceMode", ReplaceMode.AIR_ONLY.key()));
+                buildOrder =
+                        SchematicContent.BuildOrder.byKey(
+                                input.getStringOr("BuildOrder", SchematicContent.BuildOrder.LAYER_BY_LAYER.key()));
+                skipMissing = input.getBooleanOr("SkipMissing", false);
+                cursorIndex = Math.max(0, input.getIntOr("CursorIndex", 0));
+                placedCount = Math.max(0, input.getIntOr("PlacedCount", 0));
+                totalCount = Math.max(0, input.getIntOr("TotalCount", 0));
+                cachedPlan = null;
+                cachedPlanKey = "";
+            }
             status = Math.clamp(input.getIntOr("Status", STATUS_IDLE), STATUS_IDLE, STATUS_COMPLETED);
-            statusDetail = input.getStringOr("StatusDetail", "");
-            replaceMode = ReplaceMode.byKey(input.getStringOr("ReplaceMode", ReplaceMode.AIR_ONLY.key()));
-            buildOrder =
-                    SchematicContent.BuildOrder.byKey(
-                            input.getStringOr("BuildOrder", SchematicContent.BuildOrder.LAYER_BY_LAYER.key()));
-            skipMissing = input.getBooleanOr("SkipMissing", false);
             showHologram = input.getBooleanOr("ShowHologram", true);
-            cursorIndex = Math.max(0, input.getIntOr("CursorIndex", 0));
-            placedCount = Math.max(0, input.getIntOr("PlacedCount", 0));
-            totalCount = Math.max(0, input.getIntOr("TotalCount", 0));
-            cachedPlan = null;
-            cachedPlanKey = "";
 
             // Client sync fields
+            ItemStack currentStack = blueprintInventory.getStackInSlot(0);
             clientBlueprint =
                     input.read("ClientBlueprint", BlueprintData.CODEC)
                             .orElseGet(
                                     () ->
-                                            stack.is(SchematicFeature.BLUEPRINT.get())
-                                                    ? BlueprintItem.getData(stack)
+                                            !clientSync && currentStack.is(SchematicFeature.BLUEPRINT.get())
+                                                    ? BlueprintItem.getData(currentStack)
                                                     : BlueprintData.EMPTY);
             activeBeamTarget = input.read("BeamTarget", BlockPos.CODEC).orElse(null);
         } finally {
@@ -982,6 +986,7 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         CompoundTag tag = super.getUpdateTag(registries);
+        tag.putBoolean("ClientSync", true);
         tag.putBoolean("ShowHologram", showHologram);
         tag.putInt("Status", status);
         BlueprintData bp = getBlueprintData();

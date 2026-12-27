@@ -173,6 +173,18 @@ public final class ClientSmokeMod {
         VERIFY_NETWORK_ANCHOR_AND_TOGGLE_ON,
         VERIFY_NETWORK_ANCHOR_OVERLAY_ON_AND_TOGGLE_OFF,
         VERIFY_NETWORK_ANCHOR_OVERLAY_OFF_AND_CLEANUP,
+        SCHEMATIC_CREATE_FIXTURE,
+        SCHEMATIC_OPEN_SAVE,
+        SCHEMATIC_CLICK_SAVE,
+        SCHEMATIC_VERIFY_CAPTURED_AND_OPEN_CONFIG,
+        SCHEMATIC_VERIFY_CONFIG_AND_TILING,
+        SCHEMATIC_CLOSE_CONFIG_FOR_HOLOGRAM,
+        SCHEMATIC_CAPTURE_HOLOGRAM_AND_OPEN_PROJECTOR,
+        SCHEMATIC_VERIFY_PROJECTOR_AND_PUSH_PICKER,
+        SCHEMATIC_SELECT_AND_LOAD_FILE,
+        SCHEMATIC_VERIFY_PROJECTOR_LOADED_AND_MATERIALS,
+        SCHEMATIC_START_PROJECTOR,
+        SCHEMATIC_VERIFY_BUILT_AND_CLEANUP,
         OPEN_PONDER_CATALOG,
         CAPTURE_PONDER_CATALOG_AND_OPEN_CONTROLLER_PONDER,
         CAPTURE_CONTROLLER_PONDER_AND_OPEN_CRAFTER_PONDER,
@@ -197,6 +209,7 @@ public final class ClientSmokeMod {
     private final BulkStorageClientChecks bulkStorageChecks = new BulkStorageClientChecks();
     private final NetworkBlockPickClientChecks blockPickChecks = new NetworkBlockPickClientChecks();
     private final NetworkAnchorClientChecks anchorChecks = new NetworkAnchorClientChecks();
+    private final SchematicClientChecks schematicChecks = new SchematicClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -640,6 +653,48 @@ public final class ClientSmokeMod {
                 case VERIFY_NETWORK_ANCHOR_OVERLAY_OFF_AND_CLEANUP -> {
                     anchorChecks.verifyOverlayOffAndCleanup();
                     checks += anchorChecks.getCheckCount();
+                }
+                case SCHEMATIC_CREATE_FIXTURE -> schematicChecks.createFixtureWithBlankSelection();
+                case SCHEMATIC_OPEN_SAVE -> {
+                    captureScreenshot("schematic-blank-hud");
+                    schematicChecks.openBlankSaveScreen();
+                }
+                case SCHEMATIC_CLICK_SAVE -> {
+                    captureScreenshot("schematic-library-save");
+                    schematicChecks.clickSaveBlueprint();
+                }
+                case SCHEMATIC_VERIFY_CAPTURED_AND_OPEN_CONFIG ->
+                        schematicChecks.verifyCapturedBlueprintAndOpenConfig();
+                case SCHEMATIC_VERIFY_CONFIG_AND_TILING -> {
+                    captureScreenshot("schematic-config-position");
+                    schematicChecks.verifyConfigPositionAndSwitchToTiling();
+                }
+                case SCHEMATIC_CLOSE_CONFIG_FOR_HOLOGRAM -> {
+                    captureScreenshot("schematic-config-tiling");
+                    schematicChecks.closeConfigForHologramShot();
+                }
+                case SCHEMATIC_CAPTURE_HOLOGRAM_AND_OPEN_PROJECTOR -> {
+                    captureScreenshot("schematic-hologram-in-world");
+                    schematicChecks.openProjectorWithBlankSlot();
+                }
+                case SCHEMATIC_VERIFY_PROJECTOR_AND_PUSH_PICKER -> {
+                    captureScreenshot("matter-projector-control");
+                    schematicChecks.verifyProjectorAndPushFilePickerLayer();
+                }
+                case SCHEMATIC_SELECT_AND_LOAD_FILE -> {
+                    captureScreenshot("matter-projector-file-picker");
+                    schematicChecks.selectFileAndLoadIntoProjector();
+                }
+                case SCHEMATIC_VERIFY_PROJECTOR_LOADED_AND_MATERIALS ->
+                        schematicChecks.verifyProjectorLoadedAndOpenMaterialsTab();
+                case SCHEMATIC_START_PROJECTOR -> {
+                    captureScreenshot("matter-projector-materials");
+                    schematicChecks.verifyStartAndToggleButtonsAndCleanup();
+                }
+                case SCHEMATIC_VERIFY_BUILT_AND_CLEANUP -> {
+                    captureScreenshot("matter-projector-started");
+                    schematicChecks.verifyBuildCompletedAndCleanup();
+                    checks += schematicChecks.getCheckCount();
                 }
                 case OPEN_PONDER_CATALOG -> {
                     check(

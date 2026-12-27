@@ -181,7 +181,7 @@ public final class BlueprintLibraryScreen extends Screen {
         int searchY = targetProjector ? top + 26 : top + 47;
         searchBox =
                 addRenderableWidget(
-                        new EditBox(font, left + 12, searchY, 174, 17, Component.literal("Поиск файлов .nbt")));
+                        new EditBox(font, left + 12, searchY, 162, 17, Component.literal("Поиск файлов .nbt")));
         searchBox.setMaxLength(48);
         searchBox.setHint(Component.literal("Поиск..."));
         searchBox.setValue(searchQuery);
@@ -194,11 +194,11 @@ public final class BlueprintLibraryScreen extends Screen {
 
         addRenderableWidget(
                 DarkButton.builder(Component.literal("Обновить"), b -> refreshList())
-                        .bounds(left + 190, searchY, 50, 17)
+                        .bounds(left + 178, searchY, 58, 17)
                         .build());
         addRenderableWidget(
                 DarkButton.builder(Component.literal("Папка"), b -> openSchematicsFolder())
-                        .bounds(left + 244, searchY, 40, 17)
+                        .bounds(left + 240, searchY, 44, 17)
                         .build());
 
         loadButton =
@@ -207,16 +207,16 @@ public final class BlueprintLibraryScreen extends Screen {
                                         Component.literal(
                                                 targetProjector ? "Загрузить в проектор" : "Загрузить в чертёж"),
                                         b -> startUpload())
-                                .bounds(left + 12, top + 188, 126, 18)
+                                .bounds(left + 12, top + 188, 142, 18)
                                 .build());
         deleteButton =
                 addRenderableWidget(
                         DarkButton.builder(Component.literal("Удалить"), b -> deleteSelected())
-                                .bounds(left + 144, top + 188, 66, 18)
+                                .bounds(left + 158, top + 188, 60, 18)
                                 .build());
         addRenderableWidget(
                 DarkButton.builder(Component.literal("Закрыть"), b -> onClose())
-                        .bounds(left + 216, top + 188, 68, 18)
+                        .bounds(left + 222, top + 188, 62, 18)
                         .build());
 
         refreshList();
