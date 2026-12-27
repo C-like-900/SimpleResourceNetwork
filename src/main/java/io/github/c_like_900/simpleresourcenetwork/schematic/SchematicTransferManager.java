@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.schematic;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -65,35 +66,35 @@ public final class SchematicTransferManager {
         if (player == null || !(player.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        ItemStack scanner = findHeldScanner(player);
-        if (scanner.isEmpty()) {
-            player.sendOverlayMessage(Component.literal("Возьмите Сканер чертежей в руку"));
+        InteractionHand blankHand = findHeldBlankHand(player);
+        if (blankHand == null) {
+            sendError(player, "Возьмите Пустой чертёж в руку");
             return;
         }
-        ScannerSelectionData selection =
-                scanner.getOrDefault(SchematicFeature.SCANNER_DATA.get(), ScannerSelectionData.EMPTY);
+        ItemStack blankStack = player.getItemInHand(blankHand);
+        ScannerSelectionData selection = BlueprintItem.getSelection(blankStack);
         if (!selection.isComplete()) {
-            player.sendOverlayMessage(Component.literal("Сначала выделите обе точки области"));
+            sendError(player, "Сначала выделите обе точки области");
             return;
         }
         String dimKey = serverLevel.dimension().identifier().toString();
         if (!selection.dimension().isEmpty() && !selection.dimension().equals(dimKey)) {
-            player.sendOverlayMessage(Component.literal("Выделенная область находится в другом измерении"));
+            sendError(player, "Выделенная область находится в другом измерении");
             return;
         }
         String safeName = SchematicNbtCodec.sanitizeFileName(payload.fileName());
         if (safeName.isEmpty()) {
-            player.sendOverlayMessage(Component.literal("Укажите корректное имя файла чертежа"));
+            sendError(player, "Укажите корректное имя файла чертежа");
             return;
         }
         if (!selection.fitsCaptureLimits()) {
-            player.sendOverlayMessage(
-                    Component.literal(
-                            "Область слишком велика (макс. "
-                                    + SchematicLimits.MAX_CAPTURE_SIDE
-                                    + " по оси / "
-                                    + SchematicLimits.MAX_CAPTURE_VOLUME
-                                    + " блоков)"));
+            sendError(
+                    player,
+                    "Область слишком велика (макс. "
+                            + SchematicLimits.MAX_CAPTURE_SIDE
+                            + " по оси / "
+                            + SchematicLimits.MAX_CAPTURE_VOLUME
+                            + " блоков)");
             return;
         }
 
@@ -102,34 +103,47 @@ public final class SchematicTransferManager {
                     SchematicNbtCodec.captureRegion(
                             serverLevel, selection.minPos(), selection.maxPos(), payload.captureFluids());
             if (captured.buildableBlockCount() <= 0) {
-                player.sendOverlayMessage(Component.literal("В выделенной области нет строительных блоков"));
+                sendError(player, "В выделенной области нет строительных блоков");
                 return;
             }
             MinecraftServer server = serverLevel.getServer();
             SchematicStorage.saveServerSchematic(server, captured.compressedNbt(), serverLevel.registryAccess());
 
-            if (payload.writeToBlankBlueprint()) {
-                writeBlueprintToInventory(player, safeName, captured);
+            // Convert the held Blank Blueprint immediately into a ready-to-place written Blueprint!
+            BlueprintData newData =
+                    new BlueprintData(
+                            safeName,
+                            captured.sha256(),
+                            captured.sizeX(),
+                            captured.sizeY(),
+                            captured.sizeZ(),
+                            captured.buildableBlockCount(),
+                            false,
+                            BlockPos.ZERO,
+                            BlueprintTransform.IDENTITY,
+                            -1);
+            ItemStack written = new ItemStack(SchematicFeature.BLUEPRINT.get());
+            BlueprintItem.setData(written, newData);
+            if (blankStack.getCount() == 1) {
+                player.setItemInHand(blankHand, written);
+            } else {
+                BlueprintItem.setSelection(blankStack, ScannerSelectionData.EMPTY);
+                blankStack.shrink(1);
+                if (!player.getInventory().add(written)) {
+                    player.drop(written, false);
+                }
             }
+            player.inventoryMenu.broadcastChanges();
 
             // Stream compressed .nbt back to client so it saves <gameDir>/schematics/<safeName>.nbt locally
             sendSchematicToPlayer(player, safeName, captured.sha256(), captured.compressedNbt(), true);
-            player.sendOverlayMessage(
-                    Component.literal(
-                            "Чертёж «"
-                                    + safeName
-                                    + "» сохранён ("
-                                    + captured.sizeX()
-                                    + "×"
-                                    + captured.sizeY()
-                                    + "×"
-                                    + captured.sizeZ()
-                                    + ", "
-                                    + captured.buildableBlockCount()
-                                    + " бл.)"));
         } catch (Exception e) {
-            player.sendOverlayMessage(Component.literal("Ошибка сохранения: " + e.getMessage()));
+            sendError(player, "Ошибка сохранения: " + e.getMessage());
         }
+    }
+
+    private static void sendError(ServerPlayer player, String msg) {
+        player.sendSystemMessage(Component.literal("[Чертёж] " + msg).withStyle(ChatFormatting.RED));
     }
 
     public static void handleUploadChunk(ServerPlayer player, SchematicPayloads.SchematicUploadChunkPayload payload) {
@@ -356,64 +370,27 @@ public final class SchematicTransferManager {
                 if (held.getCount() == 1) {
                     player.setItemInHand(hand, written);
                 } else {
+                    BlueprintItem.setSelection(held, ScannerSelectionData.EMPTY);
                     held.shrink(1);
                     if (!player.getInventory().add(written)) {
                         player.drop(written, false);
                     }
                 }
+                player.inventoryMenu.broadcastChanges();
                 return true;
             }
         }
         return false;
     }
 
-    private static void writeBlueprintToInventory(ServerPlayer player, String fileName, SchematicContent content) {
-        int blankSlot = -1;
-        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-            ItemStack stack = player.getInventory().getItem(i);
-            if (stack.is(SchematicFeature.BLANK_BLUEPRINT.get())) {
-                blankSlot = i;
-                break;
-            }
+    private static InteractionHand findHeldBlankHand(ServerPlayer player) {
+        if (player.getMainHandItem().is(SchematicFeature.BLANK_BLUEPRINT.get())) {
+            return InteractionHand.MAIN_HAND;
         }
-        if (blankSlot < 0) {
-            return;
+        if (player.getOffhandItem().is(SchematicFeature.BLANK_BLUEPRINT.get())) {
+            return InteractionHand.OFF_HAND;
         }
-        ItemStack blank = player.getInventory().getItem(blankSlot);
-        ItemStack written = new ItemStack(SchematicFeature.BLUEPRINT.get());
-        written.set(
-                SchematicFeature.BLUEPRINT_DATA.get(),
-                new BlueprintData(
-                        fileName,
-                        content.sha256(),
-                        content.sizeX(),
-                        content.sizeY(),
-                        content.sizeZ(),
-                        content.buildableBlockCount(),
-                        false,
-                        BlockPos.ZERO,
-                        BlueprintTransform.IDENTITY,
-                        -1));
-        if (blank.getCount() == 1) {
-            player.getInventory().setItem(blankSlot, written);
-        } else {
-            blank.shrink(1);
-            if (!player.getInventory().add(written)) {
-                player.drop(written, false);
-            }
-        }
-    }
-
-    private static ItemStack findHeldScanner(ServerPlayer player) {
-        ItemStack main = player.getMainHandItem();
-        if (main.is(SchematicFeature.BLUEPRINT_SCANNER.get())) {
-            return main;
-        }
-        ItemStack off = player.getOffhandItem();
-        if (off.is(SchematicFeature.BLUEPRINT_SCANNER.get())) {
-            return off;
-        }
-        return ItemStack.EMPTY;
+        return null;
     }
 
     private static void pruneStaleUploads() {

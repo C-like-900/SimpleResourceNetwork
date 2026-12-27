@@ -6,7 +6,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import io.github.c_like_900.simpleresourcenetwork.schematic.BlueprintData;
 import io.github.c_like_900.simpleresourcenetwork.schematic.BlueprintItem;
-import io.github.c_like_900.simpleresourcenetwork.schematic.BlueprintScannerItem;
 import io.github.c_like_900.simpleresourcenetwork.schematic.BlueprintTransform;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.ScannerSelectionData;
@@ -102,10 +101,10 @@ public final class BlueprintHologramRenderer {
         boolean ctrlDown = isCtrlDown(mc);
         boolean altDown = isAltDown(mc);
 
-        // 1. Blueprint Scanner 3D selection box
-        ItemStack scanner = findHeld(player, SchematicFeature.BLUEPRINT_SCANNER.get());
-        if (!scanner.isEmpty()) {
-            ScannerSelectionData sel = BlueprintScannerItem.getSelection(scanner);
+        // 1. Blank Blueprint 3D selection box
+        ItemStack blank = BlueprintItem.findHeldBlank(player);
+        if (!blank.isEmpty()) {
+            ScannerSelectionData sel = BlueprintItem.getSelection(blank);
             String dimKey = level.dimension().identifier().toString();
             if ((sel.hasPos1() || sel.hasPos2()) && (sel.dimension().isEmpty() || sel.dimension().equals(dimKey))) {
                 renderScannerSelection(poseStack, collector, camPos, player, sel, ctrlDown, time);
@@ -571,9 +570,112 @@ public final class BlueprintHologramRenderer {
                 new BlockPos(bounds.maxX(), bounds.maxY(), bounds.maxZ()));
     }
 
+    /**
+     * Picks the exact face of the 3D bounding box intersected by the player's eye ray (entry face when outside the box,
+     * exit face when standing inside it), falling back to the dominant look axis only when the ray misses the box.
+     */
     public static Direction pickAimedFace(Player player, BlockPos min, BlockPos max) {
-        Vec3 look = player.getLookAngle();
-        return Direction.getApproximateNearest((float) look.x, (float) look.y, (float) look.z);
+        Vec3 eye = player.getEyePosition();
+        Vec3 dir = player.getLookAngle();
+        double minX = min.getX();
+        double minY = min.getY();
+        double minZ = min.getZ();
+        double maxX = max.getX() + 1.0;
+        double maxY = max.getY() + 1.0;
+        double maxZ = max.getZ() + 1.0;
+
+        boolean inside =
+                eye.x >= minX && eye.x <= maxX && eye.y >= minY && eye.y <= maxY && eye.z >= minZ && eye.z <= maxZ;
+
+        double tMin = Double.NEGATIVE_INFINITY;
+        double tMax = Double.POSITIVE_INFINITY;
+        Direction enterFace = null;
+        Direction exitFace = null;
+
+        // X slab
+        if (Math.abs(dir.x) < 1e-8) {
+            if (eye.x < minX || eye.x > maxX) {
+                return Direction.getApproximateNearest((float) dir.x, (float) dir.y, (float) dir.z);
+            }
+        } else {
+            double t1 = (minX - eye.x) / dir.x;
+            double t2 = (maxX - eye.x) / dir.x;
+            Direction fNear = dir.x > 0 ? Direction.WEST : Direction.EAST;
+            Direction fFar = dir.x > 0 ? Direction.EAST : Direction.WEST;
+            if (t1 > t2) {
+                double tmp = t1;
+                t1 = t2;
+                t2 = tmp;
+            }
+            if (t1 > tMin) {
+                tMin = t1;
+                enterFace = fNear;
+            }
+            if (t2 < tMax) {
+                tMax = t2;
+                exitFace = fFar;
+            }
+        }
+
+        // Y slab
+        if (Math.abs(dir.y) < 1e-8) {
+            if (eye.y < minY || eye.y > maxY) {
+                return Direction.getApproximateNearest((float) dir.x, (float) dir.y, (float) dir.z);
+            }
+        } else {
+            double t1 = (minY - eye.y) / dir.y;
+            double t2 = (maxY - eye.y) / dir.y;
+            Direction fNear = dir.y > 0 ? Direction.DOWN : Direction.UP;
+            Direction fFar = dir.y > 0 ? Direction.UP : Direction.DOWN;
+            if (t1 > t2) {
+                double tmp = t1;
+                t1 = t2;
+                t2 = tmp;
+            }
+            if (t1 > tMin) {
+                tMin = t1;
+                enterFace = fNear;
+            }
+            if (t2 < tMax) {
+                tMax = t2;
+                exitFace = fFar;
+            }
+        }
+
+        // Z slab
+        if (Math.abs(dir.z) < 1e-8) {
+            if (eye.z < minZ || eye.z > maxZ) {
+                return Direction.getApproximateNearest((float) dir.x, (float) dir.y, (float) dir.z);
+            }
+        } else {
+            double t1 = (minZ - eye.z) / dir.z;
+            double t2 = (maxZ - eye.z) / dir.z;
+            Direction fNear = dir.z > 0 ? Direction.NORTH : Direction.SOUTH;
+            Direction fFar = dir.z > 0 ? Direction.SOUTH : Direction.NORTH;
+            if (t1 > t2) {
+                double tmp = t1;
+                t1 = t2;
+                t2 = tmp;
+            }
+            if (t1 > tMin) {
+                tMin = t1;
+                enterFace = fNear;
+            }
+            if (t2 < tMax) {
+                tMax = t2;
+                exitFace = fFar;
+            }
+        }
+
+        if (tMax >= Math.max(0.0, tMin)) {
+            if (inside && exitFace != null) {
+                return exitFace;
+            }
+            if (!inside && enterFace != null && tMin >= 0.0) {
+                return enterFace;
+            }
+        }
+        return Direction.getApproximateNearest((float) dir.x, (float) dir.y, (float) dir.z);
     }
 
     private static ItemStack findHeld(Player player, net.minecraft.world.item.Item item) {

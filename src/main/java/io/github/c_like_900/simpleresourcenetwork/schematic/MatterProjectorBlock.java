@@ -68,6 +68,9 @@ public final class MatterProjectorBlock extends Block implements EntityBlock {
         if (player instanceof ServerPlayer serverPlayer
                 && level.getBlockEntity(pos) instanceof MatterProjectorBlockEntity projector) {
             serverPlayer.openMenu(projector, pos);
+            if (serverPlayer.containerMenu instanceof MatterProjectorMenu menu) {
+                menu.sendSnapshotNow(serverPlayer);
+            }
         }
         return InteractionResult.SUCCESS;
     }

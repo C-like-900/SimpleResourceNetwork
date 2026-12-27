@@ -27,9 +27,9 @@ import java.util.Set;
  *
  * <ul>
  *   <li>Block: {@code matter_projector} (Проектор материи)
- *   <li>Items: {@code blueprint_scanner} (Сканер чертежей), {@code blank_blueprint} (Пустой чертёж), {@code blueprint}
- *       (Чертёж)
- *   <li>Data Components, BlockEntity, Menu, Left-Click scanner intercept, and chunked `.nbt` payloads
+ *   <li>Items: {@code blank_blueprint} (Пустой чертёж — сканирует область и загружает `.nbt`), {@code blueprint}
+ *       (Чертёж — голограмма и 3D-шаблонирование)
+ *   <li>Data Components, BlockEntity, Menu, Left-Click selection intercept, and chunked `.nbt` payloads
  * </ul>
  */
 public final class SchematicFeature {
@@ -56,9 +56,6 @@ public final class SchematicFeature {
             ITEMS.registerItem(
                     "matter_projector",
                     props -> new BlockItem(PROJECTOR_BLOCK.get(), props.useBlockDescriptionPrefix()));
-
-    public static final DeferredItem<BlueprintScannerItem> BLUEPRINT_SCANNER =
-            ITEMS.registerItem("blueprint_scanner", BlueprintScannerItem::new);
 
     public static final DeferredItem<BlueprintItem> BLANK_BLUEPRINT =
             ITEMS.registerItem("blank_blueprint", props -> new BlueprintItem(false, props));
@@ -106,15 +103,17 @@ public final class SchematicFeature {
         NeoForge.EVENT_BUS.addListener(SchematicFeature::onLeftClickBlock);
     }
 
-    /** Left-clicking a block with Blueprint Scanner sets Point 1 without ever breaking the block. */
+    /** Left-clicking a block with Blank Blueprint sets Point 1 without ever breaking the block. */
     private static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
         ItemStack stack = event.getItemStack();
-        if (!stack.is(BLUEPRINT_SCANNER.get())) {
+        if (!stack.is(BLANK_BLUEPRINT.get())) {
             return;
         }
         event.setCanceled(true);
-        if (!event.getLevel().isClientSide() && event.getEntity() != null) {
-            BlueprintScannerItem.setCorner(event.getEntity(), stack, event.getPos(), true);
+        if (!event.getLevel().isClientSide()
+                && event.getEntity() != null
+                && event.getAction() == PlayerInteractEvent.LeftClickBlock.Action.START) {
+            BlueprintItem.setSelectionCorner(event.getEntity(), stack, event.getPos(), true);
         }
     }
 
@@ -128,7 +127,7 @@ public final class SchematicFeature {
                         ctx.enqueueWork(
                                 () -> {
                                     if (ctx.player() instanceof ServerPlayer sp) {
-                                        BlueprintScannerItem.handleServerAction(sp, payload);
+                                        BlueprintItem.handleServerScannerAction(sp, payload);
                                     }
                                 }));
 

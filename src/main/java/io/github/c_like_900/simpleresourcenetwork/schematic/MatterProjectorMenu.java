@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.schematic;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,11 +25,11 @@ public final class MatterProjectorMenu extends AbstractContainerMenu {
     private static final int PLAYER_INV_START = 1;
     private static final int PLAYER_INV_END = 37;
 
-    private static final int BLUEPRINT_SLOT_X = 14;
-    private static final int BLUEPRINT_SLOT_Y = 26;
-    private static final int INV_START_X = 76;
-    private static final int INV_START_Y = 152;
-    private static final int HOTBAR_Y = 210;
+    public static final int BLUEPRINT_SLOT_X = 14;
+    public static final int BLUEPRINT_SLOT_Y = 30;
+    public static final int INV_START_X = 44;
+    public static final int INV_START_Y = 158;
+    public static final int HOTBAR_Y = 216;
 
     private final @Nullable MatterProjectorBlockEntity blockEntity;
     private final BlockPos blockPos;
@@ -36,6 +37,7 @@ public final class MatterProjectorMenu extends AbstractContainerMenu {
     private final ItemStackHandler slotHandler;
 
     private int syncTicks = 0;
+    private @Nullable BlueprintData lastSyncedBlueprint;
     private @Nullable MatterProjectorPayloads.ProjectorSnapshotPayload clientSnapshot;
 
     // Client constructor
@@ -119,9 +121,18 @@ public final class MatterProjectorMenu extends AbstractContainerMenu {
             return false;
         }
         ItemStack current = blockEntity.getBlueprintInventory().getStackInSlot(0);
+        Direction facing = Direction.NORTH;
+        if (blockEntity.getBlockState().hasProperty(MatterProjectorBlock.FACING)) {
+            facing = blockEntity.getBlockState().getValue(MatterProjectorBlock.FACING);
+        }
+        BlockPos defaultAnchor = blockPos.relative(facing, 2);
+
         if (current.is(SchematicFeature.BLUEPRINT.get())) {
             BlueprintData prev = BlueprintItem.getData(current);
-            BlueprintData updated = prev.placed() ? newData.withPlacement(prev.anchorPos(), true) : newData;
+            BlueprintData updated =
+                    prev.placed()
+                            ? newData.withPlacement(prev.anchorPos(), true)
+                            : newData.withPlacement(defaultAnchor, true);
             current.set(SchematicFeature.BLUEPRINT_DATA.get(), updated);
             blockEntity.getBlueprintInventory().setStackInSlot(0, current);
             sendSnapshotNow(player);
@@ -129,8 +140,15 @@ public final class MatterProjectorMenu extends AbstractContainerMenu {
         }
         if (current.is(SchematicFeature.BLANK_BLUEPRINT.get())) {
             ItemStack written = new ItemStack(SchematicFeature.BLUEPRINT.get());
-            written.set(SchematicFeature.BLUEPRINT_DATA.get(), newData);
+            written.set(SchematicFeature.BLUEPRINT_DATA.get(), newData.withPlacement(defaultAnchor, true));
+            int extra = current.getCount() - 1;
             blockEntity.getBlueprintInventory().setStackInSlot(0, written);
+            if (extra > 0) {
+                ItemStack remainder = new ItemStack(SchematicFeature.BLANK_BLUEPRINT.get(), extra);
+                if (!player.getInventory().add(remainder)) {
+                    player.drop(remainder, false);
+                }
+            }
             sendSnapshotNow(player);
             return true;
         }
@@ -171,7 +189,10 @@ public final class MatterProjectorMenu extends AbstractContainerMenu {
     public void broadcastChanges() {
         super.broadcastChanges();
         if (owner instanceof ServerPlayer sp && blockEntity != null) {
-            if (syncTicks++ % 10 == 0) {
+            BlueprintData currentBp = blockEntity.getBlueprintData();
+            boolean bpChanged = !currentBp.equals(lastSyncedBlueprint);
+            if (bpChanged || syncTicks++ % 10 == 0) {
+                lastSyncedBlueprint = currentBp;
                 sendSnapshotNow(sp);
             }
         }

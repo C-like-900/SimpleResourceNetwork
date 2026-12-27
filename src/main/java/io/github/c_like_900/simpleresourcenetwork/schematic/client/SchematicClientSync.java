@@ -9,7 +9,6 @@ import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicStorage;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 import org.jetbrains.annotations.Nullable;
@@ -134,17 +133,15 @@ public final class SchematicClientSync {
             case SchematicPayloads.SchematicUploadAckPayload.STATUS_BOUND -> {
                 OUTGOING.remove(payload.transferId());
                 notifyStatus(upload.statusCallback(), "OK:" + payload.message());
-                Minecraft mc = Minecraft.getInstance();
-                if (mc.player != null && !payload.message().isEmpty()) {
-                    mc.player.sendOverlayMessage(Component.literal(payload.message()));
+                if (!payload.message().isEmpty()) {
+                    SchematicHudOverlay.showToast(payload.message(), 0xFF66E896);
                 }
             }
             default -> {
                 OUTGOING.remove(payload.transferId());
                 notifyStatus(upload.statusCallback(), "ERR:" + payload.message());
-                Minecraft mc = Minecraft.getInstance();
-                if (mc.player != null && !payload.message().isEmpty()) {
-                    mc.player.sendOverlayMessage(Component.literal(payload.message()));
+                if (!payload.message().isEmpty()) {
+                    SchematicHudOverlay.showToast(payload.message(), 0xFFFF7A6B);
                 }
             }
         }
@@ -204,12 +201,10 @@ public final class SchematicClientSync {
         if (dl.saveLocally && !dl.fileName.isEmpty()) {
             try {
                 SchematicStorage.saveLocalSchematic(dl.fileName, allBytes);
+                SchematicHudOverlay.showToast("Сохранено в schematics/" + dl.fileName + ".nbt", 0xFF66E896);
             } catch (IOException e) {
                 SimpleResourceNetwork.LOGGER.warn("Failed to save local schematic {}: {}", dl.fileName, e.getMessage());
-                if (mc.player != null) {
-                    mc.player.sendOverlayMessage(
-                            Component.literal("Ошибка записи локального файла: " + e.getMessage()));
-                }
+                SchematicHudOverlay.showToast("Ошибка записи файла: " + e.getMessage(), 0xFFFF7A6B);
             }
         }
     }

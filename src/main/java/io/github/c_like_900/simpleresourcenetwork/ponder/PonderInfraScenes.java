@@ -1233,7 +1233,7 @@ final class PonderInfraScenes {
                 new PonderScene(
                         "matter_projector",
                         "Проектор материи и 3D-шаблонирование",
-                        "Захват чертежей Сканером, размножение шаблона по 3 осям и сборка из сети",
+                        "Захват чертежей Пустым чертежом, размножение шаблона по 3 осям и сборка из сети",
                         new ItemStack(SchematicFeature.PROJECTOR_ITEM.get()),
                         7,
                         5,
@@ -1254,9 +1254,9 @@ final class PonderInfraScenes {
                                     2.6,
                                     1.5,
                                     ACCENT_CYAN,
-                                    "Сканер чертежей",
-                                    "ЛКМ и ПКМ выделяют углы, Ctrl+Колесо двигает грани, а Shift+ПКМ сохраняет"
-                                            + " локальный .nbt (совместим с Create и ваниллой).");
+                                    "Пустой чертёж",
+                                    "ЛКМ и ПКМ выделяют углы постройки, Ctrl+Колесо двигает грани, а ПКМ в воздух"
+                                            + " сохраняет .nbt и сразу записывает готовый Чертёж.");
                             b.idle(78);
 
                             b.chapter("2. Сеть и Проектор материи");
@@ -1367,7 +1367,6 @@ final class PonderInfraScenes {
         PonderRegistry.register(
                 matterProjectorScene,
                 SchematicFeature.PROJECTOR_ITEM.get(),
-                SchematicFeature.BLUEPRINT_SCANNER.get(),
                 SchematicFeature.BLANK_BLUEPRINT.get(),
                 SchematicFeature.BLUEPRINT.get());
 
@@ -1381,7 +1380,7 @@ final class PonderInfraScenes {
                 MonitorFeature.ITEM.get(),
                 AnchorFeature.ITEM.get(),
                 SchematicFeature.PROJECTOR_ITEM.get(),
-                SchematicFeature.BLUEPRINT_SCANNER.get(),
+                SchematicFeature.BLANK_BLUEPRINT.get(),
                 SchematicFeature.BLUEPRINT.get());
         PonderRegistry.registerGroup(
                 "Шины, маршрутизация и связь",

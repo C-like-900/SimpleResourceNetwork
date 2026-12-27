@@ -119,7 +119,6 @@
   "item.simple_resource_network.srn_wrench": "Гаечный ключ",
   "block.simple_resource_network.matter_projector": "Проектор материи",
   "gui.simple_resource_network.matter_projector": "Проектор материи",
-  "item.simple_resource_network.blueprint_scanner": "Сканер чертежей",
   "item.simple_resource_network.blank_blueprint": "Пустой чертёж",
   "item.simple_resource_network.blueprint": "Чертёж",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",

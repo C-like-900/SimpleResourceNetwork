@@ -92,7 +92,6 @@ public class ModCreativeTabs {
                                                 output.accept(ModItems.CRAFTING_PATTERN.get());
                                                 output.accept(ModItems.NETWORK_LINKER.get());
                                                 output.accept(PipeFeature.WRENCH.get());
-                                                output.accept(SchematicFeature.BLUEPRINT_SCANNER.get());
                                                 output.accept(SchematicFeature.BLANK_BLUEPRINT.get());
                                                 output.accept(SchematicFeature.BLUEPRINT.get());
 

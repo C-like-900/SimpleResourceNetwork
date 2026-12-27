@@ -2,7 +2,6 @@ package io.github.c_like_900.simpleresourcenetwork.schematic.client;
 
 import io.github.c_like_900.simpleresourcenetwork.schematic.BlueprintData;
 import io.github.c_like_900.simpleresourcenetwork.schematic.BlueprintItem;
-import io.github.c_like_900.simpleresourcenetwork.schematic.BlueprintScannerItem;
 import io.github.c_like_900.simpleresourcenetwork.schematic.BlueprintTransform;
 import io.github.c_like_900.simpleresourcenetwork.schematic.ScannerSelectionData;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicClientBridge;
@@ -32,11 +31,10 @@ public final class SchematicClient {
         event.register(SchematicFeature.PROJECTOR_MENU.get(), MatterProjectorScreen::new);
 
         SchematicClientBridge.install(
-                data -> Minecraft.getInstance().gui.setScreen(new ScannerSaveScreen(data)),
-                (targetProjector, projectorPos) ->
+                sel ->
                         Minecraft.getInstance()
                                 .gui
-                                .setScreen(new SchematicFilePickerScreen(targetProjector, projectorPos, null)),
+                                .setScreen(new BlueprintLibraryScreen(sel, false, BlockPos.ZERO, false)),
                 data -> Minecraft.getInstance().gui.setScreen(new BlueprintConfigScreen(data)),
                 SchematicClientSync::handleUploadAck,
                 SchematicClientSync::handleDownloadChunk);
@@ -71,12 +69,13 @@ public final class SchematicClient {
         Player player = mc.player;
         int delta = event.getScrollDeltaY() > 0.0 ? 1 : -1;
 
-        // 1. Blueprint Scanner: Ctrl+Scroll nudges aimed face of the 3D capture box
-        ItemStack scanner = findHeld(player, SchematicFeature.BLUEPRINT_SCANNER.get());
-        if (!scanner.isEmpty() && ctrl) {
-            ScannerSelectionData sel = BlueprintScannerItem.getSelection(scanner);
+        // 1. Blank Blueprint: Ctrl+Scroll nudges aimed face of the 3D capture box with instant client feedback
+        ItemStack blank = BlueprintItem.findHeldBlank(player);
+        if (!blank.isEmpty() && ctrl) {
+            ScannerSelectionData sel = BlueprintItem.getSelection(blank);
             if (sel.isComplete()) {
                 Direction face = BlueprintHologramRenderer.pickAimedFace(player, sel.minPos(), sel.maxPos());
+                BlueprintItem.setSelection(blank, sel.nudgeFace(face, delta));
                 ClientPacketDistributor.sendToServer(
                         new SchematicPayloads.ScannerActionPayload(
                                 SchematicPayloads.ScannerActionPayload.ACTION_NUDGE_FACE,
@@ -105,6 +104,7 @@ public final class SchematicClient {
                                     .offset(face.getStepX() * delta, face.getStepY() * delta, face.getStepZ() * delta);
                     updated = data.withPlacement(shifted, true);
                 }
+                BlueprintItem.setData(blueprint, updated);
                 ClientPacketDistributor.sendToServer(new SchematicPayloads.BlueprintUpdatePayload(updated));
                 event.setCanceled(true);
             }
