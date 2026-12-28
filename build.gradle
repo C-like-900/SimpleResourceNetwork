@@ -172,7 +172,8 @@ def regressionMains = [
         'anchor.AnchorEnergyTest',
         'menu.UpgradeTreeLayoutTest',
         'pipe.PipeLogicTest',
-        'schematic.SchematicTilingTest'
+        'schematic.SchematicTilingTest',
+        'topology.NetworkTopologyCompressionTest'
 ]
 regressionMains.each { suite ->
     def suiteName = suite.substring(suite.lastIndexOf('.') + 1)

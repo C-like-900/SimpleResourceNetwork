@@ -16,6 +16,7 @@ import io.github.c_like_900.simpleresourcenetwork.ponder.PonderScreen;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
 import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
+import io.github.c_like_900.simpleresourcenetwork.topology.client.NetworkTopologyScreen;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -173,10 +174,21 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         addRenderableWidget(
                 DarkButton.builder(Component.literal("?"), ignored -> PonderScreen.openCatalog(this))
                         .bounds(
-                                leftPos + centerButtonX(panelWidth) - 20,
+                                leftPos + mapButtonX(panelWidth) - 20,
                                 topPos + CENTER_BUTTON_Y,
                                 16,
                                 CENTER_BUTTON_HEIGHT)
+                        .build());
+
+        addRenderableWidget(
+                DarkButton.builder(
+                                Component.literal("Схема сети"),
+                                ignored -> NetworkTopologyScreen.openFromController(menu.containerId))
+                        .bounds(
+                                leftPos + mapButtonX(panelWidth),
+                                topPos + MAP_BUTTON_Y,
+                                MAP_BUTTON_WIDTH,
+                                MAP_BUTTON_HEIGHT)
                         .build());
 
         addRenderableWidget(

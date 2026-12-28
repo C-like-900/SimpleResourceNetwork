@@ -38,6 +38,7 @@ import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalConfig;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalFeature;
 import io.github.c_like_900.simpleresourcenetwork.terminal.menu.TerminalMenus;
+import io.github.c_like_900.simpleresourcenetwork.topology.TopologyFeature;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -118,6 +119,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(AnchorFeature::registerPayloads);
         modEventBus.addListener(PipeFeature::registerPayloads);
         modEventBus.addListener(SchematicFeature::registerPayloads);
+        modEventBus.addListener(TopologyFeature::registerPayloads);
         modEventBus.addListener(AnchorFeature::registerTicketControllers);
         AnchorChunkLoader.registerEvents();
         modEventBus.addListener(this::registerCapabilities);

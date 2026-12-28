@@ -185,6 +185,12 @@ public final class ClientSmokeMod {
         SCHEMATIC_VERIFY_PROJECTOR_LOADED_AND_MATERIALS,
         SCHEMATIC_START_PROJECTOR,
         SCHEMATIC_VERIFY_BUILT_AND_CLEANUP,
+        TOPOLOGY_CREATE_FIXTURE,
+        TOPOLOGY_OPEN_MAP,
+        TOPOLOGY_VERIFY_2D_AND_HEATMAP,
+        TOPOLOGY_SWITCH_3D,
+        TOPOLOGY_ACTIVATE_WAYPOINT,
+        TOPOLOGY_CAPTURE_WAYPOINT_AND_CLEANUP,
         OPEN_PONDER_CATALOG,
         CAPTURE_PONDER_CATALOG_AND_OPEN_CONTROLLER_PONDER,
         CAPTURE_CONTROLLER_PONDER_AND_OPEN_CRAFTER_PONDER,
@@ -210,6 +216,7 @@ public final class ClientSmokeMod {
     private final NetworkBlockPickClientChecks blockPickChecks = new NetworkBlockPickClientChecks();
     private final NetworkAnchorClientChecks anchorChecks = new NetworkAnchorClientChecks();
     private final SchematicClientChecks schematicChecks = new SchematicClientChecks();
+    private final TopologyClientChecks topologyChecks = new TopologyClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -695,6 +702,25 @@ public final class ClientSmokeMod {
                     captureScreenshot("matter-projector-started");
                     schematicChecks.verifyBuildCompletedAndCleanup();
                     checks += schematicChecks.getCheckCount();
+                }
+                case TOPOLOGY_CREATE_FIXTURE -> topologyChecks.createMultiFloorFixtureAndOpenController();
+                case TOPOLOGY_OPEN_MAP -> topologyChecks.openTopologyFromController();
+                case TOPOLOGY_VERIFY_2D_AND_HEATMAP -> {
+                    captureScreenshot("topology-2d-blueprint");
+                    topologyChecks.verify2DBlueprintAndSwitchToHeatMap();
+                }
+                case TOPOLOGY_SWITCH_3D -> {
+                    captureScreenshot("topology-2d-heatmap");
+                    topologyChecks.switchTo3DView();
+                }
+                case TOPOLOGY_ACTIVATE_WAYPOINT -> {
+                    captureScreenshot("topology-3d-view");
+                    topologyChecks.activateWorldWaypoint();
+                }
+                case TOPOLOGY_CAPTURE_WAYPOINT_AND_CLEANUP -> {
+                    captureScreenshot("topology-waypoint-in-world");
+                    topologyChecks.cleanup();
+                    checks += topologyChecks.getCheckCount();
                 }
                 case OPEN_PONDER_CATALOG -> {
                     check(

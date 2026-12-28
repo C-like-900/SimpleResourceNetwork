@@ -192,6 +192,10 @@ public class ResourceNetwork {
         return connectedNodes;
     }
 
+    public List<INetworkNode> getAllNodesSnapshot() {
+        return List.copyOf(allNodes);
+    }
+
     public int getFunctionalNodeCount() {
         int count = 0;
         for (INetworkNode node : allNodes) {

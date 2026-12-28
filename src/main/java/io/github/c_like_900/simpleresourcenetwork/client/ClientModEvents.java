@@ -16,6 +16,7 @@ import io.github.c_like_900.simpleresourcenetwork.relay.RelayScreen;
 import io.github.c_like_900.simpleresourcenetwork.schematic.client.SchematicClient;
 import io.github.c_like_900.simpleresourcenetwork.storage.client.StorageClient;
 import io.github.c_like_900.simpleresourcenetwork.terminal.client.TerminalClient;
+import io.github.c_like_900.simpleresourcenetwork.topology.client.TopologyClient;
 
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
@@ -37,6 +38,7 @@ public class ClientModEvents {
         AnchorClient.registerScreens(event);
         PipeClient.registerScreens(event);
         SchematicClient.registerScreens(event);
+        TopologyClient.register();
         event.register(RelayFeature.MENU.get(), RelayScreen::new);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkBlockPickClient::onPickBlock);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(PipeClient::onInteractionKey);
