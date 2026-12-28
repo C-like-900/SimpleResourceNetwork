@@ -362,8 +362,10 @@ public final class BlueprintHologramRenderer {
 
                         BlockState targetState = entry.getValue();
                         BlockState worldState = level.isLoaded(pos) ? level.getBlockState(pos) : null;
-                        // Smart world diff: already matching blocks disappear cleanly
-                        if (worldState != null && SchematicMaterialMapper.statesEquivalent(worldState, targetState)) {
+                        // Smart world diff: already matching blocks (and grass turned to dirt under logs) disappear
+                        // cleanly
+                        if (worldState != null
+                                && SchematicMaterialMapper.statesEquivalentAt(level, pos, worldState, targetState)) {
                             continue;
                         }
 

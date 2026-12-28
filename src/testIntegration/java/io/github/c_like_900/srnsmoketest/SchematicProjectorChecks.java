@@ -438,6 +438,76 @@ final class SchematicProjectorChecks {
         check(
                 SchematicLimits.projectionRange(controller.getProjectorRangeLevel()) == 32,
                 "base projection range is 32 blocks");
+
+        // 8. Regression test for user-reported backward progress bug (74 -> 73 -> 72):
+        //    A schematic containing GRASS_BLOCK directly beneath a solid SPRUCE_LOG must stay 100% completed even
+        //    after Minecraft random ticks turn the covered grass_block into dirt, AND an unreplaceable obstruction in
+        //    AIR_ONLY mode must pause cleanly with an explanatory status instead of spinning forever.
+        BlockPos grassSrc = ORIGIN.offset(4, 5, 0);
+        level.setBlock(grassSrc, Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+        level.setBlock(grassSrc.above(), Blocks.SPRUCE_LOG.defaultBlockState(), 3);
+        SchematicContent grassWall = SchematicNbtCodec.captureRegion(level, grassSrc, grassSrc.above(), false);
+        SchematicStorage.saveServerSchematic(level.getServer(), grassWall.compressedNbt(), level.registryAccess());
+
+        BlockPos grassBuild = ORIGIN.offset(18, 0, 12);
+        level.setBlock(grassBuild, Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+        level.setBlock(grassBuild.above(), Blocks.AIR.defaultBlockState(), 3);
+        controller.getNetwork().insertItem(new ItemStack(Items.SPRUCE_LOG, 16), false);
+        projector.setReplaceMode(MatterProjectorBlockEntity.ReplaceMode.AIR_ONLY);
+        BlueprintData grassBp =
+                new BlueprintData(
+                        "grass_log_test",
+                        grassWall.sha256(),
+                        1,
+                        2,
+                        1,
+                        2,
+                        true,
+                        grassBuild,
+                        BlueprintTransform.IDENTITY,
+                        -1);
+        ItemStack grassBpStack = new ItemStack(SchematicFeature.BLUEPRINT.get());
+        grassBpStack.set(SchematicFeature.BLUEPRINT_DATA.get(), grassBp);
+        projector.getBlueprintInventory().setStackInSlot(0, grassBpStack);
+        projector.startBuilding();
+        for (int t = 0; t < 20 && projector.getStatus() != MatterProjectorBlockEntity.STATUS_COMPLETED; t++) {
+            projector.serverTick();
+        }
+        check(
+                projector.getStatus() == MatterProjectorBlockEntity.STATUS_COMPLETED && projector.getPlacedCount() == 2,
+                "grass+spruce_log build completes cleanly at 2/2");
+
+        // Simulate vanilla random tick turning covered grass_block into dirt beneath the placed spruce_log!
+        level.setBlock(grassBuild, Blocks.DIRT.defaultBlockState(), 3);
+        check(
+                projector.computeMaterialRows(level).isEmpty() && projector.getPlacedCount() == 2,
+                "covered grass_block decayed to dirt under spruce_log still counts as 2/2 with 0 missing materials");
+        projector.startBuilding();
+        check(
+                projector.getStatus() == MatterProjectorBlockEntity.STATUS_COMPLETED && projector.getPlacedCount() == 2,
+                "re-starting projector after grass-to-dirt decay stays STATUS_COMPLETED (never counts backwards)");
+
+        // Verify AIR_ONLY obstruction pauses cleanly instead of infinite-looping in STATUS_BUILDING
+        BlockPos blockedBuild = ORIGIN.offset(22, 0, 12);
+        level.setBlock(blockedBuild, Blocks.COBBLESTONE.defaultBlockState(), 3);
+        level.setBlock(blockedBuild.above(), Blocks.AIR.defaultBlockState(), 3);
+        ItemStack blockedBpStack = new ItemStack(SchematicFeature.BLUEPRINT.get());
+        blockedBpStack.set(SchematicFeature.BLUEPRINT_DATA.get(), grassBp.withPlacement(blockedBuild, true));
+        projector.getBlueprintInventory().setStackInSlot(0, blockedBpStack);
+        projector.startBuilding();
+        for (int t = 0; t < 20; t++) {
+            projector.serverTick();
+        }
+        check(
+                projector.getStatus() == MatterProjectorBlockEntity.STATUS_PAUSED
+                        && projector.getPlacedCount() == 1
+                        && !projector.getStatusDetail().isEmpty(),
+                "AIR_ONLY mode builds clear blocks and pauses cleanly with obstruction status instead of spinning"
+                        + " forever (status="
+                        + projector.getStatus()
+                        + ", detail="
+                        + projector.getStatusDetail()
+                        + ")");
     }
 
     private void insertDrawer(StorageDrawerBlockEntity drawer, net.minecraft.world.item.Item item, int count) {

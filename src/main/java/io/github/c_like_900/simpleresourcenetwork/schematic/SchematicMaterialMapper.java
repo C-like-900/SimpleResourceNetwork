@@ -1,22 +1,29 @@
 package io.github.c_like_900.simpleresourcenetwork.schematic;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractBannerBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CarpetBlock;
+import net.minecraft.world.level.block.CrossCollisionBlock;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.SignBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,6 +31,8 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.block.state.properties.StairsShape;
+import net.minecraft.world.level.block.state.properties.WallSide;
 
 /**
  * Translates schematic {@link BlockState} entries into Survival item requirements, two-pass build ordering (solid
@@ -103,13 +112,16 @@ public final class SchematicMaterialMapper {
         return new ItemStack(item, count);
     }
 
-    /** Removes free waterlogging when placing blocks in Survival so schematics cannot conjure infinite water. */
+    /** Removes free waterlogging and marks placed leaves persistent so schematic builds never decay or dupe water. */
     public static BlockState sanitizeForPlacement(BlockState state) {
         if (state == null) {
             return Blocks.AIR.defaultBlockState();
         }
         if (state.hasProperty(BlockStateProperties.WATERLOGGED) && state.getValue(BlockStateProperties.WATERLOGGED)) {
             state = state.setValue(BlockStateProperties.WATERLOGGED, false);
+        }
+        if (state.getBlock() instanceof LeavesBlock && state.hasProperty(BlockStateProperties.PERSISTENT)) {
+            state = state.setValue(BlockStateProperties.PERSISTENT, true);
         }
         return state;
     }
@@ -136,7 +148,45 @@ public final class SchematicMaterialMapper {
         return 0;
     }
 
-    /** Compares an existing world state against a target blueprint state while ignoring live redstone excitation. */
+    /**
+     * Context-aware equivalence check used by the Matter Projector and 3D hologram diff. In addition to {@link
+     * #statesEquivalent}, treats {@code minecraft:dirt} under a light-blocking/solid block as equivalent to
+     * grass/mycelium/path/farmland so random grass decay under walls never causes progress to count backwards.
+     */
+    public static boolean statesEquivalentAt(Level level, BlockPos pos, BlockState existing, BlockState target) {
+        if (statesEquivalent(existing, target)) {
+            return true;
+        }
+        if (level != null
+                && pos != null
+                && existing != null
+                && target != null
+                && existing.is(Blocks.DIRT)
+                && decaysToDirtUnderSolid(target)) {
+            BlockPos abovePos = pos.above();
+            if (level.isLoaded(abovePos)) {
+                BlockState above = level.getBlockState(abovePos);
+                if (above.isSolidRender()
+                        || above.isFaceSturdy(level, abovePos, Direction.DOWN)
+                        || above.getBlock() instanceof LiquidBlock) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean decaysToDirtUnderSolid(BlockState state) {
+        Block block = state.getBlock();
+        return block == Blocks.GRASS_BLOCK
+                || block == Blocks.MYCELIUM
+                || block == Blocks.DIRT_PATH
+                || block == Blocks.FARMLAND;
+    }
+
+    /**
+     * Compares an existing world state against a target blueprint state while ignoring transient neighbor properties.
+     */
     public static boolean statesEquivalent(BlockState existing, BlockState target) {
         if (existing == null || target == null) {
             return false;
@@ -157,6 +207,9 @@ public final class SchematicMaterialMapper {
         if (out.hasProperty(BlockStateProperties.WATERLOGGED)) {
             out = out.setValue(BlockStateProperties.WATERLOGGED, false);
         }
+        if (out.hasProperty(BlockStateProperties.SNOWY)) {
+            out = out.setValue(BlockStateProperties.SNOWY, false);
+        }
         if (out.hasProperty(BlockStateProperties.POWER)) {
             out = out.setValue(BlockStateProperties.POWER, 0);
         }
@@ -165,6 +218,48 @@ public final class SchematicMaterialMapper {
         }
         if (out.getBlock() instanceof RedstoneLampBlock && out.hasProperty(BlockStateProperties.LIT)) {
             out = out.setValue(BlockStateProperties.LIT, false);
+        }
+        if (out.getBlock() instanceof LeavesBlock) {
+            if (out.hasProperty(BlockStateProperties.DISTANCE)) {
+                out = out.setValue(BlockStateProperties.DISTANCE, 7);
+            }
+            if (out.hasProperty(BlockStateProperties.PERSISTENT)) {
+                out = out.setValue(BlockStateProperties.PERSISTENT, true);
+            }
+        }
+        if (out.getBlock() instanceof CrossCollisionBlock) {
+            if (out.hasProperty(BlockStateProperties.NORTH)) {
+                out = out.setValue(BlockStateProperties.NORTH, false);
+            }
+            if (out.hasProperty(BlockStateProperties.SOUTH)) {
+                out = out.setValue(BlockStateProperties.SOUTH, false);
+            }
+            if (out.hasProperty(BlockStateProperties.EAST)) {
+                out = out.setValue(BlockStateProperties.EAST, false);
+            }
+            if (out.hasProperty(BlockStateProperties.WEST)) {
+                out = out.setValue(BlockStateProperties.WEST, false);
+            }
+        }
+        if (out.getBlock() instanceof WallBlock) {
+            if (out.hasProperty(BlockStateProperties.NORTH_WALL)) {
+                out = out.setValue(BlockStateProperties.NORTH_WALL, WallSide.NONE);
+            }
+            if (out.hasProperty(BlockStateProperties.SOUTH_WALL)) {
+                out = out.setValue(BlockStateProperties.SOUTH_WALL, WallSide.NONE);
+            }
+            if (out.hasProperty(BlockStateProperties.EAST_WALL)) {
+                out = out.setValue(BlockStateProperties.EAST_WALL, WallSide.NONE);
+            }
+            if (out.hasProperty(BlockStateProperties.WEST_WALL)) {
+                out = out.setValue(BlockStateProperties.WEST_WALL, WallSide.NONE);
+            }
+            if (out.hasProperty(BlockStateProperties.UP)) {
+                out = out.setValue(BlockStateProperties.UP, true);
+            }
+        }
+        if (out.getBlock() instanceof StairBlock && out.hasProperty(BlockStateProperties.STAIRS_SHAPE)) {
+            out = out.setValue(BlockStateProperties.STAIRS_SHAPE, StairsShape.STRAIGHT);
         }
         return out;
     }

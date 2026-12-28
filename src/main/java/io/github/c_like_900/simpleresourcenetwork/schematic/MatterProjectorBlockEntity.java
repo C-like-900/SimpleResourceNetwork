@@ -337,12 +337,20 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
         if (status == STATUS_COMPLETED || status == STATUS_IDLE) {
             cursorIndex = 0;
         }
-        recountProgress(serverLevel, plan);
-        if (placedCount >= totalCount) {
+        ProgressSummary summary = recountProgress(serverLevel, plan);
+        if (summary.done() >= totalCount) {
             status = STATUS_COMPLETED;
             statusDetail = "Постройка уже завершена";
             syncBlockStateAndClient();
             return true;
+        }
+        if (summary.buildableRemaining() == 0 && summary.obstructedRemaining() > 0) {
+            status = STATUS_PAUSED;
+            statusDetail = "Мешают " + summary.obstructedRemaining() + " бл. (смени «Замена»)";
+            activeBeamTarget = null;
+            beamTicksRemaining = 0;
+            syncBlockStateAndClient();
+            return false;
         }
         status = STATUS_BUILDING;
         statusDetail = "";
@@ -537,7 +545,7 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
                 continue;
             }
             BlockState existing = serverLevel.getBlockState(targetPos);
-            if (SchematicMaterialMapper.statesEquivalent(existing, entry.state())) {
+            if (SchematicMaterialMapper.statesEquivalentAt(serverLevel, targetPos, existing, entry.state())) {
                 cursorIndex++;
                 continue;
             }
@@ -612,13 +620,22 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
         }
 
         if (cursorIndex >= plan.size()) {
-            recountProgress(serverLevel, plan);
-            if (placedCount >= totalCount) {
+            ProgressSummary summary = recountProgress(serverLevel, plan);
+            if (summary.done() >= totalCount) {
                 status = STATUS_COMPLETED;
                 statusDetail = "Постройка завершена";
                 activeBeamTarget = null;
                 beamTicksRemaining = 0;
                 serverLevel.playSound(null, worldPosition, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 0.5f, 1.25f);
+                syncBlockStateAndClient();
+            } else if (summary.buildableRemaining() == 0 && summary.obstructedRemaining() > 0) {
+                // Every remaining position is blocked by an existing block in the current ReplaceMode: stop cleanly!
+                cursorIndex = 0;
+                status = STATUS_PAUSED;
+                statusDetail = "Мешают " + summary.obstructedRemaining() + " бл. (смени «Замена»)";
+                activeBeamTarget = null;
+                beamTicksRemaining = 0;
+                updateActiveBlockProperty(false);
                 syncBlockStateAndClient();
             } else if (skipMissing) {
                 // Loop back to retry skipped missing blocks when they arrive
@@ -851,17 +868,29 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
         return cachedPlan;
     }
 
-    private void recountProgress(ServerLevel serverLevel, List<SchematicContent.PlacedBlock> plan) {
+    private record ProgressSummary(int done, int buildableRemaining, int obstructedRemaining) {}
+
+    private ProgressSummary recountProgress(ServerLevel serverLevel, List<SchematicContent.PlacedBlock> plan) {
         int done = 0;
+        int buildable = 0;
+        int obstructed = 0;
         for (SchematicContent.PlacedBlock entry : plan) {
-            if (serverLevel.isLoaded(entry.worldPos())
-                    && SchematicMaterialMapper.statesEquivalent(
-                            serverLevel.getBlockState(entry.worldPos()), entry.state())) {
+            BlockPos pos = entry.worldPos();
+            if (!serverLevel.isLoaded(pos)) {
+                continue;
+            }
+            BlockState existing = serverLevel.getBlockState(pos);
+            if (SchematicMaterialMapper.statesEquivalentAt(serverLevel, pos, existing, entry.state())) {
                 done++;
+            } else if (canReplaceAt(serverLevel, pos, existing)) {
+                buildable++;
+            } else {
+                obstructed++;
             }
         }
         placedCount = done;
         totalCount = plan.size();
+        return new ProgressSummary(done, buildable, obstructed);
     }
 
     /** Builds the live missing/available material checklist synced to the Projector GUI. */
@@ -877,9 +906,10 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
         Map<Item, Integer> neededMap = new LinkedHashMap<>();
         int done = 0;
         for (SchematicContent.PlacedBlock entry : plan) {
-            if (serverLevel.isLoaded(entry.worldPos())
-                    && SchematicMaterialMapper.statesEquivalent(
-                            serverLevel.getBlockState(entry.worldPos()), entry.state())) {
+            BlockPos pos = entry.worldPos();
+            if (serverLevel.isLoaded(pos)
+                    && SchematicMaterialMapper.statesEquivalentAt(
+                            serverLevel, pos, serverLevel.getBlockState(pos), entry.state())) {
                 done++;
                 continue;
             }
