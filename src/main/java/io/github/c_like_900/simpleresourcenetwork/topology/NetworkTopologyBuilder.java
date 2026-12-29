@@ -35,6 +35,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkPoolNode;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkStorageEndpoint;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicLimits;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity;
@@ -455,6 +456,17 @@ public final class NetworkTopologyBuilder {
             summary = "Хранит шаблонов: " + patterns;
         } else if (be instanceof MonitorBlockEntity mon) {
             summary = "Экран " + mon.getPanelWidth() + "×" + mon.getPanelHeight();
+        } else if (be instanceof RedstoneBeaconBlockEntity beacon) {
+            boolean powered = beacon.isEffectivelyPowered();
+            status =
+                    !netActive
+                            ? NetworkTopologySnapshot.STATUS_ERROR
+                            : powered ? NetworkTopologySnapshot.STATUS_ACTIVE : NetworkTopologySnapshot.STATUS_OK;
+            summary =
+                    "Канал «"
+                            + beacon.getChannel()
+                            + "» · "
+                            + (powered ? "ВКЛ (" + beacon.getEffectiveSignal() + ")" : "ВЫКЛ");
         }
 
         return new NetworkTopologySnapshot.TopologyNode(

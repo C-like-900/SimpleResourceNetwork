@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.monitor;
 
+import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterCondenserBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpMath;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
@@ -7,9 +8,14 @@ import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFormat;
 import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
 import io.github.c_like_900.simpleresourcenetwork.gas.GasFeature;
 import io.github.c_like_900.simpleresourcenetwork.gas.GasFormat;
+import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayMode;
+import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
+import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -50,6 +56,10 @@ public final class MonitorSamples {
     private MonitorSamples() {}
 
     public static MonitorSnapshot collect(ResourceNetwork network, MonitorSettings settings) {
+        return collect(network, settings, -1);
+    }
+
+    public static MonitorSnapshot collect(ResourceNetwork network, MonitorSettings settings, int pressedWidgetIndex) {
         ControllerBlockEntity controller = network.getController();
         if (controller == null || controller.isRemoved()) {
             return MonitorSnapshot.offline("Контроллер недоступен");
@@ -87,12 +97,16 @@ public final class MonitorSamples {
         float progress =
                 totalCraftCount == 0 ? 0 : Math.clamp(1f - (float) remainingCraftCount / totalCraftCount, 0, 1);
         List<MonitorSnapshot.Row> rows = new ArrayList<>();
-        for (MonitorSettings.Widget widget : settings.widgets()) {
+        List<MonitorSettings.Widget> widgets = settings.widgets();
+        for (int widgetIndex = 0; widgetIndex < widgets.size(); widgetIndex++) {
+            MonitorSettings.Widget widget = widgets.get(widgetIndex);
             String label = widget.label();
             String value;
             String detail = "";
             float ratio = 0;
             String icon = widget.item();
+            int buttonState = MonitorSnapshot.BUTTON_NONE;
+            boolean isPressed = widgetIndex == pressedWidgetIndex;
             switch (widget.source()) {
                 case MonitorSettings.ENERGY -> {
                     if (label.isEmpty()) {
@@ -278,6 +292,166 @@ public final class MonitorSamples {
                     ratio = Math.clamp((float) ((double) amount / (widget.target() * MILLIBUCKETS_PER_BUCKET)), 0f, 1f);
                     icon = CHEMICAL_ICON_PREFIX + widget.item();
                 }
+                case MonitorSettings.ACTION_REDSTONE -> {
+                    String channel = widget.label().strip();
+                    if (label.isEmpty()) {
+                        label = "Редстоун";
+                    }
+                    ResourceNetwork.RedstoneChannelSummary summary = network.getRedstoneChannelSummary(channel);
+                    if (summary.matchedBeacons() == 0) {
+                        value = "НЕТ";
+                        detail =
+                                channel.isEmpty()
+                                        ? "Подключите редстоун-маячки к сети"
+                                        : "Нет маячков канала «" + channel + "»";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_OFF;
+                    } else if (summary.activeBeacons() > 0) {
+                        value =
+                                summary.matchedBeacons() > 1
+                                        ? "ВКЛ " + summary.activeBeacons() + "/" + summary.matchedBeacons()
+                                        : "ВКЛ";
+                        detail =
+                                "ПКМ: выключить канал ("
+                                        + summary.activeBeacons()
+                                        + "/"
+                                        + summary.matchedBeacons()
+                                        + ")";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_ON;
+                    } else {
+                        value = "ВЫКЛ";
+                        detail = "ПКМ: включить канал (" + summary.matchedBeacons() + " маяч.)";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_OFF;
+                    }
+                }
+                case MonitorSettings.ACTION_CRAFT -> {
+                    int amount = Math.clamp(widget.target(), 1, ResourceNetwork.MAX_CRAFT_REQUEST_COUNT);
+                    if (label.isEmpty()) {
+                        label = itemName(widget.item());
+                    }
+                    value = "×" + amount;
+                    detail = "ПКМ: заказать автокрафт " + itemName(widget.item()) + " ×" + amount;
+                    buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_ACTION;
+                }
+                case MonitorSettings.ACTION_SYNTHESIZER -> {
+                    if (label.isEmpty()) {
+                        label = "Синтезаторы";
+                    }
+                    int total = 0;
+                    int running = 0;
+                    for (INetworkNode node : network.getAllNodesSnapshot()) {
+                        if (node instanceof MatterSynthesizerBlockEntity synth && !synth.isRemoved()) {
+                            total++;
+                            if (!synth.isPaused()) {
+                                running++;
+                            }
+                        }
+                    }
+                    if (total == 0) {
+                        value = "НЕТ";
+                        detail = "Нет синтезаторов материи в сети";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_OFF;
+                    } else if (running > 0) {
+                        value = "ВКЛ " + running + "/" + total;
+                        detail = "ПКМ: поставить все синтезаторы на паузу";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_ON;
+                    } else {
+                        value = "ПАУЗА";
+                        detail = "ПКМ: запустить синтезаторы (" + total + ")";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_OFF;
+                    }
+                }
+                case MonitorSettings.ACTION_CONDENSER -> {
+                    if (label.isEmpty()) {
+                        label = "Конденсаторы";
+                    }
+                    int total = 0;
+                    int running = 0;
+                    for (INetworkNode node : network.getAllNodesSnapshot()) {
+                        if (node instanceof AntimatterCondenserBlockEntity cond && !cond.isRemoved()) {
+                            total++;
+                            if (!cond.isPaused()) {
+                                running++;
+                            }
+                        }
+                    }
+                    if (total == 0) {
+                        value = "НЕТ";
+                        detail = "Нет конденсаторов антиматерии в сети";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_OFF;
+                    } else if (running > 0) {
+                        value = "ВКЛ " + running + "/" + total;
+                        detail = "ПКМ: поставить все конденсаторы на паузу";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_ON;
+                    } else {
+                        value = "ПАУЗА";
+                        detail = "ПКМ: запустить конденсаторы (" + total + ")";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_OFF;
+                    }
+                }
+                case MonitorSettings.ACTION_PROJECTOR -> {
+                    if (label.isEmpty()) {
+                        label = "Проектор";
+                    }
+                    int total = 0;
+                    int building = 0;
+                    int placed = 0;
+                    int totalBlocks = 0;
+                    for (INetworkNode node : network.getAllNodesSnapshot()) {
+                        if (node instanceof MatterProjectorBlockEntity proj && !proj.isRemoved()) {
+                            total++;
+                            if (proj.getStatus() == MatterProjectorBlockEntity.STATUS_BUILDING) {
+                                building++;
+                            }
+                            placed += proj.getPlacedCount();
+                            totalBlocks += proj.getTotalCount();
+                        }
+                    }
+                    if (total == 0) {
+                        value = "НЕТ";
+                        detail = "Нет проекторов материи в сети";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_OFF;
+                    } else if (building > 0) {
+                        value = totalBlocks > 0 ? placed + "/" + totalBlocks : "СТРОИТ";
+                        detail = "ПКМ: приостановить проекторы (" + building + "/" + total + ")";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_ON;
+                    } else {
+                        value = "ПАУЗА";
+                        detail = "ПКМ: запустить проекторы (" + total + ")";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_OFF;
+                    }
+                }
+                case MonitorSettings.ACTION_GATEWAY -> {
+                    if (label.isEmpty()) {
+                        label = "Шлюз";
+                    }
+                    int total = 0;
+                    int extractCount = 0;
+                    for (INetworkNode node : network.getAllNodesSnapshot()) {
+                        if (node instanceof NetworkGatewayBlockEntity gw && !gw.isRemoved()) {
+                            total++;
+                            if (gw.getMode() == GatewayMode.EXTRACT) {
+                                extractCount++;
+                            }
+                        }
+                    }
+                    if (total == 0) {
+                        value = "НЕТ";
+                        detail = "Нет сетевых шлюзов в сети";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_OFF;
+                    } else if (extractCount == total) {
+                        value = "ВЫДАЧА";
+                        detail = "ПКМ: переключить шлюзы в режим приёма";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_ON;
+                    } else if (extractCount == 0) {
+                        value = "ПРИЁМ";
+                        detail = "ПКМ: переключить шлюзы в режим выдачи";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_ACTION;
+                    } else {
+                        value = "СМЕШ " + extractCount + "/" + total;
+                        detail = "ПКМ: синхронно переключить все шлюзы";
+                        buttonState = isPressed ? MonitorSnapshot.BUTTON_PRESSED : MonitorSnapshot.BUTTON_ACTION;
+                    }
+                }
                 default -> {
                     if (label.isEmpty()) {
                         label = "Состояние";
@@ -289,7 +463,14 @@ public final class MonitorSamples {
             if (rows.size() < MonitorSnapshot.MAX_ROWS) {
                 rows.add(
                         new MonitorSnapshot.Row(
-                                label, value, icon, ratio, widget.style(), detail.isEmpty() ? value : detail));
+                                label,
+                                value,
+                                icon,
+                                ratio,
+                                widget.style(),
+                                detail.isEmpty() ? value : detail,
+                                widgetIndex,
+                                buttonState));
             }
         }
         return new MonitorSnapshot(status, true, rows);

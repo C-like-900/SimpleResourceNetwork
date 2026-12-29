@@ -41,6 +41,7 @@ import io.github.c_like_900.simpleresourcenetwork.pipe.PipeGraph;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentEnergy;
 import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
+import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity;
 
@@ -85,6 +86,8 @@ public class ResourceNetwork {
 
     public record PoolSummary(NetworkPoolType type, long stored, long capacity, long netRatePerTick, int nodeCount) {}
 
+    public record RedstoneChannelSummary(int matchedBeacons, int activeBeacons) {}
+
     private record ResolvedFluidEndpoint(
             NetworkGraph.NodeLocation location,
             int priority,
@@ -113,6 +116,7 @@ public class ResourceNetwork {
     private final List<PatternStorageBlockEntity> patternStorages = new ArrayList<>();
     private final List<NetworkGatewayBlockEntity> gateways = new ArrayList<>();
     private final List<NetworkAnchorBlockEntity> anchors = new ArrayList<>();
+    private final List<RedstoneBeaconBlockEntity> redstoneBeacons = new ArrayList<>();
     private final Set<LogisticPipeBlockEntity> syncedPipes = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<Integer> syncedPipeBranchActiveEndpoints = new ArrayList<>();
     private final Map<ResourceKey<Level>, Set<ChunkPos>> networkChunks = new LinkedHashMap<>();
@@ -183,6 +187,11 @@ public class ResourceNetwork {
             for (LogisticPipeBlockEntity pipe : List.copyOf(syncedPipes)) {
                 if (pipe != null && !pipe.isRemoved()) {
                     pipe.syncToClient();
+                }
+            }
+            for (RedstoneBeaconBlockEntity beacon : List.copyOf(redstoneBeacons)) {
+                if (beacon != null && !beacon.isRemoved()) {
+                    beacon.syncPowerAndState(true);
                 }
             }
         }
@@ -313,6 +322,50 @@ public class ResourceNetwork {
         return List.copyOf(anchors);
     }
 
+    public List<RedstoneBeaconBlockEntity> getRedstoneBeaconsSnapshot() {
+        return List.copyOf(redstoneBeacons);
+    }
+
+    public RedstoneChannelSummary getRedstoneChannelSummary(@Nullable String channelFilter) {
+        int matched = 0;
+        int activeCount = 0;
+        for (RedstoneBeaconBlockEntity beacon : redstoneBeacons) {
+            if (beacon == null || beacon.isRemoved() || !beacon.matchesChannel(channelFilter)) {
+                continue;
+            }
+            matched++;
+            if (beacon.isEffectivelyPowered()) {
+                activeCount++;
+            }
+        }
+        return new RedstoneChannelSummary(matched, activeCount);
+    }
+
+    /**
+     * Synchronously toggles or pulses all connected Redstone Beacons matching {@code channelFilter} (blank = all).
+     * Returns the updated channel summary after activation.
+     */
+    public RedstoneChannelSummary toggleRedstoneChannel(@Nullable String channelFilter) {
+        List<RedstoneBeaconBlockEntity> targets = new ArrayList<>();
+        boolean anyToggleOff = false;
+        for (RedstoneBeaconBlockEntity beacon : redstoneBeacons) {
+            if (beacon == null || beacon.isRemoved() || !beacon.matchesChannel(channelFilter)) {
+                continue;
+            }
+            targets.add(beacon);
+            if (!beacon.getMode().isPulse() && !beacon.isActive()) {
+                anyToggleOff = true;
+            }
+        }
+        if (targets.isEmpty()) {
+            return new RedstoneChannelSummary(0, 0);
+        }
+        for (RedstoneBeaconBlockEntity beacon : targets) {
+            beacon.setSynchronizedState(anyToggleOff);
+        }
+        return getRedstoneChannelSummary(channelFilter);
+    }
+
     public NetworkAnchorBlockEntity getPrimaryAnchor() {
         NetworkAnchorBlockEntity best = null;
         for (NetworkAnchorBlockEntity candidate : anchors) {
@@ -441,6 +494,7 @@ public class ResourceNetwork {
         transceivers.clear();
         gateways.clear();
         anchors.clear();
+        redstoneBeacons.clear();
         for (LogisticPipeBlockEntity pipe : syncedPipes) {
             if (pipe != null && pipe.getSyncedNetwork() == this) {
                 pipe.setSyncedNetwork(null);
@@ -515,6 +569,11 @@ public class ResourceNetwork {
                 anchors.add(anchor);
             }
         }
+        if (node instanceof RedstoneBeaconBlockEntity beacon) {
+            if (!redstoneBeacons.contains(beacon)) {
+                redstoneBeacons.add(beacon);
+            }
+        }
     }
 
     public void removeNode(INetworkNode node) {
@@ -559,6 +618,9 @@ public class ResourceNetwork {
             if (!anchor.isRemoved()) {
                 anchor.onNetworkDeactivated();
             }
+        }
+        if (node instanceof RedstoneBeaconBlockEntity beacon) {
+            redstoneBeacons.remove(beacon);
         }
     }
 

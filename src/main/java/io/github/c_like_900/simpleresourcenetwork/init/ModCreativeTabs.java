@@ -14,6 +14,7 @@ import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
+import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneFeature;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 
@@ -61,6 +62,7 @@ public class ModCreativeTabs {
                                                 output.accept(EntangledFeature.PROVIDER_ITEM.get());
                                                 output.accept(EntangledFeature.CABLE_ITEM.get());
                                                 output.accept(MonitorFeature.ITEM.get());
+                                                output.accept(RedstoneFeature.ITEM.get());
                                                 output.accept(GeneratorFeature.ITEM.get());
                                                 output.accept(AntimatterFeature.ITEM.get());
                                                 output.accept(AntimatterFeature.ANTIMATTER.get());

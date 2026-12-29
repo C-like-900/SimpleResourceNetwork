@@ -35,6 +35,10 @@ public final class MonitorTextLayout {
         return style == MonitorSettings.BAR ? 22 : style == MonitorSettings.ICON ? 20 : 14;
     }
 
+    public static int rowHeight(int style, boolean interactiveButton) {
+        return interactiveButton ? 20 : rowHeight(style);
+    }
+
     public static Layout measure(int blocksWide, int blocksHigh, int[] rowHeights, int percent) {
         if (blocksWide < 1 || blocksWide > 8 || blocksHigh < 1 || blocksHigh > 8) {
             throw new IllegalArgumentException("Monitor dimensions must be 1..8");

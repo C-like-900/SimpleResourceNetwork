@@ -121,6 +121,8 @@
   "gui.simple_resource_network.matter_projector": "Проектор материи",
   "item.simple_resource_network.blank_blueprint": "Пустой чертёж",
   "item.simple_resource_network.blueprint": "Чертёж",
+  "block.simple_resource_network.redstone_beacon": "Редстоун-маячок",
+  "gui.simple_resource_network.redstone_beacon": "Редстоун-маячок",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Размышление (удерживать в инвентаре)",
   "key.simple_resource_network.open_wireless_terminal": "Открыть беспроводной терминал"

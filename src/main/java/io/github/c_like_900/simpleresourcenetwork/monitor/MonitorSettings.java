@@ -23,7 +23,7 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
     public static final int LABEL_MAX_LENGTH = 48;
     public static final int DEFAULT_PROGRESS_TARGET = 64;
     public static final int MAX_WIDGETS = 8;
-    public static final int SOURCE_COUNT = 15;
+    public static final int SOURCE_COUNT = 21;
     public static final int STYLE_COUNT = 4;
     public static final int STATUS = 0,
             ENERGY = 1,
@@ -39,8 +39,18 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
             EXPERIENCE = 11,
             SOURCE = 12,
             SOULS = 13,
-            GAS = 14;
+            GAS = 14,
+            ACTION_REDSTONE = 15,
+            ACTION_CRAFT = 16,
+            ACTION_SYNTHESIZER = 17,
+            ACTION_CONDENSER = 18,
+            ACTION_PROJECTOR = 19,
+            ACTION_GATEWAY = 20;
     public static final int LABEL = 0, ICON = 1, LIST = 2, BAR = 3;
+
+    public static boolean isActionSource(int source) {
+        return source >= ACTION_REDSTONE && source < SOURCE_COUNT;
+    }
 
     public record Widget(int source, int style, String item, String label, int target) {
         public static final Codec<Widget> CODEC =
@@ -166,6 +176,13 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
                                     new Widget(ITEM, ICON, "minecraft:diamond", ""),
                                     new Widget(ITEM, ICON, "minecraft:oak_log", "")));
             case 3 -> new MonitorSettings(List.of(widget(CRAFTS, LIST), widget(QUEUE, LABEL), widget(PROGRESS, BAR)));
+            case 4 ->
+                    new MonitorSettings(
+                            List.of(
+                                    new Widget(ACTION_REDSTONE, ICON, defaultItemForSource(ACTION_REDSTONE), "Канал 1"),
+                                    widget(ACTION_SYNTHESIZER, ICON),
+                                    widget(ACTION_CONDENSER, ICON),
+                                    widget(ACTION_PROJECTOR, ICON)));
             default ->
                     new MonitorSettings(
                             List.of(
@@ -189,6 +206,12 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
             case SOURCE -> "simple_resource_network:source_vessel";
             case SOULS -> "simple_resource_network:soul_phylactery";
             case GAS -> "mekanism:hydrogen";
+            case ACTION_REDSTONE -> "simple_resource_network:redstone_beacon";
+            case ACTION_CRAFT -> "minecraft:iron_ingot";
+            case ACTION_SYNTHESIZER -> "simple_resource_network:matter_synthesizer";
+            case ACTION_CONDENSER -> "simple_resource_network:antimatter_condenser";
+            case ACTION_PROJECTOR -> "simple_resource_network:matter_projector";
+            case ACTION_GATEWAY -> "simple_resource_network:network_gateway";
             default -> "minecraft:redstone";
         };
     }

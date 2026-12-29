@@ -191,6 +191,12 @@ public final class ClientSmokeMod {
         TOPOLOGY_SWITCH_3D,
         TOPOLOGY_ACTIVATE_WAYPOINT,
         TOPOLOGY_CAPTURE_WAYPOINT_AND_CLEANUP,
+        TOUCH_CREATE_FIXTURE_AND_OPEN_BEACON,
+        TOUCH_CAPTURE_BEACON_AND_OPEN_MONITOR,
+        TOUCH_OPEN_MONITOR_PREVIEW,
+        TOUCH_OPEN_ACTIONS_TAB,
+        TOUCH_CLOSE_FOR_WORLD_VIEW,
+        TOUCH_CAPTURE_WORLD_AND_CLEANUP,
         OPEN_PONDER_CATALOG,
         CAPTURE_PONDER_CATALOG_AND_OPEN_CONTROLLER_PONDER,
         CAPTURE_CONTROLLER_PONDER_AND_OPEN_CRAFTER_PONDER,
@@ -217,6 +223,7 @@ public final class ClientSmokeMod {
     private final NetworkAnchorClientChecks anchorChecks = new NetworkAnchorClientChecks();
     private final SchematicClientChecks schematicChecks = new SchematicClientChecks();
     private final TopologyClientChecks topologyChecks = new TopologyClientChecks();
+    private final TouchCommandCenterClientChecks touchChecks = new TouchCommandCenterClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -721,6 +728,25 @@ public final class ClientSmokeMod {
                     captureScreenshot("topology-waypoint-in-world");
                     topologyChecks.cleanup();
                     checks += topologyChecks.getCheckCount();
+                }
+                case TOUCH_CREATE_FIXTURE_AND_OPEN_BEACON -> touchChecks.createFixtureAndOpenBeacon();
+                case TOUCH_CAPTURE_BEACON_AND_OPEN_MONITOR -> {
+                    captureScreenshot("redstone-beacon-gui");
+                    touchChecks.verifyBeaconAndOpenMonitorPreset();
+                }
+                case TOUCH_OPEN_MONITOR_PREVIEW -> touchChecks.openMonitorCommandActionsTab();
+                case TOUCH_OPEN_ACTIONS_TAB -> {
+                    captureScreenshot("monitor-touch-preview");
+                    touchChecks.switchToActionsSourceTab();
+                }
+                case TOUCH_CLOSE_FOR_WORLD_VIEW -> {
+                    captureScreenshot("monitor-touch-actions-tab");
+                    touchChecks.closeForWorldView();
+                }
+                case TOUCH_CAPTURE_WORLD_AND_CLEANUP -> {
+                    captureScreenshot("monitor-touch-in-world");
+                    touchChecks.cleanup();
+                    checks += touchChecks.getCheckCount();
                 }
                 case OPEN_PONDER_CATALOG -> {
                     check(

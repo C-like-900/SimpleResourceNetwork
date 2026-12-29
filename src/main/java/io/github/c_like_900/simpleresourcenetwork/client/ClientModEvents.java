@@ -11,6 +11,7 @@ import io.github.c_like_900.simpleresourcenetwork.gas.client.GasClient;
 import io.github.c_like_900.simpleresourcenetwork.generator.client.GeneratorClient;
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.pipe.client.PipeClient;
+import io.github.c_like_900.simpleresourcenetwork.redstone.client.RedstoneClient;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayScreen;
 import io.github.c_like_900.simpleresourcenetwork.schematic.client.SchematicClient;
@@ -38,6 +39,7 @@ public class ClientModEvents {
         AnchorClient.registerScreens(event);
         PipeClient.registerScreens(event);
         SchematicClient.registerScreens(event);
+        RedstoneClient.registerScreens(event);
         TopologyClient.register();
         event.register(RelayFeature.MENU.get(), RelayScreen::new);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkBlockPickClient::onPickBlock);

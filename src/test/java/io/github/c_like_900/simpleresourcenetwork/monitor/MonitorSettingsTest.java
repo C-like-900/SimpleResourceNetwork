@@ -9,7 +9,7 @@ import java.util.List;
 /** Persistence and untrusted-settings bounds without a client or a live world. */
 public final class MonitorSettingsTest {
     public static void main(String[] args) {
-        for (int preset = 0; preset < 4; preset++) {
+        for (int preset = 0; preset < 5; preset++) {
             MonitorSettings original = MonitorSettings.preset(preset);
             var json = MonitorSettings.CODEC.encodeStart(JsonOps.INSTANCE, original).getOrThrow();
             MonitorSettings restored = MonitorSettings.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
@@ -43,6 +43,34 @@ public final class MonitorSettingsTest {
         check(
                 specialized.equals(MonitorSettings.CODEC.parse(JsonOps.INSTANCE, specializedJson).getOrThrow()),
                 "specialized resource sources round-trip");
+        MonitorSettings actions =
+                new MonitorSettings(
+                        List.of(
+                                new MonitorSettings.Widget(
+                                        MonitorSettings.ACTION_REDSTONE,
+                                        MonitorSettings.ICON,
+                                        MonitorSettings.defaultItemForSource(MonitorSettings.ACTION_REDSTONE),
+                                        "Ферма"),
+                                new MonitorSettings.Widget(
+                                        MonitorSettings.ACTION_CRAFT,
+                                        MonitorSettings.ICON,
+                                        "minecraft:oak_planks",
+                                        "",
+                                        32),
+                                MonitorSettings.widget(MonitorSettings.ACTION_SYNTHESIZER, MonitorSettings.ICON),
+                                MonitorSettings.widget(MonitorSettings.ACTION_CONDENSER, MonitorSettings.ICON),
+                                MonitorSettings.widget(MonitorSettings.ACTION_PROJECTOR, MonitorSettings.ICON),
+                                MonitorSettings.widget(MonitorSettings.ACTION_GATEWAY, MonitorSettings.ICON)));
+        var actionsJson = MonitorSettings.CODEC.encodeStart(JsonOps.INSTANCE, actions).getOrThrow();
+        check(
+                actions.equals(MonitorSettings.CODEC.parse(JsonOps.INSTANCE, actionsJson).getOrThrow()),
+                "interactive command center action sources round-trip");
+        check(
+                !MonitorSettings.isActionSource(MonitorSettings.GAS)
+                        && MonitorSettings.isActionSource(MonitorSettings.ACTION_REDSTONE)
+                        && MonitorSettings.isActionSource(MonitorSettings.ACTION_GATEWAY)
+                        && !MonitorSettings.isActionSource(MonitorSettings.SOURCE_COUNT),
+                "isActionSource bounds match action ID range");
         fails(() -> new MonitorSettings.Widget(0, 4, "minecraft:stone", ""), "style bound");
         fails(() -> new MonitorSettings.Widget(0, 0, "minecraft:stone", "\n"), "multiline label");
         fails(() -> new MonitorSettings.Widget(0, 0, "minecraft:stone", "", 0), "zero target");

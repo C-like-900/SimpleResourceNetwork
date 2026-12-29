@@ -1,22 +1,35 @@
 package io.github.c_like_900.simpleresourcenetwork.monitor;
 
+import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterCondenserBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayMode;
+import io.github.c_like_900.simpleresourcenetwork.gateway.NetworkGatewayBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.generator.MatterSynthesizerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
 
 import net.minecraft.core.*;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.BlockHitResult;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -27,6 +40,7 @@ public class MonitorBlockEntity extends BlockEntity implements INetworkNode, Men
     private static final int MAX_COMPONENT_SCAN = 1024;
     private static final int GEOMETRY_RECOVERY_INTERVAL_TICKS = 40;
     private static final int SNAPSHOT_INTERVAL_TICKS = 20;
+    private static final int BUTTON_FLASH_TICKS = 8;
     private ResourceNetwork network;
     private MonitorSettings settings = MonitorSettings.preset(0);
     private int settingsRevision;
@@ -36,6 +50,8 @@ public class MonitorBlockEntity extends BlockEntity implements INetworkNode, Men
     private MonitorSnapshot snapshot = MonitorSnapshot.offline("Подключите сетевую трубу");
     private @Nullable BlockPos lastController;
     private List<BlockPos> members = List.of();
+    private int pressedWidgetIndex = -1;
+    private long pressedUntilTick = 0L;
 
     public MonitorBlockEntity(BlockPos pos, BlockState state) {
         super(MonitorFeature.BLOCK_ENTITY.get(), pos, state);
@@ -117,7 +133,18 @@ public class MonitorBlockEntity extends BlockEntity implements INetworkNode, Men
                 || !(level.getBlockEntity(anchor) instanceof MonitorBlockEntity)) {
             rebuildPanel();
         }
+        if (isAnchor() && pressedWidgetIndex >= 0 && level.getGameTime() >= pressedUntilTick) {
+            pressedWidgetIndex = -1;
+            sampleDirty = true;
+        }
         if (!isAnchor() || (!sampleDirty && level.getGameTime() % SNAPSHOT_INTERVAL_TICKS != 0)) {
+            return;
+        }
+        refreshSnapshotNow();
+    }
+
+    public void refreshSnapshotNow() {
+        if (level == null || level.isClientSide() || !isAnchor()) {
             return;
         }
         sampleDirty = false;
@@ -132,12 +159,284 @@ public class MonitorBlockEntity extends BlockEntity implements INetworkNode, Men
                                 lastController == null ? "Подключите сетевую трубу" : "Контроллер недоступен");
             } else {
                 lastController = source.getControllerPos();
-                next = MonitorSamples.collect(source, settings);
+                next = MonitorSamples.collect(source, settings, pressedWidgetIndex);
             }
         }
         if (!next.equals(snapshot)) {
             snapshot = next;
             changedAndSync();
+        }
+    }
+
+    /**
+     * Handles a direct right-click on the front screen face of any block belonging to this multi-block monitor. Returns
+     * {@code true} if an interactive button row was hit and triggered (suppressing settings GUI), or {@code false} to
+     * open the Monitor configuration screen.
+     */
+    public boolean handleTouchClick(@Nullable ServerPlayer player, BlockHitResult hit) {
+        if (level == null || level.isClientSide() || hit == null) {
+            return false;
+        }
+        MonitorBlockEntity leader = resolveAnchor();
+        if (leader != this) {
+            return leader.handleTouchClick(player, hit);
+        }
+        if (geometryDirty) {
+            rebuildPanel();
+        }
+        if (!rectangular) {
+            return false;
+        }
+        Direction facing = getBlockState().getValue(MonitorBlock.FACING);
+        if (hit.getDirection() != facing) {
+            return false;
+        }
+        refreshSnapshotNow();
+        List<MonitorSnapshot.Row> rows = snapshot.rows();
+        if (rows.isEmpty()) {
+            return false;
+        }
+        int[] rowHeights = new int[rows.size()];
+        for (int i = 0; i < rows.size(); i++) {
+            MonitorSnapshot.Row row = rows.get(i);
+            rowHeights[i] = MonitorTextLayout.rowHeight(row.style(), row.isButton());
+        }
+        int hitRow =
+                MonitorTouchHit.findHitRow(
+                        worldPosition,
+                        facing,
+                        panelWidth,
+                        panelHeight,
+                        settings.scalePercent(),
+                        rowHeights,
+                        hit.getLocation(),
+                        hit.getDirection());
+        if (hitRow < 0 || hitRow >= rows.size()) {
+            return false;
+        }
+        MonitorSnapshot.Row row = rows.get(hitRow);
+        if (!row.isButton() || row.widgetIndex() < 0 || row.widgetIndex() >= settings.widgets().size()) {
+            return false;
+        }
+        return triggerActionWidget(player, row.widgetIndex());
+    }
+
+    /**
+     * Executes an interactive action widget by index, updates button feedback state, and immediately syncs the screen.
+     */
+    public boolean triggerActionWidget(@Nullable ServerPlayer player, int widgetIndex) {
+        if (level == null || level.isClientSide()) {
+            return false;
+        }
+        MonitorBlockEntity leader = resolveAnchor();
+        if (leader != this) {
+            return leader.triggerActionWidget(player, widgetIndex);
+        }
+        if (widgetIndex < 0 || widgetIndex >= settings.widgets().size()) {
+            return false;
+        }
+        MonitorSettings.Widget widget = settings.widgets().get(widgetIndex);
+        if (!MonitorSettings.isActionSource(widget.source())) {
+            return false;
+        }
+        ResourceNetwork source = getPanelNetwork();
+        if (source == null || !source.isActive()) {
+            notifyTouch(player, "Сеть неактивна", false);
+            return true;
+        }
+
+        boolean ok = true;
+        String feedback;
+        switch (widget.source()) {
+            case MonitorSettings.ACTION_REDSTONE -> {
+                String channel = widget.label().strip();
+                ResourceNetwork.RedstoneChannelSummary result = source.toggleRedstoneChannel(channel);
+                if (result.matchedBeacons() == 0) {
+                    ok = false;
+                    feedback =
+                            channel.isEmpty()
+                                    ? "В сети нет редстоун-маячков"
+                                    : "Маячки канала «" + channel + "» не найдены";
+                } else {
+                    String chLabel = channel.isEmpty() ? "все каналы" : "«" + channel + "»";
+                    feedback =
+                            "Редстоун "
+                                    + chLabel
+                                    + ": "
+                                    + (result.activeBeacons() > 0 ? "ВКЛ" : "ВЫКЛ")
+                                    + " ("
+                                    + result.activeBeacons()
+                                    + "/"
+                                    + result.matchedBeacons()
+                                    + ")";
+                }
+            }
+            case MonitorSettings.ACTION_CRAFT -> {
+                int count = Math.clamp(widget.target(), 1, ResourceNetwork.MAX_CRAFT_REQUEST_COUNT);
+                Identifier itemId = Identifier.tryParse(widget.item());
+                Item targetItem =
+                        itemId != null && BuiltInRegistries.ITEM.containsKey(itemId)
+                                ? BuiltInRegistries.ITEM.getValue(itemId)
+                                : null;
+                PatternData matched = null;
+                if (targetItem != null) {
+                    for (PatternData pattern : source.getAllAvailablePatterns()) {
+                        if (pattern != null
+                                && pattern.isValid()
+                                && pattern.hasItemOutputs()
+                                && pattern.output().getItem() == targetItem) {
+                            matched = pattern;
+                            break;
+                        }
+                    }
+                }
+                if (matched == null) {
+                    ok = false;
+                    feedback = "Нет шаблона автокрафта для «" + MonitorSamples.itemName(widget.item()) + "»";
+                } else if (source.requestCraft(matched, count)) {
+                    feedback = "Заказано: " + MonitorSamples.itemName(widget.item()) + " ×" + count;
+                } else {
+                    ok = false;
+                    feedback = "Недостаточно ресурсов для «" + MonitorSamples.itemName(widget.item()) + "» ×" + count;
+                }
+            }
+            case MonitorSettings.ACTION_SYNTHESIZER -> {
+                List<MatterSynthesizerBlockEntity> synths = new ArrayList<>();
+                boolean anyRunning = false;
+                for (INetworkNode node : source.getAllNodesSnapshot()) {
+                    if (node instanceof MatterSynthesizerBlockEntity s && !s.isRemoved()) {
+                        synths.add(s);
+                        if (!s.isPaused()) {
+                            anyRunning = true;
+                        }
+                    }
+                }
+                if (synths.isEmpty()) {
+                    ok = false;
+                    feedback = "Синтезаторы материи не подключены";
+                } else {
+                    for (MatterSynthesizerBlockEntity s : synths) {
+                        if (s.isPaused() != anyRunning) {
+                            s.togglePaused();
+                        }
+                    }
+                    feedback =
+                            anyRunning
+                                    ? "Синтезаторы на паузе (" + synths.size() + ")"
+                                    : "Синтезаторы запущены (" + synths.size() + ")";
+                }
+            }
+            case MonitorSettings.ACTION_CONDENSER -> {
+                List<AntimatterCondenserBlockEntity> condensers = new ArrayList<>();
+                boolean anyRunning = false;
+                for (INetworkNode node : source.getAllNodesSnapshot()) {
+                    if (node instanceof AntimatterCondenserBlockEntity c && !c.isRemoved()) {
+                        condensers.add(c);
+                        if (!c.isPaused()) {
+                            anyRunning = true;
+                        }
+                    }
+                }
+                if (condensers.isEmpty()) {
+                    ok = false;
+                    feedback = "Конденсаторы антиматерии не подключены";
+                } else {
+                    for (AntimatterCondenserBlockEntity c : condensers) {
+                        if (c.isPaused() != anyRunning) {
+                            c.togglePaused();
+                        }
+                    }
+                    feedback =
+                            anyRunning
+                                    ? "Конденсаторы на паузе (" + condensers.size() + ")"
+                                    : "Конденсаторы запущены (" + condensers.size() + ")";
+                }
+            }
+            case MonitorSettings.ACTION_PROJECTOR -> {
+                List<MatterProjectorBlockEntity> projectors = new ArrayList<>();
+                boolean anyBuilding = false;
+                for (INetworkNode node : source.getAllNodesSnapshot()) {
+                    if (node instanceof MatterProjectorBlockEntity p && !p.isRemoved()) {
+                        projectors.add(p);
+                        if (p.getStatus() == MatterProjectorBlockEntity.STATUS_BUILDING) {
+                            anyBuilding = true;
+                        }
+                    }
+                }
+                if (projectors.isEmpty()) {
+                    ok = false;
+                    feedback = "Проекторы материи не подключены";
+                } else if (anyBuilding) {
+                    for (MatterProjectorBlockEntity p : projectors) {
+                        if (p.getStatus() == MatterProjectorBlockEntity.STATUS_BUILDING) {
+                            p.pauseBuilding();
+                        }
+                    }
+                    feedback = "Проекторы поставлены на паузу";
+                } else {
+                    int started = 0;
+                    for (MatterProjectorBlockEntity p : projectors) {
+                        if (p.startBuilding()) {
+                            started++;
+                        }
+                    }
+                    ok = started > 0;
+                    feedback =
+                            started > 0
+                                    ? "Проекторы запущены (" + started + "/" + projectors.size() + ")"
+                                    : "Нет готового чертежа в проекторе";
+                }
+            }
+            case MonitorSettings.ACTION_GATEWAY -> {
+                List<NetworkGatewayBlockEntity> gateways = new ArrayList<>();
+                boolean anyExtract = false;
+                for (INetworkNode node : source.getAllNodesSnapshot()) {
+                    if (node instanceof NetworkGatewayBlockEntity gw && !gw.isRemoved()) {
+                        gateways.add(gw);
+                        if (gw.getMode() == GatewayMode.EXTRACT) {
+                            anyExtract = true;
+                        }
+                    }
+                }
+                if (gateways.isEmpty()) {
+                    ok = false;
+                    feedback = "Сетевые шлюзы не подключены";
+                } else {
+                    GatewayMode nextMode = anyExtract ? GatewayMode.INSERT : GatewayMode.EXTRACT;
+                    for (NetworkGatewayBlockEntity gw : gateways) {
+                        gw.setMode(nextMode);
+                    }
+                    feedback =
+                            "Шлюзы ("
+                                    + gateways.size()
+                                    + "): "
+                                    + (nextMode == GatewayMode.EXTRACT ? "Выдача из сети" : "Приём в сеть");
+                }
+            }
+            default -> {
+                return false;
+            }
+        }
+
+        pressedWidgetIndex = widgetIndex;
+        pressedUntilTick = level.getGameTime() + BUTTON_FLASH_TICKS;
+        notifyTouch(player, feedback, ok);
+        refreshSnapshotNow();
+        return true;
+    }
+
+    private void notifyTouch(@Nullable ServerPlayer player, String feedback, boolean success) {
+        if (level != null) {
+            level.playSound(
+                    null,
+                    worldPosition,
+                    SoundEvents.UI_BUTTON_CLICK.value(),
+                    SoundSource.BLOCKS,
+                    0.45f,
+                    success ? 1.15f : 0.65f);
+        }
+        if (player != null) {
+            player.sendOverlayMessage(Component.literal(feedback));
         }
     }
 

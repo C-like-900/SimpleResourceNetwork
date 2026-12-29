@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [" R ", "ICI", " R "],
+  "key": {
+    "R": "minecraft:redstone_torch",
+    "I": "minecraft:iron_ingot",
+    "C": "simple_resource_network:cable"
+  },
+  "result": {
+    "id": "simple_resource_network:redstone_beacon",
+    "count": 2
+  }
+}

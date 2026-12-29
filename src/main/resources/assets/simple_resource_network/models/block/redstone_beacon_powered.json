@@ -1,0 +1,8 @@
+{
+  "parent": "simple_resource_network:block/redstone_beacon",
+  "textures": {
+    "particle": "simple_resource_network:block/redstone_beacon_on",
+    "base": "simple_resource_network:block/casing",
+    "core": "simple_resource_network:block/redstone_beacon_on"
+  }
+}

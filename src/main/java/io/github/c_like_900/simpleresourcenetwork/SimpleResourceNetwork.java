@@ -31,6 +31,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.payload.ModNetworking;
 import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternEditorFeature;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
+import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneFeature;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayConfig;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicFeature;
@@ -99,6 +100,7 @@ public class SimpleResourceNetwork {
         AnchorFeature.register(modEventBus);
         PipeFeature.register(modEventBus);
         SchematicFeature.register(modEventBus);
+        RedstoneFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -119,6 +121,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(AnchorFeature::registerPayloads);
         modEventBus.addListener(PipeFeature::registerPayloads);
         modEventBus.addListener(SchematicFeature::registerPayloads);
+        modEventBus.addListener(RedstoneFeature::registerPayloads);
         modEventBus.addListener(TopologyFeature::registerPayloads);
         modEventBus.addListener(AnchorFeature::registerTicketControllers);
         AnchorChunkLoader.registerEvents();

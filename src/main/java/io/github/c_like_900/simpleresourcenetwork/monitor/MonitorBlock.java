@@ -89,6 +89,11 @@ public class MonitorBlock extends Block implements EntityBlock {
             BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (player instanceof ServerPlayer serverPlayer
                 && level.getBlockEntity(pos) instanceof MonitorBlockEntity monitor) {
+            if (!player.isShiftKeyDown()
+                    && hit.getDirection() == state.getValue(FACING)
+                    && monitor.handleTouchClick(serverPlayer, hit)) {
+                return InteractionResult.SUCCESS;
+            }
             serverPlayer.openMenu(
                     monitor,
                     buf -> {

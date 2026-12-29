@@ -39,6 +39,17 @@ public class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEntity, 
     private static final int COLOR_BAR_TRACK = 0xFF34424E;
     private static final int COLOR_ACTIVE_BAR = 0xFF42C9A0;
     private static final int COLOR_INACTIVE_BAR = 0xFFAB605B;
+    private static final int COLOR_BTN_ON_BORDER = 0xFF42D69B;
+    private static final int COLOR_BTN_ON_FILL = 0xFF153B30;
+    private static final int COLOR_BTN_ON_BADGE = 0xFF6EF5BD;
+    private static final int COLOR_BTN_OFF_BORDER = 0xFFD96459;
+    private static final int COLOR_BTN_OFF_FILL = 0xFF381E21;
+    private static final int COLOR_BTN_OFF_BADGE = 0xFFFF9B91;
+    private static final int COLOR_BTN_ACTION_BORDER = 0xFF48BBE8;
+    private static final int COLOR_BTN_ACTION_FILL = 0xFF173647;
+    private static final int COLOR_BTN_ACTION_BADGE = 0xFF81EBEC;
+    private static final int COLOR_BTN_PRESSED_BORDER = 0xFFA5FBFF;
+    private static final int COLOR_BTN_PRESSED_FILL = 0xFF286C7A;
 
     private static final int FULL_BRIGHT = 0x00F000F0;
     private final Font font;
@@ -84,7 +95,7 @@ public class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEntity, 
         }
         for (MonitorSnapshot.Row row : state.snapshot.rows()) {
             ItemStackRenderState icon = new ItemStackRenderState();
-            if (row.style() == MonitorSettings.ICON) {
+            if (row.style() == MonitorSettings.ICON || row.isButton()) {
                 ItemStack iconStack = MonitorSamples.iconStack(row.item());
                 if (!iconStack.isEmpty()) {
                     itemModelResolver.updateForTopItem(
@@ -150,7 +161,7 @@ public class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEntity, 
     }
 
     private static int rowHeight(MonitorSnapshot.Row row) {
-        return MonitorTextLayout.rowHeight(row.style());
+        return MonitorTextLayout.rowHeight(row.style(), row.isButton());
     }
 
     private void text(
@@ -204,6 +215,10 @@ public class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEntity, 
         int index = cell.row();
         MonitorSnapshot.Row row = state.snapshot.rows().get(index);
         float x = cell.x(), y = cell.y(), rowWidth = cell.width();
+        if (row.isButton()) {
+            submitButtonRow(state, poses, collector, cell, row, index);
+            return;
+        }
         if (index % 2 == 0) {
             quad(poses, collector, x - 2, y - 2, x + rowWidth + 2, y + cell.height() - 2, COLOR_ALTERNATING_ROW);
         }
@@ -236,5 +251,67 @@ public class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEntity, 
                         BAR_FILL_DEPTH);
             }
         }
+    }
+
+    private void submitButtonRow(
+            MonitorRenderState state,
+            PoseStack poses,
+            SubmitNodeCollector collector,
+            MonitorTextLayout.Cell cell,
+            MonitorSnapshot.Row row,
+            int index) {
+        float x = cell.x();
+        float y = cell.y();
+        float rowWidth = cell.width();
+        float boxBottom = y + cell.height() - 3;
+
+        int borderColor;
+        int fillColor;
+        int badgeColor;
+        switch (row.buttonState()) {
+            case MonitorSnapshot.BUTTON_PRESSED -> {
+                borderColor = COLOR_BTN_PRESSED_BORDER;
+                fillColor = COLOR_BTN_PRESSED_FILL;
+                badgeColor = 0xFFFFFFFF;
+            }
+            case MonitorSnapshot.BUTTON_ON -> {
+                borderColor = COLOR_BTN_ON_BORDER;
+                fillColor = COLOR_BTN_ON_FILL;
+                badgeColor = COLOR_BTN_ON_BADGE;
+            }
+            case MonitorSnapshot.BUTTON_ACTION -> {
+                borderColor = COLOR_BTN_ACTION_BORDER;
+                fillColor = COLOR_BTN_ACTION_FILL;
+                badgeColor = COLOR_BTN_ACTION_BADGE;
+            }
+            default -> {
+                borderColor = COLOR_BTN_OFF_BORDER;
+                fillColor = COLOR_BTN_OFF_FILL;
+                badgeColor = COLOR_BTN_OFF_BADGE;
+            }
+        }
+
+        // Tactile glowing button frame + inner tile
+        quad(poses, collector, x - 1, y - 1, x + rowWidth + 1, boxBottom, borderColor, BAR_TRACK_DEPTH);
+        quad(poses, collector, x, y, x + rowWidth, boxBottom - 1, fillColor, BAR_FILL_DEPTH);
+
+        float textX = x + 3;
+        if (index < state.icons.size() && !state.icons.get(index).isEmpty()) {
+            poses.pushPose();
+            poses.translate(x + 9, y + 7.5f, .10f);
+            poses.scale(12, -12, 12);
+            poses.last().pose().scale(1f, 1f, 0.01f);
+            state.icons.get(index).submit(poses, collector, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
+            poses.popPose();
+            textX = x + 19;
+        }
+
+        String badge = row.value();
+        float badgeWidth = Math.min(rowWidth * 0.45f, font.width(badge));
+        float badgeX = x + rowWidth - badgeWidth - 3;
+        float labelWidth = Math.max(8, badgeX - textX - 4);
+        String label = row.label().isEmpty() ? MonitorSamples.displayName(row.item()) : row.label();
+        text(poses, collector, label, textX, y + 4, labelWidth, COLOR_TEXT);
+        text(poses, collector, badge, badgeX, y + 4, badgeWidth + 2, badgeColor);
     }
 }

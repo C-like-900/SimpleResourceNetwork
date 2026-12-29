@@ -6,6 +6,7 @@ import io.github.c_like_900.simpleresourcenetwork.fluid.FluidFeature;
 import io.github.c_like_900.simpleresourcenetwork.gas.ChemicalResource;
 import io.github.c_like_900.simpleresourcenetwork.gas.GasFeature;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorNavigation.Page;
+import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -52,7 +53,10 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
     private static final int SOURCE_ROWS_PER_COL = 8;
     private static final int SOURCE_COL_WIDTH = 160;
     private static final int SOURCE_COL_GAP = 8;
-    private static final int SOURCE_ROW_HEIGHT = 21;
+    private static final int SOURCE_ROW_HEIGHT = 20;
+    private static final int SOURCE_DATA_COUNT = MonitorSettings.ACTION_REDSTONE;
+    private static final int SOURCE_LIST_TOP = 46;
+    private static final int ACTION_ROW_HEIGHT = 26;
     private static final int KEY_ESCAPE = 256;
     private static final int MIN_SCALE_PERCENT = 50;
     private static final int SCALE_RANGE_PERCENT = 250;
@@ -74,7 +78,13 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         "Запас опыта",
         "Запас истока",
         "Запас душ",
-        "Количество газа"
+        "Количество газа",
+        "Кнопка: Редстоун-маячок",
+        "Кнопка: Заказать крафт",
+        "Кнопка: Синтезаторы",
+        "Кнопка: Конденсаторы",
+        "Кнопка: Проектор материи",
+        "Кнопка: Сетевой шлюз"
     };
     private static final String[] SOURCE_HELP = {
         "Работа сети, питание и ошибки контроллера",
@@ -91,7 +101,13 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         "Уровни и очки опыта во всех обелисках сети",
         "Магический исток во всех сосудах сети",
         "Запас душ во всех филактериях сети",
-        "Объём выбранного газа Mekanism во всех газобаллонах и хранилищах"
+        "Объём выбранного газа Mekanism во всех газобаллонах и хранилищах",
+        "ПКМ по кнопке включает/выключает или подаёт импульс на маячки канала",
+        "ПКМ по кнопке мгновенно заказывает автокрафт выбранного предмета",
+        "ПКМ по кнопке ставит на паузу или запускает все синтезаторы материи",
+        "ПКМ по кнопке ставит на паузу или запускает все конденсаторы антиматерии",
+        "ПКМ по кнопке запускает или приостанавливает все проекторы материи",
+        "ПКМ по кнопке переключает режим сетевых шлюзов (Выдача ↔ Приём)"
     };
     private static final String[] STYLES = {
         "Подпись и значение", "Иконка предмета", "Строка списка", "Полоса прогресса"
@@ -102,7 +118,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         "Для автокрафта — список заказов",
         "Число и шкала заполнения под ним"
     };
-    private static final String[] PRESETS = {"Сводка", "Энергия", "Запасы", "Автокрафт"};
+    private static final String[] PRESETS = {"Сводка", "Энергия", "Запасы", "Крафт", "Пульт"};
 
     private record Choice(String id, String name, ItemStack stack) {}
 
@@ -110,6 +126,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
     private List<MonitorSettings.Widget> rows;
     private MonitorSettings.Widget editedWidget;
     private Page page = Page.OVERVIEW;
+    private boolean sourceActionsTab;
     private boolean addingRow;
     private boolean dirty;
     private boolean saving;
@@ -151,21 +168,49 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         switch (page) {
             case OVERVIEW -> overviewWidgets();
             case EDITOR -> editorWidgets();
-            case SOURCE, STYLE -> button("Отмена", 8, 214, 100, () -> show(Page.EDITOR));
+            case SOURCE -> sourceWidgets();
+            case STYLE -> button("Отмена", 8, 214, 100, () -> show(Page.EDITOR));
             case ITEM -> itemWidgets();
             case PREVIEW -> previewWidgets();
         }
     }
 
+    private void sourceWidgets() {
+        DarkButton dataTab =
+                button(
+                        "Данные (" + SOURCE_DATA_COUNT + ")",
+                        12,
+                        24,
+                        160,
+                        () -> {
+                            sourceActionsTab = false;
+                            refreshPage();
+                        });
+        dataTab.active = sourceActionsTab;
+        int actionCount = SOURCES.length - SOURCE_DATA_COUNT;
+        DarkButton actionsTab =
+                button(
+                        "Кнопки (" + actionCount + ")",
+                        180,
+                        24,
+                        160,
+                        () -> {
+                            sourceActionsTab = true;
+                            refreshPage();
+                        });
+        actionsTab.active = !sourceActionsTab;
+        button("Отмена", 8, 214, 100, () -> show(Page.EDITOR));
+    }
+
     private void overviewWidgets() {
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < PRESETS.length; i++) {
             int preset = i;
             DarkButton presetButton =
                     button(
                             PRESETS[i],
-                            8 + i * 85,
+                            8 + i * 68,
                             36,
-                            81,
+                            64,
                             () -> {
                                 rows = new ArrayList<>(MonitorSettings.preset(preset).widgets());
                                 rowOffset = 0;
@@ -181,6 +226,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                                         case 1 -> "Запас, ёмкость и расход энергии";
                                         case 2 -> "Запасы: выберите предмет в настройке каждой строки";
                                         case 3 -> "Заказы, очередь и прогресс автокрафта";
+                                        case 4 -> "Сенсорный пульт: редстоун, синтезаторы, конденсаторы, проектор";
                                         default -> "Состояние, энергия, устройства и заказы";
                                     })));
         }
@@ -221,6 +267,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
     }
 
     private void editorWidgets() {
+        boolean isAction = isActionSource();
         button(
                 SOURCES[editedWidget.source()] + "  >",
                 12,
@@ -228,26 +275,43 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                 328,
                 () -> {
                     if (readEditor()) {
+                        sourceActionsTab = MonitorSettings.isActionSource(editedWidget.source());
                         show(Page.SOURCE);
                     }
                 });
-        button(
-                STYLES[editedWidget.style()] + "  >",
-                12,
-                80,
-                328,
-                () -> {
-                    if (readEditor()) {
-                        show(Page.STYLE);
-                    }
-                });
-        labelBox = box(12, 120, 328, "Подпись", 48);
+        DarkButton styleBtn =
+                button(
+                        isAction ? "Сенсорная кнопка (ПКМ по экрану)" : STYLES[editedWidget.style()] + "  >",
+                        12,
+                        80,
+                        328,
+                        () -> {
+                            if (!isAction && readEditor()) {
+                                show(Page.STYLE);
+                            }
+                        });
+        styleBtn.active = !isAction;
+        labelBox =
+                box(
+                        12,
+                        120,
+                        328,
+                        editedWidget.source() == MonitorSettings.ACTION_REDSTONE ? "Канал маячка" : "Подпись",
+                        48);
         labelBox.setValue(editedWidget.label());
-        labelBox.setHint(Component.literal("Автоматически по источнику"));
+        labelBox.setHint(
+                Component.literal(
+                        editedWidget.source() == MonitorSettings.ACTION_REDSTONE
+                                ? "Имя канала (пусто = все маячки сети)"
+                                : "Автоматически по источнику"));
         labelBox.setTooltip(
                 Tooltip.create(
                         Component.literal(
-                                "Необязательно. Пустая подпись заменяется названием источника или предмета.")));
+                                editedWidget.source() == MonitorSettings.ACTION_REDSTONE
+                                        ? "Укажите название канала, заданное в Редстоун-маячке. Пусто — управлять всеми"
+                                                + " маячками сети."
+                                        : "Необязательно. Пустая подпись заменяется названием источника или"
+                                                + " предмета.")));
         if (needsItem()) {
             button(
                     "Выбрать…",
@@ -263,12 +327,18 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                     });
         }
         if (needsTarget()) {
-            targetBox = box(228, needsItem() ? 182 : 158, 112, "Полная шкала при", 10);
+            boolean craftAction = editedWidget.source() == MonitorSettings.ACTION_CRAFT;
+            targetBox =
+                    box(228, needsItem() ? 182 : 158, 112, craftAction ? "Количество за клик" : "Полная шкала при", 10);
             targetBox.setValue(Integer.toString(editedWidget.target()));
             String targetTip =
-                    isFluidSource() || isGasSource()
-                            ? "Положительное число в вёдрах (1 B = 1 000 mB). Цель 64 = полная шкала при 64 B."
-                            : "Положительное число. Цель 128 означает полную шкалу при 128 предметах.";
+                    craftAction
+                            ? "Сколько предметов заказывать за 1 клик по кнопке (1–"
+                                    + ResourceNetwork.MAX_CRAFT_REQUEST_COUNT
+                                    + ")."
+                            : isFluidSource() || isGasSource()
+                                    ? "Положительное число в вёдрах (1 B = 1 000 mB). Цель 64 = полная шкала при 64 B."
+                                    : "Положительное число. Цель 128 означает полную шкалу при 128 предметах.";
             targetBox.setTooltip(Tooltip.create(Component.literal(targetTip)));
         }
         button(
@@ -446,7 +516,14 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         return editedWidget != null && editedWidget.source() == MonitorSettings.GAS;
     }
 
+    private boolean isActionSource() {
+        return editedWidget != null && MonitorSettings.isActionSource(editedWidget.source());
+    }
+
     private boolean needsItem() {
+        if (isActionSource()) {
+            return editedWidget.source() == MonitorSettings.ACTION_CRAFT;
+        }
         return editedWidget.source() == MonitorSettings.ITEM
                 || editedWidget.source() == MonitorSettings.FLUID
                 || editedWidget.source() == MonitorSettings.GAS
@@ -454,6 +531,9 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
     }
 
     private boolean needsTarget() {
+        if (editedWidget.source() == MonitorSettings.ACTION_CRAFT) {
+            return true;
+        }
         return editedWidget.style() == MonitorSettings.BAR
                 && switch (editedWidget.source()) {
                     case MonitorSettings.ITEM,
@@ -477,9 +557,15 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         }
         if (targetBox != null) {
             try {
-                editedWidget = editedWidget.withTarget(Integer.parseInt(targetBox.getValue()));
+                int parsed = Integer.parseInt(targetBox.getValue().strip());
+                if (editedWidget.source() == MonitorSettings.ACTION_CRAFT
+                        && (parsed < 1 || parsed > ResourceNetwork.MAX_CRAFT_REQUEST_COUNT)) {
+                    message = "Цель заказа должна быть от 1 до " + ResourceNetwork.MAX_CRAFT_REQUEST_COUNT + ".";
+                    return false;
+                }
+                editedWidget = editedWidget.withTarget(parsed);
             } catch (IllegalArgumentException invalidTarget) {
-                message = "Цель шкалы должна быть числом больше нуля.";
+                message = "Цель должна быть числом больше нуля.";
                 return false;
             }
         }
@@ -654,7 +740,9 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
             return anchor.getSnapshot();
         }
         List<MonitorSnapshot.Row> samples = new ArrayList<>();
-        for (var row : rows) {
+        for (int idx = 0; idx < rows.size(); idx++) {
+            var row = rows.get(idx);
+            int btnState = MonitorSnapshot.BUTTON_NONE;
             String value =
                     switch (row.source()) {
                         case MonitorSettings.ENERGY -> "32 000 / 50 000 FE";
@@ -671,6 +759,26 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                         case MonitorSettings.SOURCE -> "42.0k / 50.0k";
                         case MonitorSettings.SOULS -> "320 / 1 000";
                         case MonitorSettings.GAS -> "64 B";
+                        case MonitorSettings.ACTION_REDSTONE -> {
+                            btnState = MonitorSnapshot.BUTTON_ON;
+                            yield "ВКЛ";
+                        }
+                        case MonitorSettings.ACTION_CRAFT -> {
+                            btnState = MonitorSnapshot.BUTTON_ACTION;
+                            yield "×" + Math.clamp(row.target(), 1, ResourceNetwork.MAX_CRAFT_REQUEST_COUNT);
+                        }
+                        case MonitorSettings.ACTION_SYNTHESIZER, MonitorSettings.ACTION_CONDENSER -> {
+                            btnState = MonitorSnapshot.BUTTON_ON;
+                            yield "ВКЛ 2/2";
+                        }
+                        case MonitorSettings.ACTION_PROJECTOR -> {
+                            btnState = MonitorSnapshot.BUTTON_OFF;
+                            yield "ПАУЗА";
+                        }
+                        case MonitorSettings.ACTION_GATEWAY -> {
+                            btnState = MonitorSnapshot.BUTTON_ON;
+                            yield "ВЫДАЧА";
+                        }
                         default -> "Сеть активна";
                     };
             String icon =
@@ -683,13 +791,19 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
             if (label.isEmpty()) {
                 label =
                         switch (row.source()) {
-                            case MonitorSettings.ITEM -> MonitorSamples.itemName(row.item());
+                            case MonitorSettings.ITEM, MonitorSettings.ACTION_CRAFT ->
+                                    MonitorSamples.itemName(row.item());
                             case MonitorSettings.FLUID -> MonitorSamples.fluidName(row.item());
                             case MonitorSettings.GAS -> MonitorSamples.chemicalName(row.item());
+                            case MonitorSettings.ACTION_REDSTONE -> "Редстоун";
+                            case MonitorSettings.ACTION_SYNTHESIZER -> "Синтезаторы";
+                            case MonitorSettings.ACTION_CONDENSER -> "Конденсаторы";
+                            case MonitorSettings.ACTION_PROJECTOR -> "Проектор";
+                            case MonitorSettings.ACTION_GATEWAY -> "Шлюз";
                             default -> SOURCES[row.source()];
                         };
             }
-            samples.add(new MonitorSnapshot.Row(label, value, icon, .65f, row.style()));
+            samples.add(new MonitorSnapshot.Row(label, value, icon, .65f, row.style(), value, idx, btnState));
         }
         return new MonitorSnapshot("Сеть активна", true, samples);
     }
@@ -704,7 +818,9 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                 MonitorTextLayout.measure(
                         panelBlockWidth,
                         panelBlockHeight,
-                        snapshot.rows().stream().mapToInt(row -> MonitorTextLayout.rowHeight(row.style())).toArray(),
+                        snapshot.rows().stream()
+                                .mapToInt(row -> MonitorTextLayout.rowHeight(row.style(), row.isButton()))
+                                .toArray(),
                         scalePercent);
         label(
                 graphics,
@@ -735,6 +851,54 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         for (var cell : layout.cells()) {
             var row = snapshot.rows().get(cell.row());
             int x = (int) cell.x(), y = (int) cell.y(), boxWidth = (int) cell.width();
+            if (row.isButton()) {
+                int boxBottom = y + (int) cell.height() - 3;
+                int borderColor =
+                        switch (row.buttonState()) {
+                            case MonitorSnapshot.BUTTON_PRESSED -> 0xFFA5FBFF;
+                            case MonitorSnapshot.BUTTON_ON -> 0xFF42D69B;
+                            case MonitorSnapshot.BUTTON_ACTION -> 0xFF48BBE8;
+                            default -> 0xFFD96459;
+                        };
+                int fillColor =
+                        switch (row.buttonState()) {
+                            case MonitorSnapshot.BUTTON_PRESSED -> 0xFF286C7A;
+                            case MonitorSnapshot.BUTTON_ON -> 0xFF153B30;
+                            case MonitorSnapshot.BUTTON_ACTION -> 0xFF173647;
+                            default -> 0xFF381E21;
+                        };
+                int badgeColor =
+                        switch (row.buttonState()) {
+                            case MonitorSnapshot.BUTTON_PRESSED -> 0xFFFFFFFF;
+                            case MonitorSnapshot.BUTTON_ON -> 0xFF6EF5BD;
+                            case MonitorSnapshot.BUTTON_ACTION -> 0xFF81EBEC;
+                            default -> 0xFFFF9B91;
+                        };
+                graphics.fill(x - 1, y - 1, x + boxWidth + 1, boxBottom, borderColor);
+                graphics.fill(x, y, x + boxWidth, boxBottom - 1, fillColor);
+                int textX = x + 3;
+                ItemStack iconStack = MonitorSamples.iconStack(row.item());
+                if (!iconStack.isEmpty()) {
+                    graphics.pose().pushMatrix();
+                    graphics.pose().translate(x + 2, y + 1).scale(.75f, .75f);
+                    graphics.item(iconStack, 0, 0);
+                    graphics.pose().popMatrix();
+                    textX = x + 17;
+                }
+                String badge = row.value();
+                int badgeW = Math.min(boxWidth / 2, font.width(badge));
+                int badgeX = x + boxWidth - badgeW - 3;
+                String name = row.label().isEmpty() ? MonitorSamples.displayName(row.item()) : row.label();
+                graphics.text(
+                        font,
+                        Component.literal(fit(name, Math.max(8, badgeX - textX - 4))),
+                        textX,
+                        y + 4,
+                        0xFFE7EDF3,
+                        false);
+                graphics.text(font, Component.literal(fit(badge, badgeW + 2)), badgeX, y + 4, badgeColor, false);
+                continue;
+            }
             if (cell.row() % 2 == 0) {
                 graphics.fill(x - 2, y - 2, x + boxWidth + 2, y + (int) cell.height() - 2, 0xFF17212A);
             }
@@ -801,9 +965,15 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                         case MonitorSettings.ITEM -> " · " + MonitorSamples.itemName(widget.item());
                         case MonitorSettings.FLUID -> " · " + MonitorSamples.fluidName(widget.item());
                         case MonitorSettings.GAS -> " · " + MonitorSamples.chemicalName(widget.item());
+                        case MonitorSettings.ACTION_CRAFT ->
+                                " · " + MonitorSamples.itemName(widget.item()) + " ×" + widget.target();
+                        case MonitorSettings.ACTION_REDSTONE ->
+                                widget.label().isEmpty() ? " · все каналы" : " · канал «" + widget.label() + "»";
                         default -> "";
                     };
-            text(graphics, STYLES[widget.style()] + targetSuffix, 14, y + 14, 310, COLOR_SECONDARY_TEXT);
+            String styleLabel =
+                    MonitorSettings.isActionSource(widget.source()) ? "Сенсорная кнопка" : STYLES[widget.style()];
+            text(graphics, styleLabel + targetSuffix, 14, y + 14, 310, COLOR_SECONDARY_TEXT);
             text(graphics, ">", 330, y + 8, 10, 0xFF80CBD2);
             if (hover) {
                 List<Component> lines =
@@ -827,30 +997,52 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
 
     private void drawChoices(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         if (page == Page.SOURCE) {
-            for (int i = 0; i < SOURCES.length; i++) {
-                int col = i / SOURCE_ROWS_PER_COL;
-                int row = i % SOURCE_ROWS_PER_COL;
-                int x = 12 + col * (SOURCE_COL_WIDTH + SOURCE_COL_GAP);
-                int y = 40 + row * SOURCE_ROW_HEIGHT;
-                boolean current = editedWidget.source() == i;
-                boolean hover = inside(mouseX, mouseY, x, y, SOURCE_COL_WIDTH, SOURCE_ROW_HEIGHT - 2);
-                graphics.fill(
-                        leftPos + x,
-                        topPos + y,
-                        leftPos + x + SOURCE_COL_WIDTH,
-                        topPos + y + SOURCE_ROW_HEIGHT - 2,
-                        choiceBackground(current, hover));
-                String name = SOURCES[i];
-                String help = SOURCE_HELP[i];
-                text(
-                        graphics,
-                        (current ? "> " : "  ") + name,
-                        x + 4,
-                        y + 5,
-                        SOURCE_COL_WIDTH - 8,
-                        current ? 0xFF83DEE2 : COLOR_TEXT);
-                if (hover) {
-                    tooltip(graphics, List.of(Component.literal(name), Component.literal(help)), mouseX, mouseY);
+            if (!sourceActionsTab) {
+                for (int i = 0; i < SOURCE_DATA_COUNT; i++) {
+                    int col = i / SOURCE_ROWS_PER_COL;
+                    int row = i % SOURCE_ROWS_PER_COL;
+                    int x = 12 + col * (SOURCE_COL_WIDTH + SOURCE_COL_GAP);
+                    int y = SOURCE_LIST_TOP + row * SOURCE_ROW_HEIGHT;
+                    boolean current = editedWidget.source() == i;
+                    boolean hover = inside(mouseX, mouseY, x, y, SOURCE_COL_WIDTH, SOURCE_ROW_HEIGHT - 2);
+                    graphics.fill(
+                            leftPos + x,
+                            topPos + y,
+                            leftPos + x + SOURCE_COL_WIDTH,
+                            topPos + y + SOURCE_ROW_HEIGHT - 2,
+                            choiceBackground(current, hover));
+                    String name = SOURCES[i];
+                    String help = SOURCE_HELP[i];
+                    text(
+                            graphics,
+                            (current ? "> " : "  ") + name,
+                            x + 4,
+                            y + 5,
+                            SOURCE_COL_WIDTH - 8,
+                            current ? 0xFF83DEE2 : COLOR_TEXT);
+                    if (hover) {
+                        tooltip(graphics, List.of(Component.literal(name), Component.literal(help)), mouseX, mouseY);
+                    }
+                }
+            } else {
+                for (int i = SOURCE_DATA_COUNT; i < SOURCES.length; i++) {
+                    int row = i - SOURCE_DATA_COUNT;
+                    int y = SOURCE_LIST_TOP + row * ACTION_ROW_HEIGHT;
+                    boolean current = editedWidget.source() == i;
+                    boolean hover = inside(mouseX, mouseY, 12, y, 328, ACTION_ROW_HEIGHT - 2);
+                    graphics.fill(
+                            leftPos + 12,
+                            topPos + y,
+                            leftPos + 340,
+                            topPos + y + ACTION_ROW_HEIGHT - 2,
+                            choiceBackground(current, hover));
+                    String name = SOURCES[i];
+                    String help = SOURCE_HELP[i];
+                    text(graphics, (current ? "> " : "  ") + name, 16, y + 3, 316, current ? 0xFF83DEE2 : COLOR_TEXT);
+                    text(graphics, help, 24, y + 14, 310, COLOR_SECONDARY_TEXT);
+                    if (hover) {
+                        tooltip(graphics, List.of(Component.literal(name), Component.literal(help)), mouseX, mouseY);
+                    }
                 }
             }
             return;
@@ -937,34 +1129,52 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         }
         text(graphics, heading, 8, 8, 336, 0xFF7FD9E0);
         if (page == Page.OVERVIEW) {
-            label(graphics, "Готовое оформление", 8, 24, 220);
+            label(graphics, "Готовое оформление · Shift+ПКМ по экрану = настройки", 8, 24, 336);
             label(graphics, "Строки экрана · нажмите для настройки", 8, 65, 276);
             label(graphics, rows.size() + "/8", 304, 65, 40);
             if (dirty) {
                 label(graphics, "Есть изменения", 120, 219, 116);
             }
         } else if (page == Page.EDITOR) {
-            label(graphics, "Что показывать", 12, 28, 328);
+            label(graphics, "Что показывать или делать", 12, 28, 328);
             label(graphics, "Как показывать", 12, 68, 328);
-            label(graphics, "Подпись · необязательно", 12, 108, 328);
+            label(
+                    graphics,
+                    editedWidget.source() == MonitorSettings.ACTION_REDSTONE
+                            ? "Канал редстоун-маячка · пусто = все"
+                            : "Подпись · необязательно",
+                    12,
+                    108,
+                    328);
             if (needsItem()) {
                 label(
                         graphics,
-                        isGasSource()
-                                ? "Газ для подсчёта"
-                                : isFluidSource() ? "Жидкость для подсчёта" : "Предмет для подсчёта / иконки",
+                        editedWidget.source() == MonitorSettings.ACTION_CRAFT
+                                ? "Предмет для заказа автокрафта"
+                                : isGasSource()
+                                        ? "Газ для подсчёта"
+                                        : isFluidSource() ? "Жидкость для подсчёта" : "Предмет для подсчёта / иконки",
                         12,
                         146,
                         328);
             }
             if (needsTarget()) {
-                label(graphics, "Полная шкала при", 12, needsItem() ? 187 : 163, 210);
+                label(
+                        graphics,
+                        editedWidget.source() == MonitorSettings.ACTION_CRAFT
+                                ? "Количество за 1 клик (1–1000)"
+                                : "Полная шкала при",
+                        12,
+                        needsItem() ? 187 : 163,
+                        210);
             } else if (!needsItem()) {
                 label(
                         graphics,
-                        editedWidget.style() == MonitorSettings.BAR
-                                ? "Шкала рассчитывается по данным сети"
-                                : "Пустая подпись берётся из источника",
+                        isActionSource()
+                                ? "Нажмите ПКМ прямо по этой кнопке на экране в мире"
+                                : editedWidget.style() == MonitorSettings.BAR
+                                        ? "Шкала рассчитывается по данным сети"
+                                        : "Пустая подпись берётся из источника",
                         12,
                         160,
                         328);
@@ -1045,38 +1255,62 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                 return true;
             }
             if (page == Page.SOURCE) {
-                for (int i = 0; i < SOURCES.length; i++) {
-                    int col = i / SOURCE_ROWS_PER_COL;
-                    int row = i % SOURCE_ROWS_PER_COL;
-                    int x = 12 + col * (SOURCE_COL_WIDTH + SOURCE_COL_GAP);
-                    int y = 40 + row * SOURCE_ROW_HEIGHT;
-                    if (inside(event.x(), event.y(), x, y, SOURCE_COL_WIDTH, SOURCE_ROW_HEIGHT - 2)) {
-                        int previousSource = editedWidget.source();
-                        editedWidget = editedWidget.withSource(i);
-                        if (i == MonitorSettings.FLUID && previousSource != MonitorSettings.FLUID) {
-                            Identifier currentId = Identifier.tryParse(editedWidget.item());
-                            boolean validFluid =
-                                    currentId != null
-                                            && BuiltInRegistries.FLUID.containsKey(currentId)
-                                            && BuiltInRegistries.FLUID.getValue(currentId) != Fluids.EMPTY;
-                            if (!validFluid) {
-                                editedWidget = editedWidget.withItem(MonitorSettings.defaultItemForSource(i));
-                            }
-                        } else if (i == MonitorSettings.GAS && previousSource != MonitorSettings.GAS) {
-                            editedWidget = editedWidget.withItem(MonitorSettings.defaultItemForSource(i));
-                        } else if (i != MonitorSettings.FLUID
-                                && i != MonitorSettings.GAS
-                                && (previousSource == MonitorSettings.FLUID
-                                        || previousSource == MonitorSettings.GAS
-                                        || i == MonitorSettings.TOTAL_ENERGY
-                                        || i == MonitorSettings.EXPERIENCE
-                                        || i == MonitorSettings.SOURCE
-                                        || i == MonitorSettings.SOULS)) {
-                            editedWidget = editedWidget.withItem(MonitorSettings.defaultItemForSource(i));
+                int chosenSource = -1;
+                if (!sourceActionsTab) {
+                    for (int i = 0; i < SOURCE_DATA_COUNT; i++) {
+                        int col = i / SOURCE_ROWS_PER_COL;
+                        int row = i % SOURCE_ROWS_PER_COL;
+                        int x = 12 + col * (SOURCE_COL_WIDTH + SOURCE_COL_GAP);
+                        int y = SOURCE_LIST_TOP + row * SOURCE_ROW_HEIGHT;
+                        if (inside(event.x(), event.y(), x, y, SOURCE_COL_WIDTH, SOURCE_ROW_HEIGHT - 2)) {
+                            chosenSource = i;
+                            break;
                         }
-                        show(Page.EDITOR);
-                        return true;
                     }
+                } else {
+                    for (int i = SOURCE_DATA_COUNT; i < SOURCES.length; i++) {
+                        int row = i - SOURCE_DATA_COUNT;
+                        int y = SOURCE_LIST_TOP + row * ACTION_ROW_HEIGHT;
+                        if (inside(event.x(), event.y(), 12, y, 328, ACTION_ROW_HEIGHT - 2)) {
+                            chosenSource = i;
+                            break;
+                        }
+                    }
+                }
+                if (chosenSource >= 0) {
+                    int previousSource = editedWidget.source();
+                    editedWidget = editedWidget.withSource(chosenSource);
+                    if (MonitorSettings.isActionSource(chosenSource)) {
+                        editedWidget = editedWidget.withStyle(MonitorSettings.ICON);
+                        if (chosenSource != MonitorSettings.ACTION_CRAFT
+                                || previousSource == MonitorSettings.FLUID
+                                || previousSource == MonitorSettings.GAS) {
+                            editedWidget = editedWidget.withItem(MonitorSettings.defaultItemForSource(chosenSource));
+                        }
+                    } else if (chosenSource == MonitorSettings.FLUID && previousSource != MonitorSettings.FLUID) {
+                        Identifier currentId = Identifier.tryParse(editedWidget.item());
+                        boolean validFluid =
+                                currentId != null
+                                        && BuiltInRegistries.FLUID.containsKey(currentId)
+                                        && BuiltInRegistries.FLUID.getValue(currentId) != Fluids.EMPTY;
+                        if (!validFluid) {
+                            editedWidget = editedWidget.withItem(MonitorSettings.defaultItemForSource(chosenSource));
+                        }
+                    } else if (chosenSource == MonitorSettings.GAS && previousSource != MonitorSettings.GAS) {
+                        editedWidget = editedWidget.withItem(MonitorSettings.defaultItemForSource(chosenSource));
+                    } else if (chosenSource != MonitorSettings.FLUID
+                            && chosenSource != MonitorSettings.GAS
+                            && (previousSource == MonitorSettings.FLUID
+                                    || previousSource == MonitorSettings.GAS
+                                    || MonitorSettings.isActionSource(previousSource)
+                                    || chosenSource == MonitorSettings.TOTAL_ENERGY
+                                    || chosenSource == MonitorSettings.EXPERIENCE
+                                    || chosenSource == MonitorSettings.SOURCE
+                                    || chosenSource == MonitorSettings.SOULS)) {
+                        editedWidget = editedWidget.withItem(MonitorSettings.defaultItemForSource(chosenSource));
+                    }
+                    show(Page.EDITOR);
+                    return true;
                 }
             }
             if (page == Page.STYLE) {

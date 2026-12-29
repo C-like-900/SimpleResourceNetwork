@@ -158,6 +158,7 @@ def regressionMains = [
         'monitor.MonitorPanelLayoutTest',
         'monitor.MonitorSettingsTest',
         'monitor.MonitorTextLayoutTest',
+        'monitor.MonitorTouchHitTest',
         'menu.PatternStoragePaginationTest',
         'menu.PatternTerminalLayoutTest',
         'monitor.MonitorScaleTest',

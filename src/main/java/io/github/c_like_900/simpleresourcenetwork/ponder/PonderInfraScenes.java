@@ -29,6 +29,8 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorBlock;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
+import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlock;
+import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneFeature;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlock;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlock;
@@ -1336,6 +1338,115 @@ final class PonderInfraScenes {
                             b.idle(68);
                         });
 
+        PonderScene touchCommandCenterScene =
+                new PonderScene(
+                        "touch_command_center",
+                        "Командный центр и Редстоун-маячок",
+                        "Сенсорные кнопки прямо на стене монитора и управление сигналами",
+                        new ItemStack(RedstoneFeature.ITEM.get()),
+                        7,
+                        5,
+                        b -> {
+                            b.showBasePlate().cameraFocus(3.5, 1.5, 2.5);
+                            b.chapter("1. Сенсорные кнопки на Мониторе");
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    2,
+                                    ModBlocks.CONTROLLER
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(ControllerBlock.FACING, Direction.SOUTH)
+                                            .setValue(ControllerBlock.LIT, true));
+                            b.placeLine(2, 1, 2, 5, 1, 2, ModBlocks.CABLE.get().defaultBlockState(), Direction.UP, 3);
+                            b.placeBlock(
+                                    2,
+                                    1,
+                                    3,
+                                    MonitorFeature.BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(MonitorBlock.FACING, Direction.SOUTH));
+                            b.placeBlock(
+                                    3,
+                                    1,
+                                    3,
+                                    MonitorFeature.BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(MonitorBlock.FACING, Direction.SOUTH));
+                            b.idle(12);
+                            b.highlight(2, 1, 3, ACCENT_CYAN, 64);
+                            b.highlight(3, 1, 3, ACCENT_CYAN, 64);
+                            b.text(
+                                    68,
+                                    3.0,
+                                    2.0,
+                                    3.5,
+                                    ACCENT_CYAN,
+                                    "Пульт на стене",
+                                    "Добавьте на Монитор строки из вкладки «Кнопки» (или пресет «Пульт»). ПКМ по"
+                                            + " кнопке на экране сразу выполняет действие, а Shift+ПКМ открывает"
+                                            + " настройки.");
+                            b.idle(72);
+
+                            b.chapter("2. Редстоун-маячок");
+                            b.placeBlock(5, 1, 3, Blocks.REDSTONE_LAMP.defaultBlockState());
+                            b.placeBlock(
+                                    5,
+                                    2,
+                                    3,
+                                    RedstoneFeature.BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(RedstoneBeaconBlock.FACING, Direction.DOWN)
+                                            .setValue(RedstoneBeaconBlock.POWERED, false));
+                            b.placeBlock(5, 2, 2, ModBlocks.CABLE.get().defaultBlockState());
+                            b.idle(14);
+                            b.highlight(5, 2, 3, ACCENT_RED, 56);
+                            b.text(
+                                    64,
+                                    5.5,
+                                    2.6,
+                                    3.5,
+                                    ACCENT_RED,
+                                    "Каналы редстоуна",
+                                    "Укажите канал маячка (например «Ферма»), режим Переключатель или Импульс (1/5 с)"
+                                            + " и силу 1–15.");
+                            b.idle(68);
+
+                            b.chapter("3. Мгновенный отклик по сети");
+                            b.beam(3.0, 1.5, 3.0, 5.5, 2.3, 3.5, ACCENT_RED, 42, true);
+                            b.swapBlock(
+                                    5,
+                                    2,
+                                    3,
+                                    RedstoneFeature.BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(RedstoneBeaconBlock.FACING, Direction.DOWN)
+                                            .setValue(RedstoneBeaconBlock.POWERED, true));
+                            b.swapBlock(
+                                    5,
+                                    1,
+                                    3,
+                                    Blocks.REDSTONE_LAMP
+                                            .defaultBlockState()
+                                            .setValue(net.minecraft.world.level.block.RedstoneLampBlock.LIT, true));
+                            b.particles(5.5, 2.5, 3.5, ACCENT_RED, 10, 32, 0.45f);
+                            b.text(
+                                    68,
+                                    4.0,
+                                    2.2,
+                                    3.0,
+                                    ACCENT_GOLD,
+                                    "Управление базой в 1 клик",
+                                    "С экрана Монитора можно также ставить на паузу синтезаторы, конденсаторы и"
+                                            + " проекторы, переключать шлюзы и мгновенно заказывать автокрафт!");
+                            b.rotateCamera(24.0f, 0.0f, 64);
+                            b.idle(70);
+                        });
+
         // Register scenes per primary/related item (first registered scene opens by default!)
         PonderRegistry.register(
                 controllerBasics, ModBlocks.CONTROLLER.get(), ModBlocks.CABLE.get(), CreativeEnergyFeature.ITEM.get());
@@ -1352,6 +1463,7 @@ final class PonderInfraScenes {
                 dimensionalRelayScene, ModBlocks.DIMENSIONAL_TRANSCEIVER.get(), ModItems.NETWORK_LINKER.get());
         PonderRegistry.register(gridAndWirelessScene, ModBlocks.GRID.get(), ModItems.WIRELESS_TERMINAL.get());
         PonderRegistry.register(monitorScene, MonitorFeature.ITEM.get());
+        PonderRegistry.register(touchCommandCenterScene, RedstoneFeature.ITEM.get(), MonitorFeature.ITEM.get());
         PonderRegistry.register(anchorScene, AnchorFeature.ITEM.get());
         PonderRegistry.register(
                 logisticPipesScene,
@@ -1378,6 +1490,7 @@ final class PonderInfraScenes {
                 ModBlocks.GRID.get(),
                 ModItems.WIRELESS_TERMINAL.get(),
                 MonitorFeature.ITEM.get(),
+                RedstoneFeature.ITEM.get(),
                 AnchorFeature.ITEM.get(),
                 SchematicFeature.PROJECTOR_ITEM.get(),
                 SchematicFeature.BLANK_BLUEPRINT.get(),

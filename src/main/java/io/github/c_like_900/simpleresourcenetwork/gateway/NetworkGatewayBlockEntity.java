@@ -183,11 +183,26 @@ public final class NetworkGatewayBlockEntity extends BlockEntity implements INet
         return network.extractPool(type, amount);
     }
 
-    void onModeChanged() {
+    public void onModeChanged() {
         setChanged();
         if (network != null) {
             network.invalidateGatewayCache();
         }
+    }
+
+    public GatewayMode setMode(GatewayMode nextMode) {
+        if (level == null || level.isClientSide() || nextMode == null) {
+            return getMode();
+        }
+        BlockState state = getBlockState();
+        if (state.hasProperty(NetworkGatewayBlock.MODE) && state.getValue(NetworkGatewayBlock.MODE) != nextMode) {
+            level.setBlock(
+                    worldPosition,
+                    state.setValue(NetworkGatewayBlock.MODE, nextMode),
+                    net.minecraft.world.level.block.Block.UPDATE_ALL);
+            onModeChanged();
+        }
+        return getMode();
     }
 
     @Override
