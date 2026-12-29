@@ -2,6 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.anchor.client.AnchorClient;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.client.AntimatterClient;
+import io.github.c_like_900.simpleresourcenetwork.deconstructor.client.DeconstructorClient;
 import io.github.c_like_900.simpleresourcenetwork.energycell.client.EnergyCellClient;
 import io.github.c_like_900.simpleresourcenetwork.entangled.client.EntangledClient;
 import io.github.c_like_900.simpleresourcenetwork.essence.client.EssenceClient;
@@ -40,6 +41,7 @@ public class ClientModEvents {
         PipeClient.registerScreens(event);
         SchematicClient.registerScreens(event);
         RedstoneClient.registerScreens(event);
+        DeconstructorClient.registerScreens(event);
         TopologyClient.register();
         event.register(RelayFeature.MENU.get(), RelayScreen::new);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkBlockPickClient::onPickBlock);

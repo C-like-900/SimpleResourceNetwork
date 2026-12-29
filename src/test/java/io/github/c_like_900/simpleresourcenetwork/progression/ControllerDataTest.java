@@ -94,7 +94,10 @@ public final class ControllerDataTest {
                                 PROJECTOR_SPEED,
                                 PROJECTOR_RANGE,
                                 PROJECTOR_TILING,
-                                PROJECTOR_SMART_BUILD ->
+                                PROJECTOR_SMART_BUILD,
+                                DECONSTRUCTOR_EFFICIENCY,
+                                DECONSTRUCTOR_SPEED,
+                                DECONSTRUCTOR_XP ->
                                 0;
                         case PATTERN_CAPACITY -> 2;
                         case INTERFACE_BATCH -> 4;
@@ -127,9 +130,9 @@ public final class ControllerDataTest {
                 "actual block NBT codec retains all fields");
         JsonObject encoded = encode(source);
         check(
-                encoded.get("schema").getAsInt() == 11 && !encoded.has("levels"),
-                "new saves exclusively use keyed schema 11");
-        check(encoded.getAsJsonObject("attributes").size() == 47, "all forty-seven attributes are persisted");
+                encoded.get("schema").getAsInt() == 12 && !encoded.has("levels"),
+                "new saves exclusively use keyed schema 12");
+        check(encoded.getAsJsonObject("attributes").size() == 50, "all fifty attributes are persisted");
         // Key order is deliberately reversed: decoding must never depend on map iteration order.
         JsonObject reversed = new JsonObject();
         List<DevelopmentAttribute> attributes = new ArrayList<>(List.of(DevelopmentAttribute.values()));
@@ -245,6 +248,16 @@ public final class ControllerDataTest {
         check(
                 decode(schemaTen).equals(positional),
                 "schema ten preserves old 43 attributes and grants no matter projector upgrades");
+        JsonObject schemaEleven = encode(positional);
+        schemaEleven.addProperty("schema", 11);
+        for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
+            if (attribute.ordinal() >= 47) {
+                schemaEleven.getAsJsonObject("attributes").remove(attribute.key());
+            }
+        }
+        check(
+                decode(schemaEleven).equals(positional),
+                "schema eleven preserves old 47 attributes and grants no quantum deconstructor upgrades");
         schemaTwo.getAsJsonObject("attributes").remove("wireless_efficiency");
         schemaTwo.getAsJsonObject("attributes").addProperty("unknown_storage", 5);
         rejects(schemaTwo, "schema two unknown keys cannot replace a known legacy key");
@@ -278,7 +291,7 @@ public final class ControllerDataTest {
         invalidSchema.getAsJsonObject("attributes").addProperty("unknown", 1);
         rejects(invalidSchema, "unknown key rejected");
         invalidSchema = encode(ControllerData.EMPTY);
-        invalidSchema.addProperty("schema", 12);
+        invalidSchema.addProperty("schema", 13);
         rejects(invalidSchema, "future schema rejected instead of losing levels");
         invalidSchema = encode(ControllerData.EMPTY);
         invalidSchema.addProperty("energy", -1);
@@ -327,10 +340,10 @@ public final class ControllerDataTest {
 
     private static void independentAttributes() {
         check(
-                DevelopmentBranch.COUNT == 14 && DevelopmentAttribute.values().length == 47,
-                "fourteen families contain forty-seven independent attributes");
+                DevelopmentBranch.COUNT == 15 && DevelopmentAttribute.values().length == 50,
+                "fifteen families contain fifty independent attributes");
         check(
-                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 47,
+                Arrays.stream(DevelopmentAttribute.values()).map(DevelopmentAttribute::key).distinct().count() == 50,
                 "stable attribute keys are unique");
         for (DevelopmentAttribute changed : DevelopmentAttribute.values()) {
             List<Integer> levels = new ArrayList<>(ControllerData.EMPTY.levels());
@@ -384,8 +397,20 @@ public final class ControllerDataTest {
                         && DevelopmentAttribute.ESSENCE_COLLECT_RADIUS.defaultMaximum() == 2
                         && DevelopmentAttribute.PROJECTOR_TILING.defaultMaximum() == 3
                         && DevelopmentAttribute.PROJECTOR_RANGE.defaultMaximum() == 4
-                        && DevelopmentAttribute.PROJECTOR_SMART_BUILD.defaultMaximum() == 1,
-                "storage slots, fluid/gas vault slots, xp magnet, and projector tracks have expected purchase steps");
+                        && DevelopmentAttribute.PROJECTOR_SMART_BUILD.defaultMaximum() == 1
+                        && DevelopmentAttribute.DECONSTRUCTOR_EFFICIENCY.defaultMaximum() == 4
+                        && DevelopmentAttribute.DECONSTRUCTOR_SPEED.defaultMaximum() == 4
+                        && DevelopmentAttribute.DECONSTRUCTOR_XP.defaultMaximum() == 1,
+                "storage slots, fluid/gas vault slots, xp magnet, projector, and deconstructor tracks have expected"
+                        + " purchase steps");
+        check(
+                DevelopmentConfig.effect(DevelopmentAttribute.DECONSTRUCTOR_EFFICIENCY, 0) == 25
+                        && DevelopmentConfig.effect(DevelopmentAttribute.DECONSTRUCTOR_EFFICIENCY, 4) == 50
+                        && DevelopmentConfig.effect(DevelopmentAttribute.DECONSTRUCTOR_SPEED, 0) == 80
+                        && DevelopmentConfig.effect(DevelopmentAttribute.DECONSTRUCTOR_SPEED, 4) == 8
+                        && DevelopmentConfig.effect(DevelopmentAttribute.DECONSTRUCTOR_XP, 0) == 0
+                        && DevelopmentConfig.effect(DevelopmentAttribute.DECONSTRUCTOR_XP, 1) == 1,
+                "deconstructor upgrades scale КПД 25%->50%, cycle 80t->8t, and unlock XP extraction");
         check(
                 DevelopmentConfig.effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, 0) == 3
                         && DevelopmentConfig.effect(DevelopmentAttribute.ESSENCE_COLLECT_RADIUS, 1) == 5

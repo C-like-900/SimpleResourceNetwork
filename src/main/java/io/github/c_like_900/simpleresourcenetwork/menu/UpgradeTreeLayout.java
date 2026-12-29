@@ -38,7 +38,7 @@ public final class UpgradeTreeLayout {
 
     public static final int WORLD_MIN_X = -384;
     public static final int WORLD_MAX_X = 386;
-    public static final int WORLD_MIN_Y = -220;
+    public static final int WORLD_MIN_Y = -264;
     public static final int WORLD_MAX_Y = 224;
 
     public static final Identifier TREE_BACKGROUND =
@@ -64,6 +64,7 @@ public final class UpgradeTreeLayout {
     private static final int COLOR_STORAGE_BUS = 0xFF66D1C6;
     private static final int COLOR_PIPES = 0xFF4CD3A9;
     private static final int COLOR_PROJECTOR = 0xFF48E5FF;
+    private static final int COLOR_DECONSTRUCTOR = 0xFFFF9E4A;
 
     /** World-space waypoint on an orthogonal conduit polyline. */
     public record Point(int x, int y) {}
@@ -291,7 +292,17 @@ public final class UpgradeTreeLayout {
                             6,
                             -1,
                             COLOR_PROJECTOR,
-                            pts(0, 0, 1.5, 0, 1.5, -0.5, 4, -0.5, 6, -0.5, 6, -1)));
+                            pts(0, 0, 1.5, 0, 1.5, -0.5, 4, -0.5, 6, -0.5, 6, -1)),
+
+                    // NORTH — Quantum Deconstructor (25%–50% Recycling & Enchantment XP)
+                    hub(
+                            UpgradeDeviceHub.DECONSTRUCTOR,
+                            UpgradeDeviceHub.CONTROLLER,
+                            null,
+                            1,
+                            -3,
+                            COLOR_DECONSTRUCTOR,
+                            pts(0, 0, 0, -0.5, 0.5, -0.5, 0.5, -3, 1, -3)));
 
     private static final List<Node> NODES =
             List.of(
@@ -659,7 +670,31 @@ public final class UpgradeTreeLayout {
                             4,
                             -3,
                             COLOR_PROJECTOR,
-                            pts(5, -3, 4, -3)));
+                            pts(5, -3, 4, -3)),
+
+                    // NORTH — Quantum Deconstructor (Efficiency 25%→50%, Speed, Enchantment XP)
+                    nodeFromHub(
+                            DevelopmentAttribute.DECONSTRUCTOR_EFFICIENCY,
+                            UpgradeDeviceHub.DECONSTRUCTOR,
+                            2,
+                            -3,
+                            COLOR_DECONSTRUCTOR,
+                            pts(1, -3, 2, -3)),
+                    nodeFromAttr(
+                            DevelopmentAttribute.DECONSTRUCTOR_SPEED,
+                            UpgradeDeviceHub.DECONSTRUCTOR,
+                            DevelopmentAttribute.DECONSTRUCTOR_EFFICIENCY,
+                            3,
+                            -3,
+                            COLOR_DECONSTRUCTOR,
+                            pts(2, -3, 3, -3)),
+                    nodeFromHub(
+                            DevelopmentAttribute.DECONSTRUCTOR_XP,
+                            UpgradeDeviceHub.DECONSTRUCTOR,
+                            1,
+                            -4,
+                            COLOR_DECONSTRUCTOR,
+                            pts(1, -3, 1, -4)));
 
     private static final Map<UpgradeDeviceHub, HubNode> HUBS_BY_TYPE = new EnumMap<>(UpgradeDeviceHub.class);
     private static final Map<DevelopmentAttribute, Node> NODES_BY_ATTRIBUTE = new EnumMap<>(DevelopmentAttribute.class);

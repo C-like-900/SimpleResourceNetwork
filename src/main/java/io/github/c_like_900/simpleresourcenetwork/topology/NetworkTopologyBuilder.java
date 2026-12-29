@@ -16,6 +16,8 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.PatternTerminalBlo
 import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageBusBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.StorageDrawerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.deconstructor.DeconstructorStatus;
+import io.github.c_like_900.simpleresourcenetwork.deconstructor.QuantumDeconstructorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.essence.SoulPhylacteryBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.essence.SourceVesselBlockEntity;
@@ -375,6 +377,24 @@ public final class NetworkTopologyBuilder {
                 status = netActive ? NetworkTopologySnapshot.STATUS_ACTIVE : NetworkTopologySnapshot.STATUS_ERROR;
                 summary = "Конденсация антиматерии";
             }
+        } else if (be instanceof QuantumDeconstructorBlockEntity dec) {
+            DeconstructorStatus ds = dec.getStatus();
+            if (ds == DeconstructorStatus.WORKING) {
+                status = NetworkTopologySnapshot.STATUS_ACTIVE;
+                extraDrain = Math.max(1, dec.getEnergyPerOperation() / Math.max(1, dec.getCycleTicks()));
+                summary = "Разбирает · КПД " + dec.getEfficiencyPercent() + "%";
+            } else if (ds == DeconstructorStatus.NO_ENERGY || ds == DeconstructorStatus.NO_NETWORK) {
+                status = NetworkTopologySnapshot.STATUS_ERROR;
+                summary = ds.label();
+            } else if (ds == DeconstructorStatus.PAUSED
+                    || ds == DeconstructorStatus.OUTPUT_FULL
+                    || ds == DeconstructorStatus.UNSUPPORTED
+                    || ds == DeconstructorStatus.NEED_XP_UPGRADE) {
+                status = NetworkTopologySnapshot.STATUS_WARNING;
+                summary = ds.label();
+            } else {
+                summary = "Ожидание · КПД " + dec.getEfficiencyPercent() + "%";
+            }
         } else if (be instanceof MatterProjectorBlockEntity proj) {
             int pStatus = proj.getStatus();
             if (pStatus == MatterProjectorBlockEntity.STATUS_BUILDING) {
@@ -494,7 +514,8 @@ public final class NetworkTopologyBuilder {
         }
         if (be instanceof MatterSynthesizerBlockEntity
                 || be instanceof AntimatterCondenserBlockEntity
-                || be instanceof MatterProjectorBlockEntity) {
+                || be instanceof MatterProjectorBlockEntity
+                || be instanceof QuantumDeconstructorBlockEntity) {
             return NetworkTopologySnapshot.CAT_MACHINE;
         }
         if (be instanceof WirelessTransceiverBlockEntity || be instanceof NetworkGatewayBlockEntity) {

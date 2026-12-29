@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "simple_resource_network:antimatter",
+    "simple_resource_network:creative_energy_source",
+    "minecraft:bedrock",
+    "minecraft:spawner"
+  ]
+}

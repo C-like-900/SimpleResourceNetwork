@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.progression;
 
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
+import io.github.c_like_900.simpleresourcenetwork.deconstructor.DeconstructorFeature;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.essence.EssenceFeature;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskFeature;
@@ -54,7 +55,11 @@ public enum UpgradeDeviceHub {
     MATTER_PROJECTOR(
             "matter_projector",
             "Проектор материи",
-            "Материализует голографические чертежи и 3D-шаблоны напрямую из хранилища и энергии сети.");
+            "Материализует голографические чертежи и 3D-шаблоны напрямую из хранилища и энергии сети."),
+    DECONSTRUCTOR(
+            "deconstructor",
+            "Квантовый деконструктор",
+            "Разбирает предметы на 25%–50% исходных материалов прямо в сеть и извлекает XP с чар в Обелиск опыта.");
 
     public static final int COUNT = values().length;
 
@@ -105,6 +110,7 @@ public enum UpgradeDeviceHub {
             case EXPORT_SPEED, EXPORT_BATCH -> EXPORT_BUS;
             case PIPE_SPEED, PIPE_THROUGHPUT, PIPE_PULL_MODE, PIPE_SMART_LOGISTICS -> PIPES;
             case PROJECTOR_SPEED, PROJECTOR_RANGE, PROJECTOR_TILING, PROJECTOR_SMART_BUILD -> MATTER_PROJECTOR;
+            case DECONSTRUCTOR_EFFICIENCY, DECONSTRUCTOR_SPEED, DECONSTRUCTOR_XP -> DECONSTRUCTOR;
         };
     }
 
@@ -162,6 +168,7 @@ public enum UpgradeDeviceHub {
             case STORAGE_BUS -> new ItemStack(ModItems.STORAGE_BUS.get());
             case PIPES -> new ItemStack(PipeFeature.UNIVERSAL_ITEM.get());
             case MATTER_PROJECTOR -> new ItemStack(SchematicFeature.PROJECTOR_ITEM.get());
+            case DECONSTRUCTOR -> new ItemStack(DeconstructorFeature.ITEM.get());
         };
     }
 }

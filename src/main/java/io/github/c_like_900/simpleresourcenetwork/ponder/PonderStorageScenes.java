@@ -14,6 +14,8 @@ import io.github.c_like_900.simpleresourcenetwork.block.ControllerBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.ImportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageDrawerBlock;
+import io.github.c_like_900.simpleresourcenetwork.deconstructor.DeconstructorFeature;
+import io.github.c_like_900.simpleresourcenetwork.deconstructor.QuantumDeconstructorBlock;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.essence.EssenceFeature;
 import io.github.c_like_900.simpleresourcenetwork.experience.XpObeliskFeature;
@@ -489,8 +491,91 @@ final class PonderStorageScenes {
                             b.idle(84);
                         });
 
+        PonderScene deconstructorScene =
+                new PonderScene(
+                        "quantum_deconstructor",
+                        "Квантовый деконструктор",
+                        "Разбор вещей на 25%–50% ресурсов и извлечение XP с чар в Обелиск",
+                        new ItemStack(DeconstructorFeature.ITEM.get()),
+                        7,
+                        5,
+                        b -> {
+                            b.showBasePlate().cameraFocus(3.5, 1.5, 2.5);
+                            b.chapter("1. Молекулярный разбор в сеть");
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    2,
+                                    ModBlocks.CONTROLLER
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(ControllerBlock.FACING, Direction.SOUTH)
+                                            .setValue(ControllerBlock.LIT, true));
+                            b.placeLine(2, 1, 2, 5, 1, 2, ModBlocks.CABLE.get().defaultBlockState(), Direction.UP, 3);
+                            b.placeBlock(
+                                    3,
+                                    1,
+                                    3,
+                                    DeconstructorFeature.BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(QuantumDeconstructorBlock.FACING, Direction.SOUTH)
+                                            .setValue(QuantumDeconstructorBlock.ACTIVE, false));
+                            b.placeBlock(
+                                    5,
+                                    1,
+                                    3,
+                                    BulkStorageFeature.BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(BulkStorageBlock.FACING, Direction.SOUTH));
+                            b.placeBlock(2, 1, 3, XpObeliskFeature.BLOCK.get().defaultBlockState());
+                            b.idle(12);
+                            b.highlight(3, 1, 3, ACCENT_ORANGE, 66);
+                            b.text(
+                                    68,
+                                    3.5,
+                                    2.0,
+                                    3.5,
+                                    ACCENT_ORANGE,
+                                    "Квантовый деконструктор",
+                                    "Подавайте броню, инструменты и предметы вручную или трубами. Возвращает 25%–50%"
+                                            + " ингредиентов (с учётом прочности) прямо в сеть.");
+                            b.idle(72);
+
+                            b.chapter("2. Разбор брони и извлечение XP");
+                            b.moveItem(new ItemStack(Items.IRON_CHESTPLATE), 3.5, 3.0, 3.5, 3.5, 2.0, 3.5, 24);
+                            b.idle(20);
+                            b.swapBlock(
+                                    3,
+                                    1,
+                                    3,
+                                    DeconstructorFeature.BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(QuantumDeconstructorBlock.FACING, Direction.SOUTH)
+                                            .setValue(QuantumDeconstructorBlock.ACTIVE, true));
+                            b.particles(3.5, 2.0, 3.5, ACCENT_ORANGE, 10, 44, 0.45f);
+                            b.beam(3.5, 1.5, 3.5, 5.5, 1.5, 3.5, ACCENT_CYAN, 48, true);
+                            b.moveItem(new ItemStack(Items.IRON_INGOT, 4), 3.5, 2.0, 3.5, 5.5, 2.0, 3.5, 36);
+                            b.beam(3.5, 1.5, 3.5, 2.5, 1.8, 3.5, ACCENT_GREEN, 48, true);
+                            b.particles(2.5, 2.1, 3.5, ACCENT_GREEN, 8, 40, 0.4f);
+                            b.text(
+                                    72,
+                                    2.5,
+                                    2.3,
+                                    3.5,
+                                    ACCENT_GREEN,
+                                    "Опыт с чар → Обелиск",
+                                    "С улучшением «Извлечение XP с чар» опыт с зачарованной брони, оружия и книг"
+                                            + " автоматически уходит в Обелиск опыта сети!");
+                            b.rotateCamera(24.0f, 0.0f, 64);
+                            b.idle(76);
+                        });
+
         PonderRegistry.register(condenserScene, AntimatterFeature.ITEM.get(), AntimatterFeature.ANTIMATTER.get());
         PonderRegistry.register(synthesizerScene, GeneratorFeature.ITEM.get());
+        PonderRegistry.register(deconstructorScene, DeconstructorFeature.ITEM.get());
 
         PonderRegistry.register(drawerAndBulkScene, ModBlocks.STORAGE_DRAWER.get(), BulkStorageFeature.ITEM.get());
         PonderRegistry.register(fluidStorageScene, FluidFeature.DRAWER_ITEM.get(), FluidFeature.VAULT_ITEM.get());
@@ -499,7 +584,11 @@ final class PonderStorageScenes {
         PonderRegistry.register(essenceScene, EssenceFeature.SOURCE_ITEM.get(), EssenceFeature.SOUL_ITEM.get());
 
         PonderRegistry.registerGroup(
-                "Синтез и антиматерия", ACCENT_PURPLE, AntimatterFeature.ITEM.get(), GeneratorFeature.ITEM.get());
+                "Синтез и антиматерия",
+                ACCENT_PURPLE,
+                AntimatterFeature.ITEM.get(),
+                GeneratorFeature.ITEM.get(),
+                DeconstructorFeature.ITEM.get());
         PonderRegistry.registerGroup(
                 "Хранилища предметов, жидкостей, газов и эссенций",
                 ACCENT_GREEN,

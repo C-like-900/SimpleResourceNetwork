@@ -43,6 +43,7 @@
     "simple_resource_network:soul_pipe",
     "simple_resource_network:universal_pipe",
     "simple_resource_network:matter_projector",
-    "simple_resource_network:redstone_beacon"
+    "simple_resource_network:redstone_beacon",
+    "simple_resource_network:quantum_deconstructor"
   ]
 }

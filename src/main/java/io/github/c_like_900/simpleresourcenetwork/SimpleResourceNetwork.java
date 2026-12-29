@@ -10,6 +10,7 @@ import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.client.ClientModEvents;
 import io.github.c_like_900.simpleresourcenetwork.client.DisplayRenderTypes;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
+import io.github.c_like_900.simpleresourcenetwork.deconstructor.DeconstructorFeature;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledFeature;
 import io.github.c_like_900.simpleresourcenetwork.essence.EssenceFeature;
@@ -101,6 +102,7 @@ public class SimpleResourceNetwork {
         PipeFeature.register(modEventBus);
         SchematicFeature.register(modEventBus);
         RedstoneFeature.register(modEventBus);
+        DeconstructorFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -122,6 +124,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(PipeFeature::registerPayloads);
         modEventBus.addListener(SchematicFeature::registerPayloads);
         modEventBus.addListener(RedstoneFeature::registerPayloads);
+        modEventBus.addListener(DeconstructorFeature::registerPayloads);
         modEventBus.addListener(TopologyFeature::registerPayloads);
         modEventBus.addListener(AnchorFeature::registerTicketControllers);
         AnchorChunkLoader.registerEvents();
@@ -180,6 +183,7 @@ public class SimpleResourceNetwork {
         FluidFeature.registerCapabilities(event);
         GasFeature.registerCapabilities(event);
         EnergyCellFeature.registerCapabilities(event);
+        DeconstructorFeature.registerCapabilities(event);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

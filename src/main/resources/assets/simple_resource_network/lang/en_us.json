@@ -123,6 +123,8 @@
   "item.simple_resource_network.blueprint": "Blueprint",
   "block.simple_resource_network.redstone_beacon": "Redstone Beacon",
   "gui.simple_resource_network.redstone_beacon": "Redstone Beacon",
+  "block.simple_resource_network.quantum_deconstructor": "Quantum Deconstructor",
+  "gui.simple_resource_network.quantum_deconstructor": "Quantum Deconstructor",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Ponder (hold while hovering item)",
   "key.simple_resource_network.open_wireless_terminal": "Open Wireless Terminal"

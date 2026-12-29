@@ -15,7 +15,8 @@ public enum DevelopmentBranch {
     ESSENCES("essences", "Эссенции"),
     GASES("gases", "Газы"),
     PIPES("pipes", "Трубы"),
-    PROJECTOR("projector", "Проектор");
+    PROJECTOR("projector", "Проектор"),
+    DECONSTRUCTOR("deconstructor", "Деконструктор");
 
     public static final int COUNT = values().length;
     public static final int LEVEL_LIMIT = 5;

@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorFeature;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
+import io.github.c_like_900.simpleresourcenetwork.deconstructor.DeconstructorFeature;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.entangled.EntangledFeature;
 import io.github.c_like_900.simpleresourcenetwork.essence.EssenceFeature;
@@ -65,6 +66,7 @@ public class ModCreativeTabs {
                                                 output.accept(RedstoneFeature.ITEM.get());
                                                 output.accept(GeneratorFeature.ITEM.get());
                                                 output.accept(AntimatterFeature.ITEM.get());
+                                                output.accept(DeconstructorFeature.ITEM.get());
                                                 output.accept(AntimatterFeature.ANTIMATTER.get());
                                                 output.accept(CreativeEnergyFeature.ITEM.get());
                                                 output.accept(BulkStorageFeature.ITEM.get());

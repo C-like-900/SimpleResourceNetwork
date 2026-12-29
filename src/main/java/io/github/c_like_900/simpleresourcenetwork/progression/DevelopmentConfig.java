@@ -49,10 +49,15 @@ public final class DevelopmentConfig {
         for (DevelopmentAttribute attribute : DevelopmentAttribute.values()) {
             int maxBound =
                     switch (attribute) {
-                        case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS, STOCK_KEEPER, PROJECTOR_SMART_BUILD -> 1;
+                        case PIPE_PULL_MODE,
+                                PIPE_SMART_LOGISTICS,
+                                STOCK_KEEPER,
+                                PROJECTOR_SMART_BUILD,
+                                DECONSTRUCTOR_XP ->
+                                1;
                         case STORAGE_SLOTS, FLUID_VAULT_SLOTS, GAS_VAULT_SLOTS, RELAY_CONNECTIONS, PROJECTOR_TILING ->
                                 3;
-                        case PROJECTOR_RANGE -> 4;
+                        case PROJECTOR_RANGE, DECONSTRUCTOR_EFFICIENCY, DECONSTRUCTOR_SPEED -> 4;
                         case ESSENCE_COLLECT_RADIUS -> 2;
                         default -> MAX_ATTRIBUTE_LEVEL;
                     };
@@ -151,6 +156,9 @@ public final class DevelopmentConfig {
         table(builder, "projectorRange", new int[] {32, 64, 128, 192, 256, 256}, 16, 512);
         table(builder, "projectorTiling", new int[] {0, 48, 96, 192, 192, 192}, 0, 256);
         table(builder, "projectorSmartBuild", new int[] {0, 1, 1, 1, 1, 1}, 0, 1);
+        table(builder, "deconstructorEfficiency", new int[] {25, 31, 37, 44, 50, 50}, 10, 50);
+        table(builder, "deconstructorTicks", new int[] {80, 50, 30, 16, 8, 8}, 1, MAX_OPERATION_INTERVAL_TICKS);
+        table(builder, "deconstructorXp", new int[] {0, 1, 1, 1, 1, 1}, 0, 1);
         builder.pop();
         SPEC = builder.build();
     }
@@ -326,6 +334,8 @@ public final class DevelopmentConfig {
                                     "redstone",
                                     "diamond",
                                     "ender_eye");
+                    case DECONSTRUCTOR ->
+                            List.of("copper_ingot", "amethyst_shard", "quartz", "redstone", "diamond", "ender_eye");
                 };
         int entryCount =
                 switch (level) {
@@ -369,6 +379,7 @@ public final class DevelopmentConfig {
                     case GASES -> "minecraft:tinted_glass=" + (1 << level);
                     case PIPES -> "minecraft:hopper=" + (1 << (level - 1));
                     case PROJECTOR -> "minecraft:sea_lantern=" + (1 << (level - 1));
+                    case DECONSTRUCTOR -> "minecraft:grindstone=" + (1 << (level - 1));
                 };
         return List.of(material, secondary);
     }
@@ -426,6 +437,9 @@ public final class DevelopmentConfig {
             case PROJECTOR_TILING -> SchematicLimits.describeTilingLimit(level);
             case PROJECTOR_SMART_BUILD ->
                     value <= 0 ? "Закрыто" : "Разбор мешающих блоков в сеть и автодозаказ открыты";
+            case DECONSTRUCTOR_EFFICIENCY -> "Возврат ресурсов: " + value + "% (× прочность)";
+            case DECONSTRUCTOR_SPEED -> "Цикл разбора: " + value + " т.";
+            case DECONSTRUCTOR_XP -> value <= 0 ? "Закрыто" : "Извлечение опыта с чар и книг прямо в Обелиск опыта";
         };
     }
 }

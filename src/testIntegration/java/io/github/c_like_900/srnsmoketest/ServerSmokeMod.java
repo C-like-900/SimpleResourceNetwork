@@ -489,6 +489,7 @@ public final class ServerSmokeMod {
         checks += SchematicProjectorChecks.run(level);
         checks += NetworkTopologyChecks.run(level);
         checks += TouchCommandCenterChecks.run(level);
+        checks += QuantumDeconstructorChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

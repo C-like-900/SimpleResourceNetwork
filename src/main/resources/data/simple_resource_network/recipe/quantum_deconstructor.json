@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IGI",
+    "ACA",
+    "IRI"
+  ],
+  "key": {
+    "I": "minecraft:iron_block",
+    "G": "minecraft:grindstone",
+    "A": "minecraft:amethyst_shard",
+    "C": "simple_resource_network:cable",
+    "R": "minecraft:redstone_block"
+  },
+  "result": {
+    "id": "simple_resource_network:quantum_deconstructor",
+    "count": 1
+  }
+}

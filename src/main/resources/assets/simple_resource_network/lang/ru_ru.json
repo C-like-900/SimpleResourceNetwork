@@ -123,6 +123,8 @@
   "item.simple_resource_network.blueprint": "Чертёж",
   "block.simple_resource_network.redstone_beacon": "Редстоун-маячок",
   "gui.simple_resource_network.redstone_beacon": "Редстоун-маячок",
+  "block.simple_resource_network.quantum_deconstructor": "Квантовый деконструктор",
+  "gui.simple_resource_network.quantum_deconstructor": "Квантовый деконструктор",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Размышление (удерживать в инвентаре)",
   "key.simple_resource_network.open_wireless_terminal": "Открыть беспроводной терминал"

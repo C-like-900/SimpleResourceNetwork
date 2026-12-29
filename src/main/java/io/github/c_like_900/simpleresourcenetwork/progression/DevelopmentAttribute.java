@@ -283,7 +283,25 @@ public enum DevelopmentAttribute {
             "Демонтаж и автодозаказ",
             "Открывает разбор мешающих блоков прямо в сеть и заказ недостающих материалов в автокрафте",
             DevelopmentBranch.PROJECTOR,
-            "projectorSmartBuild");
+            "projectorSmartBuild"),
+    DECONSTRUCTOR_EFFICIENCY(
+            "deconstructor_efficiency",
+            "КПД деконструкции",
+            "Повышает возврат материалов при разборе предметов (от 25% до 50%, с учётом прочности)",
+            DevelopmentBranch.DECONSTRUCTOR,
+            "deconstructorEfficiency"),
+    DECONSTRUCTOR_SPEED(
+            "deconstructor_speed",
+            "Скорость деконструкции",
+            "Ускоряет цикл молекулярного разбора предметов в Квантовом деконструкторе",
+            DevelopmentBranch.DECONSTRUCTOR,
+            "deconstructorTicks"),
+    DECONSTRUCTOR_XP(
+            "deconstructor_xp",
+            "Извлечение XP с чар",
+            "Извлекает опыт из зачарованных предметов и книг напрямую в Обелиск опыта сети",
+            DevelopmentBranch.DECONSTRUCTOR,
+            "deconstructorXp");
 
     public static final int COUNT = values().length;
     private final String key, label, description, effectTable;
@@ -319,11 +337,11 @@ public enum DevelopmentAttribute {
 
     public int defaultMaximum() {
         return switch (this) {
-            case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS, STOCK_KEEPER, PROJECTOR_SMART_BUILD -> 1;
+            case PIPE_PULL_MODE, PIPE_SMART_LOGISTICS, STOCK_KEEPER, PROJECTOR_SMART_BUILD, DECONSTRUCTOR_XP -> 1;
             case PATTERN_CAPACITY, ESSENCE_COLLECT_RADIUS -> 2;
             case RELAY_CONNECTIONS, PROJECTOR_TILING -> 3;
             case STORAGE_SLOTS, FLUID_VAULT_SLOTS, GAS_VAULT_SLOTS -> 3;
-            case INTERFACE_SPEED, INTERFACE_BATCH, PROJECTOR_RANGE -> 4;
+            case INTERFACE_SPEED, INTERFACE_BATCH, PROJECTOR_RANGE, DECONSTRUCTOR_EFFICIENCY, DECONSTRUCTOR_SPEED -> 4;
             default -> 5;
         };
     }

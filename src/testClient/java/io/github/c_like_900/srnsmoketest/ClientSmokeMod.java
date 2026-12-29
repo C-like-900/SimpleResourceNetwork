@@ -197,6 +197,9 @@ public final class ClientSmokeMod {
         TOUCH_OPEN_ACTIONS_TAB,
         TOUCH_CLOSE_FOR_WORLD_VIEW,
         TOUCH_CAPTURE_WORLD_AND_CLEANUP,
+        DECONSTRUCTOR_CREATE_AND_OPEN,
+        DECONSTRUCTOR_CAPTURE_GUI_AND_CLOSE,
+        DECONSTRUCTOR_CAPTURE_WORLD_AND_CLEANUP,
         OPEN_PONDER_CATALOG,
         CAPTURE_PONDER_CATALOG_AND_OPEN_CONTROLLER_PONDER,
         CAPTURE_CONTROLLER_PONDER_AND_OPEN_CRAFTER_PONDER,
@@ -224,6 +227,7 @@ public final class ClientSmokeMod {
     private final SchematicClientChecks schematicChecks = new SchematicClientChecks();
     private final TopologyClientChecks topologyChecks = new TopologyClientChecks();
     private final TouchCommandCenterClientChecks touchChecks = new TouchCommandCenterClientChecks();
+    private final DeconstructorClientChecks deconstructorChecks = new DeconstructorClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -747,6 +751,16 @@ public final class ClientSmokeMod {
                     captureScreenshot("monitor-touch-in-world");
                     touchChecks.cleanup();
                     checks += touchChecks.getCheckCount();
+                }
+                case DECONSTRUCTOR_CREATE_AND_OPEN -> deconstructorChecks.createFixtureAndOpenDeconstructor();
+                case DECONSTRUCTOR_CAPTURE_GUI_AND_CLOSE -> {
+                    captureScreenshot("quantum-deconstructor-gui");
+                    deconstructorChecks.verifyGuiAndTogglePause();
+                }
+                case DECONSTRUCTOR_CAPTURE_WORLD_AND_CLEANUP -> {
+                    captureScreenshot("quantum-deconstructor-world");
+                    deconstructorChecks.cleanup();
+                    checks += deconstructorChecks.getCheckCount();
                 }
                 case OPEN_PONDER_CATALOG -> {
                     check(

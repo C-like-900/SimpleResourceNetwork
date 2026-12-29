@@ -17,6 +17,7 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceive
 import io.github.c_like_900.simpleresourcenetwork.compat.ArsNouveauBridge;
 import io.github.c_like_900.simpleresourcenetwork.compat.IndustrialForegoingSoulsBridge;
 import io.github.c_like_900.simpleresourcenetwork.compat.MekanismChemicalBridge;
+import io.github.c_like_900.simpleresourcenetwork.deconstructor.QuantumDeconstructorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.essence.SoulPhylacteryBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.essence.SourceVesselBlockEntity;
@@ -2778,6 +2779,8 @@ public class ResourceNetwork {
             counts[UpgradeDeviceHub.STORAGE_BUS.ordinal()]++;
         } else if (entity instanceof MatterProjectorBlockEntity) {
             counts[UpgradeDeviceHub.MATTER_PROJECTOR.ordinal()]++;
+        } else if (entity instanceof QuantumDeconstructorBlockEntity) {
+            counts[UpgradeDeviceHub.DECONSTRUCTOR.ordinal()]++;
         }
     }
 

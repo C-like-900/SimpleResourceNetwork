@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "facing=north,lit=false": { "model": "simple_resource_network:block/quantum_deconstructor" },
+    "facing=east,lit=false":  { "model": "simple_resource_network:block/quantum_deconstructor", "y": 90 },
+    "facing=south,lit=false": { "model": "simple_resource_network:block/quantum_deconstructor", "y": 180 },
+    "facing=west,lit=false":  { "model": "simple_resource_network:block/quantum_deconstructor", "y": 270 },
+    "facing=north,lit=true":  { "model": "simple_resource_network:block/quantum_deconstructor_active" },
+    "facing=east,lit=true":   { "model": "simple_resource_network:block/quantum_deconstructor_active", "y": 90 },
+    "facing=south,lit=true":  { "model": "simple_resource_network:block/quantum_deconstructor_active", "y": 180 },
+    "facing=west,lit=true":   { "model": "simple_resource_network:block/quantum_deconstructor_active", "y": 270 }
+  }
+}
