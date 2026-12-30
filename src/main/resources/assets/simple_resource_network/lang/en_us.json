@@ -134,6 +134,8 @@
   "item.simple_resource_network.quantum_capsule_large": "Quantum Capsule (15×15×15)",
   "block.simple_resource_network.quantum_pad": "Quantum Teleport Pad",
   "item.simple_resource_network.return_teleporter": "Quantum Return Teleporter",
+  "block.simple_resource_network.potion_diffuser": "Alchemical Potion Diffuser",
+  "gui.simple_resource_network.potion_diffuser": "Alchemical Potion Diffuser",
   "screen.simple_resource_network.quantum_capsule_preview": "Quantum Capsule · 3D Preview",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Ponder (hold while hovering item)",

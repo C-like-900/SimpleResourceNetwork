@@ -16,6 +16,7 @@ import io.github.c_like_900.simpleresourcenetwork.gateway.GatewayFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
+import io.github.c_like_900.simpleresourcenetwork.potion.PotionFeature;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneFeature;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicFeature;
 import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnControlFeature;
@@ -70,6 +71,7 @@ public class ModCreativeTabs {
                                                 output.accept(SpawnControlFeature.SUPPRESSOR_ITEM.get());
                                                 output.accept(SpawnControlFeature.MODULATOR_ITEM.get());
                                                 output.accept(TeleportFeature.PAD_ITEM.get());
+                                                output.accept(PotionFeature.ITEM.get());
                                                 output.accept(GeneratorFeature.ITEM.get());
                                                 output.accept(AntimatterFeature.ITEM.get());
                                                 output.accept(DeconstructorFeature.ITEM.get());

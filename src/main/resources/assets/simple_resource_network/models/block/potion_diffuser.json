@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "simple_resource_network:block/potion_diffuser_top",
+    "bottom": "simple_resource_network:block/potion_diffuser_top",
+    "side": "simple_resource_network:block/potion_diffuser_side"
+  }
+}

@@ -34,6 +34,7 @@ import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ModNetworking;
 import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternEditorFeature;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
+import io.github.c_like_900.simpleresourcenetwork.potion.PotionFeature;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneFeature;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayConfig;
@@ -113,6 +114,7 @@ public class SimpleResourceNetwork {
         SpawnControlFeature.register(modEventBus);
         CapsuleFeature.register(modEventBus);
         TeleportFeature.register(modEventBus);
+        PotionFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -142,6 +144,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(AutocraftFeature::registerPayloads);
         modEventBus.addListener(SpawnControlFeature::registerPayloads);
         modEventBus.addListener(CapsuleFeature::registerPayloads);
+        modEventBus.addListener(PotionFeature::registerPayloads);
         modEventBus.addListener(AnchorFeature::registerTicketControllers);
         AnchorChunkLoader.registerEvents();
         AutocraftPinnedTracker.registerEvents();
@@ -202,6 +205,10 @@ public class SimpleResourceNetwork {
         GasFeature.registerCapabilities(event);
         EnergyCellFeature.registerCapabilities(event);
         DeconstructorFeature.registerCapabilities(event);
+        event.registerBlockEntity(
+                net.neoforged.neoforge.capabilities.Capabilities.Fluid.BLOCK,
+                PotionFeature.BLOCK_ENTITY.get(),
+                (diffuserBe, side) -> diffuserBe.getFluidReceiver());
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

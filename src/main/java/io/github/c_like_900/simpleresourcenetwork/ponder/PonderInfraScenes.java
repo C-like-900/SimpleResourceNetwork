@@ -30,6 +30,8 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModItems;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorBlock;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
+import io.github.c_like_900.simpleresourcenetwork.potion.PotionDiffuserBlock;
+import io.github.c_like_900.simpleresourcenetwork.potion.PotionFeature;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlock;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneFeature;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlock;
@@ -1660,6 +1662,49 @@ final class PonderInfraScenes {
                             b.idle(72);
                         });
         PonderRegistry.register(quantumPadScene, TeleportFeature.PAD_ITEM.get(), TeleportFeature.RETURN_ITEM.get());
+
+        PonderScene potionDiffuserScene =
+                new PonderScene(
+                        "potion_diffuser",
+                        "Алхимический диффузор зелий",
+                        "Экономно распыляет до 4 зелий из сети (×6 длительность) и возвращает пустые пузырьки",
+                        new ItemStack(PotionFeature.ITEM.get()),
+                        7,
+                        5,
+                        b -> {
+                            b.showBasePlate().cameraFocus(3.5, 1.5, 2.5);
+                            b.chapter("Аура из зелий сети");
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    2,
+                                    ModBlocks.CONTROLLER
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(ControllerBlock.FACING, Direction.SOUTH)
+                                            .setValue(ControllerBlock.LIT, true));
+                            b.placeLine(2, 1, 2, 4, 1, 2, ModBlocks.CABLE.get().defaultBlockState(), Direction.UP, 3);
+                            b.placeBlock(
+                                    4,
+                                    2,
+                                    2,
+                                    PotionFeature.BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(PotionDiffuserBlock.ACTIVE, true));
+                            b.highlight(4, 2, 2, ACCENT_PURPLE, 70);
+                            b.text(
+                                    74,
+                                    4.5,
+                                    3.0,
+                                    2.5,
+                                    ACCENT_PURPLE,
+                                    "×6 к длительности зелий",
+                                    "Кликните зельями по 4 каналам в меню. Диффузор тянет зелья из сети, возвращает"
+                                            + " пустые бутылки и не тратит заряд, когда никого нет рядом.");
+                            b.idle(78);
+                        });
+        PonderRegistry.register(potionDiffuserScene, PotionFeature.ITEM.get());
         PonderRegistry.register(
                 matterProjectorScene,
                 SchematicFeature.PROJECTOR_ITEM.get(),
@@ -1685,7 +1730,8 @@ final class PonderInfraScenes {
                 CapsuleFeature.CAPSULE_ITEM.get(),
                 CapsuleFeature.CAPSULE_LARGE.get(),
                 TeleportFeature.PAD_ITEM.get(),
-                TeleportFeature.RETURN_ITEM.get());
+                TeleportFeature.RETURN_ITEM.get(),
+                PotionFeature.ITEM.get());
         PonderRegistry.registerGroup(
                 "Шины, маршрутизация и связь",
                 ACCENT_CYAN,

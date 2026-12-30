@@ -37,6 +37,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkPoolNode;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkStorageEndpoint;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.potion.PotionDiffuserBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicLimits;
@@ -497,6 +498,14 @@ public final class NetworkTopologyBuilder {
                                     ? NetworkTopologySnapshot.STATUS_ACTIVE
                                     : NetworkTopologySnapshot.STATUS_OK;
             summary = pad.describeForTopology();
+        } else if (be instanceof PotionDiffuserBlockEntity diffuser) {
+            status =
+                    !netActive
+                            ? NetworkTopologySnapshot.STATUS_ERROR
+                            : diffuser.isActive()
+                                    ? NetworkTopologySnapshot.STATUS_ACTIVE
+                                    : NetworkTopologySnapshot.STATUS_OK;
+            summary = diffuser.describeForTopology();
         } else if (be instanceof SpawnSuppressorBlockEntity sup) {
             extraDrain = sup.getEnergyDrainPerTick();
             status =

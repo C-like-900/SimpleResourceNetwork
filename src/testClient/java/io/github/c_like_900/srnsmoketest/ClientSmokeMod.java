@@ -210,6 +210,8 @@ public final class ClientSmokeMod {
         SPAWN_CONTROL_CAPTURE_MODULATOR_AND_CLEANUP,
         QUANTUM_CAPSULE_OPEN_PREVIEW,
         QUANTUM_CAPSULE_CAPTURE_AND_CLEANUP,
+        POTION_DIFFUSER_CREATE_AND_OPEN,
+        POTION_DIFFUSER_CAPTURE_AND_CLEANUP,
         OPEN_PONDER_CATALOG,
         CAPTURE_PONDER_CATALOG_AND_OPEN_CONTROLLER_PONDER,
         CAPTURE_CONTROLLER_PONDER_AND_OPEN_CRAFTER_PONDER,
@@ -240,6 +242,7 @@ public final class ClientSmokeMod {
     private final DeconstructorClientChecks deconstructorChecks = new DeconstructorClientChecks();
     private final SpawnControlClientChecks spawnControlChecks = new SpawnControlClientChecks();
     private final QuantumCapsuleClientChecks capsuleChecks = new QuantumCapsuleClientChecks();
+    private final PotionDiffuserClientChecks potionChecks = new PotionDiffuserClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -795,6 +798,12 @@ public final class ClientSmokeMod {
                     captureScreenshot("quantum-capsule-3d-preview");
                     capsuleChecks.verifyPreviewAndCleanup();
                     checks += capsuleChecks.getCheckCount();
+                }
+                case POTION_DIFFUSER_CREATE_AND_OPEN -> potionChecks.createFixtureAndOpen();
+                case POTION_DIFFUSER_CAPTURE_AND_CLEANUP -> {
+                    captureScreenshot("potion-diffuser-gui");
+                    potionChecks.verifyAndCleanup();
+                    checks += potionChecks.getCheckCount();
                 }
                 case OPEN_PONDER_CATALOG -> {
                     check(

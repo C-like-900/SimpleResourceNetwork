@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["GBG", "GCG", "IRI"],
+  "key": {
+    "G": "minecraft:glass",
+    "B": "minecraft:brewing_stand",
+    "C": "simple_resource_network:cable",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:blaze_powder"
+  },
+  "result": {
+    "id": "simple_resource_network:potion_diffuser",
+    "count": 1
+  }
+}
