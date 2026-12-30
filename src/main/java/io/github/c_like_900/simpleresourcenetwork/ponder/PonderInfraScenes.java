@@ -39,6 +39,8 @@ import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnSuppressorBl
 import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnerModulatorBlock;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlock;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
+import io.github.c_like_900.simpleresourcenetwork.teleport.QuantumPadBlock;
+import io.github.c_like_900.simpleresourcenetwork.teleport.TeleportFeature;
 
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
@@ -1594,6 +1596,70 @@ final class PonderInfraScenes {
                 CapsuleFeature.CAPSULE_SMALL.get(),
                 CapsuleFeature.CAPSULE_ITEM.get(),
                 CapsuleFeature.CAPSULE_LARGE.get());
+
+        PonderScene quantumPadScene =
+                new PonderScene(
+                        "quantum_pad",
+                        "Квантовые врата 1:1 и Возвратный телепорт",
+                        "Парные плиты телепортации по стоянию 2с и личный предмет возврата за FE",
+                        new ItemStack(TeleportFeature.PAD_ITEM.get()),
+                        7,
+                        5,
+                        b -> {
+                            b.showBasePlate().cameraFocus(3.5, 1.5, 2.5);
+                            b.chapter("1. Связь 1 к 1 через Связыватель");
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    2,
+                                    ModBlocks.CONTROLLER
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(ControllerBlock.FACING, Direction.SOUTH)
+                                            .setValue(ControllerBlock.LIT, true));
+                            b.placeLine(2, 1, 2, 5, 1, 2, ModBlocks.CABLE.get().defaultBlockState(), Direction.UP, 3);
+                            b.placeBlock(
+                                    2,
+                                    2,
+                                    2,
+                                    TeleportFeature.PAD_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(QuantumPadBlock.ACTIVE, true));
+                            b.placeBlock(
+                                    5,
+                                    2,
+                                    2,
+                                    TeleportFeature.PAD_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(QuantumPadBlock.ACTIVE, true));
+                            b.beam(2.5, 2.25, 2.5, 5.5, 2.25, 2.5, ACCENT_CYAN, 70, true);
+                            b.text(
+                                    70,
+                                    3.5,
+                                    3.0,
+                                    2.5,
+                                    ACCENT_CYAN,
+                                    "Встаньте на 2 секунды",
+                                    "Свяжите две плиты Сетевым связывателем. Встаньте на плиту на 2 секунды — вас"
+                                            + " перенесёт на парную плиту за FE сети.");
+                            b.idle(74);
+
+                            b.chapter("2. Возвратный телепорт (FE)");
+                            b.highlight(2, 2, 2, ACCENT_PURPLE, 64);
+                            b.text(
+                                    68,
+                                    2.5,
+                                    3.0,
+                                    2.5,
+                                    ACCENT_PURPLE,
+                                    "Одиночная привязка домой",
+                                    "Нажмите Shift+ПКМ Возвратным телепортом по плите на базе, чтобы привязать и"
+                                            + " зарядить его. Удержание ПКМ 2с вернёт домой откуда угодно.");
+                            b.idle(72);
+                        });
+        PonderRegistry.register(quantumPadScene, TeleportFeature.PAD_ITEM.get(), TeleportFeature.RETURN_ITEM.get());
         PonderRegistry.register(
                 matterProjectorScene,
                 SchematicFeature.PROJECTOR_ITEM.get(),
@@ -1617,7 +1683,9 @@ final class PonderInfraScenes {
                 SchematicFeature.BLUEPRINT.get(),
                 CapsuleFeature.CAPSULE_SMALL.get(),
                 CapsuleFeature.CAPSULE_ITEM.get(),
-                CapsuleFeature.CAPSULE_LARGE.get());
+                CapsuleFeature.CAPSULE_LARGE.get(),
+                TeleportFeature.PAD_ITEM.get(),
+                TeleportFeature.RETURN_ITEM.get());
         PonderRegistry.registerGroup(
                 "Шины, маршрутизация и связь",
                 ACCENT_CYAN,

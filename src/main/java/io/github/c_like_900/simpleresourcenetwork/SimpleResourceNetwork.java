@@ -43,6 +43,7 @@ import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnControlFeatu
 import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnControlRegistry;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 import io.github.c_like_900.simpleresourcenetwork.telemetry.TelemetryFeature;
+import io.github.c_like_900.simpleresourcenetwork.teleport.TeleportFeature;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalConfig;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalFeature;
 import io.github.c_like_900.simpleresourcenetwork.terminal.menu.TerminalMenus;
@@ -111,6 +112,7 @@ public class SimpleResourceNetwork {
         DeconstructorFeature.register(modEventBus);
         SpawnControlFeature.register(modEventBus);
         CapsuleFeature.register(modEventBus);
+        TeleportFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);

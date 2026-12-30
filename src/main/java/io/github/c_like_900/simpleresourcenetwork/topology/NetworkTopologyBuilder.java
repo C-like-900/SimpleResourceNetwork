@@ -44,6 +44,7 @@ import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnControlMath;
 import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnSuppressorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnerModulatorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.teleport.QuantumPadBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -488,6 +489,14 @@ public final class NetworkTopologyBuilder {
                             ? NetworkTopologySnapshot.STATUS_ERROR
                             : powered ? NetworkTopologySnapshot.STATUS_ACTIVE : NetworkTopologySnapshot.STATUS_OK;
             summary = beacon.describeForTopology();
+        } else if (be instanceof QuantumPadBlockEntity pad) {
+            status =
+                    !netActive
+                            ? NetworkTopologySnapshot.STATUS_ERROR
+                            : pad.isLinked()
+                                    ? NetworkTopologySnapshot.STATUS_ACTIVE
+                                    : NetworkTopologySnapshot.STATUS_OK;
+            summary = pad.describeForTopology();
         } else if (be instanceof SpawnSuppressorBlockEntity sup) {
             extraDrain = sup.getEnergyDrainPerTick();
             status =

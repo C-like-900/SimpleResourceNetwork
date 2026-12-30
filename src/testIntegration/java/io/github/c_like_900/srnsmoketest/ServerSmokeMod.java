@@ -492,6 +492,7 @@ public final class ServerSmokeMod {
         checks += QuantumDeconstructorChecks.run(level);
         checks += SpawnControlChecks.run(level);
         checks += QuantumCapsuleChecks.run(level);
+        checks += TeleportChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

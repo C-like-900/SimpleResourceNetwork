@@ -132,6 +132,8 @@
   "item.simple_resource_network.quantum_capsule_small": "Квантовая капсула (3×3×3)",
   "item.simple_resource_network.quantum_capsule": "Квантовая капсула (9×9×9)",
   "item.simple_resource_network.quantum_capsule_large": "Квантовая капсула (15×15×15)",
+  "block.simple_resource_network.quantum_pad": "Квантовая плита",
+  "item.simple_resource_network.return_teleporter": "Квантовый телепорт возврата",
   "screen.simple_resource_network.quantum_capsule_preview": "Квантовая капсула · 3D-предпросмотр",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Размышление (удерживать в инвентаре)",

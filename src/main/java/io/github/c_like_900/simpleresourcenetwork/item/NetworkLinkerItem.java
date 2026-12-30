@@ -4,6 +4,7 @@ import io.github.c_like_900.simpleresourcenetwork.block.DimensionalTransceiverBl
 import io.github.c_like_900.simpleresourcenetwork.block.WirelessTransceiverBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
+import io.github.c_like_900.simpleresourcenetwork.teleport.QuantumPadBlockEntity;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -115,6 +116,57 @@ public class NetworkLinkerItem extends Item {
         return bestPos;
     }
 
+    private InteractionResult handleQuantumPadLink(
+            Level level, Player player, ItemStack stack, BlockPos pos, QuantumPadBlockEntity pad) {
+        if (player != null && player.isShiftKeyDown()) {
+            if (!level.isClientSide()) {
+                if (pad.unlinkPartner()) {
+                    player.sendOverlayMessage(
+                            Component.literal("Связь квантовой плиты разорвана").withStyle(ChatFormatting.RED));
+                    level.playSound(null, pos, SoundEvents.ITEM_BREAK.value(), SoundSource.BLOCKS, 0.8f, 1.0f);
+                } else {
+                    player.sendOverlayMessage(
+                            Component.literal("Эта плита ещё не связана").withStyle(ChatFormatting.YELLOW));
+                }
+            }
+            return InteractionResult.SUCCESS;
+        }
+        NetworkLinkData pending = stack.get(ModDataComponents.NETWORK_LINK.get());
+        String currentDim = level.dimension().identifier().toString();
+        if (pending == null) {
+            if (!level.isClientSide() && player != null) {
+                stack.set(ModDataComponents.NETWORK_LINK.get(), new NetworkLinkData(pos, currentDim));
+                level.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.BLOCKS, 0.6f, 1.4f);
+                player.sendOverlayMessage(
+                        Component.literal("Квантовая плита 1 выбрана — кликните по второй плите (1:1)")
+                                .withStyle(ChatFormatting.AQUA));
+            }
+            return InteractionResult.SUCCESS;
+        }
+        if (!level.isClientSide() && player != null) {
+            if (pending.pos().equals(pos) && pending.dimension().equals(currentDim)) {
+                stack.remove(ModDataComponents.NETWORK_LINK.get());
+                player.sendOverlayMessage(Component.literal("Выбор сброшен").withStyle(ChatFormatting.GRAY));
+                return InteractionResult.SUCCESS;
+            }
+            QuantumPadBlockEntity first =
+                    QuantumPadBlockEntity.resolvePad(level.getServer(), pending.pos(), pending.dimension(), true);
+            stack.remove(ModDataComponents.NETWORK_LINK.get());
+            if (first == null) {
+                player.sendOverlayMessage(
+                        Component.literal("Исходная квантовая плита не найдена — выберите пару заново")
+                                .withStyle(ChatFormatting.RED));
+                return InteractionResult.SUCCESS;
+            }
+            QuantumPadBlockEntity.linkPair(first, pad);
+            level.playSound(null, pos, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 0.8f, 1.35f);
+            player.sendOverlayMessage(
+                    Component.literal("Квантовые плиты связаны 1:1! Встаньте на плиту на 2с для переноса")
+                            .withStyle(ChatFormatting.GREEN));
+        }
+        return InteractionResult.SUCCESS;
+    }
+
     @Override
     public InteractionResult useOn(UseOnContext context) {
         Level level = context.getLevel();
@@ -122,6 +174,11 @@ public class NetworkLinkerItem extends Item {
         Player player = context.getPlayer();
         ItemStack stack = context.getItemInHand();
         BlockState state = level.getBlockState(pos);
+
+        // 1-to-1 Quantum Pad linking (A <-> B) via Network Linker
+        if (level.getBlockEntity(pos) instanceof QuantumPadBlockEntity pad) {
+            return handleQuantumPadLink(level, player, stack, pos, pad);
+        }
 
         if (!(state.getBlock() instanceof WirelessTransceiverBlock
                 || state.getBlock() instanceof DimensionalTransceiverBlock)) {

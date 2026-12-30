@@ -20,6 +20,7 @@ import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneFeature;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicFeature;
 import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnControlFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
+import io.github.c_like_900.simpleresourcenetwork.teleport.TeleportFeature;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -68,6 +69,7 @@ public class ModCreativeTabs {
                                                 output.accept(RedstoneFeature.ITEM.get());
                                                 output.accept(SpawnControlFeature.SUPPRESSOR_ITEM.get());
                                                 output.accept(SpawnControlFeature.MODULATOR_ITEM.get());
+                                                output.accept(TeleportFeature.PAD_ITEM.get());
                                                 output.accept(GeneratorFeature.ITEM.get());
                                                 output.accept(AntimatterFeature.ITEM.get());
                                                 output.accept(DeconstructorFeature.ITEM.get());
@@ -105,6 +107,7 @@ public class ModCreativeTabs {
                                                 output.accept(CapsuleFeature.CAPSULE_SMALL.get().getDefaultInstance());
                                                 output.accept(CapsuleFeature.CAPSULE_ITEM.get().getDefaultInstance());
                                                 output.accept(CapsuleFeature.CAPSULE_LARGE.get().getDefaultInstance());
+                                                output.accept(TeleportFeature.RETURN_ITEM.get().getDefaultInstance());
 
                                                 // Wireless Terminal
                                                 output.accept(ModItems.WIRELESS_TERMINAL.get().getDefaultInstance());

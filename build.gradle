@@ -180,7 +180,8 @@ def regressionMains = [
         'telemetry.NetworkTelemetryTest',
         'autocraft.AutocraftTreeLayoutTest',
         'spawncontrol.SpawnControlMathTest',
-        'capsule.QuantumCapsuleMathTest'
+        'capsule.QuantumCapsuleMathTest',
+        'teleport.TeleportMathTest'
 ]
 regressionMains.each { suite ->
     def suiteName = suite.substring(suite.lastIndexOf('.') + 1)
