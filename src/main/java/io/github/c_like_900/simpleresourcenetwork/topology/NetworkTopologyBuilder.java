@@ -40,6 +40,9 @@ import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicLimits;
+import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnControlMath;
+import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnSuppressorBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnerModulatorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity;
 
 import net.minecraft.core.BlockPos;
@@ -485,6 +488,33 @@ public final class NetworkTopologyBuilder {
                             ? NetworkTopologySnapshot.STATUS_ERROR
                             : powered ? NetworkTopologySnapshot.STATUS_ACTIVE : NetworkTopologySnapshot.STATUS_OK;
             summary = beacon.describeForTopology();
+        } else if (be instanceof SpawnSuppressorBlockEntity sup) {
+            extraDrain = sup.getEnergyDrainPerTick();
+            status =
+                    !netActive
+                            ? NetworkTopologySnapshot.STATUS_ERROR
+                            : sup.isSuppressionActive()
+                                    ? NetworkTopologySnapshot.STATUS_ACTIVE
+                                    : NetworkTopologySnapshot.STATUS_OK;
+            summary =
+                    "Радиус "
+                            + sup.getConfig().radius()
+                            + " бл. · "
+                            + SpawnControlMath.filterLabel(sup.getConfig().filterMode());
+        } else if (be instanceof SpawnerModulatorBlockEntity mod) {
+            boolean hasWarn = !mod.getWarningText().isEmpty();
+            status =
+                    !netActive
+                            ? NetworkTopologySnapshot.STATUS_ERROR
+                            : hasWarn
+                                    ? NetworkTopologySnapshot.STATUS_WARNING
+                                    : mod.isActive()
+                                            ? NetworkTopologySnapshot.STATUS_ACTIVE
+                                            : NetworkTopologySnapshot.STATUS_OK;
+            summary =
+                    hasWarn
+                            ? mod.getWarningText()
+                            : ("Спавнер: " + (mod.getLastMobName().isEmpty() ? "—" : mod.getLastMobName()));
         }
 
         return new NetworkTopologySnapshot.TopologyNode(

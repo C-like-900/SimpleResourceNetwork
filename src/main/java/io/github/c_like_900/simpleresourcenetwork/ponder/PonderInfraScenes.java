@@ -33,6 +33,9 @@ import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlock;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneFeature;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlock;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicFeature;
+import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnControlFeature;
+import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnSuppressorBlock;
+import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnerModulatorBlock;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlock;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 
@@ -1477,6 +1480,73 @@ final class PonderInfraScenes {
                 PipeFeature.SOUL_PIPE_ITEM.get(),
                 PipeFeature.WRENCH.get());
         PonderRegistry.register(universalPipeSplitScene, PipeFeature.UNIVERSAL_ITEM.get());
+        PonderScene spawnControlScene =
+                new PonderScene(
+                        "spawn_control",
+                        "Подавитель спавна и Модулятор спавнера",
+                        "Запрет естественного спавна без света и феромонное управление рассадниками",
+                        new ItemStack(SpawnControlFeature.MODULATOR_ITEM.get()),
+                        7,
+                        5,
+                        b -> {
+                            b.showBasePlate().cameraFocus(3.5, 1.5, 2.5);
+                            b.chapter("1. Подавитель спавна");
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    2,
+                                    ModBlocks.CONTROLLER
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(ControllerBlock.FACING, Direction.SOUTH)
+                                            .setValue(ControllerBlock.LIT, true));
+                            b.placeLine(2, 1, 2, 5, 1, 2, ModBlocks.CABLE.get().defaultBlockState(), Direction.UP, 3);
+                            b.placeBlock(
+                                    2,
+                                    2,
+                                    2,
+                                    SpawnControlFeature.SUPPRESSOR_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(SpawnSuppressorBlock.ACTIVE, true));
+                            b.highlight(2, 2, 2, ACCENT_PURPLE, 60);
+                            b.text(
+                                    64,
+                                    2.5,
+                                    3.0,
+                                    2.5,
+                                    ACCENT_PURPLE,
+                                    "Защита без факелов",
+                                    "Подавитель спавна блокирует естественное появление мобов в радиусе 16–128 блоков"
+                                            + " за FE/т, не ставя источники света.");
+                            b.idle(68);
+
+                            b.chapter("2. Феромонный модулятор");
+                            b.placeBlock(5, 2, 3, Blocks.SPAWNER.defaultBlockState());
+                            b.placeBlock(
+                                    5,
+                                    2,
+                                    2,
+                                    SpawnControlFeature.MODULATOR_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(SpawnerModulatorBlock.FACING, Direction.SOUTH)
+                                            .setValue(SpawnerModulatorBlock.ACTIVE, true));
+                            b.highlight(5, 2, 2, ACCENT_GREEN, 68);
+                            b.text(
+                                    72,
+                                    5.5,
+                                    3.0,
+                                    2.8,
+                                    ACCENT_GREEN,
+                                    "Расходники за параметры",
+                                    "Закрепите на грани спавнера: Сахар ускоряет цикл, Гнилая плоть увеличивает стаю,"
+                                            + " XP/Жемчуг отключает ИИ, Паучий глаз снижает HP до 1❤.");
+                            b.idle(76);
+                        });
+
+        PonderRegistry.register(
+                spawnControlScene, SpawnControlFeature.SUPPRESSOR_ITEM.get(), SpawnControlFeature.MODULATOR_ITEM.get());
         PonderRegistry.register(
                 matterProjectorScene,
                 SchematicFeature.PROJECTOR_ITEM.get(),
@@ -1492,6 +1562,8 @@ final class PonderInfraScenes {
                 ModItems.WIRELESS_TERMINAL.get(),
                 MonitorFeature.ITEM.get(),
                 RedstoneFeature.ITEM.get(),
+                SpawnControlFeature.SUPPRESSOR_ITEM.get(),
+                SpawnControlFeature.MODULATOR_ITEM.get(),
                 AnchorFeature.ITEM.get(),
                 SchematicFeature.PROJECTOR_ITEM.get(),
                 SchematicFeature.BLANK_BLUEPRINT.get(),

@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "active=false": { "model": "simple_resource_network:block/spawn_suppressor" },
+    "active=true":  { "model": "simple_resource_network:block/spawn_suppressor_active" }
+  }
+}

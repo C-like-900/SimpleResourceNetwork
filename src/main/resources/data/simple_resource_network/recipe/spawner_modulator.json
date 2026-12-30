@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [" S ", "BCB", "EFE"],
+  "key": {
+    "S": "minecraft:sugar",
+    "B": "minecraft:blaze_powder",
+    "C": "simple_resource_network:cable",
+    "E": "minecraft:fermented_spider_eye",
+    "F": "minecraft:iron_bars"
+  },
+  "result": {
+    "id": "simple_resource_network:spawner_modulator",
+    "count": 1
+  }
+}

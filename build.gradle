@@ -178,7 +178,8 @@ def regressionMains = [
         'deconstructor.DeconstructorMathTest',
         'redstone.LogicBeaconMathTest',
         'telemetry.NetworkTelemetryTest',
-        'autocraft.AutocraftTreeLayoutTest'
+        'autocraft.AutocraftTreeLayoutTest',
+        'spawncontrol.SpawnControlMathTest'
 ]
 regressionMains.each { suite ->
     def suiteName = suite.substring(suite.lastIndexOf('.') + 1)

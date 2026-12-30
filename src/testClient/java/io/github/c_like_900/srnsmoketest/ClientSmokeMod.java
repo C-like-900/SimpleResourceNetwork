@@ -205,6 +205,9 @@ public final class ClientSmokeMod {
         DECONSTRUCTOR_CREATE_AND_OPEN,
         DECONSTRUCTOR_CAPTURE_GUI_AND_CLOSE,
         DECONSTRUCTOR_CAPTURE_WORLD_AND_CLEANUP,
+        SPAWN_CONTROL_CREATE_AND_OPEN_SUPPRESSOR,
+        SPAWN_CONTROL_CAPTURE_SUPPRESSOR_AND_OPEN_MODULATOR,
+        SPAWN_CONTROL_CAPTURE_MODULATOR_AND_CLEANUP,
         OPEN_PONDER_CATALOG,
         CAPTURE_PONDER_CATALOG_AND_OPEN_CONTROLLER_PONDER,
         CAPTURE_CONTROLLER_PONDER_AND_OPEN_CRAFTER_PONDER,
@@ -233,6 +236,7 @@ public final class ClientSmokeMod {
     private final TopologyClientChecks topologyChecks = new TopologyClientChecks();
     private final TouchCommandCenterClientChecks touchChecks = new TouchCommandCenterClientChecks();
     private final DeconstructorClientChecks deconstructorChecks = new DeconstructorClientChecks();
+    private final SpawnControlClientChecks spawnControlChecks = new SpawnControlClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -772,6 +776,16 @@ public final class ClientSmokeMod {
                     captureScreenshot("quantum-deconstructor-world");
                     deconstructorChecks.cleanup();
                     checks += deconstructorChecks.getCheckCount();
+                }
+                case SPAWN_CONTROL_CREATE_AND_OPEN_SUPPRESSOR -> spawnControlChecks.createFixtureAndOpenSuppressor();
+                case SPAWN_CONTROL_CAPTURE_SUPPRESSOR_AND_OPEN_MODULATOR -> {
+                    captureScreenshot("spawn-suppressor-gui");
+                    spawnControlChecks.verifySuppressorAndOpenModulator();
+                }
+                case SPAWN_CONTROL_CAPTURE_MODULATOR_AND_CLEANUP -> {
+                    captureScreenshot("spawner-modulator-gui");
+                    spawnControlChecks.verifyModulatorAndCleanup();
+                    checks += spawnControlChecks.getCheckCount();
                 }
                 case OPEN_PONDER_CATALOG -> {
                     check(

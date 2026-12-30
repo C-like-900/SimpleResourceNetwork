@@ -38,6 +38,8 @@ import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneFeature;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayConfig;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicFeature;
+import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnControlFeature;
+import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnControlRegistry;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 import io.github.c_like_900.simpleresourcenetwork.telemetry.TelemetryFeature;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalConfig;
@@ -106,6 +108,7 @@ public class SimpleResourceNetwork {
         SchematicFeature.register(modEventBus);
         RedstoneFeature.register(modEventBus);
         DeconstructorFeature.register(modEventBus);
+        SpawnControlFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -132,9 +135,11 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(TopologyFeature::registerPayloads);
         modEventBus.addListener(TelemetryFeature::registerPayloads);
         modEventBus.addListener(AutocraftFeature::registerPayloads);
+        modEventBus.addListener(SpawnControlFeature::registerPayloads);
         modEventBus.addListener(AnchorFeature::registerTicketControllers);
         AnchorChunkLoader.registerEvents();
         AutocraftPinnedTracker.registerEvents();
+        SpawnControlRegistry.registerEvents();
         modEventBus.addListener(this::registerCapabilities);
         modEventBus.addListener(DevelopmentConfig::onConfigLoading);
         modEventBus.addListener(TerminalConfig::onConfigLoading);

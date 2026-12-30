@@ -45,6 +45,7 @@ import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
 import io.github.c_like_900.simpleresourcenetwork.redstone.LogicBeaconKind;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnSuppressorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.telemetry.NetworkTelemetryTracker;
 
@@ -222,17 +223,20 @@ public class ResourceNetwork {
     /** Sum native storage upkeep before rounding so fractional savings apply across all endpoints. */
     public double getFunctionalEnergyDrain() {
         int drawers = 0;
+        int extraDrain = 0;
         for (INetworkNode node : allNodes) {
             if (node instanceof INetworkStorageEndpoint
                     || node instanceof IFluidStorageNode
                     || node instanceof IChemicalStorageNode
                     || node instanceof INetworkPoolNode) {
                 drawers++;
+            } else if (node instanceof SpawnSuppressorBlockEntity suppressor && !suppressor.isRemoved()) {
+                extraDrain += suppressor.getEnergyDrainPerTick();
             }
         }
         var controller = getController();
         double discount = controller == null ? 0.0 : controller.getDrawerEnergyDiscount();
-        return DevelopmentEnergy.nodeDrain(getFunctionalNodeCount(), drawers, discount);
+        return DevelopmentEnergy.nodeDrain(getFunctionalNodeCount(), drawers, discount) + extraDrain;
     }
 
     public int getWirelessDrain() {

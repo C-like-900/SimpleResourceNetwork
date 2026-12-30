@@ -17,6 +17,7 @@ import io.github.c_like_900.simpleresourcenetwork.redstone.client.RedstoneClient
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayScreen;
 import io.github.c_like_900.simpleresourcenetwork.schematic.client.SchematicClient;
+import io.github.c_like_900.simpleresourcenetwork.spawncontrol.client.SpawnControlClient;
 import io.github.c_like_900.simpleresourcenetwork.storage.client.StorageClient;
 import io.github.c_like_900.simpleresourcenetwork.telemetry.TelemetryClientBridge;
 import io.github.c_like_900.simpleresourcenetwork.telemetry.client.NetworkTelemetryScreen;
@@ -45,6 +46,7 @@ public class ClientModEvents {
         SchematicClient.registerScreens(event);
         RedstoneClient.registerScreens(event);
         DeconstructorClient.registerScreens(event);
+        SpawnControlClient.registerScreens(event);
         TopologyClient.register();
         TelemetryClientBridge.install(NetworkTelemetryScreen::receiveSnapshot);
         AutocraftHudOverlay.register();
