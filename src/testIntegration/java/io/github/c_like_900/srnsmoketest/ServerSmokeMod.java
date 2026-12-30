@@ -495,6 +495,7 @@ public final class ServerSmokeMod {
         checks += TeleportChecks.run(level);
         checks += PotionDiffuserChecks.run(level);
         checks += AutomationChecks.run(level);
+        checks += SpatialQuarryChecks.run(level);
     }
 
     private void legacySevenBranchChecks(ServerLevel level, TerminalFilter filter) {

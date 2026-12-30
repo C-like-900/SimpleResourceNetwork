@@ -142,6 +142,8 @@
   "gui.simple_resource_network.block_placer": "Block Placer",
   "block.simple_resource_network.block_breaker": "Block Breaker",
   "gui.simple_resource_network.block_breaker": "Block Breaker",
+  "block.simple_resource_network.spatial_quarry": "Spatial Quarry",
+  "gui.simple_resource_network.spatial_quarry": "Spatial Quarry",
   "screen.simple_resource_network.quantum_capsule_preview": "Quantum Capsule · 3D Preview",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Ponder (hold while hovering item)",

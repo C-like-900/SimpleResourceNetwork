@@ -36,6 +36,8 @@ import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorFeature;
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
 import io.github.c_like_900.simpleresourcenetwork.potion.PotionDiffuserBlock;
 import io.github.c_like_900.simpleresourcenetwork.potion.PotionFeature;
+import io.github.c_like_900.simpleresourcenetwork.quarry.QuarryFeature;
+import io.github.c_like_900.simpleresourcenetwork.quarry.SpatialQuarryBlock;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlock;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneFeature;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlock;
@@ -1776,6 +1778,51 @@ final class PonderInfraScenes {
                 AutomationFeature.TICK_ACCELERATOR_ITEM.get(),
                 AutomationFeature.BLOCK_PLACER_ITEM.get(),
                 AutomationFeature.BLOCK_BREAKER_ITEM.get());
+
+        PonderScene spatialQuarryScene =
+                new PonderScene(
+                        "spatial_quarry",
+                        "Квантовый бур и полевая связь (Ctrl+ПКМ)",
+                        "Чистая добыча руд с замещением камнем/сланцевым камнем и 1-клик связь через связыватель",
+                        new ItemStack(QuarryFeature.ITEM.get()),
+                        7,
+                        5,
+                        b -> {
+                            b.showBasePlate().cameraFocus(3.5, 1.5, 2.5);
+                            b.chapter("Полевая связь за 1 клик");
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    2,
+                                    ModBlocks.CONTROLLER
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(ControllerBlock.FACING, Direction.SOUTH)
+                                            .setValue(ControllerBlock.LIT, true));
+                            b.placeBlock(2, 1, 2, ModBlocks.WIRELESS_TRANSCEIVER.get().defaultBlockState());
+                            b.placeBlock(
+                                    5,
+                                    1,
+                                    2,
+                                    QuarryFeature.BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(SpatialQuarryBlock.ACTIVE, true));
+                            b.beam(2.5, 1.5, 2.5, 5.5, 1.5, 2.5, ACCENT_CYAN, 70, true);
+                            b.highlight(5, 1, 2, ACCENT_CYAN, 70);
+                            b.text(
+                                    74,
+                                    3.8,
+                                    2.8,
+                                    2.5,
+                                    ACCENT_CYAN,
+                                    "Ctrl+ПКМ по ретранслятору → ПКМ по буру",
+                                    "Запомните домашний ретранслятор в Сетевом связывателе (Ctrl+ПКМ), затем кликните"
+                                            + " по Квантовому буру или Проектору материи: чистая добыча заменяет руду"
+                                            + " на камень без дыр в ландшафте!");
+                            b.idle(78);
+                        });
+        PonderRegistry.register(spatialQuarryScene, QuarryFeature.ITEM.get());
         PonderRegistry.register(
                 matterProjectorScene,
                 SchematicFeature.PROJECTOR_ITEM.get(),
@@ -1805,7 +1852,8 @@ final class PonderInfraScenes {
                 PotionFeature.ITEM.get(),
                 AutomationFeature.TICK_ACCELERATOR_ITEM.get(),
                 AutomationFeature.BLOCK_PLACER_ITEM.get(),
-                AutomationFeature.BLOCK_BREAKER_ITEM.get());
+                AutomationFeature.BLOCK_BREAKER_ITEM.get(),
+                QuarryFeature.ITEM.get());
         PonderRegistry.registerGroup(
                 "Шины, маршрутизация и связь",
                 ACCENT_CYAN,

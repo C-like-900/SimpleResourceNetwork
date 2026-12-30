@@ -37,6 +37,7 @@ import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternEditorFea
 import io.github.c_like_900.simpleresourcenetwork.pipe.PipeFeature;
 import io.github.c_like_900.simpleresourcenetwork.potion.PotionFeature;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentConfig;
+import io.github.c_like_900.simpleresourcenetwork.quarry.QuarryFeature;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneFeature;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayConfig;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
@@ -117,6 +118,7 @@ public class SimpleResourceNetwork {
         TeleportFeature.register(modEventBus);
         PotionFeature.register(modEventBus);
         AutomationFeature.register(modEventBus);
+        QuarryFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -148,6 +150,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(CapsuleFeature::registerPayloads);
         modEventBus.addListener(PotionFeature::registerPayloads);
         modEventBus.addListener(AutomationFeature::registerPayloads);
+        modEventBus.addListener(QuarryFeature::registerPayloads);
         modEventBus.addListener(AnchorFeature::registerTicketControllers);
         AnchorChunkLoader.registerEvents();
         AutocraftPinnedTracker.registerEvents();

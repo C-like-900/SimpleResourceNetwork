@@ -212,7 +212,8 @@ public final class MatterProjectorMenu extends AbstractContainerMenu {
         int rangeLevel = blockEntity.getRangeLevel();
         int tilingLevel = blockEntity.getTilingLevel();
         int smartLevel = blockEntity.getSmartBuildLevel();
-        boolean netActive = blockEntity.getNetwork() != null && blockEntity.getNetwork().isActive();
+        var conn = blockEntity.resolveConnection();
+        boolean netActive = conn.ok();
         PacketDistributor.sendToPlayer(
                 sp,
                 new MatterProjectorPayloads.ProjectorSnapshotPayload(
@@ -230,7 +231,7 @@ public final class MatterProjectorMenu extends AbstractContainerMenu {
                         rangeLevel,
                         tilingLevel,
                         smartLevel,
-                        SchematicLimits.energyPerBlock(speedLevel),
+                        SchematicLimits.energyPerBlock(speedLevel) * conn.energyTaxMultiplier(),
                         SchematicLimits.projectionRange(rangeLevel),
                         netActive,
                         blockEntity.getBlueprintData(),

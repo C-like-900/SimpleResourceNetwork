@@ -41,6 +41,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.INetworkPoolNode;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkStorageEndpoint;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.potion.PotionDiffuserBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.quarry.SpatialQuarryBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicLimits;
@@ -560,6 +561,14 @@ public final class NetworkTopologyBuilder {
                                     ? NetworkTopologySnapshot.STATUS_ACTIVE
                                     : NetworkTopologySnapshot.STATUS_OK;
             summary = breaker.describeForTopology();
+        } else if (be instanceof SpatialQuarryBlockEntity quarry) {
+            status =
+                    !netActive
+                            ? NetworkTopologySnapshot.STATUS_ERROR
+                            : quarry.isRunning()
+                                    ? NetworkTopologySnapshot.STATUS_ACTIVE
+                                    : NetworkTopologySnapshot.STATUS_OK;
+            summary = quarry.describeForTopology();
         }
 
         return new NetworkTopologySnapshot.TopologyNode(
@@ -614,7 +623,8 @@ public final class NetworkTopologyBuilder {
                 || be instanceof QuantumDeconstructorBlockEntity
                 || be instanceof TickAcceleratorBlockEntity
                 || be instanceof BlockPlacerBlockEntity
-                || be instanceof BlockBreakerBlockEntity) {
+                || be instanceof BlockBreakerBlockEntity
+                || be instanceof SpatialQuarryBlockEntity) {
             return NetworkTopologySnapshot.CAT_MACHINE;
         }
         if (be instanceof WirelessTransceiverBlockEntity || be instanceof NetworkGatewayBlockEntity) {

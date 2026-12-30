@@ -41,4 +41,13 @@ public class ModDataComponents {
                                     .persistent(NetworkLinkData.CODEC)
                                     .networkSynchronized(NetworkLinkData.STREAM_CODEC)
                                     .build());
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<NetworkLinkData>> REMEMBERED_RELAY =
+            DATA_COMPONENTS.register(
+                    "remembered_relay",
+                    () ->
+                            DataComponentType.<NetworkLinkData>builder()
+                                    .persistent(NetworkLinkData.CODEC)
+                                    .networkSynchronized(NetworkLinkData.STREAM_CODEC)
+                                    .build());
 }

@@ -142,6 +142,8 @@
   "gui.simple_resource_network.block_placer": "Монтажный узел",
   "block.simple_resource_network.block_breaker": "Демонтажный узел",
   "gui.simple_resource_network.block_breaker": "Демонтажный узел",
+  "block.simple_resource_network.spatial_quarry": "Квантовый бур",
+  "gui.simple_resource_network.spatial_quarry": "Квантовый бур",
   "screen.simple_resource_network.quantum_capsule_preview": "Квантовая капсула · 3D-предпросмотр",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Размышление (удерживать в инвентаре)",

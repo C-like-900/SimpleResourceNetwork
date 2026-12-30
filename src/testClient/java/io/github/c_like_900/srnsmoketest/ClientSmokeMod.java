@@ -215,6 +215,8 @@ public final class ClientSmokeMod {
         AUTOMATION_CREATE_AND_OPEN_ACCEL,
         AUTOMATION_CAPTURE_ACCEL_AND_OPEN_BREAKER,
         AUTOMATION_CAPTURE_BREAKER_AND_CLEANUP,
+        QUARRY_CREATE_AND_OPEN,
+        QUARRY_CAPTURE_AND_CLEANUP,
         OPEN_PONDER_CATALOG,
         CAPTURE_PONDER_CATALOG_AND_OPEN_CONTROLLER_PONDER,
         CAPTURE_CONTROLLER_PONDER_AND_OPEN_CRAFTER_PONDER,
@@ -247,6 +249,7 @@ public final class ClientSmokeMod {
     private final QuantumCapsuleClientChecks capsuleChecks = new QuantumCapsuleClientChecks();
     private final PotionDiffuserClientChecks potionChecks = new PotionDiffuserClientChecks();
     private final AutomationClientChecks automationChecks = new AutomationClientChecks();
+    private final SpatialQuarryClientChecks quarryChecks = new SpatialQuarryClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -818,6 +821,12 @@ public final class ClientSmokeMod {
                     captureScreenshot("block-breaker-gui");
                     automationChecks.verifyBreakerAndCleanup();
                     checks += automationChecks.getCheckCount();
+                }
+                case QUARRY_CREATE_AND_OPEN -> quarryChecks.createFixtureAndOpen();
+                case QUARRY_CAPTURE_AND_CLEANUP -> {
+                    captureScreenshot("spatial-quarry-gui");
+                    quarryChecks.verifyAndCleanup();
+                    checks += quarryChecks.getCheckCount();
                 }
                 case OPEN_PONDER_CATALOG -> {
                     check(

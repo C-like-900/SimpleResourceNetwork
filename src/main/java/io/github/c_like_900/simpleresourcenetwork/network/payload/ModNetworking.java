@@ -1,5 +1,6 @@
 package io.github.c_like_900.simpleresourcenetwork.network.payload;
 
+import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkerItem;
 import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
 import io.github.c_like_900.simpleresourcenetwork.menu.AutocraftTerminalMenu;
 import io.github.c_like_900.simpleresourcenetwork.menu.ControllerMenu;
@@ -36,6 +37,16 @@ public class ModNetworking {
                                 () -> {
                                     if (context.player() instanceof ServerPlayer player) {
                                         WirelessTerminalItem.openFromHotkey(player);
+                                    }
+                                }));
+        registrar.playToServer(
+                RememberRelayPayload.TYPE,
+                RememberRelayPayload.STREAM_CODEC,
+                (payload, context) ->
+                        context.enqueueWork(
+                                () -> {
+                                    if (context.player() instanceof ServerPlayer player) {
+                                        NetworkLinkerItem.rememberRelayOnServer(player, payload.pos());
                                     }
                                 }));
         registrar.playToClient(

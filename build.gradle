@@ -183,7 +183,8 @@ def regressionMains = [
         'capsule.QuantumCapsuleMathTest',
         'teleport.TeleportMathTest',
         'potion.PotionDiffuserMathTest',
-        'automation.AutomationMathTest'
+        'automation.AutomationMathTest',
+        'quarry.SpatialQuarryMathTest'
 ]
 regressionMains.each { suite ->
     def suiteName = suite.substring(suite.lastIndexOf('.') + 1)

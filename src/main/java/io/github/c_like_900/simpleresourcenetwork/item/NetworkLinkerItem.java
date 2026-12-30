@@ -4,6 +4,8 @@ import io.github.c_like_900.simpleresourcenetwork.block.DimensionalTransceiverBl
 import io.github.c_like_900.simpleresourcenetwork.block.WirelessTransceiverBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceiverBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.init.ModDataComponents;
+import io.github.c_like_900.simpleresourcenetwork.network.FieldWirelessLink;
+import io.github.c_like_900.simpleresourcenetwork.network.IFieldWirelessMachine;
 import io.github.c_like_900.simpleresourcenetwork.teleport.QuantumPadBlockEntity;
 
 import net.minecraft.ChatFormatting;
@@ -178,6 +180,11 @@ public class NetworkLinkerItem extends Item {
         // 1-to-1 Quantum Pad linking (A <-> B) via Network Linker
         if (level.getBlockEntity(pos) instanceof QuantumPadBlockEntity pad) {
             return handleQuantumPadLink(level, player, stack, pos, pad);
+        }
+
+        // 1-click Field Wireless Link on portable field machines (Matter Projector / Spatial Quarry)
+        if (level.getBlockEntity(pos) instanceof IFieldWirelessMachine fieldMachine) {
+            return handleFieldMachineLink(level, player, stack, pos, fieldMachine);
         }
 
         if (!(state.getBlock() instanceof WirelessTransceiverBlock
@@ -446,6 +453,84 @@ public class NetworkLinkerItem extends Item {
         return super.use(level, player, hand);
     }
 
+    private InteractionResult handleFieldMachineLink(
+            Level level, Player player, ItemStack stack, BlockPos pos, IFieldWirelessMachine fieldMachine) {
+        if (player != null && player.isShiftKeyDown()) {
+            if (!level.isClientSide()) {
+                if (fieldMachine.hasRemoteRelay()) {
+                    fieldMachine.setRemoteRelay(null);
+                    FieldWirelessLink.unregisterMachine(level, pos);
+                    player.sendOverlayMessage(
+                            Component.literal("Полевая связь машины отключена").withStyle(ChatFormatting.YELLOW));
+                    level.playSound(null, pos, SoundEvents.ITEM_BREAK.value(), SoundSource.BLOCKS, 0.8f, 1.0f);
+                } else {
+                    player.sendOverlayMessage(
+                            Component.literal("У машины нет активной полевой связи").withStyle(ChatFormatting.GRAY));
+                }
+            }
+            return InteractionResult.SUCCESS;
+        }
+        NetworkLinkData remembered = stack.get(ModDataComponents.REMEMBERED_RELAY.get());
+        if (remembered == null) {
+            if (!level.isClientSide() && player != null) {
+                player.sendOverlayMessage(
+                        Component.literal("Сначала запомните ретранслятор (Ctrl+ПКМ по ретранслятору)")
+                                .withStyle(ChatFormatting.YELLOW));
+            }
+            return InteractionResult.SUCCESS;
+        }
+        if (!level.isClientSide() && player != null) {
+            fieldMachine.setRemoteRelay(remembered);
+            FieldWirelessLink.Resolution res = FieldWirelessLink.resolve(level, pos, null, remembered);
+            if (res.ok()) {
+                level.playSound(null, pos, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 0.8f, 1.35f);
+                player.sendOverlayMessage(
+                        Component.literal("Полевая связь подключена: " + res.label()).withStyle(ChatFormatting.GREEN));
+            } else {
+                level.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.BLOCKS, 0.6f, 0.85f);
+                player.sendOverlayMessage(
+                        Component.literal("Ретранслятор привязан (" + res.error() + ")")
+                                .withStyle(ChatFormatting.GOLD));
+            }
+        }
+        return InteractionResult.SUCCESS;
+    }
+
+    /** Server-side handler for Ctrl+RMB on a wireless/dimensional transceiver to store permanent relay memory. */
+    public static boolean rememberRelayOnServer(Player player, BlockPos relayPos) {
+        Level level = player.level();
+        if (level.isClientSide() || !level.isLoaded(relayPos)) {
+            return false;
+        }
+        ItemStack stack = player.getMainHandItem();
+        if (!(stack.getItem() instanceof NetworkLinkerItem)) {
+            stack = player.getOffhandItem();
+            if (!(stack.getItem() instanceof NetworkLinkerItem)) {
+                return false;
+            }
+        }
+        if (!(level.getBlockEntity(relayPos) instanceof WirelessTransceiverBlockEntity relay)) {
+            return false;
+        }
+        String dim = level.dimension().identifier().toString();
+        stack.set(ModDataComponents.REMEMBERED_RELAY.get(), new NetworkLinkData(relayPos, dim));
+        level.playSound(null, relayPos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.BLOCKS, 0.85f, 1.3f);
+        String kind = relay.isDimensional() ? "Межпространственный" : "Беспроводной";
+        player.sendOverlayMessage(
+                Component.literal(
+                                "Запомнен "
+                                        + kind
+                                        + " ретранслятор ["
+                                        + relayPos.getX()
+                                        + ", "
+                                        + relayPos.getY()
+                                        + ", "
+                                        + relayPos.getZ()
+                                        + "] — ПКМ по Проектору/Буру")
+                        .withStyle(ChatFormatting.AQUA));
+        return true;
+    }
+
     @Override
     public void appendHoverText(
             ItemStack stack,
@@ -454,6 +539,23 @@ public class NetworkLinkerItem extends Item {
             Consumer<Component> tooltipAdder,
             TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltipAdder, flag);
+
+        NetworkLinkData remembered = stack.get(ModDataComponents.REMEMBERED_RELAY.get());
+        if (remembered != null) {
+            tooltipAdder.accept(
+                    Component.literal(
+                                    "Запомненный ретранслятор: ["
+                                            + remembered.pos().getX()
+                                            + ", "
+                                            + remembered.pos().getY()
+                                            + ", "
+                                            + remembered.pos().getZ()
+                                            + "]")
+                            .withStyle(ChatFormatting.AQUA));
+            tooltipAdder.accept(
+                    Component.literal("ПКМ по Проектору материи / Квантовому буру — полевая связь")
+                            .withStyle(ChatFormatting.GREEN));
+        }
 
         NetworkLinkData link = stack.get(ModDataComponents.NETWORK_LINK.get());
         if (link != null) {
@@ -490,6 +592,9 @@ public class NetworkLinkerItem extends Item {
             tooltipAdder.accept(
                     Component.literal("• Shift + ПКМ по блоку разрывает все его связи")
                             .withStyle(ChatFormatting.DARK_GRAY));
+            tooltipAdder.accept(
+                    Component.literal("• Ctrl + ПКМ по ретранслятору — запомнить для полевой связи")
+                            .withStyle(ChatFormatting.AQUA));
         }
     }
 }

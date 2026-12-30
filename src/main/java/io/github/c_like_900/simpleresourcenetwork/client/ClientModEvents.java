@@ -16,6 +16,7 @@ import io.github.c_like_900.simpleresourcenetwork.generator.client.GeneratorClie
 import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.pipe.client.PipeClient;
 import io.github.c_like_900.simpleresourcenetwork.potion.client.PotionClient;
+import io.github.c_like_900.simpleresourcenetwork.quarry.client.QuarryClient;
 import io.github.c_like_900.simpleresourcenetwork.redstone.client.RedstoneClient;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayScreen;
@@ -52,6 +53,7 @@ public class ClientModEvents {
         SpawnControlClient.registerScreens(event);
         PotionClient.registerScreens(event);
         AutomationClient.registerScreens(event);
+        QuarryClient.registerScreens(event);
         CapsuleClient.register();
         TopologyClient.register();
         TelemetryClientBridge.install(NetworkTelemetryScreen::receiveSnapshot);

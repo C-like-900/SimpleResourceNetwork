@@ -1,7 +1,10 @@
 package io.github.c_like_900.simpleresourcenetwork.schematic;
 
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.item.NetworkLinkData;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
+import io.github.c_like_900.simpleresourcenetwork.network.FieldWirelessLink;
+import io.github.c_like_900.simpleresourcenetwork.network.IFieldWirelessMachine;
 import io.github.c_like_900.simpleresourcenetwork.network.INetworkNode;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
@@ -59,7 +62,8 @@ import java.util.Map;
  * connected Resource Network storage using FE power, with optional block dismantling back into the network, 1-click
  * missing-material autocraft ordering, and live world hologram &amp; materialization beam projection.
  */
-public final class MatterProjectorBlockEntity extends BlockEntity implements INetworkNode, MenuProvider {
+public final class MatterProjectorBlockEntity extends BlockEntity
+        implements INetworkNode, IFieldWirelessMachine, MenuProvider {
     public static final int STATUS_IDLE = 0;
     public static final int STATUS_BUILDING = 1;
     public static final int STATUS_PAUSED = 2;
@@ -120,6 +124,7 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
     }
 
     private ResourceNetwork network;
+    private @Nullable NetworkLinkData remoteRelay;
 
     private final ItemStackHandler blueprintInventory =
             new ItemStackHandler(1) {
@@ -199,6 +204,44 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
         this.network = network;
     }
 
+    @Override
+    public @Nullable NetworkLinkData getRemoteRelay() {
+        return remoteRelay;
+    }
+
+    @Override
+    public void setRemoteRelay(@Nullable NetworkLinkData relay) {
+        this.remoteRelay = relay;
+        if (relay == null) {
+            FieldWirelessLink.unregisterMachine(level, worldPosition);
+        }
+        syncBlockStateAndClient();
+    }
+
+    public FieldWirelessLink.Resolution resolveConnection() {
+        return FieldWirelessLink.resolve(level, worldPosition, network, remoteRelay);
+    }
+
+    public @Nullable ResourceNetwork effectiveNetwork() {
+        return resolveConnection().network();
+    }
+
+    public boolean isEffectivelyConnected() {
+        return resolveConnection().ok();
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        FieldWirelessLink.unregisterMachine(level, worldPosition);
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        FieldWirelessLink.unregisterMachine(level, worldPosition);
+    }
+
     public ItemStackHandler getBlueprintInventory() {
         return blueprintInventory;
     }
@@ -275,7 +318,7 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
     }
 
     private @Nullable ControllerBlockEntity activeController() {
-        return network != null && network.isActive() ? network.getController() : null;
+        return resolveConnection().controller();
     }
 
     private void onBlueprintChanged() {
@@ -307,9 +350,10 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
         if (!(level instanceof ServerLevel serverLevel)) {
             return false;
         }
-        if (network == null || !network.isActive()) {
+        FieldWirelessLink.Resolution conn = resolveConnection();
+        if (!conn.ok()) {
             status = STATUS_WAITING_ENERGY;
-            statusDetail = "Нет активной сети";
+            statusDetail = conn.error().isEmpty() ? "Нет активной сети" : conn.error();
             syncBlockStateAndClient();
             return false;
         }
@@ -423,10 +467,11 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
     }
 
     public boolean orderMissingMaterial(Item targetItem) {
+        ResourceNetwork effNet = effectiveNetwork();
         if (!(level instanceof ServerLevel serverLevel)
                 || targetItem == null
-                || network == null
-                || !network.isActive()
+                || effNet == null
+                || !effNet.isActive()
                 || !isSmartBuildUnlocked()) {
             return false;
         }
@@ -436,21 +481,22 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
                 if (deficit <= 0) {
                     return false;
                 }
-                PatternData pattern = network.findPatternForOutput(row.item());
+                PatternData pattern = effNet.findPatternForOutput(row.item());
                 if (pattern == null) {
                     return false;
                 }
                 int order = Math.min(ResourceNetwork.MAX_CRAFT_REQUEST_COUNT, deficit);
-                return network.requestCraft(pattern, order);
+                return effNet.requestCraft(pattern, order);
             }
         }
         return false;
     }
 
     public int orderAllMissingMaterials() {
+        ResourceNetwork effNet = effectiveNetwork();
         if (!(level instanceof ServerLevel serverLevel)
-                || network == null
-                || !network.isActive()
+                || effNet == null
+                || !effNet.isActive()
                 || !isSmartBuildUnlocked()) {
             return 0;
         }
@@ -460,10 +506,10 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
             if (deficit <= 0 || !row.craftable()) {
                 continue;
             }
-            PatternData pattern = network.findPatternForOutput(row.item());
+            PatternData pattern = effNet.findPatternForOutput(row.item());
             if (pattern != null) {
                 int order = Math.min(ResourceNetwork.MAX_CRAFT_REQUEST_COUNT, deficit);
-                if (network.requestCraft(pattern, order)) {
+                if (effNet.requestCraft(pattern, order)) {
                     ordered++;
                 }
             }
@@ -495,12 +541,14 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
             return;
         }
 
-        if (network == null || !network.isActive()) {
+        FieldWirelessLink.Resolution conn = resolveConnection();
+        if (!conn.ok()) {
             status = STATUS_WAITING_ENERGY;
-            statusDetail = "Сеть неактивна";
+            statusDetail = conn.error().isEmpty() ? "Сеть неактивна" : conn.error();
             updateActiveBlockProperty(false);
             return;
         }
+        ResourceNetwork effNet = conn.network();
 
         BlueprintData data = getBlueprintData();
         if (!data.hasSchematic() || !data.placed()) {
@@ -530,7 +578,7 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
         }
 
         int batch = SchematicLimits.placementBatchSize(speedLevel);
-        int energyCost = SchematicLimits.energyPerBlock(speedLevel);
+        int energyCost = SchematicLimits.energyPerBlock(speedLevel) * conn.energyTaxMultiplier();
         int placedThisPulse = 0;
         int scanned = 0;
         boolean sawMissingResource = false;
@@ -556,7 +604,7 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
 
             // 1. Check required item availability in network first (simulate)
             ItemStack req = entry.requiredItem();
-            ItemStack simItem = network.extractItem(req, req.getCount(), true);
+            ItemStack simItem = effNet.extractItem(req, req.getCount(), true);
             if (simItem.getCount() < req.getCount()) {
                 sawMissingResource = true;
                 missingItemName = req.getHoverName().getString();
@@ -572,7 +620,7 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
             }
 
             // 2. Pull required FE energy from network
-            if (!consumeNetworkEnergy(energyCost)) {
+            if (!consumeNetworkEnergy(effNet, energyCost)) {
                 status = STATUS_WAITING_ENERGY;
                 statusDetail = "Недостаточно FE (" + energyCost + " FE/блок)";
                 updateActiveBlockProperty(false);
@@ -581,12 +629,12 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
             }
 
             // 3. Extract real item(s) from network
-            ItemStack taken = network.extractItem(req, req.getCount(), false);
+            ItemStack taken = effNet.extractItem(req, req.getCount(), false);
             if (taken.getCount() < req.getCount()) {
                 if (!taken.isEmpty()) {
-                    network.insertItem(taken, false);
+                    effNet.insertItem(taken, false);
                 }
-                refundNetworkEnergy(energyCost);
+                refundNetworkEnergy(effNet, energyCost);
                 status = STATUS_WAITING_RESOURCES;
                 statusDetail = "Не хватает: " + req.getHoverName().getString();
                 updateActiveBlockProperty(false);
@@ -599,7 +647,7 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
                     && !existing.canBeReplaced()
                     && !(existing.getBlock() instanceof LiquidBlock)
                     && replaceMode == ReplaceMode.DISMANTLE) {
-                dismantleIntoNetwork(serverLevel, targetPos, existing);
+                dismantleIntoNetwork(serverLevel, targetPos, existing, effNet);
             }
 
             // 5. Place target block (and multi-part upper/head half if door/tall plant/bed)
@@ -721,7 +769,8 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
         return false;
     }
 
-    private void dismantleIntoNetwork(ServerLevel serverLevel, BlockPos pos, BlockState existing) {
+    private void dismantleIntoNetwork(
+            ServerLevel serverLevel, BlockPos pos, BlockState existing, @Nullable ResourceNetwork effNet) {
         BlockEntity existingBe = serverLevel.getBlockEntity(pos);
         ItemStack tool = dismantleToolFor(existing);
         List<ItemStack> drops = Block.getDrops(existing, serverLevel, pos, existingBe, null, tool);
@@ -730,7 +779,7 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
             if (drop == null || drop.isEmpty()) {
                 continue;
             }
-            ItemStack remainder = network != null && network.isActive() ? network.insertItem(drop.copy(), false) : drop;
+            ItemStack remainder = effNet != null && effNet.isActive() ? effNet.insertItem(drop.copy(), false) : drop;
             if (!remainder.isEmpty()) {
                 Containers.dropItemStack(serverLevel, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, remainder);
             }
@@ -806,18 +855,18 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
                 1.15f);
     }
 
-    private boolean consumeNetworkEnergy(int required) {
+    private boolean consumeNetworkEnergy(@Nullable ResourceNetwork effNet, int required) {
         if (required <= 0) {
             return true;
         }
-        if (network == null || !network.isActive()) {
+        if (effNet == null || !effNet.isActive()) {
             return false;
         }
-        int pulledPool = (int) Math.min(required, Math.max(0L, network.extractPool(NetworkPoolType.ENERGY, required)));
+        int pulledPool = (int) Math.min(required, Math.max(0L, effNet.extractPool(NetworkPoolType.ENERGY, required)));
         int remaining = required - pulledPool;
         int pulledController = 0;
         if (remaining > 0) {
-            ControllerBlockEntity ctrl = network.getController();
+            ControllerBlockEntity ctrl = effNet.getController();
             if (ctrl != null) {
                 int avail = Math.max(0, ctrl.getEnergyStorage().getEnergyStored() - CONTROLLER_ENERGY_RESERVE);
                 if (avail >= remaining) {
@@ -829,22 +878,22 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
             return true;
         }
         if (pulledPool > 0) {
-            network.insertPool(NetworkPoolType.ENERGY, pulledPool);
+            effNet.insertPool(NetworkPoolType.ENERGY, pulledPool);
         }
-        if (pulledController > 0 && network.getController() != null) {
-            network.getController().getEnergyStorage().receiveEnergy(pulledController, false);
+        if (pulledController > 0 && effNet.getController() != null) {
+            effNet.getController().getEnergyStorage().receiveEnergy(pulledController, false);
         }
         return false;
     }
 
-    private void refundNetworkEnergy(int amount) {
-        if (amount <= 0 || network == null || !network.isActive()) {
+    private void refundNetworkEnergy(@Nullable ResourceNetwork effNet, int amount) {
+        if (amount <= 0 || effNet == null || !effNet.isActive()) {
             return;
         }
-        long accepted = network.insertPool(NetworkPoolType.ENERGY, amount);
+        long accepted = effNet.insertPool(NetworkPoolType.ENERGY, amount);
         int leftover = (int) Math.max(0L, amount - accepted);
-        if (leftover > 0 && network.getController() != null) {
-            network.getController().getEnergyStorage().receiveEnergy(leftover, false);
+        if (leftover > 0 && effNet.getController() != null) {
+            effNet.getController().getEnergyStorage().receiveEnergy(leftover, false);
         }
     }
 
@@ -919,11 +968,12 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
         totalCount = plan.size();
 
         List<MatterProjectorPayloads.MaterialRow> rows = new ArrayList<>(neededMap.size());
-        boolean netOnline = network != null && network.isActive();
+        ResourceNetwork effNet = effectiveNetwork();
+        boolean netOnline = effNet != null && effNet.isActive();
         for (Map.Entry<Item, Integer> e : neededMap.entrySet()) {
             ItemStack sample = new ItemStack(e.getKey(), 1);
-            int inNet = netOnline ? network.getStoredCount(sample) : 0;
-            boolean craftable = netOnline && network.findPatternForOutput(sample) != null;
+            int inNet = netOnline ? effNet.getStoredCount(sample) : 0;
+            boolean craftable = netOnline && effNet.findPatternForOutput(sample) != null;
             rows.add(new MatterProjectorPayloads.MaterialRow(sample, e.getValue(), inNet, craftable));
         }
         // Sort missing items first so the player sees blockers immediately
@@ -972,6 +1022,9 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
         output.putInt("CursorIndex", cursorIndex);
         output.putInt("PlacedCount", placedCount);
         output.putInt("TotalCount", totalCount);
+        if (remoteRelay != null) {
+            output.store("RemoteRelay", NetworkLinkData.CODEC, remoteRelay);
+        }
     }
 
     @Override
@@ -992,6 +1045,7 @@ public final class MatterProjectorBlockEntity extends BlockEntity implements INe
                 cursorIndex = Math.max(0, input.getIntOr("CursorIndex", 0));
                 placedCount = Math.max(0, input.getIntOr("PlacedCount", 0));
                 totalCount = Math.max(0, input.getIntOr("TotalCount", 0));
+                remoteRelay = input.read("RemoteRelay", NetworkLinkData.CODEC).orElse(null);
                 cachedPlan = null;
                 cachedPlanKey = "";
             }
