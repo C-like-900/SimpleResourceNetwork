@@ -12,6 +12,7 @@ import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
 import io.github.c_like_900.simpleresourcenetwork.topology.NetworkTopologySnapshot;
 import io.github.c_like_900.simpleresourcenetwork.topology.client.NetworkTopologyScreen;
 import io.github.c_like_900.simpleresourcenetwork.topology.client.NetworkWaypointRenderer;
+import io.github.c_like_900.simpleresourcenetwork.topology.client.Topology3DScene;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -118,25 +119,31 @@ final class TopologyClientChecks {
                 "clicking Схема сети pushes NetworkTopologyScreen layer");
     }
 
-    void verify2DBlueprintAndSwitchToHeatMap() {
+    void verify3DDefaultAndSwitchToHeatMap() {
         var screen = (NetworkTopologyScreen) Minecraft.getInstance().gui.screen();
         var snap = (NetworkTopologySnapshot) readField(screen, "snapshot");
         check(snap != null && snap.nodes().size() >= 9, "topology screen received live multi-floor snapshot");
         check(!snap.segments().isEmpty(), "topology snapshot includes compressed cable and wireless segments");
+        check((boolean) readField(screen, "mode3D"), "topology screen opens in real 3D block mode by default");
+        var scene = (Topology3DScene) readField(screen, "scene");
+        check(
+                scene != null && scene.blocks().size() >= 9 && !scene.conduits().isEmpty(),
+                "GPU 3D scene resolved real 3D blocks and cable/wireless conduits");
 
         // Click the FE/t heat map filter chip (index 5)
         clickFilterChip(screen, "FE/т");
-        check((int) readField(screen, "filterMode") == 5, "clicking FE/т chip switches to Heat Map mode");
+        check((int) readField(screen, "filterMode") == 5, "clicking FE/т chip switches to 3D Heat Map mode");
     }
 
-    void switchTo3DView() {
+    void switchTo2DTopDownPlan() {
         var screen = (NetworkTopologyScreen) Minecraft.getInstance().gui.screen();
         clickFilterChip(screen, "Все");
-        int left = (int) readField(screen, "left");
+        int tab2DX = invokeIntMethod(screen, "tab2DX");
         int top = (int) readField(screen, "top");
-        // Click 3D Вид tab (tab3DX = left + 82 + 72 = left + 154, y = top + 4..19)
-        screen.mouseClicked(new MouseButtonEvent(left + 175, top + 10, new MouseButtonInfo(0, 0)), false);
-        check((boolean) readField(screen, "mode3D"), "clicking 3D Вид switches to interactive 3D view");
+        screen.mouseClicked(new MouseButtonEvent(tab2DX + 24, top + 12, new MouseButtonInfo(0, 0)), false);
+        check(
+                !(boolean) readField(screen, "mode3D"),
+                "clicking 2D План switches cleanly to orthographic top-down plan");
     }
 
     void activateWorldWaypoint() {
@@ -193,6 +200,16 @@ final class TopologyClientChecks {
         check(button.active, "button is clickable: " + label);
         button.mouseClicked(
                 new MouseButtonEvent(button.getX() + 4, button.getY() + 4, new MouseButtonInfo(0, 0)), false);
+    }
+
+    private static int invokeIntMethod(Object obj, String name) {
+        try {
+            var m = obj.getClass().getDeclaredMethod(name);
+            m.setAccessible(true);
+            return (int) m.invoke(obj);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static Object readField(Object obj, String name) {

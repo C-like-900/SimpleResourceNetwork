@@ -106,6 +106,11 @@ final class NetworkTopologyChecks {
                             && decoded.controllerPos().equals(ctrlPos)
                             && decoded.totalCables() == snap.totalCables(),
                     "NetworkTopologySnapshot StreamCodec round-trips cleanly");
+            for (int i = 0; i < snap.nodes().size(); i++) {
+                check(
+                        decoded.nodes().get(i).visualFlags() == snap.nodes().get(i).visualFlags(),
+                        "node visualFlags (facing/lit) survives StreamCodec round-trip");
+            }
         } finally {
             buf.release();
         }

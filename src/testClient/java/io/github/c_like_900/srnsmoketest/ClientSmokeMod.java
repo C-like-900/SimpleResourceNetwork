@@ -717,15 +717,15 @@ public final class ClientSmokeMod {
                 case TOPOLOGY_CREATE_FIXTURE -> topologyChecks.createMultiFloorFixtureAndOpenController();
                 case TOPOLOGY_OPEN_MAP -> topologyChecks.openTopologyFromController();
                 case TOPOLOGY_VERIFY_2D_AND_HEATMAP -> {
-                    captureScreenshot("topology-2d-blueprint");
-                    topologyChecks.verify2DBlueprintAndSwitchToHeatMap();
+                    captureScreenshot("topology-3d-view");
+                    topologyChecks.verify3DDefaultAndSwitchToHeatMap();
                 }
                 case TOPOLOGY_SWITCH_3D -> {
-                    captureScreenshot("topology-2d-heatmap");
-                    topologyChecks.switchTo3DView();
+                    captureScreenshot("topology-3d-heatmap");
+                    topologyChecks.switchTo2DTopDownPlan();
                 }
                 case TOPOLOGY_ACTIVATE_WAYPOINT -> {
-                    captureScreenshot("topology-3d-view");
+                    captureScreenshot("topology-2d-blueprint");
                     topologyChecks.activateWorldWaypoint();
                 }
                 case TOPOLOGY_CAPTURE_WAYPOINT_AND_CLEANUP -> {

@@ -49,6 +49,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -143,7 +144,8 @@ public final class NetworkTopologyBuilder {
                         NetworkTopologySnapshot.CAT_CORE,
                         2,
                         ctrlStatus,
-                        ctrlSummary));
+                        ctrlSummary,
+                        encodeVisualFlags(ctrlState)));
         seenNodeKeys.add(ctrlDim + "|" + ctrlPos.asLong());
         devicesByDim.computeIfAbsent(ctrlDim, ignored -> new LinkedHashSet<>()).add(ctrlPos);
         totalFunctional++;
@@ -490,7 +492,30 @@ public final class NetworkTopologyBuilder {
         }
 
         return new NetworkTopologySnapshot.TopologyNode(
-                id, dim, be.getBlockPos(), blockId, label, category, baseDrain + extraDrain, status, summary);
+                id,
+                dim,
+                be.getBlockPos(),
+                blockId,
+                label,
+                category,
+                baseDrain + extraDrain,
+                status,
+                summary,
+                encodeVisualFlags(state));
+    }
+
+    private static byte encodeVisualFlags(BlockState state) {
+        int facing = NetworkTopologySnapshot.TopologyNode.FACING_NONE;
+        if (state.hasProperty(BlockStateProperties.FACING)) {
+            facing = state.getValue(BlockStateProperties.FACING).get3DDataValue() & 0x07;
+        } else if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING).get3DDataValue() & 0x07;
+        }
+        boolean lit =
+                (state.hasProperty(BlockStateProperties.LIT) && state.getValue(BlockStateProperties.LIT))
+                        || (state.hasProperty(BlockStateProperties.POWERED)
+                                && state.getValue(BlockStateProperties.POWERED));
+        return (byte) (facing | (lit ? NetworkTopologySnapshot.TopologyNode.FLAG_LIT : 0));
     }
 
     private static byte classifyCategory(BlockEntity be) {

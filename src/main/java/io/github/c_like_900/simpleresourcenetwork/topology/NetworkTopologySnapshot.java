@@ -60,7 +60,11 @@ public record NetworkTopologySnapshot(
             byte category,
             int energyPerTick,
             byte status,
-            String summary) {
+            String summary,
+            byte visualFlags) {
+
+        public static final byte FACING_NONE = 7;
+        public static final byte FLAG_LIT = 0x08;
 
         public TopologyNode {
             dimension = dimension == null ? "" : dimension;
@@ -69,6 +73,27 @@ public record NetworkTopologySnapshot(
             label = label == null ? "" : label;
             energyPerTick = Math.max(0, energyPerTick);
             summary = summary == null ? "" : summary;
+        }
+
+        public TopologyNode(
+                int id,
+                String dimension,
+                BlockPos pos,
+                String blockId,
+                String label,
+                byte category,
+                int energyPerTick,
+                byte status,
+                String summary) {
+            this(id, dimension, pos, blockId, label, category, energyPerTick, status, summary, FACING_NONE);
+        }
+
+        public int facing3DDataValue() {
+            return visualFlags & 0x07;
+        }
+
+        public boolean isLitVisual() {
+            return (visualFlags & FLAG_LIT) != 0;
         }
     }
 
@@ -121,7 +146,10 @@ public record NetworkTopologySnapshot(
                         int fe = buf.readVarInt();
                         byte status = buf.readByte();
                         String summary = buf.readUtf(96);
-                        nodes.add(new TopologyNode(id, dim, pos, blockId, label, category, fe, status, summary));
+                        byte visualFlags = buf.readByte();
+                        nodes.add(
+                                new TopologyNode(
+                                        id, dim, pos, blockId, label, category, fe, status, summary, visualFlags));
                     }
 
                     int segCount = Math.clamp(buf.readVarInt(), 0, MAX_SEGMENTS);
@@ -184,6 +212,7 @@ public record NetworkTopologySnapshot(
                         buf.writeVarInt(Math.max(0, n.energyPerTick()));
                         buf.writeByte(n.status());
                         buf.writeUtf(truncate(n.summary(), 96), 96);
+                        buf.writeByte(n.visualFlags());
                     }
 
                     int sLimit = Math.min(value.segments().size(), MAX_SEGMENTS);
