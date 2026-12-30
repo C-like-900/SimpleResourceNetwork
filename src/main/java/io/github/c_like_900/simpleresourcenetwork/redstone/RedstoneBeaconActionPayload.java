@@ -8,12 +8,12 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
-/** Client-to-server command to save Redstone Beacon configuration or trigger a manual signal test. */
-public record RedstoneBeaconActionPayload(
-        int containerId, BlockPos pos, int action, String channel, int modeId, int strength)
+/** Client-to-server command to save Logic Beacon configuration, toggle manual test, or pick target from held item. */
+public record RedstoneBeaconActionPayload(int containerId, BlockPos pos, int action, LogicBeaconConfig config)
         implements CustomPacketPayload {
     public static final int ACTION_SAVE = 0;
     public static final int ACTION_TOGGLE = 1;
+    public static final int ACTION_PICK_FROM_HAND = 2;
 
     public static final Type<RedstoneBeaconActionPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "redstone_beacon_action"));
@@ -23,12 +23,7 @@ public record RedstoneBeaconActionPayload(
                 @Override
                 public RedstoneBeaconActionPayload decode(RegistryFriendlyByteBuf buf) {
                     return new RedstoneBeaconActionPayload(
-                            buf.readVarInt(),
-                            buf.readBlockPos(),
-                            buf.readVarInt(),
-                            buf.readUtf(RedstoneBeaconBlockEntity.MAX_CHANNEL_LENGTH),
-                            buf.readVarInt(),
-                            buf.readVarInt());
+                            buf.readVarInt(), buf.readBlockPos(), buf.readVarInt(), LogicBeaconConfig.read(buf));
                 }
 
                 @Override
@@ -36,9 +31,7 @@ public record RedstoneBeaconActionPayload(
                     buf.writeVarInt(payload.containerId());
                     buf.writeBlockPos(payload.pos());
                     buf.writeVarInt(payload.action());
-                    buf.writeUtf(payload.channel(), RedstoneBeaconBlockEntity.MAX_CHANNEL_LENGTH);
-                    buf.writeVarInt(payload.modeId());
-                    buf.writeVarInt(payload.strength());
+                    payload.config().write(buf);
                 }
             };
 

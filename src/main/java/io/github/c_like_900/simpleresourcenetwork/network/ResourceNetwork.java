@@ -42,6 +42,7 @@ import io.github.c_like_900.simpleresourcenetwork.pipe.PipeGraph;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentEnergy;
 import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
+import io.github.c_like_900.simpleresourcenetwork.redstone.LogicBeaconKind;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity;
@@ -350,7 +351,10 @@ public class ResourceNetwork {
         List<RedstoneBeaconBlockEntity> targets = new ArrayList<>();
         boolean anyToggleOff = false;
         for (RedstoneBeaconBlockEntity beacon : redstoneBeacons) {
-            if (beacon == null || beacon.isRemoved() || !beacon.matchesChannel(channelFilter)) {
+            if (beacon == null
+                    || beacon.isRemoved()
+                    || beacon.getLogicKind() != LogicBeaconKind.MANUAL
+                    || !beacon.matchesChannel(channelFilter)) {
                 continue;
             }
             targets.add(beacon);

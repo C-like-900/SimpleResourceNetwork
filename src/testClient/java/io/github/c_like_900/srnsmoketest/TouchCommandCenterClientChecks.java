@@ -105,8 +105,17 @@ final class TouchCommandCenterClientChecks {
     void verifyBeaconAndOpenMonitorPreset() {
         var minecraft = Minecraft.getInstance();
         check(minecraft.gui.screen() instanceof RedstoneBeaconScreen, "RedstoneBeaconScreen opens cleanly");
-        clickButtonStartingWith(minecraft.gui.screen(), "Режим:");
-        clickButton(minecraft.gui.screen(), "Сохранить");
+        var beaconScreen = (RedstoneBeaconScreen) minecraft.gui.screen();
+        clickButtonStartingWith(beaconScreen, "Режим:");
+        // Switch through Logic Beacon tabs (Ресурс -> FE % -> Крафт -> Игрок -> back to Ручной) to verify layout
+        int left = beaconScreen.getLeftPos();
+        int top = beaconScreen.getTopPos();
+        for (int tab = 1; tab <= 4; tab++) {
+            beaconScreen.mouseClicked(
+                    new MouseButtonEvent(left + 12 + tab * 55 + 20, top + 30, new MouseButtonInfo(0, 0)), false);
+        }
+        beaconScreen.mouseClicked(new MouseButtonEvent(left + 32, top + 30, new MouseButtonInfo(0, 0)), false);
+        clickButton(beaconScreen, "Сохранить");
 
         var server = minecraft.getSingleplayerServer();
         server.execute(

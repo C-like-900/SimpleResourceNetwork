@@ -175,7 +175,8 @@ def regressionMains = [
         'pipe.PipeLogicTest',
         'schematic.SchematicTilingTest',
         'topology.NetworkTopologyCompressionTest',
-        'deconstructor.DeconstructorMathTest'
+        'deconstructor.DeconstructorMathTest',
+        'redstone.LogicBeaconMathTest'
 ]
 regressionMains.each { suite ->
     def suiteName = suite.substring(suite.lastIndexOf('.') + 1)

@@ -1341,7 +1341,7 @@ final class PonderInfraScenes {
         PonderScene touchCommandCenterScene =
                 new PonderScene(
                         "touch_command_center",
-                        "Командный центр и Редстоун-маячок",
+                        "Командный центр и Логический маяк",
                         "Сенсорные кнопки прямо на стене монитора и управление сигналами",
                         new ItemStack(RedstoneFeature.ITEM.get()),
                         7,
@@ -1390,7 +1390,7 @@ final class PonderInfraScenes {
                                             + " настройки.");
                             b.idle(72);
 
-                            b.chapter("2. Редстоун-маячок");
+                            b.chapter("2. Логический маяк");
                             b.placeBlock(5, 1, 3, Blocks.REDSTONE_LAMP.defaultBlockState());
                             b.placeBlock(
                                     5,
@@ -1410,9 +1410,10 @@ final class PonderInfraScenes {
                                     2.6,
                                     3.5,
                                     ACCENT_RED,
-                                    "Каналы редстоуна",
-                                    "Укажите канал маячка (например «Ферма»), режим Переключатель или Импульс (1/5 с)"
-                                            + " и силу 1–15.");
+                                    "Ручной и авто-режимы",
+                                    "Вручную управляется каналом с Монитора (переключатель/импульс), а в авто-режимах"
+                                            + " сам следит за ресурсами, энергией % с гистерезисом, крафтом или"
+                                            + " игроками рядом.");
                             b.idle(68);
 
                             b.chapter("3. Мгновенный отклик по сети");

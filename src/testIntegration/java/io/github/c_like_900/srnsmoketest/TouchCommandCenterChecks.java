@@ -22,6 +22,9 @@ import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorSettings;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorSnapshot;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorTextLayout;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
+import io.github.c_like_900.simpleresourcenetwork.redstone.LogicBeaconConfig;
+import io.github.c_like_900.simpleresourcenetwork.redstone.LogicBeaconKind;
+import io.github.c_like_900.simpleresourcenetwork.redstone.LogicBeaconResourceType;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlock;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconMode;
@@ -248,6 +251,112 @@ final class TouchCommandCenterChecks {
         check(
                 beaconA.isEffectivelyPowered() && level.getBlockState(beaconAPos).getValue(RedstoneBeaconBlock.POWERED),
                 "restoring network power restores active toggle beacon");
+
+        // 9. Logic Beacon automatic modes: RESOURCE (threshold + analog), ENERGY_HYSTERESIS (blackout-safe), AUTOCRAFT
+        LogicBeaconConfig resCfg =
+                new LogicBeaconConfig(
+                        "Ресурс",
+                        RedstoneBeaconMode.TOGGLE,
+                        12,
+                        LogicBeaconKind.RESOURCE,
+                        LogicBeaconResourceType.ITEM,
+                        "minecraft:oak_log",
+                        32L,
+                        LogicBeaconConfig.OP_LESS,
+                        false,
+                        false,
+                        20,
+                        90,
+                        0,
+                        12);
+        beaconB.applyLogicConfig(resCfg, null);
+        // Drawer has 15 oak logs (16 - 1 consumed by craft) < 32 -> powered with strength 12!
+        check(
+                beaconB.isEffectivelyPowered() && beaconB.getEffectiveSignal() == 12,
+                "Logic Beacon RESOURCE mode triggers strength 12 when oak logs < 32");
+
+        LogicBeaconConfig analogResCfg =
+                new LogicBeaconConfig(
+                        "Ресурс",
+                        RedstoneBeaconMode.TOGGLE,
+                        15,
+                        LogicBeaconKind.RESOURCE,
+                        LogicBeaconResourceType.ITEM,
+                        "minecraft:oak_log",
+                        30L,
+                        LogicBeaconConfig.OP_LESS,
+                        true,
+                        false,
+                        20,
+                        90,
+                        0,
+                        12);
+        beaconB.applyLogicConfig(analogResCfg, null);
+        check(
+                beaconB.getEffectiveSignal() >= 6 && beaconB.getEffectiveSignal() <= 9,
+                "Logic Beacon RESOURCE analog mode emits proportional signal ~7-8 (got "
+                        + beaconB.getEffectiveSignal()
+                        + ")");
+
+        // Energy Hysteresis mode: 20%..90% survives blackout (0% FE -> latches ON to start backup generators!)
+        LogicBeaconConfig hystCfg =
+                new LogicBeaconConfig(
+                        "Энергия",
+                        RedstoneBeaconMode.TOGGLE,
+                        15,
+                        LogicBeaconKind.ENERGY_HYSTERESIS,
+                        LogicBeaconResourceType.ENERGY,
+                        "",
+                        100L,
+                        0,
+                        false,
+                        false,
+                        20,
+                        90,
+                        0,
+                        12);
+        int maxFe = controller.getEnergyStorage().getMaxEnergyStored();
+        controller.getEnergyStorage().setEnergyDirectly(0);
+        controller.getNetwork().setActive(false);
+        beaconB.applyLogicConfig(hystCfg, null);
+        check(
+                beaconB.isEffectivelyPowered() && beaconB.getEffectiveSignal() == 15 && beaconB.isHysteresisLatched(),
+                "Logic Beacon ENERGY_HYSTERESIS latches ON even during 0% network blackout");
+
+        // Recharging to 55% stays latched ON (no flicker), then reaching 95% turns OFF
+        controller.getEnergyStorage().setEnergyDirectly((int) (maxFe * 0.55));
+        controller.getNetwork().setActive(true);
+        beaconB.evaluateAutomaticNow(true);
+        check(
+                beaconB.isEffectivelyPowered() && beaconB.isHysteresisLatched(),
+                "Logic Beacon ENERGY_HYSTERESIS stays ON at 55% until maxPercent 90%");
+        controller.getEnergyStorage().setEnergyDirectly((int) (maxFe * 0.95));
+        beaconB.evaluateAutomaticNow(true);
+        check(
+                !beaconB.isEffectivelyPowered() && !beaconB.isHysteresisLatched(),
+                "Logic Beacon ENERGY_HYSTERESIS turns OFF at 95%");
+
+        // Autocraft mode sees the active Oak Planks craft job
+        LogicBeaconConfig craftCfg =
+                new LogicBeaconConfig(
+                        "Крафт",
+                        RedstoneBeaconMode.TOGGLE,
+                        14,
+                        LogicBeaconKind.AUTOCRAFT,
+                        LogicBeaconResourceType.ITEM,
+                        "",
+                        1L,
+                        0,
+                        false,
+                        false,
+                        20,
+                        90,
+                        LogicBeaconConfig.CRAFT_ANY_ACTIVE,
+                        12);
+        beaconB.applyLogicConfig(craftCfg, null);
+        check(
+                beaconB.isEffectivelyPowered() && beaconB.getEffectiveSignal() == 14,
+                "Logic Beacon AUTOCRAFT mode fires strength 14 while job is active");
     }
 
     private static BlockHitResult buildFrontFaceHit(MonitorBlockEntity anchor, int rowIndex) {

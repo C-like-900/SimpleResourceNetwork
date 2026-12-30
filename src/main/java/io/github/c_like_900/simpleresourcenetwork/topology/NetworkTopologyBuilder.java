@@ -484,11 +484,7 @@ public final class NetworkTopologyBuilder {
                     !netActive
                             ? NetworkTopologySnapshot.STATUS_ERROR
                             : powered ? NetworkTopologySnapshot.STATUS_ACTIVE : NetworkTopologySnapshot.STATUS_OK;
-            summary =
-                    "Канал «"
-                            + beacon.getChannel()
-                            + "» · "
-                            + (powered ? "ВКЛ (" + beacon.getEffectiveSignal() + ")" : "ВЫКЛ");
+            summary = beacon.describeForTopology();
         }
 
         return new NetworkTopologySnapshot.TopologyNode(
