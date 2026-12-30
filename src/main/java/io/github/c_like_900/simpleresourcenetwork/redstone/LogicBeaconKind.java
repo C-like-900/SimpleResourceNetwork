@@ -6,7 +6,9 @@ public enum LogicBeaconKind {
     RESOURCE(1, "resource", "Ресурс"),
     ENERGY_HYSTERESIS(2, "energy_hysteresis", "FE %"),
     AUTOCRAFT(3, "autocraft", "Крафт"),
-    PLAYER_PROXIMITY(4, "player_proximity", "Игрок");
+    PLAYER_PROXIMITY(4, "player_proximity", "Игрок"),
+    RADIO_TRANSMITTER(5, "radio_tx", "Перед."),
+    RADIO_RECEIVER(6, "radio_rx", "Приём");
 
     private final int id;
     private final String key;

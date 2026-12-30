@@ -17,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
 
 /** Configuration-only container menu for the Logic Beacon (no inventory slots; live server telemetry sync). */
 public final class RedstoneBeaconMenu extends AbstractContainerMenu {
-    public static final int WIDTH = 296;
+    public static final int WIDTH = 342;
     public static final int HEIGHT = 228;
 
     private final ContainerLevelAccess access;

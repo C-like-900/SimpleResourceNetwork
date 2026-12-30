@@ -81,6 +81,20 @@ public final class RedstoneBeaconBlock extends Block implements EntityBlock {
     }
 
     @Override
+    protected void neighborChanged(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Block neighborBlock,
+            @Nullable net.minecraft.world.level.redstone.Orientation orientation,
+            boolean movedByPiston) {
+        super.neighborChanged(state, level, pos, neighborBlock, orientation, movedByPiston);
+        if (!level.isClientSide() && level.getBlockEntity(pos) instanceof RedstoneBeaconBlockEntity beacon) {
+            beacon.onNeighborRedstoneChanged();
+        }
+    }
+
+    @Override
     protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
         if (!state.getValue(POWERED)) {
             return 0;

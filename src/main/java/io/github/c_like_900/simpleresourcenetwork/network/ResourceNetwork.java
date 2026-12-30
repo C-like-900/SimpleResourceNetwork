@@ -381,6 +381,43 @@ public class ResourceNetwork {
         return getRedstoneChannelSummary(channelFilter);
     }
 
+    /** Returns the highest incoming redstone level (0..15) broadcast on a wireless network radio channel. */
+    public int getRadioChannelSignal(@Nullable String channelName) {
+        if (!isActive() || channelName == null || channelName.isBlank()) {
+            return 0;
+        }
+        String needle = channelName.strip();
+        int maxSignal = 0;
+        for (RedstoneBeaconBlockEntity beacon : redstoneBeacons) {
+            if (beacon == null || beacon.isRemoved() || beacon.getLogicKind() != LogicBeaconKind.RADIO_TRANSMITTER) {
+                continue;
+            }
+            if (beacon.getChannel().equalsIgnoreCase(needle)) {
+                maxSignal = Math.max(maxSignal, beacon.getTransmittedRadioSignal());
+                if (maxSignal >= 15) {
+                    return 15;
+                }
+            }
+        }
+        return maxSignal;
+    }
+
+    /** Immediately updates all wireless Radio Receivers listening to {@code channelName} in this network. */
+    public void notifyRadioChannelChanged(@Nullable String channelName) {
+        if (channelName == null || channelName.isBlank()) {
+            return;
+        }
+        String needle = channelName.strip();
+        for (RedstoneBeaconBlockEntity beacon : List.copyOf(redstoneBeacons)) {
+            if (beacon == null || beacon.isRemoved() || beacon.getLogicKind() != LogicBeaconKind.RADIO_RECEIVER) {
+                continue;
+            }
+            if (beacon.listensToRadioChannel(needle)) {
+                beacon.evaluateAutomaticNow(false);
+            }
+        }
+    }
+
     public NetworkAnchorBlockEntity getPrimaryAnchor() {
         NetworkAnchorBlockEntity best = null;
         for (NetworkAnchorBlockEntity candidate : anchors) {

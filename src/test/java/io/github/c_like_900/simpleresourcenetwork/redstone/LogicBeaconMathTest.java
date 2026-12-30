@@ -13,8 +13,76 @@ public final class LogicBeaconMathTest {
         testEnergyHysteresisLatchCycle();
         testAutocraftModes();
         testPlayerProximityDigitalAndAnalog();
+        testRadioReceiverLogic();
         testConfigClamping();
         System.out.println("LogicBeaconMathTest: " + checks + " checks passed");
+    }
+
+    private static void testRadioReceiverLogic() {
+        LogicBeaconConfig directAnalog =
+                new LogicBeaconConfig(
+                        "Сирена",
+                        RedstoneBeaconMode.TOGGLE,
+                        15,
+                        LogicBeaconKind.RADIO_RECEIVER,
+                        LogicBeaconResourceType.ITEM,
+                        "",
+                        1L,
+                        0,
+                        true,
+                        false,
+                        20,
+                        90,
+                        0,
+                        12,
+                        "",
+                        LogicBeaconConfig.RADIO_OP_DIRECT,
+                        0);
+        check(LogicBeaconEvaluator.evaluateRadioReceiver(directAnalog, 11, 0).signal() == 11, "radio analog passes 11");
+        check(LogicBeaconEvaluator.evaluateRadioReceiver(directAnalog, 0, 15).signal() == 0, "direct ignores ch2");
+
+        LogicBeaconConfig andCfg =
+                new LogicBeaconConfig(
+                        "A",
+                        RedstoneBeaconMode.TOGGLE,
+                        13,
+                        LogicBeaconKind.RADIO_RECEIVER,
+                        LogicBeaconResourceType.ITEM,
+                        "",
+                        1L,
+                        0,
+                        false,
+                        false,
+                        20,
+                        90,
+                        0,
+                        12,
+                        "B",
+                        LogicBeaconConfig.RADIO_OP_AND,
+                        2);
+        check(LogicBeaconEvaluator.evaluateRadioReceiver(andCfg, 15, 0).signal() == 0, "AND requires both channels");
+        check(LogicBeaconEvaluator.evaluateRadioReceiver(andCfg, 4, 9).signal() == 13, "AND emits strength 13");
+
+        LogicBeaconConfig orAnalog =
+                new LogicBeaconConfig(
+                        "A",
+                        RedstoneBeaconMode.TOGGLE,
+                        15,
+                        LogicBeaconKind.RADIO_RECEIVER,
+                        LogicBeaconResourceType.ITEM,
+                        "",
+                        1L,
+                        0,
+                        true,
+                        false,
+                        20,
+                        90,
+                        0,
+                        12,
+                        "B",
+                        LogicBeaconConfig.RADIO_OP_OR,
+                        0);
+        check(LogicBeaconEvaluator.evaluateRadioReceiver(orAnalog, 3, 12).signal() == 12, "OR analog takes max(3,12)");
     }
 
     private static void testResourceThresholdAndAnalog() {

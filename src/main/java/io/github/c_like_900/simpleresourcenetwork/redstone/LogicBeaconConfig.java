@@ -5,8 +5,9 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Immutable, bounded configuration of a Logic Beacon across all 5 operating modes: Manual/Monitor, Network Resource
- * (all 7 types), Energy Hysteresis %, Autocraft monitor, and Player Proximity sensor.
+ * Immutable, bounded configuration of a Logic Beacon across all 7 operating modes: Manual/Monitor, Network Resource
+ * (all 7 types), Energy Hysteresis %, Autocraft monitor, Player Proximity sensor, Wireless Radio Transmitter, and
+ * Wireless Radio Receiver (with optional AND/OR second-channel logic &amp; hold delay).
  */
 public record LogicBeaconConfig(
         String channel,
@@ -22,7 +23,10 @@ public record LogicBeaconConfig(
         int minPercent,
         int maxPercent,
         int subMode,
-        int radius) {
+        int radius,
+        String secondaryChannel,
+        int radioLogicOp,
+        int delaySeconds) {
 
     public static final int MAX_CHANNEL_LENGTH = 32;
     public static final String DEFAULT_CHANNEL = "Канал 1";
@@ -33,6 +37,7 @@ public record LogicBeaconConfig(
     public static final long MAX_THRESHOLD = 1_000_000_000L;
     public static final int MIN_RADIUS = 3;
     public static final int MAX_RADIUS = 32;
+    public static final int MAX_DELAY_SECONDS = 10;
 
     /** Resource compareOp: signal active while stored &lt; threshold. */
     public static final int OP_LESS = 0;
@@ -52,6 +57,15 @@ public record LogicBeaconConfig(
     /** Proximity subMode: only the player who placed or saved the beacon. */
     public static final int PROXIMITY_OWNER_ONLY = 1;
 
+    /** Radio receiver logic: direct 1-channel relay. */
+    public static final int RADIO_OP_DIRECT = 0;
+
+    /** Radio receiver logic: channel 1 AND channel 2. */
+    public static final int RADIO_OP_AND = 1;
+
+    /** Radio receiver logic: channel 1 OR channel 2. */
+    public static final int RADIO_OP_OR = 2;
+
     public static final LogicBeaconConfig DEFAULT =
             new LogicBeaconConfig(
                     DEFAULT_CHANNEL,
@@ -67,7 +81,46 @@ public record LogicBeaconConfig(
                     20,
                     90,
                     CRAFT_ANY_ACTIVE,
-                    12);
+                    12,
+                    "",
+                    RADIO_OP_DIRECT,
+                    0);
+
+    /** Backward-compatible 14-arg constructor preserving existing callers and tests. */
+    public LogicBeaconConfig(
+            String channel,
+            RedstoneBeaconMode manualMode,
+            int strength,
+            LogicBeaconKind kind,
+            LogicBeaconResourceType resourceType,
+            String targetId,
+            long threshold,
+            int compareOp,
+            boolean analog,
+            boolean inverted,
+            int minPercent,
+            int maxPercent,
+            int subMode,
+            int radius) {
+        this(
+                channel,
+                manualMode,
+                strength,
+                kind,
+                resourceType,
+                targetId,
+                threshold,
+                compareOp,
+                analog,
+                inverted,
+                minPercent,
+                maxPercent,
+                subMode,
+                radius,
+                "",
+                RADIO_OP_DIRECT,
+                0);
+    }
 
     public LogicBeaconConfig {
         channel = sanitizeChannel(channel);
@@ -82,6 +135,9 @@ public record LogicBeaconConfig(
         maxPercent = Math.clamp(maxPercent, minPercent + 1, 100);
         subMode = subMode == 1 ? 1 : 0;
         radius = Math.clamp(radius, MIN_RADIUS, MAX_RADIUS);
+        secondaryChannel = sanitizeOptionalChannel(secondaryChannel);
+        radioLogicOp = Math.clamp(radioLogicOp, RADIO_OP_DIRECT, RADIO_OP_OR);
+        delaySeconds = Math.clamp(delaySeconds, 0, MAX_DELAY_SECONDS);
     }
 
     public static String sanitizeChannel(@Nullable String raw) {
@@ -95,6 +151,17 @@ public record LogicBeaconConfig(
         return cleaned.isEmpty() ? DEFAULT_CHANNEL : cleaned;
     }
 
+    public static String sanitizeOptionalChannel(@Nullable String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String cleaned = raw.replace('\n', ' ').replace('\r', ' ').strip();
+        if (cleaned.length() > MAX_CHANNEL_LENGTH) {
+            cleaned = cleaned.substring(0, MAX_CHANNEL_LENGTH).strip();
+        }
+        return cleaned;
+    }
+
     public static String sanitizeTargetId(@Nullable String raw) {
         if (raw == null) {
             return "";
@@ -104,6 +171,14 @@ public record LogicBeaconConfig(
             cleaned = cleaned.substring(0, MAX_TARGET_ID_LENGTH).strip();
         }
         return cleaned;
+    }
+
+    public static String radioOpLabel(int op) {
+        return switch (Math.clamp(op, RADIO_OP_DIRECT, RADIO_OP_OR)) {
+            case RADIO_OP_AND -> "Логика: И (1 & 2)";
+            case RADIO_OP_OR -> "Логика: ИЛИ (1 | 2)";
+            default -> "Логика: 1 канал";
+        };
     }
 
     public LogicBeaconConfig withManual(String newChannel, RedstoneBeaconMode newMode, int newStrength) {
@@ -121,7 +196,10 @@ public record LogicBeaconConfig(
                 minPercent,
                 maxPercent,
                 subMode,
-                radius);
+                radius,
+                secondaryChannel,
+                radioLogicOp,
+                delaySeconds);
     }
 
     public void write(RegistryFriendlyByteBuf buf) {
@@ -139,6 +217,9 @@ public record LogicBeaconConfig(
         buf.writeVarInt(maxPercent);
         buf.writeVarInt(subMode);
         buf.writeVarInt(radius);
+        buf.writeUtf(secondaryChannel, MAX_CHANNEL_LENGTH);
+        buf.writeVarInt(radioLogicOp);
+        buf.writeVarInt(delaySeconds);
     }
 
     public static LogicBeaconConfig read(RegistryFriendlyByteBuf buf) {
@@ -155,6 +236,9 @@ public record LogicBeaconConfig(
                 buf.readBoolean(),
                 buf.readVarInt(),
                 buf.readVarInt(),
+                buf.readVarInt(),
+                buf.readVarInt(),
+                buf.readUtf(MAX_CHANNEL_LENGTH),
                 buf.readVarInt(),
                 buf.readVarInt());
     }

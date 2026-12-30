@@ -90,6 +90,31 @@ public final class LogicBeaconEvaluator {
         return new EvalResult(sig > 0, sig, false);
     }
 
+    /**
+     * Evaluates RADIO_RECEIVER mode against one or two wireless network radio channels ({@code 0..15}) with Direct,
+     * AND, or OR combinator, analog/digital output, and optional inversion.
+     */
+    public static EvalResult evaluateRadioReceiver(LogicBeaconConfig config, int ch1Signal, int ch2Signal) {
+        int s1 = Math.clamp(ch1Signal, 0, LogicBeaconConfig.MAX_STRENGTH);
+        int s2 = Math.clamp(ch2Signal, 0, LogicBeaconConfig.MAX_STRENGTH);
+        int combined =
+                switch (config.radioLogicOp()) {
+                    case LogicBeaconConfig.RADIO_OP_AND -> (s1 > 0 && s2 > 0) ? Math.min(s1, s2) : 0;
+                    case LogicBeaconConfig.RADIO_OP_OR -> Math.max(s1, s2);
+                    default -> s1;
+                };
+        if (config.analog()) {
+            int out = config.inverted() ? (LogicBeaconConfig.MAX_STRENGTH - combined) : combined;
+            return new EvalResult(out > 0, out, false);
+        }
+        boolean matched = combined > 0;
+        if (config.inverted()) {
+            matched = !matched;
+        }
+        int out = matched ? config.strength() : 0;
+        return new EvalResult(out > 0, out, false);
+    }
+
     /** Maps a normalized [0.0..1.0] fill ratio cleanly onto redstone strength 0..15. */
     public static int analogSignal(double ratio) {
         double clamped = Math.clamp(ratio, 0.0, 1.0);

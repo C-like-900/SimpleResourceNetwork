@@ -58,6 +58,9 @@ public final class RedstoneBeaconBlockEntity extends BlockEntity implements INet
     private int effectiveSignal;
     private int pulseTicksRemaining;
     private boolean hysteresisLatched;
+    private int transmittedRadioSignal;
+    private int radioHoldTicks;
+    private int heldRadioSignal;
     private @Nullable UUID ownerUuid;
     private String liveReading = "";
     private int lastBroadcastSignal = -1;
@@ -124,14 +127,44 @@ public final class RedstoneBeaconBlockEntity extends BlockEntity implements INet
         return getEffectiveSignal() > 0;
     }
 
+    public int getTransmittedRadioSignal() {
+        return config.kind() == LogicBeaconKind.RADIO_TRANSMITTER
+                ? Math.clamp(transmittedRadioSignal, 0, MAX_STRENGTH)
+                : 0;
+    }
+
+    public boolean listensToRadioChannel(String channelName) {
+        if (config.kind() != LogicBeaconKind.RADIO_RECEIVER || channelName == null || channelName.isBlank()) {
+            return false;
+        }
+        if (config.channel().equalsIgnoreCase(channelName)) {
+            return true;
+        }
+        return config.radioLogicOp() != LogicBeaconConfig.RADIO_OP_DIRECT
+                && !config.secondaryChannel().isEmpty()
+                && config.secondaryChannel().equalsIgnoreCase(channelName);
+    }
+
+    public void onNeighborRedstoneChanged() {
+        if (level == null || level.isClientSide() || config.kind() != LogicBeaconKind.RADIO_TRANSMITTER) {
+            return;
+        }
+        evaluateAutomaticNow(false);
+    }
+
     public int getEffectiveSignal() {
+        if (config.kind() == LogicBeaconKind.RADIO_TRANSMITTER) {
+            return 0;
+        }
         if (config.kind() == LogicBeaconKind.MANUAL) {
             if (!active) {
                 return 0;
             }
             return (network == null || network.isActive()) ? config.strength() : 0;
         }
-        if (config.kind() == LogicBeaconKind.RESOURCE || config.kind() == LogicBeaconKind.AUTOCRAFT) {
+        if (config.kind() == LogicBeaconKind.RESOURCE
+                || config.kind() == LogicBeaconKind.AUTOCRAFT
+                || config.kind() == LogicBeaconKind.RADIO_RECEIVER) {
             if (network == null || !network.isActive()) {
                 return 0;
             }
@@ -157,15 +190,24 @@ public final class RedstoneBeaconBlockEntity extends BlockEntity implements INet
             return;
         }
         LogicBeaconKind prevKind = this.config.kind();
+        String prevChannel = this.config.channel();
         this.config = newConfig;
         if (editorUuid != null && this.ownerUuid == null) {
             this.ownerUuid = editorUuid;
+        }
+        if (prevKind == LogicBeaconKind.RADIO_TRANSMITTER && newConfig.kind() != LogicBeaconKind.RADIO_TRANSMITTER) {
+            this.transmittedRadioSignal = 0;
+            if (network != null) {
+                network.notifyRadioChannelChanged(prevChannel);
+            }
         }
         if (newConfig.kind() == LogicBeaconKind.MANUAL) {
             if (!newConfig.manualMode().isPulse()) {
                 this.pulseTicksRemaining = 0;
             }
             this.hysteresisLatched = false;
+            this.radioHoldTicks = 0;
+            this.heldRadioSignal = 0;
             this.effectiveSignal = active ? newConfig.strength() : 0;
             this.liveReading = "";
             syncPowerAndState(true);
@@ -173,8 +215,15 @@ public final class RedstoneBeaconBlockEntity extends BlockEntity implements INet
             this.pulseTicksRemaining = 0;
             if (prevKind != newConfig.kind()) {
                 this.hysteresisLatched = false;
+                this.radioHoldTicks = 0;
+                this.heldRadioSignal = 0;
             }
             evaluateAutomaticNow(true);
+            if (prevKind == LogicBeaconKind.RADIO_TRANSMITTER
+                    && !prevChannel.equalsIgnoreCase(newConfig.channel())
+                    && network != null) {
+                network.notifyRadioChannelChanged(prevChannel);
+            }
         }
     }
 
@@ -249,6 +298,15 @@ public final class RedstoneBeaconBlockEntity extends BlockEntity implements INet
             return;
         }
 
+        // Radio receiver hold timer counts down smoothly every tick when active
+        if (config.kind() == LogicBeaconKind.RADIO_RECEIVER && radioHoldTicks > 0) {
+            radioHoldTicks--;
+            if (radioHoldTicks == 0) {
+                evaluateAutomaticNow(false);
+                return;
+            }
+        }
+
         // Stagger automatic evaluations across beacons so large bases stay fast.
         long tick = level.getGameTime();
         if (Math.floorMod(tick + worldPosition.hashCode(), AUTO_EVAL_INTERVAL_TICKS) == 0) {
@@ -261,12 +319,17 @@ public final class RedstoneBeaconBlockEntity extends BlockEntity implements INet
         if (level == null || level.isClientSide() || config.kind() == LogicBeaconKind.MANUAL) {
             return;
         }
+        if (config.kind() == LogicBeaconKind.RADIO_TRANSMITTER) {
+            evaluateRadioTransmitterLive(forceSync);
+            return;
+        }
         LogicBeaconEvaluator.EvalResult result;
         switch (config.kind()) {
             case RESOURCE -> result = evaluateResourceLive();
             case ENERGY_HYSTERESIS -> result = evaluateEnergyLive();
             case AUTOCRAFT -> result = evaluateAutocraftLive();
             case PLAYER_PROXIMITY -> result = evaluateProximityLive();
+            case RADIO_RECEIVER -> result = evaluateRadioReceiverLive();
             default -> result = LogicBeaconEvaluator.EvalResult.OFF;
         }
 
@@ -331,6 +394,89 @@ public final class RedstoneBeaconBlockEntity extends BlockEntity implements INet
         int queued = (int) records.stream().filter(r -> r.status() == ActiveCraftRecord.STATUS_QUEUED).count();
         liveReading = jobs == 0 ? "Заказов нет" : ("Заказов: " + jobs + (queued > 0 ? " (ожид.: " + queued + ")" : ""));
         return LogicBeaconEvaluator.evaluateAutocraft(config, jobs, queued);
+    }
+
+    private int readExternalRedstoneInput() {
+        if (level == null) {
+            return 0;
+        }
+        int maxSig = 0;
+        for (Direction dir : Direction.values()) {
+            BlockPos nPos = worldPosition.relative(dir);
+            if (level.getBlockEntity(nPos) instanceof RedstoneBeaconBlockEntity other
+                    && other.getLogicKind() == LogicBeaconKind.RADIO_RECEIVER
+                    && other.listensToRadioChannel(config.channel())) {
+                continue;
+            }
+            maxSig = Math.max(maxSig, level.getSignal(nPos, dir));
+        }
+        return Math.clamp(maxSig, 0, MAX_STRENGTH);
+    }
+
+    private void evaluateRadioTransmitterLive(boolean forceSync) {
+        if (level == null) {
+            return;
+        }
+        int incoming = readExternalRedstoneInput();
+        boolean prevChanged = incoming != transmittedRadioSignal;
+        transmittedRadioSignal = incoming;
+        this.active = incoming > 0;
+        this.effectiveSignal = 0;
+        this.liveReading =
+                (network == null || !network.isActive())
+                        ? "Нет активной сети"
+                        : ("Канал «" + config.channel() + "» · Вход: " + incoming + "/15");
+
+        boolean desiredLit = incoming > 0 && network != null && network.isActive();
+        BlockState st = getBlockState();
+        if (st.hasProperty(RedstoneBeaconBlock.POWERED) && st.getValue(RedstoneBeaconBlock.POWERED) != desiredLit) {
+            level.setBlock(worldPosition, st.setValue(RedstoneBeaconBlock.POWERED, desiredLit), Block.UPDATE_CLIENTS);
+        } else if (prevChanged || forceSync) {
+            level.sendBlockUpdated(worldPosition, st, st, Block.UPDATE_CLIENTS);
+        }
+        if (prevChanged || forceSync) {
+            setChanged();
+            if (network != null) {
+                network.notifyRadioChannelChanged(config.channel());
+            }
+        }
+    }
+
+    private LogicBeaconEvaluator.EvalResult evaluateRadioReceiverLive() {
+        if (network == null || !network.isActive()) {
+            liveReading = "Нет активной сети";
+            radioHoldTicks = 0;
+            heldRadioSignal = 0;
+            return LogicBeaconEvaluator.EvalResult.OFF;
+        }
+        int s1 = network.getRadioChannelSignal(config.channel());
+        int s2 =
+                config.radioLogicOp() == LogicBeaconConfig.RADIO_OP_DIRECT
+                        ? 0
+                        : network.getRadioChannelSignal(config.secondaryChannel());
+        LogicBeaconEvaluator.EvalResult raw = LogicBeaconEvaluator.evaluateRadioReceiver(config, s1, s2);
+        LogicBeaconEvaluator.EvalResult finalRes = raw;
+        if (config.delaySeconds() > 0) {
+            if (raw.powered()) {
+                radioHoldTicks = config.delaySeconds() * 20;
+                heldRadioSignal = raw.signal();
+            } else if (radioHoldTicks > 0 && heldRadioSignal > 0) {
+                finalRes = new LogicBeaconEvaluator.EvalResult(true, heldRadioSignal, false);
+            } else {
+                heldRadioSignal = 0;
+            }
+        } else {
+            radioHoldTicks = 0;
+            heldRadioSignal = 0;
+        }
+
+        if (config.radioLogicOp() == LogicBeaconConfig.RADIO_OP_DIRECT) {
+            liveReading = "Радио «" + config.channel() + "»: " + s1 + "/15";
+        } else {
+            String opSym = config.radioLogicOp() == LogicBeaconConfig.RADIO_OP_AND ? " И " : " ИЛИ ";
+            liveReading = config.channel() + "(" + s1 + ")" + opSym + config.secondaryChannel() + "(" + s2 + ")";
+        }
+        return finalRes;
     }
 
     private LogicBeaconEvaluator.EvalResult evaluateProximityLive() {
@@ -429,6 +575,8 @@ public final class RedstoneBeaconBlockEntity extends BlockEntity implements INet
                     (config.subMode() == LogicBeaconConfig.CRAFT_STALLED_OR_QUEUED ? "Затор крафта · " : "Автокрафт · ")
                             + outStr;
             case PLAYER_PROXIMITY -> "Игрок ≤" + config.radius() + " бл. · " + outStr;
+            case RADIO_TRANSMITTER -> "Передатчик «" + config.channel() + "» · Вход " + transmittedRadioSignal + "/15";
+            case RADIO_RECEIVER -> "Приём «" + config.channel() + "» · " + outStr;
         };
     }
 
@@ -492,6 +640,18 @@ public final class RedstoneBeaconBlockEntity extends BlockEntity implements INet
     }
 
     @Override
+    public void setRemoved() {
+        String prevCh = config.channel();
+        boolean wasTx = config.kind() == LogicBeaconKind.RADIO_TRANSMITTER;
+        ResourceNetwork prevNet = network;
+        super.setRemoved();
+        if (wasTx && prevNet != null && level != null && !level.isClientSide()) {
+            transmittedRadioSignal = 0;
+            prevNet.notifyRadioChannelChanged(prevCh);
+        }
+    }
+
+    @Override
     public Component getDisplayName() {
         return Component.translatable("block.simple_resource_network.redstone_beacon");
     }
@@ -538,6 +698,9 @@ public final class RedstoneBeaconBlockEntity extends BlockEntity implements INet
         output.putInt("MaxPercent", config.maxPercent());
         output.putInt("SubMode", config.subMode());
         output.putInt("Radius", config.radius());
+        output.putString("SecondaryChannel", config.secondaryChannel());
+        output.putInt("RadioLogicOp", config.radioLogicOp());
+        output.putInt("DelaySeconds", config.delaySeconds());
         output.putBoolean("Active", active);
         output.putInt("EffectiveSignal", effectiveSignal);
         output.putInt("PulseTicks", pulseTicksRemaining);
@@ -565,8 +728,13 @@ public final class RedstoneBeaconBlockEntity extends BlockEntity implements INet
         int maxP = input.getIntOr("MaxPercent", 90);
         int sub = input.getIntOr("SubMode", 0);
         int rad = input.getIntOr("Radius", 12);
+        String secCh = input.getStringOr("SecondaryChannel", "");
+        int rOp = input.getIntOr("RadioLogicOp", LogicBeaconConfig.RADIO_OP_DIRECT);
+        int delaySec = input.getIntOr("DelaySeconds", 0);
         this.config =
-                new LogicBeaconConfig(ch, m, str, kind, rType, target, thresh, op, analog, inv, minP, maxP, sub, rad);
+                new LogicBeaconConfig(
+                        ch, m, str, kind, rType, target, thresh, op, analog, inv, minP, maxP, sub, rad, secCh, rOp,
+                        delaySec);
         this.active = input.getBooleanOr("Active", false);
         this.effectiveSignal = Math.clamp(input.getIntOr("EffectiveSignal", active ? str : 0), 0, MAX_STRENGTH);
         this.pulseTicksRemaining = Math.max(0, input.getIntOr("PulseTicks", 0));

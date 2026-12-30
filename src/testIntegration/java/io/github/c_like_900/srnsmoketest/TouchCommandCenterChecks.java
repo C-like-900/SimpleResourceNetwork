@@ -380,6 +380,60 @@ final class TouchCommandCenterChecks {
         } finally {
             pinBuf.release();
         }
+
+        // Stage VI — Wireless Redstone Radio Bridge (Transmitter -> Receiver across network + anti-feedback check!)
+        BlockPos redstoneBlockPos = beaconAPos.north();
+        beaconB.applyLogicConfig(
+                new LogicBeaconConfig(
+                        "РадиоА",
+                        RedstoneBeaconMode.TOGGLE,
+                        14,
+                        LogicBeaconKind.RADIO_RECEIVER,
+                        LogicBeaconResourceType.ITEM,
+                        "",
+                        1L,
+                        0,
+                        true,
+                        false,
+                        20,
+                        90,
+                        0,
+                        12,
+                        "",
+                        LogicBeaconConfig.RADIO_OP_DIRECT,
+                        0),
+                null);
+        beaconA.applyLogicConfig(
+                new LogicBeaconConfig(
+                        "РадиоА",
+                        RedstoneBeaconMode.TOGGLE,
+                        15,
+                        LogicBeaconKind.RADIO_TRANSMITTER,
+                        LogicBeaconResourceType.ITEM,
+                        "",
+                        1L,
+                        0,
+                        false,
+                        false,
+                        20,
+                        90,
+                        0,
+                        12,
+                        "",
+                        LogicBeaconConfig.RADIO_OP_DIRECT,
+                        0),
+                null);
+        check(beaconA.getEffectiveSignal() == 0, "Radio Transmitter never outputs redstone itself");
+        check(beaconB.getEffectiveSignal() == 0, "Radio Receiver starts at 0 while channel silent");
+
+        level.setBlock(redstoneBlockPos, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+        beaconA.onNeighborRedstoneChanged();
+        check(beaconA.getTransmittedRadioSignal() == 15, "Radio Transmitter detects adjacent Redstone Block (15/15)");
+        check(beaconB.getEffectiveSignal() == 15, "Radio Receiver mirrors 15/15 wirelessly in same tick");
+
+        level.setBlock(redstoneBlockPos, Blocks.AIR.defaultBlockState(), 3);
+        beaconA.onNeighborRedstoneChanged();
+        check(beaconB.getEffectiveSignal() == 0, "Radio Receiver turns OFF immediately when transmitter loses signal");
     }
 
     private static BlockHitResult buildFrontFaceHit(MonitorBlockEntity anchor, int rowIndex) {

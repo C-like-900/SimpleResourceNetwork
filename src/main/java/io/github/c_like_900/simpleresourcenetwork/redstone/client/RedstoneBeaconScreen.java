@@ -27,8 +27,9 @@ import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 /**
- * Configuration screen for the Logic Beacon (Логический маяк): switch cleanly between Manual/Monitor, Network Resource
- * (all 7 types), Energy Hysteresis %, Autocraft monitor, and Player Proximity sensor.
+ * Configuration screen for the Logic Beacon (Логический маяк): 7 operating tabs including Manual/Monitor, Network
+ * Resource (all 7 types), Energy Hysteresis %, Autocraft monitor, Player Proximity, and Wireless Radio Bridge
+ * (Transmitter &amp; Receiver with AND/OR combinator and hold timer).
  */
 public final class RedstoneBeaconScreen extends AbstractContainerScreen<RedstoneBeaconMenu> {
     private static final int COLOR_BG = 0xFF171B22;
@@ -45,8 +46,9 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
 
     private static final int TAB_Y = 24;
     private static final int TAB_H = 18;
-    private static final int TAB_W = 52;
-    private static final int TAB_GAP = 3;
+    private static final int TAB_W = 44;
+    private static final int TAB_GAP = 2;
+    private static final int[] DELAY_PRESETS = {0, 1, 2, 5, 10};
 
     private LogicBeaconKind draftKind;
     private String draftChannel;
@@ -62,8 +64,12 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
     private int draftMaxPercent;
     private int draftSubMode;
     private int draftRadius;
+    private String draftSecondaryChannel;
+    private int draftRadioOp;
+    private int draftDelaySeconds;
 
     private EditBox channelBox;
+    private EditBox secondaryChannelBox;
     private EditBox thresholdBox;
     private DarkButton manualModeBtn;
     private DarkButton resTypeBtn;
@@ -76,6 +82,8 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
     private DarkButton radMinusBtn;
     private DarkButton radPlusBtn;
     private DarkButton subModeBtn;
+    private DarkButton radioOpBtn;
+    private DarkButton radioDelayBtn;
     private DarkButton analogBtn;
     private DarkButton invertBtn;
     private DarkButton strMinusBtn;
@@ -106,10 +114,14 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
         this.draftMaxPercent = cfg.maxPercent();
         this.draftSubMode = cfg.subMode();
         this.draftRadius = cfg.radius();
+        this.draftSecondaryChannel = cfg.secondaryChannel();
+        this.draftRadioOp = cfg.radioLogicOp();
+        this.draftDelaySeconds = cfg.delaySeconds();
     }
 
     private LogicBeaconConfig buildDraftConfig() {
         String ch = channelBox != null ? channelBox.getValue() : draftChannel;
+        String sec = secondaryChannelBox != null ? secondaryChannelBox.getValue() : draftSecondaryChannel;
         long thresh = parseThreshold(thresholdBox != null ? thresholdBox.getValue() : Long.toString(draftThreshold));
         return new LogicBeaconConfig(
                 ch,
@@ -125,7 +137,10 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                 draftMinPercent,
                 draftMaxPercent,
                 draftSubMode,
-                draftRadius);
+                draftRadius,
+                sec,
+                draftRadioOp,
+                draftDelaySeconds);
     }
 
     private static long parseThreshold(String raw) {
@@ -145,14 +160,22 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
         super.init();
         int x = leftPos;
         int y = topPos;
+        int innerW = imageWidth - 36; // 306 px inside central card
 
-        // Manual mode controls
-        channelBox = new EditBox(font, x + 18, y + 66, 260, 18, Component.literal("Канал"));
+        // Channel input (shared by Manual, Radio Transmitter, Radio Receiver)
+        channelBox = new EditBox(font, x + 18, y + 66, innerW, 18, Component.literal("Канал"));
         channelBox.setMaxLength(RedstoneBeaconBlockEntity.MAX_CHANNEL_LENGTH);
         channelBox.setValue(draftChannel);
         channelBox.setHint(Component.literal("Например: Ферма, Двери, Реактор"));
         channelBox.setResponder(v -> draftChannel = v);
         addRenderableWidget(channelBox);
+
+        secondaryChannelBox = new EditBox(font, x + 18 + 158, y + 64, 148, 18, Component.literal("Канал 2"));
+        secondaryChannelBox.setMaxLength(RedstoneBeaconBlockEntity.MAX_CHANNEL_LENGTH);
+        secondaryChannelBox.setValue(draftSecondaryChannel);
+        secondaryChannelBox.setHint(Component.literal("Канал 2 (И / ИЛИ)"));
+        secondaryChannelBox.setResponder(v -> draftSecondaryChannel = v);
+        addRenderableWidget(secondaryChannelBox);
 
         manualModeBtn =
                 addRenderableWidget(
@@ -162,7 +185,7 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                                             draftManualMode = draftManualMode.next();
                                             refreshControlVisibility();
                                         })
-                                .bounds(x + 18, y + 92, 260, 20)
+                                .bounds(x + 18, y + 92, innerW, 20)
                                 .build());
 
         // Resource mode controls
@@ -174,7 +197,7 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                                             draftResType = draftResType.next();
                                             refreshControlVisibility();
                                         })
-                                .bounds(x + 18, y + 54, 146, 18)
+                                .bounds(x + 18, y + 54, 174, 18)
                                 .build());
 
         pickHandBtn =
@@ -190,7 +213,7 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                                                             buildDraftConfig()));
                                             feedback = "Ресурс взят из руки";
                                         })
-                                .bounds(x + 170, y + 54, 108, 18)
+                                .bounds(x + 198, y + 54, 126, 18)
                                 .build());
 
         resOpBtn =
@@ -208,10 +231,10 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                                             }
                                             refreshControlVisibility();
                                         })
-                                .bounds(x + 18, y + 102, 160, 18)
+                                .bounds(x + 18, y + 102, 190, 18)
                                 .build());
 
-        thresholdBox = new EditBox(font, x + 18, y + 124, 160, 18, Component.literal("Порог"));
+        thresholdBox = new EditBox(font, x + 18, y + 124, 190, 18, Component.literal("Порог"));
         thresholdBox.setMaxLength(10);
         thresholdBox.setValue(Long.toString(draftThreshold));
         thresholdBox.setResponder(v -> draftThreshold = parseThreshold(v));
@@ -222,28 +245,28 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                 addRenderableWidget(
                         DarkButton.builder(
                                         Component.literal("-"), b -> draftMinPercent = Math.max(0, draftMinPercent - 5))
-                                .bounds(x + 18, y + 66, 22, 18)
+                                .bounds(x + 18, y + 66, 24, 18)
                                 .build());
         minPlusBtn =
                 addRenderableWidget(
                         DarkButton.builder(
                                         Component.literal("+"),
                                         b -> draftMinPercent = Math.min(draftMaxPercent - 5, draftMinPercent + 5))
-                                .bounds(x + 120, y + 66, 22, 18)
+                                .bounds(x + 138, y + 66, 24, 18)
                                 .build());
         maxMinusBtn =
                 addRenderableWidget(
                         DarkButton.builder(
                                         Component.literal("-"),
                                         b -> draftMaxPercent = Math.max(draftMinPercent + 5, draftMaxPercent - 5))
-                                .bounds(x + 154, y + 66, 22, 18)
+                                .bounds(x + 178, y + 66, 24, 18)
                                 .build());
         maxPlusBtn =
                 addRenderableWidget(
                         DarkButton.builder(
                                         Component.literal("+"),
                                         b -> draftMaxPercent = Math.min(100, draftMaxPercent + 5))
-                                .bounds(x + 256, y + 66, 22, 18)
+                                .bounds(x + 300, y + 66, 24, 18)
                                 .build());
 
         // Proximity radius controls
@@ -252,17 +275,40 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                         DarkButton.builder(
                                         Component.literal("-"),
                                         b -> draftRadius = Math.max(LogicBeaconConfig.MIN_RADIUS, draftRadius - 1))
-                                .bounds(x + 18, y + 64, 26, 18)
+                                .bounds(x + 18, y + 64, 28, 18)
                                 .build());
         radPlusBtn =
                 addRenderableWidget(
                         DarkButton.builder(
                                         Component.literal("+"),
                                         b -> draftRadius = Math.min(LogicBeaconConfig.MAX_RADIUS, draftRadius + 1))
-                                .bounds(x + 252, y + 64, 26, 18)
+                                .bounds(x + 296, y + 64, 28, 18)
                                 .build());
 
-        // Shared sub-mode, analog, and inversion toggles (repositioned per active mode)
+        // Radio Receiver logic & hold-timer buttons
+        radioOpBtn =
+                addRenderableWidget(
+                        DarkButton.builder(
+                                        Component.literal(""),
+                                        b -> {
+                                            draftRadioOp = (draftRadioOp + 1) % 3;
+                                            refreshControlVisibility();
+                                        })
+                                .bounds(x + 18, y + 88, 150, 18)
+                                .build());
+
+        radioDelayBtn =
+                addRenderableWidget(
+                        DarkButton.builder(
+                                        Component.literal(""),
+                                        b -> {
+                                            draftDelaySeconds = nextDelayPreset(draftDelaySeconds);
+                                            refreshControlVisibility();
+                                        })
+                                .bounds(x + 174, y + 88, 150, 18)
+                                .build());
+
+        // Shared sub-mode, analog, and inversion toggles
         subModeBtn =
                 addRenderableWidget(
                         DarkButton.builder(
@@ -271,7 +317,7 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                                             draftSubMode = draftSubMode == 0 ? 1 : 0;
                                             refreshControlVisibility();
                                         })
-                                .bounds(x + 18, y + 96, 160, 18)
+                                .bounds(x + 18, y + 96, 180, 18)
                                 .build());
 
         analogBtn =
@@ -282,7 +328,7 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                                             draftAnalog = !draftAnalog;
                                             refreshControlVisibility();
                                         })
-                                .bounds(x + 18, y + 100, 160, 18)
+                                .bounds(x + 18, y + 100, 180, 18)
                                 .build());
 
         invertBtn =
@@ -293,7 +339,7 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                                             draftInverted = !draftInverted;
                                             refreshControlVisibility();
                                         })
-                                .bounds(x + 184, y + 100, 94, 18)
+                                .bounds(x + 214, y + 100, 110, 18)
                                 .build());
 
         // Common signal strength stepper
@@ -318,10 +364,11 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                                                         Math.min(
                                                                 RedstoneBeaconBlockEntity.MAX_STRENGTH,
                                                                 draftStrength + 1))
-                                .bounds(x + 254, y + 154, 30, 18)
+                                .bounds(x + imageWidth - 42, y + 154, 30, 18)
                                 .build());
 
         // Bottom actions
+        int halfW = (imageWidth - 32) / 2;
         testBtn =
                 addRenderableWidget(
                         DarkButton.builder(
@@ -333,7 +380,7 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                                                                 menu.getBeaconPos(),
                                                                 RedstoneBeaconActionPayload.ACTION_TOGGLE,
                                                                 buildDraftConfig())))
-                                .bounds(x + 12, y + 180, 132, 20)
+                                .bounds(x + 12, y + 180, halfW, 20)
                                 .build());
 
         saveBtn =
@@ -349,24 +396,49 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                                                             buildDraftConfig()));
                                             feedback = "Сохранено";
                                         })
-                                .bounds(x + 152, y + 180, 132, 20)
+                                .bounds(x + 12 + halfW + 8, y + 180, halfW, 20)
                                 .build());
 
         lastStateSerial = menu.getStateSerial();
         refreshControlVisibility();
     }
 
+    private static int nextDelayPreset(int cur) {
+        for (int p : DELAY_PRESETS) {
+            if (p > cur) {
+                return p;
+            }
+        }
+        return 0;
+    }
+
     private void refreshControlVisibility() {
         int x = leftPos;
         int y = topPos;
+        int innerW = imageWidth - 36;
 
         boolean isManual = draftKind == LogicBeaconKind.MANUAL;
         boolean isRes = draftKind == LogicBeaconKind.RESOURCE;
         boolean isEnergy = draftKind == LogicBeaconKind.ENERGY_HYSTERESIS;
         boolean isCraft = draftKind == LogicBeaconKind.AUTOCRAFT;
         boolean isProx = draftKind == LogicBeaconKind.PLAYER_PROXIMITY;
+        boolean isRadioTx = draftKind == LogicBeaconKind.RADIO_TRANSMITTER;
+        boolean isRadioRx = draftKind == LogicBeaconKind.RADIO_RECEIVER;
 
-        channelBox.visible = isManual;
+        channelBox.visible = isManual || isRadioTx || isRadioRx;
+        if (isRadioRx) {
+            boolean twoChannels = draftRadioOp != LogicBeaconConfig.RADIO_OP_DIRECT;
+            channelBox.setPosition(x + 18, y + 64);
+            channelBox.setWidth(twoChannels ? 148 : innerW);
+            secondaryChannelBox.visible = twoChannels;
+            secondaryChannelBox.setPosition(x + 18 + 158, y + 64);
+            secondaryChannelBox.setWidth(148);
+        } else {
+            channelBox.setPosition(x + 18, y + 66);
+            channelBox.setWidth(innerW);
+            secondaryChannelBox.visible = false;
+        }
+
         manualModeBtn.visible = isManual;
         manualModeBtn.setMessage(Component.literal("Режим: " + draftManualMode.label()));
 
@@ -385,10 +457,16 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
         radMinusBtn.visible = isProx;
         radPlusBtn.visible = isProx;
 
+        radioOpBtn.visible = isRadioRx;
+        radioOpBtn.setMessage(Component.literal(LogicBeaconConfig.radioOpLabel(draftRadioOp)));
+        radioDelayBtn.visible = isRadioRx;
+        radioDelayBtn.setMessage(
+                Component.literal(draftDelaySeconds == 0 ? "Удерж.: Выкл" : ("Удерж.: " + draftDelaySeconds + "с")));
+
         subModeBtn.visible = isCraft || isProx;
         if (isCraft) {
             subModeBtn.setPosition(x + 18, y + 72);
-            subModeBtn.setWidth(160);
+            subModeBtn.setWidth(190);
             subModeBtn.setMessage(
                     Component.literal(
                             draftSubMode == LogicBeaconConfig.CRAFT_STALLED_OR_QUEUED
@@ -396,51 +474,59 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                                     : "Триггер: Любой заказ"));
         } else if (isProx) {
             subModeBtn.setPosition(x + 18, y + 92);
-            subModeBtn.setWidth(128);
+            subModeBtn.setWidth(150);
             subModeBtn.setMessage(
                     Component.literal(
                             draftSubMode == LogicBeaconConfig.PROXIMITY_OWNER_ONLY ? "Кто: Владелец" : "Кто: Любой"));
         }
 
-        analogBtn.visible = isEnergy || isProx;
+        analogBtn.visible = isEnergy || isProx || isRadioRx;
         if (isEnergy) {
             analogBtn.setPosition(x + 18, y + 100);
-            analogBtn.setWidth(160);
+            analogBtn.setWidth(190);
             analogBtn.setMessage(Component.literal(draftAnalog ? "Выход: Аналог 0..15" : "Выход: Гистерезис"));
         } else if (isProx) {
-            analogBtn.setPosition(x + 150, y + 92);
-            analogBtn.setWidth(128);
+            analogBtn.setPosition(x + 174, y + 92);
+            analogBtn.setWidth(150);
             analogBtn.setMessage(Component.literal(draftAnalog ? "Выход: Аналог" : "Выход: Цифра"));
+        } else if (isRadioRx) {
+            analogBtn.setPosition(x + 18, y + 112);
+            analogBtn.setWidth(150);
+            analogBtn.setMessage(Component.literal(draftAnalog ? "Выход: Аналог 0..15" : "Выход: Цифра"));
         }
 
-        invertBtn.visible = !isManual;
+        invertBtn.visible = !isManual && !isRadioTx;
         invertBtn.setMessage(Component.literal(draftInverted ? "Инверс: Да" : "Инверс: Нет"));
         if (isRes) {
-            invertBtn.setPosition(x + 184, y + 102);
-            invertBtn.setWidth(94);
+            invertBtn.setPosition(x + 214, y + 102);
+            invertBtn.setWidth(110);
         } else if (isEnergy) {
-            invertBtn.setPosition(x + 184, y + 100);
-            invertBtn.setWidth(94);
+            invertBtn.setPosition(x + 214, y + 100);
+            invertBtn.setWidth(110);
         } else if (isCraft) {
-            invertBtn.setPosition(x + 184, y + 72);
-            invertBtn.setWidth(94);
+            invertBtn.setPosition(x + 214, y + 72);
+            invertBtn.setWidth(110);
         } else if (isProx) {
             invertBtn.setPosition(x + 18, y + 116);
-            invertBtn.setWidth(260);
+            invertBtn.setWidth(innerW);
+        } else if (isRadioRx) {
+            invertBtn.setPosition(x + 174, y + 112);
+            invertBtn.setWidth(150);
         }
 
-        boolean analogOutput = !isManual && !isCraft && draftAnalog;
-        strMinusBtn.active = !analogOutput;
-        strPlusBtn.active = !analogOutput;
+        boolean analogOutput = !isManual && !isCraft && !isRadioTx && draftAnalog;
+        strMinusBtn.active = !analogOutput && !isRadioTx;
+        strPlusBtn.active = !analogOutput && !isRadioTx;
 
+        int halfW = (imageWidth - 32) / 2;
         testBtn.visible = isManual;
         testBtn.setMessage(Component.literal(testLabel()));
         if (isManual) {
-            saveBtn.setPosition(x + 152, y + 180);
-            saveBtn.setWidth(132);
+            saveBtn.setPosition(x + 12 + halfW + 8, y + 180);
+            saveBtn.setWidth(halfW);
         } else {
             saveBtn.setPosition(x + 12, y + 180);
-            saveBtn.setWidth(272);
+            saveBtn.setWidth(imageWidth - 24);
         }
     }
 
@@ -465,9 +551,19 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                 draftTargetId = srv.targetId();
                 draftResType = srv.resourceType();
             }
-            if (channelBox != null && !channelBox.isFocused() && draftKind == LogicBeaconKind.MANUAL) {
+            if (channelBox != null
+                    && !channelBox.isFocused()
+                    && (draftKind == LogicBeaconKind.MANUAL
+                            || draftKind == LogicBeaconKind.RADIO_TRANSMITTER
+                            || draftKind == LogicBeaconKind.RADIO_RECEIVER)) {
                 draftChannel = srv.channel();
                 channelBox.setValue(srv.channel());
+            }
+            if (secondaryChannelBox != null
+                    && !secondaryChannelBox.isFocused()
+                    && draftKind == LogicBeaconKind.RADIO_RECEIVER) {
+                draftSecondaryChannel = srv.secondaryChannel();
+                secondaryChannelBox.setValue(srv.secondaryChannel());
             }
             if (testBtn != null) {
                 testBtn.setMessage(Component.literal(testLabel()));
@@ -481,7 +577,7 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
         if (event.button() == 0) {
             double mx = event.x();
             double my = event.y();
-            int tabStartX = leftPos + 12;
+            int tabStartX = leftPos + 11;
             int tabStartY = topPos + TAB_Y;
             if (my >= tabStartY && my < tabStartY + TAB_H) {
                 LogicBeaconKind[] kinds = LogicBeaconKind.values();
@@ -506,6 +602,7 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
         g.fillGradient(0, 0, width, height, 0xB80E1218, 0xCC0E1218);
         int x = leftPos;
         int y = topPos;
+        int innerW = imageWidth - 36;
         g.fill(x, y, x + imageWidth, y + imageHeight, COLOR_BG);
         g.outline(x, y, imageWidth, imageHeight, COLOR_BORDER);
         g.fill(x + 2, y + 2, x + imageWidth - 2, y + 20, COLOR_HEADER);
@@ -515,9 +612,9 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
         int netColor = menu.isNetworkActive() ? COLOR_GREEN : COLOR_RED_ON;
         g.text(font, Component.literal(netText), x + imageWidth - 10 - font.width(netText), y + 7, netColor, false);
 
-        // 5 segmented logic mode tabs
+        // 7 segmented logic mode tabs
         LogicBeaconKind[] kinds = LogicBeaconKind.values();
-        int tabStartX = x + 12;
+        int tabStartX = x + 11;
         for (int i = 0; i < kinds.length; i++) {
             int tx = tabStartX + i * (TAB_W + TAB_GAP);
             int ty = y + TAB_Y;
@@ -553,30 +650,30 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                         false);
                 g.text(
                         font,
-                        Component.literal(fit("Управление с Монитора или кнопкой «Тест»", 260)),
+                        Component.literal(fit("Управление с Монитора или кнопкой «Тест»", innerW)),
                         x + 18,
                         y + 120,
                         COLOR_MUTED,
                         false);
             }
             case RESOURCE -> {
-                renderResourceTargetPreview(g, x + 18, y + 76, 260);
+                renderResourceTargetPreview(g, x + 18, y + 76, innerW);
                 g.text(
                         font,
                         Component.literal("Порог (" + draftResType.unit() + "):"),
-                        x + 184,
+                        x + 214,
                         y + 129,
                         COLOR_MUTED,
                         false);
             }
             case ENERGY_HYSTERESIS -> {
                 g.text(font, Component.literal("Вкл при заряде ≤"), x + 18, y + 54, COLOR_GREEN, false);
-                g.text(font, Component.literal("Выкл при заряде ≥"), x + 154, y + 54, COLOR_GOLD, false);
-                drawValueBox(g, x + 44, y + 66, 72, 18, draftMinPercent + "%", COLOR_GREEN);
-                drawValueBox(g, x + 180, y + 66, 72, 18, draftMaxPercent + "%", COLOR_GOLD);
+                g.text(font, Component.literal("Выкл при заряде ≥"), x + 178, y + 54, COLOR_GOLD, false);
+                drawValueBox(g, x + 46, y + 66, 88, 18, draftMinPercent + "%", COLOR_GREEN);
+                drawValueBox(g, x + 206, y + 66, 90, 18, draftMaxPercent + "%", COLOR_GOLD);
                 g.text(
                         font,
-                        Component.literal(fit("Гистерезис не даёт генераторам мигать у порога", 260)),
+                        Component.literal(fit("Гистерезис не даёт генераторам мигать у порога", innerW)),
                         x + 18,
                         y + 126,
                         COLOR_MUTED,
@@ -592,7 +689,7 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
                         false);
                 g.text(
                         font,
-                        Component.literal(fit("Удобно для сигнальной лампы или питания станков", 260)),
+                        Component.literal(fit("Удобно для сигнальной лампы или питания станков", innerW)),
                         x + 18,
                         y + 104,
                         COLOR_MUTED,
@@ -600,17 +697,65 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
             }
             case PLAYER_PROXIMITY -> {
                 g.text(font, Component.literal("Радиус обнаружения игрока:"), x + 18, y + 52, COLOR_MUTED, false);
-                drawValueBox(g, x + 48, y + 64, 200, 18, draftRadius + " блоков", COLOR_ACCENT);
+                drawValueBox(g, x + 50, y + 64, 242, 18, draftRadius + " блоков", COLOR_ACCENT);
+            }
+            case RADIO_TRANSMITTER -> {
+                g.text(
+                        font,
+                        Component.literal("Радио-передатчик: имя беспроводного канала"),
+                        x + 18,
+                        y + 54,
+                        COLOR_ACCENT,
+                        false);
+                g.text(
+                        font,
+                        Component.literal(fit("Читает входящий редстоун 0..15 и шлёт по всей сети", innerW)),
+                        x + 18,
+                        y + 96,
+                        COLOR_MUTED,
+                        false);
+                g.text(
+                        font,
+                        Component.literal(fit("Работает на любом расстоянии и между измерениями", innerW)),
+                        x + 18,
+                        y + 112,
+                        COLOR_MUTED,
+                        false);
+            }
+            case RADIO_RECEIVER -> {
+                g.text(
+                        font,
+                        Component.literal(
+                                draftRadioOp == LogicBeaconConfig.RADIO_OP_DIRECT
+                                        ? "Радио-приёмник: имя канала"
+                                        : "Канал 1                                 Канал 2"),
+                        x + 18,
+                        y + 52,
+                        COLOR_ACCENT,
+                        false);
             }
         }
 
         // Signal strength readout bar between - and + buttons
+        boolean isRadioTx = draftKind == LogicBeaconKind.RADIO_TRANSMITTER;
         boolean analogOut =
-                draftKind != LogicBeaconKind.MANUAL && draftKind != LogicBeaconKind.AUTOCRAFT && draftAnalog;
-        g.fill(x + 46, y + 154, x + 250, y + 172, COLOR_CARD);
-        g.outline(x + 46, y + 154, 204, 18, COLOR_CARD_BORDER);
-        String strText = analogOut ? "Аналоговый выход: 0..15" : ("Сила сигнала: " + draftStrength + " / 15");
-        g.centeredText(font, Component.literal(strText), x + 148, y + 159, analogOut ? COLOR_ACCENT : COLOR_TEXT);
+                draftKind != LogicBeaconKind.MANUAL
+                        && draftKind != LogicBeaconKind.AUTOCRAFT
+                        && !isRadioTx
+                        && draftAnalog;
+        int barW = imageWidth - 92;
+        g.fill(x + 46, y + 154, x + 46 + barW, y + 172, COLOR_CARD);
+        g.outline(x + 46, y + 154, barW, 18, COLOR_CARD_BORDER);
+        String strText =
+                isRadioTx
+                        ? "Режим входа: ретрансляция 0..15"
+                        : (analogOut ? "Аналоговый выход: 0..15" : ("Сила сигнала: " + draftStrength + " / 15"));
+        g.centeredText(
+                font,
+                Component.literal(strText),
+                x + imageWidth / 2,
+                y + 159,
+                isRadioTx ? COLOR_GOLD : (analogOut ? COLOR_ACCENT : COLOR_TEXT));
 
         // Live telemetry footer
         String footer = buildFooterText();
@@ -678,6 +823,10 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
         if (!feedback.isEmpty()) {
             return feedback;
         }
+        if (menu.getConfig().kind() == LogicBeaconKind.RADIO_TRANSMITTER) {
+            String reading = menu.getLiveReading();
+            return reading.isEmpty() ? "Радио-передатчик готов" : reading;
+        }
         String sigPart = "Выход: " + menu.getEffectiveSignal() + "/15";
         if (menu.getConfig().kind() == LogicBeaconKind.MANUAL) {
             return menu.getEffectiveSignal() > 0 ? sigPart + " (активен)" : "Ожидание команды (выход 0)";
@@ -697,9 +846,7 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        // Rendered inside extractBackground for consistent alignment.
-    }
+    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {}
 
     @Override
     public boolean keyPressed(KeyEvent event) {
@@ -709,6 +856,9 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
         }
         if (channelBox != null && channelBox.visible && channelBox.isFocused()) {
             return channelBox.keyPressed(event);
+        }
+        if (secondaryChannelBox != null && secondaryChannelBox.visible && secondaryChannelBox.isFocused()) {
+            return secondaryChannelBox.keyPressed(event);
         }
         if (thresholdBox != null && thresholdBox.visible && thresholdBox.isFocused()) {
             return thresholdBox.keyPressed(event);
@@ -720,6 +870,9 @@ public final class RedstoneBeaconScreen extends AbstractContainerScreen<Redstone
     public boolean charTyped(CharacterEvent event) {
         if (channelBox != null && channelBox.visible && channelBox.isFocused()) {
             return channelBox.charTyped(event);
+        }
+        if (secondaryChannelBox != null && secondaryChannelBox.visible && secondaryChannelBox.isFocused()) {
+            return secondaryChannelBox.charTyped(event);
         }
         if (thresholdBox != null && thresholdBox.visible && thresholdBox.isFocused()) {
             if (!Character.isDigit(event.codepoint())) {
