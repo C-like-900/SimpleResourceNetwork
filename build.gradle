@@ -7,6 +7,10 @@ group = mod_group_id
 
 repositories {
     mavenCentral()
+    maven {
+        name = 'BlameJared'
+        url = 'https://maven.blamejared.com/'
+    }
 }
 
 // Build tooling stays separate from the mod's compile/runtime classpaths and released JAR.
@@ -22,6 +26,7 @@ dependencies {
     javaFormatter('com.google.googlejavaformat:google-java-format:1.37.0:all-deps') {
         transitive = false
     }
+    compileOnly "mezz.jei:jei-26.2-neoforge-api:30.48.0.244"
 }
 
 // Include opt-in smoke-test sources even when their source sets are not enabled for this build.

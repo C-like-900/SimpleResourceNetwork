@@ -15,6 +15,7 @@ public record BusFilterClickPayload(int containerId, int slotIndex, int action, 
     public static final int ACTION_RIGHT_CLICK = 1;
     public static final int ACTION_TOGGLE_ESSENCE = 2;
     public static final int ACTION_CLEAR_SLOT = 3;
+    public static final int ACTION_SET_EXACT = 4;
 
     public static final Type<BusFilterClickPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(SimpleResourceNetwork.MODID, "bus_filter_click"));

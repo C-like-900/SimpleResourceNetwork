@@ -36,6 +36,8 @@ public interface UniversalFilterBusMenu {
                 }
             }
             case BusFilterClickPayload.ACTION_CLEAR_SLOT -> filter.set(slot, BusFilterEntry.EMPTY);
+            case BusFilterClickPayload.ACTION_SET_EXACT ->
+                    filter.set(slot, payload.explicitEntry() == null ? BusFilterEntry.EMPTY : payload.explicitEntry());
             case BusFilterClickPayload.ACTION_LEFT_CLICK -> {
                 ItemStack carried = menu.getCarried();
                 if (carried.isEmpty()) {

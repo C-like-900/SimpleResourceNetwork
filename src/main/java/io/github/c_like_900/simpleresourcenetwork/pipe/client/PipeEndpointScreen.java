@@ -512,6 +512,30 @@ public final class PipeEndpointScreen extends AbstractContainerScreen<PipeEndpoi
         }
     }
 
+    public PipeChannel getSelectedChannel() {
+        return selectedChannel;
+    }
+
+    public int getFilterSlotX(int slot) {
+        return leftPos + FILTER_X + slot * FILTER_STEP;
+    }
+
+    public int getFilterSlotY() {
+        return topPos + FILTER_Y;
+    }
+
+    /** Public helper for JEI ghost-drop integration onto the active pipe filter channel. */
+    public void applyJeiGhostFilter(int slot, ItemStack ghostStack, String resourceId) {
+        ClientPacketDistributor.sendToServer(
+                new PipeEndpointUpdatePayload(
+                        menu.containerId,
+                        selectedChannel.ordinal(),
+                        PipeEndpointUpdatePayload.ACTION_CLICK_FILTER_SLOT,
+                        slot,
+                        ghostStack == null ? ItemStack.EMPTY : ghostStack.copyWithCount(1),
+                        resourceId == null ? "" : resourceId));
+    }
+
     private static Component resolveResourceName(PipeChannel channel, String idStr) {
         Identifier id = Identifier.tryParse(idStr);
         if (id != null && channel == PipeChannel.FLUID) {

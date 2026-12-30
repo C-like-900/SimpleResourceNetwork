@@ -54,5 +54,16 @@ public final class PatternEditorFeature {
                                         menu.receiveResourceState(payload);
                                     }
                                 }));
+        registrar.playToServer(
+                JeiTransferPatternPayload.TYPE,
+                JeiTransferPatternPayload.STREAM_CODEC,
+                (payload, context) ->
+                        context.enqueueWork(
+                                () -> {
+                                    if (context.player().containerMenu instanceof PatternTerminalMenu menu
+                                            && menu.containerId == payload.containerId()) {
+                                        menu.applyJeiTransfer(payload, context.player());
+                                    }
+                                }));
     }
 }

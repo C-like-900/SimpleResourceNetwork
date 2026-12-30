@@ -8,6 +8,7 @@ import io.github.c_like_900.simpleresourcenetwork.init.ModMenuTypes;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternData;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternResourceEntry;
 import io.github.c_like_900.simpleresourcenetwork.item.PatternStep;
+import io.github.c_like_900.simpleresourcenetwork.patterneditor.JeiTransferPatternPayload;
 import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternEditPayload;
 import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternEditorStatePayload;
 import io.github.c_like_900.simpleresourcenetwork.patterneditor.PatternResourceEditPayload;
@@ -769,6 +770,65 @@ public class PatternTerminalMenu extends AbstractContainerMenu {
                 blockEntity.setOutputPattern(ItemStack.EMPTY);
             }
         }
+    }
+
+    /** Populates Pattern Terminal ghost slots directly from a JEI recipe transfer (crafting 3x3 or processing). */
+    public void applyJeiTransfer(JeiTransferPatternPayload payload, Player player) {
+        if (player.level().isClientSide() || player != owner || player.containerMenu != this || !stillValid(player)) {
+            return;
+        }
+        if (blockEntity == null) {
+            return;
+        }
+        refreshFromBlockEntity();
+        ghostCursor = ItemStack.EMPTY;
+        cursorStep = PatternStep.DEFAULT;
+        ghostCursorOutput = false;
+        Collections.fill(editorSteps, PatternStep.DEFAULT);
+
+        boolean processing = payload.processing();
+        blockEntity.clearGrid();
+        blockEntity.setProcessingMode(processing);
+        processingModeData.set(processing ? 1 : 0);
+
+        for (int i = 0; i < GHOST_SLOT_COUNT; i++) {
+            ghostCraftContainer.setItem(i, ItemStack.EMPTY);
+        }
+
+        List<ItemStack> inItems = payload.inputItems();
+        int inLimit = processing ? GHOST_INPUT_SLOTS : CRAFTING_GRID_SLOTS;
+        for (int i = 0; i < Math.min(inItems.size(), inLimit); i++) {
+            ItemStack st = inItems.get(i);
+            if (st != null && !st.isEmpty()) {
+                ItemStack cleaned =
+                        st.copyWithCount(processing ? Math.clamp(st.getCount(), 1, PatternData.MAX_AMOUNT) : 1);
+                blockEntity.setGhostSlot(i, cleaned);
+                ghostCraftContainer.setItem(i, cleaned);
+            }
+        }
+
+        if (processing) {
+            List<ItemStack> outItems = payload.outputItems();
+            for (int i = 0; i < Math.min(outItems.size(), GHOST_OUTPUT_SLOTS); i++) {
+                ItemStack st = outItems.get(i);
+                if (st != null && !st.isEmpty()) {
+                    ItemStack cleaned = st.copyWithCount(Math.clamp(st.getCount(), 1, PatternData.MAX_AMOUNT));
+                    blockEntity.setOutputPreview(i, cleaned);
+                    ghostCraftContainer.setItem(GHOST_INPUT_SLOTS + i, cleaned);
+                }
+            }
+            List<PatternResourceEntry> resIn = payload.inputResources();
+            for (int i = 0; i < Math.min(resIn.size(), PatternTerminalBlockEntity.RESOURCE_INPUT_SLOTS); i++) {
+                blockEntity.setResourceInput(i, resIn.get(i));
+            }
+            List<PatternResourceEntry> resOut = payload.outputResources();
+            for (int i = 0; i < Math.min(resOut.size(), PatternTerminalBlockEntity.RESOURCE_OUTPUT_SLOTS); i++) {
+                blockEntity.setResourceOutput(i, resOut.get(i));
+            }
+        } else {
+            updateRecipeResult(player);
+        }
+        broadcastChanges();
     }
 
     @Override
