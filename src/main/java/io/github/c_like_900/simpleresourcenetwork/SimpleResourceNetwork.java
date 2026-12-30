@@ -37,6 +37,7 @@ import io.github.c_like_900.simpleresourcenetwork.relay.RelayConfig;
 import io.github.c_like_900.simpleresourcenetwork.relay.RelayFeature;
 import io.github.c_like_900.simpleresourcenetwork.schematic.SchematicFeature;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
+import io.github.c_like_900.simpleresourcenetwork.telemetry.TelemetryFeature;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalConfig;
 import io.github.c_like_900.simpleresourcenetwork.terminal.TerminalFeature;
 import io.github.c_like_900.simpleresourcenetwork.terminal.menu.TerminalMenus;
@@ -127,6 +128,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(RedstoneFeature::registerPayloads);
         modEventBus.addListener(DeconstructorFeature::registerPayloads);
         modEventBus.addListener(TopologyFeature::registerPayloads);
+        modEventBus.addListener(TelemetryFeature::registerPayloads);
         modEventBus.addListener(AnchorFeature::registerTicketControllers);
         AnchorChunkLoader.registerEvents();
         modEventBus.addListener(this::registerCapabilities);

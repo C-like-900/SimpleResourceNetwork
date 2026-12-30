@@ -32,7 +32,12 @@ public final class MonitorTextLayout {
     }
 
     public static int rowHeight(int style) {
-        return style == MonitorSettings.BAR ? 22 : style == MonitorSettings.ICON ? 20 : 14;
+        return switch (style) {
+            case MonitorSettings.GRAPH -> 32;
+            case MonitorSettings.BAR -> 22;
+            case MonitorSettings.ICON -> 20;
+            default -> 14;
+        };
     }
 
     public static int rowHeight(int style, boolean interactiveButton) {

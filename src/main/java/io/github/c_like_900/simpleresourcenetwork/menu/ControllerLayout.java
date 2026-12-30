@@ -21,6 +21,8 @@ public final class ControllerLayout {
     public static final int CENTER_BUTTON_Y = 4;
     public static final int MAP_BUTTON_WIDTH = 68, MAP_BUTTON_HEIGHT = 14;
     public static final int MAP_BUTTON_Y = 4;
+    public static final int TELEMETRY_BUTTON_WIDTH = 54, TELEMETRY_BUTTON_HEIGHT = 14;
+    public static final int TELEMETRY_BUTTON_Y = 4;
 
     public static final int STATUS_LABEL_Y = 23;
     public static final int STATUS_LABEL_WIDTH = 94;
@@ -114,6 +116,10 @@ public final class ControllerLayout {
 
     public static int mapButtonX(int windowWidth) {
         return centerButtonX(windowWidth) - 4 - MAP_BUTTON_WIDTH;
+    }
+
+    public static int telemetryButtonX(int windowWidth) {
+        return mapButtonX(windowWidth) - 4 - TELEMETRY_BUTTON_WIDTH;
     }
 
     public static int treeHeight(int windowHeight) {

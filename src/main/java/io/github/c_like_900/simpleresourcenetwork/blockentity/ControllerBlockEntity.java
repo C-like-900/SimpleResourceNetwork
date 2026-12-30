@@ -785,6 +785,9 @@ public class ControllerBlockEntity extends BlockEntity implements INetworkNode, 
         boolean isActive = hasPower;
         if (network != null) {
             network.setActive(isActive);
+            if (tickCount % 20 == 0) {
+                network.getTelemetry().sampleNetwork(network, this);
+            }
             if (isActive && tickCount % STOCK_KEEPER_INTERVAL_TICKS == 0) {
                 runStockKeeperCheckNow();
             }

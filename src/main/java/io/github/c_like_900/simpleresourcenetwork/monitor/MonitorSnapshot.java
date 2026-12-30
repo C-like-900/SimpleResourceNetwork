@@ -9,6 +9,7 @@ import java.util.List;
 /** Small presentation-only sample; no ResourceNetwork references reach the render thread. */
 public record MonitorSnapshot(String status, boolean active, List<Row> rows) {
     public static final int MAX_ROWS = 16;
+    public static final int MAX_SPARKLINE_POINTS = 24;
     public static final int BUTTON_NONE = 0;
     public static final int BUTTON_OFF = 1;
     public static final int BUTTON_ON = 2;
@@ -23,7 +24,8 @@ public record MonitorSnapshot(String status, boolean active, List<Row> rows) {
             int style,
             String detail,
             int widgetIndex,
-            int buttonState) {
+            int buttonState,
+            List<Integer> sparkline) {
         public static final Codec<Row> CODEC =
                 RecordCodecBuilder.create(
                         i ->
@@ -37,15 +39,35 @@ public record MonitorSnapshot(String status, boolean active, List<Row> rows) {
                                                 Codec.INT.optionalFieldOf("widget", -1).forGetter(Row::widgetIndex),
                                                 Codec.INT
                                                         .optionalFieldOf("button", BUTTON_NONE)
-                                                        .forGetter(Row::buttonState))
+                                                        .forGetter(Row::buttonState),
+                                                Codec.INT
+                                                        .listOf()
+                                                        .optionalFieldOf("spark", List.of())
+                                                        .forGetter(Row::sparkline))
                                         .apply(i, Row::new));
 
+        public Row {
+            sparkline = sparkline == null ? List.of() : List.copyOf(sparkline);
+        }
+
         public Row(String label, String value, String item, float progress, int style) {
-            this(label, value, item, progress, style, value, -1, BUTTON_NONE);
+            this(label, value, item, progress, style, value, -1, BUTTON_NONE, List.of());
         }
 
         public Row(String label, String value, String item, float progress, int style, String detail) {
-            this(label, value, item, progress, style, detail, -1, BUTTON_NONE);
+            this(label, value, item, progress, style, detail, -1, BUTTON_NONE, List.of());
+        }
+
+        public Row(
+                String label,
+                String value,
+                String item,
+                float progress,
+                int style,
+                String detail,
+                int widgetIndex,
+                int buttonState) {
+            this(label, value, item, progress, style, detail, widgetIndex, buttonState, List.of());
         }
 
         public boolean isButton() {

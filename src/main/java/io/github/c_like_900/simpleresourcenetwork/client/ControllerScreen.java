@@ -16,6 +16,7 @@ import io.github.c_like_900.simpleresourcenetwork.ponder.PonderScreen;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentAttribute;
 import io.github.c_like_900.simpleresourcenetwork.progression.DevelopmentView;
 import io.github.c_like_900.simpleresourcenetwork.progression.UpgradeDeviceHub;
+import io.github.c_like_900.simpleresourcenetwork.telemetry.client.NetworkTelemetryScreen;
 import io.github.c_like_900.simpleresourcenetwork.topology.client.NetworkTopologyScreen;
 
 import net.minecraft.ChatFormatting;
@@ -174,10 +175,21 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
         addRenderableWidget(
                 DarkButton.builder(Component.literal("?"), ignored -> PonderScreen.openCatalog(this))
                         .bounds(
-                                leftPos + mapButtonX(panelWidth) - 20,
+                                leftPos + telemetryButtonX(panelWidth) - 20,
                                 topPos + CENTER_BUTTON_Y,
                                 16,
                                 CENTER_BUTTON_HEIGHT)
+                        .build());
+
+        addRenderableWidget(
+                DarkButton.builder(
+                                Component.literal("Графики"),
+                                ignored -> NetworkTelemetryScreen.openFromController(menu.containerId))
+                        .bounds(
+                                leftPos + telemetryButtonX(panelWidth),
+                                topPos + TELEMETRY_BUTTON_Y,
+                                TELEMETRY_BUTTON_WIDTH,
+                                TELEMETRY_BUTTON_HEIGHT)
                         .build());
 
         addRenderableWidget(
@@ -1180,10 +1192,10 @@ public class ControllerScreen extends AbstractContainerScreen<ControllerMenu> {
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         drawLabel(
                 graphics,
-                "Контроллер · Древо развития",
+                panelWidth >= 480 ? "Контроллер · Древо развития" : "Контроллер",
                 OUTER_PADDING,
                 TITLE_Y,
-                centerButtonX(panelWidth) - 2 * OUTER_PADDING - 22,
+                Math.max(48, telemetryButtonX(panelWidth) - 24 - OUTER_PADDING),
                 HEADING_COLOR);
         var snapshot = menu.getSnapshot();
         if (snapshot == null) {

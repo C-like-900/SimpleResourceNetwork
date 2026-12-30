@@ -110,13 +110,14 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
         "ПКМ по кнопке переключает режим сетевых шлюзов (Выдача ↔ Приём)"
     };
     private static final String[] STYLES = {
-        "Подпись и значение", "Иконка предмета", "Строка списка", "Полоса прогресса"
+        "Подпись и значение", "Иконка предмета", "Строка списка", "Полоса прогресса", "Живой график"
     };
     private static final String[] STYLE_HELP = {
         "Например: «Устройства: 40»",
         "Значение с маленькой иконкой слева",
         "Для автокрафта — список заказов",
-        "Число и шкала заполнения под ним"
+        "Число и шкала заполнения под ним",
+        "График динамики и скорость (+X/м)"
     };
     private static final String[] PRESETS = {"Сводка", "Энергия", "Запасы", "Крафт", "Пульт"};
 
@@ -927,6 +928,24 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                 if (fill > 0) {
                     graphics.fill(x, y + 11, x + fill, y + 16, 0xFF42C9A0);
                 }
+            } else if (row.style() == MonitorSettings.GRAPH) {
+                int gy = y + 11;
+                int gh = 17;
+                graphics.fill(x, gy, x + boxWidth, gy + gh, 0xFF0D151E);
+                var pts =
+                        row.sparkline().isEmpty()
+                                ? List.of(22, 28, 35, 31, 44, 52, 49, 63, 72, 68, 82, 91)
+                                : row.sparkline();
+                int n = pts.size();
+                int col = pts.getLast() >= pts.getFirst() ? 0xFF4BE394 : 0xFFFF6E66;
+                int fillCol = (col & 0x00FFFFFF) | 0x66000000;
+                for (int i = 0; i < n; i++) {
+                    int bx0 = x + 1 + (int) Math.floor((boxWidth - 2) * (i / (double) n));
+                    int bx1 = Math.max(bx0 + 1, x + 1 + (int) Math.floor((boxWidth - 2) * ((i + 1) / (double) n)) - 1);
+                    int bh = Math.max(2, (int) Math.round((pts.get(i) / 100.0) * (gh - 3)));
+                    graphics.fill(bx0, gy + gh - 1 - bh, bx1, gy + gh - 1, fillCol);
+                    graphics.fill(bx0, gy + gh - 1 - bh, bx1, gy + gh - 1 - bh + 2, col);
+                }
             }
         }
         if (layout.hidden() > 0) {
@@ -1048,7 +1067,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
             return;
         }
         int count = STYLES.length;
-        int rowHeight = 36;
+        int rowHeight = 32;
         for (int i = 0; i < count; i++) {
             int y = 40 + i * rowHeight;
             boolean current = editedWidget.style() == i;
@@ -1314,7 +1333,7 @@ public class MonitorScreen extends AbstractContainerScreen<MonitorMenu> {
                 }
             }
             if (page == Page.STYLE) {
-                int rowHeight = 36;
+                int rowHeight = 32;
                 int count = STYLES.length;
                 if (inside(event.x(), event.y(), 12, 40, 328, rowHeight * count)) {
                     int index = (int) (event.y() - topPos - 40) / rowHeight;

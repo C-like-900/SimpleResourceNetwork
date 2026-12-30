@@ -21,6 +21,8 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
+
 /** A single anchor renders across the whole rectangle using only cached presentation data. */
 public class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEntity, MonitorRenderState> {
     // Small depth offsets keep the surface, bars, text and icons from fighting for the same plane.
@@ -250,6 +252,42 @@ public class MonitorRenderer implements BlockEntityRenderer<MonitorBlockEntity, 
                         state.snapshot.active() ? COLOR_ACTIVE_BAR : COLOR_INACTIVE_BAR,
                         BAR_FILL_DEPTH);
             }
+        } else if (row.style() == MonitorSettings.GRAPH) {
+            submitSparklineGraph(poses, collector, x, y + 11, rowWidth, 17, row.sparkline(), state.snapshot.active());
+        }
+    }
+
+    private static void submitSparklineGraph(
+            PoseStack poses,
+            SubmitNodeCollector collector,
+            float x,
+            float y,
+            float w,
+            float h,
+            List<Integer> points,
+            boolean active) {
+        quad(poses, collector, x, y, x + w, y + h, 0xFF0D151E, BAR_TRACK_DEPTH);
+        quad(poses, collector, x, y + h * 0.5f, x + w, y + h * 0.5f + 0.5f, 0xFF1D2D3D, BAR_FILL_DEPTH);
+        if (points == null || points.isEmpty()) {
+            return;
+        }
+        int n = points.size();
+        int first = points.getFirst();
+        int last = points.getLast();
+        int barColor =
+                !active ? COLOR_INACTIVE_BAR : (last > first ? 0xFF4BE394 : (last < first ? 0xFFFF6E66 : 0xFF4BE5FF));
+        int fillColor = (barColor & 0x00FFFFFF) | 0x66000000;
+        float step = (w - 2f) / Math.max(1, n);
+        float gap = n > 12 ? 0.6f : 1.0f;
+        for (int i = 0; i < n; i++) {
+            float norm = Math.clamp(points.get(i) / 100f, 0f, 1f);
+            float bh = Math.max(1.5f, norm * (h - 3f));
+            float bx0 = x + 1f + i * step;
+            float bx1 = Math.max(bx0 + 1f, bx0 + step - gap);
+            float by0 = y + h - 1f - bh;
+            float by1 = y + h - 1f;
+            quad(poses, collector, bx0, by0, bx1, by1, fillColor, BAR_FILL_DEPTH);
+            quad(poses, collector, bx0, by0, bx1, Math.min(by1, by0 + 1.5f), barColor, BAR_FILL_DEPTH + 0.002f);
         }
     }
 

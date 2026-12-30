@@ -46,6 +46,7 @@ import io.github.c_like_900.simpleresourcenetwork.redstone.LogicBeaconKind;
 import io.github.c_like_900.simpleresourcenetwork.redstone.RedstoneBeaconBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.telemetry.NetworkTelemetryTracker;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -119,6 +120,7 @@ public class ResourceNetwork {
     private final List<NetworkGatewayBlockEntity> gateways = new ArrayList<>();
     private final List<NetworkAnchorBlockEntity> anchors = new ArrayList<>();
     private final List<RedstoneBeaconBlockEntity> redstoneBeacons = new ArrayList<>();
+    private final NetworkTelemetryTracker telemetry = new NetworkTelemetryTracker();
     private final Set<LogisticPipeBlockEntity> syncedPipes = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<Integer> syncedPipeBranchActiveEndpoints = new ArrayList<>();
     private final Map<ResourceKey<Level>, Set<ChunkPos>> networkChunks = new LinkedHashMap<>();
@@ -326,6 +328,10 @@ public class ResourceNetwork {
 
     public List<RedstoneBeaconBlockEntity> getRedstoneBeaconsSnapshot() {
         return List.copyOf(redstoneBeacons);
+    }
+
+    public NetworkTelemetryTracker getTelemetry() {
+        return telemetry;
     }
 
     public RedstoneChannelSummary getRedstoneChannelSummary(@Nullable String channelFilter) {

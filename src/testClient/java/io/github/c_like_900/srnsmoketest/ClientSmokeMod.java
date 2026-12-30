@@ -186,7 +186,8 @@ public final class ClientSmokeMod {
         SCHEMATIC_START_PROJECTOR,
         SCHEMATIC_VERIFY_BUILT_AND_CLEANUP,
         TOPOLOGY_CREATE_FIXTURE,
-        TOPOLOGY_OPEN_MAP,
+        TELEMETRY_OPEN_DASHBOARD,
+        TELEMETRY_CAPTURE_AND_OPEN_MAP,
         TOPOLOGY_VERIFY_2D_AND_HEATMAP,
         TOPOLOGY_SWITCH_3D,
         TOPOLOGY_ACTIVATE_WAYPOINT,
@@ -715,7 +716,12 @@ public final class ClientSmokeMod {
                     checks += schematicChecks.getCheckCount();
                 }
                 case TOPOLOGY_CREATE_FIXTURE -> topologyChecks.createMultiFloorFixtureAndOpenController();
-                case TOPOLOGY_OPEN_MAP -> topologyChecks.openTopologyFromController();
+                case TELEMETRY_OPEN_DASHBOARD -> topologyChecks.openTelemetryFromController();
+                case TELEMETRY_CAPTURE_AND_OPEN_MAP -> {
+                    captureScreenshot("telemetry-dashboard");
+                    topologyChecks.verifyTelemetryAndReturnToController();
+                    topologyChecks.openTopologyFromController();
+                }
                 case TOPOLOGY_VERIFY_2D_AND_HEATMAP -> {
                     captureScreenshot("topology-3d-view");
                     topologyChecks.verify3DDefaultAndSwitchToHeatMap();

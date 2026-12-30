@@ -71,7 +71,17 @@ public final class MonitorSettingsTest {
                         && MonitorSettings.isActionSource(MonitorSettings.ACTION_GATEWAY)
                         && !MonitorSettings.isActionSource(MonitorSettings.SOURCE_COUNT),
                 "isActionSource bounds match action ID range");
-        fails(() -> new MonitorSettings.Widget(0, 4, "minecraft:stone", ""), "style bound");
+        fails(() -> new MonitorSettings.Widget(0, MonitorSettings.STYLE_COUNT, "minecraft:stone", ""), "style bound");
+        MonitorSettings graphs =
+                new MonitorSettings(
+                        List.of(
+                                MonitorSettings.widget(MonitorSettings.TOTAL_ENERGY, MonitorSettings.GRAPH),
+                                new MonitorSettings.Widget(
+                                        MonitorSettings.ITEM, MonitorSettings.GRAPH, "minecraft:iron_ingot", "")));
+        var graphJson = MonitorSettings.CODEC.encodeStart(JsonOps.INSTANCE, graphs).getOrThrow();
+        check(
+                graphs.equals(MonitorSettings.CODEC.parse(JsonOps.INSTANCE, graphJson).getOrThrow()),
+                "monitor GRAPH sparkline style round-trip");
         fails(() -> new MonitorSettings.Widget(0, 0, "minecraft:stone", "\n"), "multiline label");
         fails(() -> new MonitorSettings.Widget(0, 0, "minecraft:stone", "", 0), "zero target");
         check(

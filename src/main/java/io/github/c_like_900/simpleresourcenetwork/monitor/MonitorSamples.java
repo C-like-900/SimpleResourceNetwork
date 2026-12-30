@@ -16,6 +16,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.NetworkPoolType;
 import io.github.c_like_900.simpleresourcenetwork.network.ResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.schematic.MatterProjectorBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.telemetry.NetworkTelemetryTracker;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -461,6 +462,15 @@ public final class MonitorSamples {
                 }
             }
             if (rows.size() < MonitorSnapshot.MAX_ROWS) {
+                List<Integer> sparkline = List.of();
+                if (widget.style() == MonitorSettings.GRAPH && !MonitorSettings.isActionSource(widget.source())) {
+                    var spark = collectSparklineForWidget(network, widget, sample);
+                    sparkline = spark.normalized();
+                    if (Math.abs(spark.ratePerMinute()) >= 0.05) {
+                        String sign = spark.ratePerMinute() > 0 ? "+" : "-";
+                        value = value + " (" + sign + compact(Math.round(Math.abs(spark.ratePerMinute()))) + "/м)";
+                    }
+                }
                 rows.add(
                         new MonitorSnapshot.Row(
                                 label,
@@ -470,10 +480,56 @@ public final class MonitorSamples {
                                 widget.style(),
                                 detail.isEmpty() ? value : detail,
                                 widgetIndex,
-                                buttonState));
+                                buttonState,
+                                sparkline));
             }
         }
         return new MonitorSnapshot(status, true, rows);
+    }
+
+    private static NetworkTelemetryTracker.SparklineData collectSparklineForWidget(
+            ResourceNetwork network, MonitorSettings.Widget widget, Sample sample) {
+        NetworkTelemetryTracker tracker = network.getTelemetry();
+        String key =
+                switch (widget.source()) {
+                    case MonitorSettings.ENERGY, MonitorSettings.TOTAL_ENERGY ->
+                            NetworkTelemetryTracker.KEY_ENERGY_TOTAL;
+                    case MonitorSettings.DRAIN -> NetworkTelemetryTracker.KEY_ENERGY_DRAIN;
+                    case MonitorSettings.EXPERIENCE -> NetworkTelemetryTracker.KEY_XP;
+                    case MonitorSettings.SOURCE -> NetworkTelemetryTracker.KEY_SOURCE;
+                    case MonitorSettings.SOULS -> NetworkTelemetryTracker.KEY_SOULS;
+                    case MonitorSettings.ITEM -> {
+                        String k = NetworkTelemetryTracker.PREFIX_ITEM + widget.item();
+                        long cur = sample.items().getOrDefault(widget.item(), 0L);
+                        tracker.ensureTracked(
+                                k, NetworkTelemetryTracker.KIND_ITEM, widget.item(), itemName(widget.item()), cur);
+                        yield k;
+                    }
+                    case MonitorSettings.FLUID -> {
+                        String k = NetworkTelemetryTracker.PREFIX_FLUID + widget.item();
+                        long cur = sample.fluids().getOrDefault(widget.item(), 0L);
+                        tracker.ensureTracked(
+                                k,
+                                NetworkTelemetryTracker.KIND_FLUID,
+                                FLUID_ICON_PREFIX + widget.item(),
+                                fluidName(widget.item()),
+                                cur);
+                        yield k;
+                    }
+                    case MonitorSettings.GAS -> {
+                        String k = NetworkTelemetryTracker.PREFIX_GAS + widget.item();
+                        long cur = sample.chemicals().getOrDefault(widget.item(), 0L);
+                        tracker.ensureTracked(
+                                k,
+                                NetworkTelemetryTracker.KIND_GAS,
+                                CHEMICAL_ICON_PREFIX + widget.item(),
+                                chemicalName(widget.item()),
+                                cur);
+                        yield k;
+                    }
+                    default -> NetworkTelemetryTracker.KEY_ENERGY_TOTAL;
+                };
+        return tracker.sampleSparkline(key, MonitorSnapshot.MAX_SPARKLINE_POINTS);
     }
 
     public static String itemName(String value) {

@@ -24,7 +24,7 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
     public static final int DEFAULT_PROGRESS_TARGET = 64;
     public static final int MAX_WIDGETS = 8;
     public static final int SOURCE_COUNT = 21;
-    public static final int STYLE_COUNT = 4;
+    public static final int STYLE_COUNT = 5;
     public static final int STATUS = 0,
             ENERGY = 1,
             ITEM = 2,
@@ -46,7 +46,7 @@ public record MonitorSettings(List<Widget> widgets, int scalePercent) {
             ACTION_CONDENSER = 18,
             ACTION_PROJECTOR = 19,
             ACTION_GATEWAY = 20;
-    public static final int LABEL = 0, ICON = 1, LIST = 2, BAR = 3;
+    public static final int LABEL = 0, ICON = 1, LIST = 2, BAR = 3, GRAPH = 4;
 
     public static boolean isActionSource(int source) {
         return source >= ACTION_REDSTONE && source < SOURCE_COUNT;

@@ -5,8 +5,12 @@ import io.github.c_like_900.simpleresourcenetwork.blockentity.WirelessTransceive
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
+import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorSamples;
+import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorSettings;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
+import io.github.c_like_900.simpleresourcenetwork.telemetry.NetworkTelemetrySnapshot;
+import io.github.c_like_900.simpleresourcenetwork.telemetry.NetworkTelemetryTracker;
 import io.github.c_like_900.simpleresourcenetwork.topology.NetworkTopologyBuilder;
 import io.github.c_like_900.simpleresourcenetwork.topology.NetworkTopologySnapshot;
 import io.netty.buffer.Unpooled;
@@ -15,6 +19,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
+
+import java.util.List;
 
 /**
  * Dedicated-server integration checks for the Controller's Network Topology Blueprint: verifies real node discovery,
@@ -114,6 +120,41 @@ final class NetworkTopologyChecks {
         } finally {
             buf.release();
         }
+
+        // Verify NetworkTelemetryTracker live sampling, StreamCodec round-trip, and Monitor GRAPH sparkline integration
+        var telemetry = controller.getNetwork().getTelemetry();
+        telemetry.sampleNetwork(controller.getNetwork(), controller);
+        controller.getEnergyStorage().setEnergyDirectly(85_000);
+        telemetry.sampleNetwork(controller.getNetwork(), controller);
+        controller.getEnergyStorage().setEnergyDirectly(95_000);
+        telemetry.sampleNetwork(controller.getNetwork(), controller);
+
+        NetworkTelemetrySnapshot tSnap =
+                telemetry.buildSnapshot(
+                        77, NetworkTelemetryTracker.WINDOW_1M, NetworkTelemetryTracker.KEY_ENERGY_TOTAL, true);
+        check(
+                tSnap.series().size() >= 5 && tSnap.selectedPoints().length >= 3,
+                "telemetry snapshot captures system series and sampled energy curve");
+        var tBuf = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
+        try {
+            NetworkTelemetrySnapshot.STREAM_CODEC.encode(tBuf, tSnap);
+            NetworkTelemetrySnapshot tDec = NetworkTelemetrySnapshot.STREAM_CODEC.decode(tBuf);
+            check(
+                    tDec.selectedPoints().length == tSnap.selectedPoints().length
+                            && tDec.series().size() == tSnap.series().size()
+                            && tDec.selectedCurrent() == tSnap.selectedCurrent(),
+                    "NetworkTelemetrySnapshot StreamCodec round-trips cleanly");
+        } finally {
+            tBuf.release();
+        }
+
+        MonitorSettings graphMon =
+                new MonitorSettings(
+                        List.of(MonitorSettings.widget(MonitorSettings.TOTAL_ENERGY, MonitorSettings.GRAPH)));
+        var monSnap = MonitorSamples.collect(controller.getNetwork(), graphMon);
+        check(
+                monSnap.rows().size() == 1 && !monSnap.rows().getFirst().sparkline().isEmpty(),
+                "MonitorSamples populates live sparkline points for GRAPH style rows");
     }
 
     private void check(boolean ok, String msg) {

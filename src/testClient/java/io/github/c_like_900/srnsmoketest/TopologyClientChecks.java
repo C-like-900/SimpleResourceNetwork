@@ -9,6 +9,8 @@ import io.github.c_like_900.simpleresourcenetwork.generator.GeneratorFeature;
 import io.github.c_like_900.simpleresourcenetwork.init.ModBlocks;
 import io.github.c_like_900.simpleresourcenetwork.network.NetworkGraph;
 import io.github.c_like_900.simpleresourcenetwork.storage.BulkStorageFeature;
+import io.github.c_like_900.simpleresourcenetwork.telemetry.NetworkTelemetrySnapshot;
+import io.github.c_like_900.simpleresourcenetwork.telemetry.client.NetworkTelemetryScreen;
 import io.github.c_like_900.simpleresourcenetwork.topology.NetworkTopologySnapshot;
 import io.github.c_like_900.simpleresourcenetwork.topology.client.NetworkTopologyScreen;
 import io.github.c_like_900.simpleresourcenetwork.topology.client.NetworkWaypointRenderer;
@@ -99,6 +101,12 @@ final class TopologyClientChecks {
                     controller.getEnergyStorage().setEnergyDirectly(250_000);
                     NetworkGraph.rebuildNetwork(level, CTRL_POS, controller.getNetwork());
                     controller.serverTick();
+                    var telemetry = controller.getNetwork().getTelemetry();
+                    for (int s = 0; s < 12; s++) {
+                        controller.getEnergyStorage().setEnergyDirectly(30_000 + s * 1_400);
+                        telemetry.sampleNetwork(controller.getNetwork(), controller);
+                    }
+                    controller.getEnergyStorage().setEnergyDirectly(250_000);
 
                     var player = server.getPlayerList().getPlayers().getFirst();
                     player.setGameMode(GameType.CREATIVE);
@@ -108,6 +116,26 @@ final class TopologyClientChecks {
                             CTRL_POS.getX() + 2.5, CTRL_POS.getY() + 2.0, CTRL_POS.getZ() - 5.0, 0, 12);
                     player.openMenu(controller, CTRL_POS);
                 });
+    }
+
+    void openTelemetryFromController() {
+        var minecraft = Minecraft.getInstance();
+        check(minecraft.gui.screen() instanceof ControllerScreen, "ControllerScreen opened for telemetry test");
+        clickButton(minecraft.gui.screen(), "Графики");
+        check(
+                minecraft.gui.screen() instanceof NetworkTelemetryScreen,
+                "clicking Графики pushes NetworkTelemetryScreen layer");
+    }
+
+    void verifyTelemetryAndReturnToController() {
+        var minecraft = Minecraft.getInstance();
+        var screen = (NetworkTelemetryScreen) minecraft.gui.screen();
+        var snap = (NetworkTelemetrySnapshot) readField(screen, "snapshot");
+        check(
+                snap != null && snap.series().size() >= 5 && snap.selectedPoints().length >= 5,
+                "telemetry dashboard received live series and chart points");
+        clickButton(screen, "Назад");
+        check(minecraft.gui.screen() instanceof ControllerScreen, "Назад from telemetry pops back to Controller");
     }
 
     void openTopologyFromController() {
