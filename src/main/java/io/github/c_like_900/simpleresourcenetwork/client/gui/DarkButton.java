@@ -19,10 +19,15 @@ public class DarkButton extends AbstractWidget {
     }
 
     private final OnPress onPress;
+    private boolean highlighted;
 
     public DarkButton(int x, int y, int width, int height, Component message, OnPress onPress) {
         super(x, y, width, height, message);
         this.onPress = onPress;
+    }
+
+    public void setHighlighted(boolean highlighted) {
+        this.highlighted = highlighted;
     }
 
     public static Builder builder(Component message, OnPress onPress) {
@@ -80,6 +85,10 @@ public class DarkButton extends AbstractWidget {
         } else if (this.isHoveredOrFocused()) {
             bgColor = 0xFF35353C;
             borderColor = 0xFFBB9944; // Brass/gold technical accent on hover
+            textColor = 0xFFFFFFFF;
+        } else if (this.highlighted) {
+            bgColor = 0xFF23303C;
+            borderColor = 0xFF4BE5FF;
             textColor = 0xFFFFFFFF;
         } else {
             bgColor = 0xFF222226;

@@ -182,7 +182,8 @@ def regressionMains = [
         'spawncontrol.SpawnControlMathTest',
         'capsule.QuantumCapsuleMathTest',
         'teleport.TeleportMathTest',
-        'potion.PotionDiffuserMathTest'
+        'potion.PotionDiffuserMathTest',
+        'automation.AutomationMathTest'
 ]
 regressionMains.each { suite ->
     def suiteName = suite.substring(suite.lastIndexOf('.') + 1)

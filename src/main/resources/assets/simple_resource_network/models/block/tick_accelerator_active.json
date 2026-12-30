@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "simple_resource_network:block/tick_accelerator_side",
+    "front": "simple_resource_network:block/tick_accelerator_front_on",
+    "side": "simple_resource_network:block/tick_accelerator_side"
+  }
+}

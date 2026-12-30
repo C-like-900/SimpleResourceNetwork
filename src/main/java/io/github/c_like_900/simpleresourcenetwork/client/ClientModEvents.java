@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 import io.github.c_like_900.simpleresourcenetwork.anchor.client.AnchorClient;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.client.AntimatterClient;
 import io.github.c_like_900.simpleresourcenetwork.autocraft.client.AutocraftHudOverlay;
+import io.github.c_like_900.simpleresourcenetwork.automation.client.AutomationClient;
 import io.github.c_like_900.simpleresourcenetwork.capsule.client.CapsuleClient;
 import io.github.c_like_900.simpleresourcenetwork.deconstructor.client.DeconstructorClient;
 import io.github.c_like_900.simpleresourcenetwork.energycell.client.EnergyCellClient;
@@ -50,6 +51,7 @@ public class ClientModEvents {
         DeconstructorClient.registerScreens(event);
         SpawnControlClient.registerScreens(event);
         PotionClient.registerScreens(event);
+        AutomationClient.registerScreens(event);
         CapsuleClient.register();
         TopologyClient.register();
         TelemetryClientBridge.install(NetworkTelemetryScreen::receiveSnapshot);

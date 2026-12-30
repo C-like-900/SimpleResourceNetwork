@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GCG",
+    "RDR",
+    "ICI"
+  ],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "C": "minecraft:clock",
+    "R": "minecraft:redstone",
+    "D": "minecraft:diamond",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "simple_resource_network:tick_accelerator",
+    "count": 1
+  }
+}

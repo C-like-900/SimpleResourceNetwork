@@ -11,6 +11,10 @@ import static io.github.c_like_900.simpleresourcenetwork.ponder.PonderSceneBuild
 
 import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorFeature;
 import io.github.c_like_900.simpleresourcenetwork.anchor.NetworkAnchorBlock;
+import io.github.c_like_900.simpleresourcenetwork.automation.AutomationFeature;
+import io.github.c_like_900.simpleresourcenetwork.automation.BlockBreakerBlock;
+import io.github.c_like_900.simpleresourcenetwork.automation.BlockPlacerBlock;
+import io.github.c_like_900.simpleresourcenetwork.automation.TickAcceleratorBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.ControllerBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.ExportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.GridBlock;
@@ -1705,6 +1709,73 @@ final class PonderInfraScenes {
                             b.idle(78);
                         });
         PonderRegistry.register(potionDiffuserScene, PotionFeature.ITEM.get());
+
+        PonderScene automationTrioScene =
+                new PonderScene(
+                        "automation_trio",
+                        "Трио автоматизации: Ускоритель, Монтаж, Демонтаж",
+                        "Направленные сетевые узлы для автоматических ферм и производственных линий",
+                        new ItemStack(AutomationFeature.TICK_ACCELERATOR_ITEM.get()),
+                        7,
+                        5,
+                        b -> {
+                            b.showBasePlate().cameraFocus(3.5, 1.5, 2.5);
+                            b.chapter("Цикл автоматической фермы");
+                            b.placeBlock(
+                                    1,
+                                    1,
+                                    2,
+                                    ModBlocks.CONTROLLER
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(ControllerBlock.FACING, Direction.SOUTH)
+                                            .setValue(ControllerBlock.LIT, true));
+                            b.placeLine(2, 1, 2, 5, 1, 2, ModBlocks.CABLE.get().defaultBlockState(), Direction.UP, 3);
+                            b.placeBlock(3, 1, 3, Blocks.FARMLAND.defaultBlockState());
+                            b.placeBlock(3, 2, 3, Blocks.WHEAT.defaultBlockState());
+                            b.placeBlock(
+                                    3,
+                                    2,
+                                    2,
+                                    AutomationFeature.TICK_ACCELERATOR_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(TickAcceleratorBlock.FACING, Direction.SOUTH)
+                                            .setValue(TickAcceleratorBlock.ACTIVE, true));
+                            b.placeBlock(
+                                    2,
+                                    2,
+                                    3,
+                                    AutomationFeature.BLOCK_PLACER_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(BlockPlacerBlock.FACING, Direction.EAST));
+                            b.placeBlock(
+                                    4,
+                                    2,
+                                    3,
+                                    AutomationFeature.BLOCK_BREAKER_BLOCK
+                                            .get()
+                                            .defaultBlockState()
+                                            .setValue(BlockBreakerBlock.FACING, Direction.WEST));
+                            b.highlight(3, 2, 2, ACCENT_GOLD, 65);
+                            b.text(
+                                    70,
+                                    3.5,
+                                    3.0,
+                                    2.5,
+                                    ACCENT_GOLD,
+                                    "Ускорение · Сбор · Посадка",
+                                    "Ускоритель тиков разгоняет культуру или машину до ×8, Демонтажный узел собирает"
+                                            + " только зрелый урожай прямо в сеть, а Монтажный узел сажает семена"
+                                            + " обратно.");
+                            b.idle(76);
+                        });
+        PonderRegistry.register(
+                automationTrioScene,
+                AutomationFeature.TICK_ACCELERATOR_ITEM.get(),
+                AutomationFeature.BLOCK_PLACER_ITEM.get(),
+                AutomationFeature.BLOCK_BREAKER_ITEM.get());
         PonderRegistry.register(
                 matterProjectorScene,
                 SchematicFeature.PROJECTOR_ITEM.get(),
@@ -1731,7 +1802,10 @@ final class PonderInfraScenes {
                 CapsuleFeature.CAPSULE_LARGE.get(),
                 TeleportFeature.PAD_ITEM.get(),
                 TeleportFeature.RETURN_ITEM.get(),
-                PotionFeature.ITEM.get());
+                PotionFeature.ITEM.get(),
+                AutomationFeature.TICK_ACCELERATOR_ITEM.get(),
+                AutomationFeature.BLOCK_PLACER_ITEM.get(),
+                AutomationFeature.BLOCK_BREAKER_ITEM.get());
         PonderRegistry.registerGroup(
                 "Шины, маршрутизация и связь",
                 ACCENT_CYAN,

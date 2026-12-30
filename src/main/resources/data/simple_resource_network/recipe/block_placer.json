@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IPI",
+    "RDR",
+    "ICI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "P": "minecraft:piston",
+    "R": "minecraft:redstone",
+    "D": "minecraft:dispenser",
+    "C": "simple_resource_network:cable"
+  },
+  "result": {
+    "id": "simple_resource_network:block_placer",
+    "count": 1
+  }
+}

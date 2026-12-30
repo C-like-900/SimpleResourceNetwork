@@ -9,6 +9,7 @@ import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterConfig;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.autocraft.AutocraftFeature;
 import io.github.c_like_900.simpleresourcenetwork.autocraft.AutocraftPinnedTracker;
+import io.github.c_like_900.simpleresourcenetwork.automation.AutomationFeature;
 import io.github.c_like_900.simpleresourcenetwork.capsule.CapsuleFeature;
 import io.github.c_like_900.simpleresourcenetwork.client.ClientModEvents;
 import io.github.c_like_900.simpleresourcenetwork.client.DisplayRenderTypes;
@@ -115,6 +116,7 @@ public class SimpleResourceNetwork {
         CapsuleFeature.register(modEventBus);
         TeleportFeature.register(modEventBus);
         PotionFeature.register(modEventBus);
+        AutomationFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -145,6 +147,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(SpawnControlFeature::registerPayloads);
         modEventBus.addListener(CapsuleFeature::registerPayloads);
         modEventBus.addListener(PotionFeature::registerPayloads);
+        modEventBus.addListener(AutomationFeature::registerPayloads);
         modEventBus.addListener(AnchorFeature::registerTicketControllers);
         AnchorChunkLoader.registerEvents();
         AutocraftPinnedTracker.registerEvents();

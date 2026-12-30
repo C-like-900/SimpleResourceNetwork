@@ -212,6 +212,9 @@ public final class ClientSmokeMod {
         QUANTUM_CAPSULE_CAPTURE_AND_CLEANUP,
         POTION_DIFFUSER_CREATE_AND_OPEN,
         POTION_DIFFUSER_CAPTURE_AND_CLEANUP,
+        AUTOMATION_CREATE_AND_OPEN_ACCEL,
+        AUTOMATION_CAPTURE_ACCEL_AND_OPEN_BREAKER,
+        AUTOMATION_CAPTURE_BREAKER_AND_CLEANUP,
         OPEN_PONDER_CATALOG,
         CAPTURE_PONDER_CATALOG_AND_OPEN_CONTROLLER_PONDER,
         CAPTURE_CONTROLLER_PONDER_AND_OPEN_CRAFTER_PONDER,
@@ -243,6 +246,7 @@ public final class ClientSmokeMod {
     private final SpawnControlClientChecks spawnControlChecks = new SpawnControlClientChecks();
     private final QuantumCapsuleClientChecks capsuleChecks = new QuantumCapsuleClientChecks();
     private final PotionDiffuserClientChecks potionChecks = new PotionDiffuserClientChecks();
+    private final AutomationClientChecks automationChecks = new AutomationClientChecks();
     private final List<String> results = new ArrayList<>();
 
     public ClientSmokeMod() {
@@ -804,6 +808,16 @@ public final class ClientSmokeMod {
                     captureScreenshot("potion-diffuser-gui");
                     potionChecks.verifyAndCleanup();
                     checks += potionChecks.getCheckCount();
+                }
+                case AUTOMATION_CREATE_AND_OPEN_ACCEL -> automationChecks.createFixtureAndOpenAccelerator();
+                case AUTOMATION_CAPTURE_ACCEL_AND_OPEN_BREAKER -> {
+                    captureScreenshot("tick-accelerator-gui");
+                    automationChecks.verifyAcceleratorAndOpenBreaker();
+                }
+                case AUTOMATION_CAPTURE_BREAKER_AND_CLEANUP -> {
+                    captureScreenshot("block-breaker-gui");
+                    automationChecks.verifyBreakerAndCleanup();
+                    checks += automationChecks.getCheckCount();
                 }
                 case OPEN_PONDER_CATALOG -> {
                     check(

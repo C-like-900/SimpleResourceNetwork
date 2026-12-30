@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.init;
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorFeature;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
+import io.github.c_like_900.simpleresourcenetwork.automation.AutomationFeature;
 import io.github.c_like_900.simpleresourcenetwork.capsule.CapsuleFeature;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
 import io.github.c_like_900.simpleresourcenetwork.deconstructor.DeconstructorFeature;
@@ -72,6 +73,9 @@ public class ModCreativeTabs {
                                                 output.accept(SpawnControlFeature.MODULATOR_ITEM.get());
                                                 output.accept(TeleportFeature.PAD_ITEM.get());
                                                 output.accept(PotionFeature.ITEM.get());
+                                                output.accept(AutomationFeature.TICK_ACCELERATOR_ITEM.get());
+                                                output.accept(AutomationFeature.BLOCK_PLACER_ITEM.get());
+                                                output.accept(AutomationFeature.BLOCK_BREAKER_ITEM.get());
                                                 output.accept(GeneratorFeature.ITEM.get());
                                                 output.accept(AntimatterFeature.ITEM.get());
                                                 output.accept(DeconstructorFeature.ITEM.get());

@@ -3,6 +3,9 @@ package io.github.c_like_900.simpleresourcenetwork.topology;
 import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorStatus;
 import io.github.c_like_900.simpleresourcenetwork.anchor.NetworkAnchorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterCondenserBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.automation.BlockBreakerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.automation.BlockPlacerBlockEntity;
+import io.github.c_like_900.simpleresourcenetwork.automation.TickAcceleratorBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.block.CraftingCableBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.AutocraftTerminalBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CableBlockEntity;
@@ -533,6 +536,30 @@ public final class NetworkTopologyBuilder {
                     hasWarn
                             ? mod.getWarningText()
                             : ("Спавнер: " + (mod.getLastMobName().isEmpty() ? "—" : mod.getLastMobName()));
+        } else if (be instanceof TickAcceleratorBlockEntity accel) {
+            status =
+                    !netActive
+                            ? NetworkTopologySnapshot.STATUS_ERROR
+                            : accel.isActive()
+                                    ? NetworkTopologySnapshot.STATUS_ACTIVE
+                                    : NetworkTopologySnapshot.STATUS_OK;
+            summary = accel.describeForTopology();
+        } else if (be instanceof BlockPlacerBlockEntity placer) {
+            status =
+                    !netActive
+                            ? NetworkTopologySnapshot.STATUS_ERROR
+                            : placer.isActive()
+                                    ? NetworkTopologySnapshot.STATUS_ACTIVE
+                                    : NetworkTopologySnapshot.STATUS_OK;
+            summary = placer.describeForTopology();
+        } else if (be instanceof BlockBreakerBlockEntity breaker) {
+            status =
+                    !netActive
+                            ? NetworkTopologySnapshot.STATUS_ERROR
+                            : breaker.isActive()
+                                    ? NetworkTopologySnapshot.STATUS_ACTIVE
+                                    : NetworkTopologySnapshot.STATUS_OK;
+            summary = breaker.describeForTopology();
         }
 
         return new NetworkTopologySnapshot.TopologyNode(
@@ -584,7 +611,10 @@ public final class NetworkTopologyBuilder {
         if (be instanceof MatterSynthesizerBlockEntity
                 || be instanceof AntimatterCondenserBlockEntity
                 || be instanceof MatterProjectorBlockEntity
-                || be instanceof QuantumDeconstructorBlockEntity) {
+                || be instanceof QuantumDeconstructorBlockEntity
+                || be instanceof TickAcceleratorBlockEntity
+                || be instanceof BlockPlacerBlockEntity
+                || be instanceof BlockBreakerBlockEntity) {
             return NetworkTopologySnapshot.CAT_MACHINE;
         }
         if (be instanceof WirelessTransceiverBlockEntity || be instanceof NetworkGatewayBlockEntity) {
