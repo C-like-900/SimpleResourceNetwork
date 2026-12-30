@@ -3,6 +3,7 @@ package io.github.c_like_900.simpleresourcenetwork.init;
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
 import io.github.c_like_900.simpleresourcenetwork.anchor.AnchorFeature;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
+import io.github.c_like_900.simpleresourcenetwork.capsule.CapsuleFeature;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
 import io.github.c_like_900.simpleresourcenetwork.deconstructor.DeconstructorFeature;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
@@ -101,6 +102,7 @@ public class ModCreativeTabs {
                                                 output.accept(PipeFeature.WRENCH.get());
                                                 output.accept(SchematicFeature.BLANK_BLUEPRINT.get());
                                                 output.accept(SchematicFeature.BLUEPRINT.get());
+                                                output.accept(CapsuleFeature.CAPSULE_ITEM.get().getDefaultInstance());
 
                                                 // Wireless Terminal
                                                 output.accept(ModItems.WIRELESS_TERMINAL.get().getDefaultInstance());

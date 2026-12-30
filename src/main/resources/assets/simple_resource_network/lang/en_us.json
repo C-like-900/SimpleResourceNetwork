@@ -129,6 +129,8 @@
   "gui.simple_resource_network.spawn_suppressor": "Spawn Suppressor",
   "block.simple_resource_network.spawner_modulator": "Pheromone Spawner Modulator",
   "gui.simple_resource_network.spawner_modulator": "Pheromone Spawner Modulator",
+  "item.simple_resource_network.quantum_capsule": "Quantum Capsule",
+  "screen.simple_resource_network.quantum_capsule_preview": "Quantum Capsule · 3D Preview",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Ponder (hold while hovering item)",
   "key.simple_resource_network.open_wireless_terminal": "Open Wireless Terminal"

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["OEO", "EDE", "OCO"],
+  "key": {
+    "O": "minecraft:crying_obsidian",
+    "E": "minecraft:ender_eye",
+    "D": "minecraft:diamond_block",
+    "C": "simple_resource_network:cable"
+  },
+  "result": {
+    "id": "simple_resource_network:quantum_capsule",
+    "count": 1
+  }
+}

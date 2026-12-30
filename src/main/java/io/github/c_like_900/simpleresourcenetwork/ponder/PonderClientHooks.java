@@ -3,6 +3,8 @@ package io.github.c_like_900.simpleresourcenetwork.ponder;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import io.github.c_like_900.simpleresourcenetwork.SimpleResourceNetwork;
+import io.github.c_like_900.simpleresourcenetwork.capsule.QuantumCapsuleItem;
+import io.github.c_like_900.simpleresourcenetwork.capsule.client.QuantumCapsulePreviewScreen;
 import io.github.c_like_900.simpleresourcenetwork.item.WirelessTerminalItem;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.OpenWirelessTerminalPayload;
 
@@ -44,8 +46,10 @@ public final class PonderClientHooks {
     private static KeyMapping openWirelessTerminalKey;
     private static long clientTick;
     private static Item hoveredPonderItem;
+    private static ItemStack hoveredCapsuleStack = ItemStack.EMPTY;
     private static long lastHoverTick = -100;
     private static Item chargingItem;
+    private static ItemStack chargingCapsuleStack = ItemStack.EMPTY;
     private static int holdTicks;
 
     private PonderClientHooks() {}
@@ -82,19 +86,61 @@ public final class PonderClientHooks {
     private static void onItemTooltip(ItemTooltipEvent event) {
         Minecraft mc = Minecraft.getInstance();
         Screen screen = mc.gui.screen();
-        if (screen == null || screen instanceof PonderScreen || screen instanceof PonderIndexScreen) {
+        if (screen == null
+                || screen instanceof PonderScreen
+                || screen instanceof PonderIndexScreen
+                || screen instanceof QuantumCapsulePreviewScreen) {
             return;
         }
         ItemStack stack = event.getItemStack();
+        String keyLabel = ponderKey != null ? ponderKey.getTranslatedKeyMessage().getString() : "W";
+
+        // Priority 1: Filled Quantum Capsule -> fullscreen GPU 3D content preview on [W] hold!
+        if (QuantumCapsuleItem.isFilled(stack)) {
+            hoveredCapsuleStack = stack.copy();
+            hoveredPonderItem = null;
+            lastHoverTick = clientTick;
+            boolean chargingThis =
+                    holdTicks > 0
+                            && !chargingCapsuleStack.isEmpty()
+                            && ItemStack.isSameItemSameComponents(chargingCapsuleStack, stack);
+            if (chargingThis) {
+                int filled =
+                        Math.clamp(Math.round((float) holdTicks / HOLD_TICKS_REQUIRED * BAR_SEGMENTS), 0, BAR_SEGMENTS);
+                String filledStr = "█".repeat(filled);
+                String emptyStr = "░".repeat(BAR_SEGMENTS - filled);
+                event.getToolTip()
+                        .add(
+                                Component.literal("3D-просмотр ")
+                                        .withStyle(ChatFormatting.LIGHT_PURPLE)
+                                        .append(Component.literal("[").withStyle(ChatFormatting.DARK_GRAY))
+                                        .append(Component.literal(filledStr).withStyle(ChatFormatting.AQUA))
+                                        .append(Component.literal(emptyStr).withStyle(ChatFormatting.DARK_GRAY))
+                                        .append(Component.literal("]").withStyle(ChatFormatting.DARK_GRAY)));
+            } else {
+                event.getToolTip()
+                        .add(
+                                Component.literal("Удерживайте ")
+                                        .withStyle(ChatFormatting.DARK_GRAY)
+                                        .append(
+                                                Component.literal("[" + keyLabel + "]")
+                                                        .withStyle(ChatFormatting.LIGHT_PURPLE))
+                                        .append(
+                                                Component.literal(" — 3D-предпросмотр содержимого")
+                                                        .withStyle(ChatFormatting.GRAY)));
+            }
+            return;
+        }
+
         if (!PonderRegistry.hasScenes(stack)) {
             return;
         }
         Item item = stack.getItem();
         hoveredPonderItem = item;
+        hoveredCapsuleStack = ItemStack.EMPTY;
         lastHoverTick = clientTick;
 
-        String keyLabel = ponderKey != null ? ponderKey.getTranslatedKeyMessage().getString() : "W";
-        if (holdTicks > 0 && item == chargingItem) {
+        if (holdTicks > 0 && item == chargingItem && chargingCapsuleStack.isEmpty()) {
             int filled =
                     Math.clamp(Math.round((float) holdTicks / HOLD_TICKS_REQUIRED * BAR_SEGMENTS), 0, BAR_SEGMENTS);
             String filledStr = "█".repeat(filled);
@@ -136,32 +182,60 @@ public final class PonderClientHooks {
         }
         if (screen instanceof PonderScreen
                 || screen instanceof PonderIndexScreen
+                || screen instanceof QuantumCapsulePreviewScreen
                 || screen.getFocused() instanceof EditBox) {
             resetHold();
             return;
         }
 
-        // Resolve hovered item from active tooltip or directly from container slot under mouse
+        // Resolve hovered filled Quantum Capsule OR Ponder item from tooltip / active container slot
+        ItemStack targetCapsule = ItemStack.EMPTY;
         Item target = null;
-        if (hoveredPonderItem != null && clientTick - lastHoverTick <= 2) {
+        if (!hoveredCapsuleStack.isEmpty() && clientTick - lastHoverTick <= 2) {
+            targetCapsule = hoveredCapsuleStack;
+        } else if (hoveredPonderItem != null && clientTick - lastHoverTick <= 2) {
             target = hoveredPonderItem;
         } else if (screen instanceof AbstractContainerScreen<?> containerScreen) {
             var slot = containerScreen.getHoveredSlot();
-            if (slot != null && slot.hasItem() && PonderRegistry.hasScenes(slot.getItem())) {
-                target = slot.getItem().getItem();
+            if (slot != null && slot.hasItem()) {
+                if (QuantumCapsuleItem.isFilled(slot.getItem())) {
+                    targetCapsule = slot.getItem().copy();
+                } else if (PonderRegistry.hasScenes(slot.getItem())) {
+                    target = slot.getItem().getItem();
+                }
             }
         }
 
-        if (target == null || !isPonderKeyHeld(mc)) {
+        if ((targetCapsule.isEmpty() && target == null) || !isPonderKeyHeld(mc)) {
             holdTicks = Math.max(0, holdTicks - 2);
             if (holdTicks == 0) {
                 chargingItem = null;
+                chargingCapsuleStack = ItemStack.EMPTY;
             }
             return;
         }
 
-        if (target != chargingItem) {
+        if (!targetCapsule.isEmpty()) {
+            if (chargingCapsuleStack.isEmpty()
+                    || !ItemStack.isSameItemSameComponents(chargingCapsuleStack, targetCapsule)) {
+                chargingCapsuleStack = targetCapsule.copy();
+                chargingItem = null;
+                holdTicks = 1;
+            } else {
+                holdTicks++;
+            }
+            if (holdTicks >= HOLD_TICKS_REQUIRED) {
+                ItemStack toInspect = chargingCapsuleStack.copy();
+                resetHold();
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.15f));
+                QuantumCapsulePreviewScreen.open(toInspect, screen);
+            }
+            return;
+        }
+
+        if (target != chargingItem || !chargingCapsuleStack.isEmpty()) {
             chargingItem = target;
+            chargingCapsuleStack = ItemStack.EMPTY;
             holdTicks = 1;
         } else {
             holdTicks++;
@@ -208,5 +282,7 @@ public final class PonderClientHooks {
         holdTicks = 0;
         chargingItem = null;
         hoveredPonderItem = null;
+        chargingCapsuleStack = ItemStack.EMPTY;
+        hoveredCapsuleStack = ItemStack.EMPTY;
     }
 }

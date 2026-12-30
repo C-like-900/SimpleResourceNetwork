@@ -129,6 +129,8 @@
   "gui.simple_resource_network.spawn_suppressor": "Подавитель спавна",
   "block.simple_resource_network.spawner_modulator": "Феромонный модулятор спавнера",
   "gui.simple_resource_network.spawner_modulator": "Феромонный модулятор спавнера",
+  "item.simple_resource_network.quantum_capsule": "Квантовая капсула",
+  "screen.simple_resource_network.quantum_capsule_preview": "Квантовая капсула · 3D-предпросмотр",
   "key.category.simple_resource_network.ponder": "Simple Resource Network",
   "key.simple_resource_network.ponder": "Размышление (удерживать в инвентаре)",
   "key.simple_resource_network.open_wireless_terminal": "Открыть беспроводной терминал"

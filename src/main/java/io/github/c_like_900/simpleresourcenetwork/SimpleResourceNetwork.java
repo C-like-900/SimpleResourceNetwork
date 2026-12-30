@@ -9,6 +9,7 @@ import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterConfig;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
 import io.github.c_like_900.simpleresourcenetwork.autocraft.AutocraftFeature;
 import io.github.c_like_900.simpleresourcenetwork.autocraft.AutocraftPinnedTracker;
+import io.github.c_like_900.simpleresourcenetwork.capsule.CapsuleFeature;
 import io.github.c_like_900.simpleresourcenetwork.client.ClientModEvents;
 import io.github.c_like_900.simpleresourcenetwork.client.DisplayRenderTypes;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
@@ -109,6 +110,7 @@ public class SimpleResourceNetwork {
         RedstoneFeature.register(modEventBus);
         DeconstructorFeature.register(modEventBus);
         SpawnControlFeature.register(modEventBus);
+        CapsuleFeature.register(modEventBus);
 
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             modEventBus.addListener(ClientModEvents::registerScreens);
@@ -116,6 +118,7 @@ public class SimpleResourceNetwork {
             modEventBus.addListener(DisplayRenderTypes::register);
             io.github.c_like_900.simpleresourcenetwork.ponder.PonderClientHooks.registerModListeners(modEventBus);
             io.github.c_like_900.simpleresourcenetwork.topology.client.TopologyClient.registerModListeners(modEventBus);
+            io.github.c_like_900.simpleresourcenetwork.capsule.client.CapsuleClient.registerModListeners(modEventBus);
         }
         modEventBus.addListener(ModNetworking::registerPayloads);
         modEventBus.addListener(FilterFeature::registerPayloads);

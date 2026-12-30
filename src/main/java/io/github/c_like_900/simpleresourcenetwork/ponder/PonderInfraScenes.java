@@ -17,6 +17,7 @@ import io.github.c_like_900.simpleresourcenetwork.block.GridBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.ImportBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageBusBlock;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageDrawerBlock;
+import io.github.c_like_900.simpleresourcenetwork.capsule.CapsuleFeature;
 import io.github.c_like_900.simpleresourcenetwork.creativeenergy.CreativeEnergyFeature;
 import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.fluid.FluidDrawerBlock;
@@ -1547,6 +1548,48 @@ final class PonderInfraScenes {
 
         PonderRegistry.register(
                 spawnControlScene, SpawnControlFeature.SUPPRESSOR_ITEM.get(), SpawnControlFeature.MODULATOR_ITEM.get());
+
+        PonderScene quantumCapsuleScene =
+                new PonderScene(
+                        "quantum_capsule",
+                        "Квантовая капсула",
+                        "Перенос областей 3×3×3..9×9×9 вместе с сундуками, спавнерами и рамками портала Энда",
+                        new ItemStack(CapsuleFeature.CAPSULE_ITEM.get()),
+                        7,
+                        7,
+                        b -> {
+                            b.showBasePlate().cameraFocus(3.5, 1.5, 3.5);
+                            b.chapter("1. Захват области с BlockEntity");
+                            b.placeBlock(3, 1, 3, Blocks.SPAWNER.defaultBlockState());
+                            b.placeBlock(2, 1, 3, Blocks.CHEST.defaultBlockState());
+                            b.placeBlock(4, 1, 3, Blocks.END_PORTAL_FRAME.defaultBlockState());
+                            b.highlight(3, 1, 3, ACCENT_CYAN, 66);
+                            b.text(
+                                    70,
+                                    3.5,
+                                    2.5,
+                                    3.5,
+                                    ACCENT_CYAN,
+                                    "Shift+ПКМ — вырезать куб",
+                                    "ПКМ в воздухе выбирает размер 3×3×3..9×9×9. Shift+ПКМ по блоку вырезает"
+                                            + " постройку с NBT сундуков, спавнеров и рамок портала Энда.");
+                            b.idle(74);
+
+                            b.chapter("2. 3D-предпросмотр в инвентаре");
+                            b.highlight(3, 1, 3, ACCENT_PURPLE, 66);
+                            b.text(
+                                    70,
+                                    3.5,
+                                    2.5,
+                                    3.5,
+                                    ACCENT_PURPLE,
+                                    "Удерживайте [W] в инвентаре",
+                                    "Наведите на заполненную капсулу в инвентаре или терминале и удерживайте [W] —"
+                                            + " откроется GPU 3D-просмотрщик с вращением и срезом Y.");
+                            b.idle(74);
+                        });
+
+        PonderRegistry.register(quantumCapsuleScene, CapsuleFeature.CAPSULE_ITEM.get());
         PonderRegistry.register(
                 matterProjectorScene,
                 SchematicFeature.PROJECTOR_ITEM.get(),
@@ -1567,7 +1610,8 @@ final class PonderInfraScenes {
                 AnchorFeature.ITEM.get(),
                 SchematicFeature.PROJECTOR_ITEM.get(),
                 SchematicFeature.BLANK_BLUEPRINT.get(),
-                SchematicFeature.BLUEPRINT.get());
+                SchematicFeature.BLUEPRINT.get(),
+                CapsuleFeature.CAPSULE_ITEM.get());
         PonderRegistry.registerGroup(
                 "Шины, маршрутизация и связь",
                 ACCENT_CYAN,
