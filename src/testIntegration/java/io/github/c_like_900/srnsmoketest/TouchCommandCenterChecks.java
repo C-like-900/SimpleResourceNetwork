@@ -2,6 +2,7 @@ package io.github.c_like_900.srnsmoketest;
 
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterCondenserBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.AntimatterFeature;
+import io.github.c_like_900.simpleresourcenetwork.autocraft.SyncPinnedCraftsPayload;
 import io.github.c_like_900.simpleresourcenetwork.block.CrafterBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.CrafterBlockEntity;
@@ -357,6 +358,28 @@ final class TouchCommandCenterChecks {
         check(
                 beaconB.isEffectivelyPowered() && beaconB.getEffectiveSignal() == 14,
                 "Logic Beacon AUTOCRAFT mode fires strength 14 while job is active");
+
+        // 10. SyncPinnedCraftsPayload StreamCodec round-trip for HUD-pinned autocraft orders
+        var pinPayload =
+                new SyncPinnedCraftsPayload(
+                        List.of(
+                                new SyncPinnedCraftsPayload.PinnedCraftEntry(
+                                        7, new ItemStack(Items.OAK_PLANKS), 16, 4, 0, 2, false)));
+        var pinBuf =
+                new net.minecraft.network.RegistryFriendlyByteBuf(
+                        io.netty.buffer.Unpooled.buffer(), level.registryAccess());
+        try {
+            SyncPinnedCraftsPayload.STREAM_CODEC.encode(pinBuf, pinPayload);
+            var decodedPin = SyncPinnedCraftsPayload.STREAM_CODEC.decode(pinBuf);
+            check(
+                    decodedPin.entries().size() == 1
+                            && decodedPin.entries().getFirst().jobId() == 7
+                            && decodedPin.entries().getFirst().remaining() == 4
+                            && !decodedPin.entries().getFirst().completed(),
+                    "SyncPinnedCraftsPayload StreamCodec round-trips cleanly");
+        } finally {
+            pinBuf.release();
+        }
     }
 
     private static BlockHitResult buildFrontFaceHit(MonitorBlockEntity anchor, int rowIndex) {

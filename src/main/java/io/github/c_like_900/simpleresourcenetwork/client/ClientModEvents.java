@@ -2,6 +2,7 @@ package io.github.c_like_900.simpleresourcenetwork.client;
 
 import io.github.c_like_900.simpleresourcenetwork.anchor.client.AnchorClient;
 import io.github.c_like_900.simpleresourcenetwork.antimatter.client.AntimatterClient;
+import io.github.c_like_900.simpleresourcenetwork.autocraft.client.AutocraftHudOverlay;
 import io.github.c_like_900.simpleresourcenetwork.deconstructor.client.DeconstructorClient;
 import io.github.c_like_900.simpleresourcenetwork.energycell.client.EnergyCellClient;
 import io.github.c_like_900.simpleresourcenetwork.entangled.client.EntangledClient;
@@ -46,6 +47,7 @@ public class ClientModEvents {
         DeconstructorClient.registerScreens(event);
         TopologyClient.register();
         TelemetryClientBridge.install(NetworkTelemetryScreen::receiveSnapshot);
+        AutocraftHudOverlay.register();
         event.register(RelayFeature.MENU.get(), RelayScreen::new);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(NetworkBlockPickClient::onPickBlock);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(PipeClient::onInteractionKey);

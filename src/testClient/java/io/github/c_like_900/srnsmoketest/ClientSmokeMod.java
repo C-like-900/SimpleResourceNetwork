@@ -1,5 +1,7 @@
 package io.github.c_like_900.srnsmoketest;
 
+import io.github.c_like_900.simpleresourcenetwork.autocraft.SyncPinnedCraftsPayload;
+import io.github.c_like_900.simpleresourcenetwork.autocraft.client.AutocraftHudOverlay;
 import io.github.c_like_900.simpleresourcenetwork.block.StorageDrawerBlock;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.AutocraftTerminalBlockEntity;
 import io.github.c_like_900.simpleresourcenetwork.blockentity.ControllerBlockEntity;
@@ -41,7 +43,9 @@ import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorMenu;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorMenuStatePayload;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorScreen;
 import io.github.c_like_900.simpleresourcenetwork.monitor.MonitorSettings;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.ActiveCraftRecord;
 import io.github.c_like_900.simpleresourcenetwork.network.payload.ControllerSnapshotPayload;
+import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceRecord;
 import io.github.c_like_900.simpleresourcenetwork.ponder.PonderIndexScreen;
 import io.github.c_like_900.simpleresourcenetwork.ponder.PonderRegistry;
 import io.github.c_like_900.simpleresourcenetwork.ponder.PonderScreen;
@@ -467,6 +471,7 @@ public final class ClientSmokeMod {
                 }
                 case CREATE_WORLD_FIXTURES -> {
                     captureScreenshot("autocraft-without-filters");
+                    AutocraftHudOverlay.clear();
                     createWorldFixtures();
                 }
                 case WAIT_FOR_WORLD_PACKETS, WAIT_FOR_WORLD_RENDER -> {
@@ -1057,7 +1062,71 @@ public final class ClientSmokeMod {
         var minecraft = Minecraft.getInstance();
         var inventory = minecraft.player.getInventory();
         var menu = new AutocraftTerminalMenu(AUTOCRAFT_MENU_ID, inventory, (AutocraftTerminalBlockEntity) null);
-        minecraft.gui.setScreen(new AutocraftTerminalScreen(menu, inventory, Component.literal("Монитор автокрафта")));
+        menu.setClientData(
+                List.of(
+                        new ActiveCraftRecord(
+                                42,
+                                new BlockPos(10, 100, 10),
+                                new ItemStack(Items.DIAMOND_PICKAXE),
+                                1,
+                                2,
+                                new ItemStack(Items.DIAMOND_PICKAXE),
+                                1,
+                                2,
+                                10,
+                                20,
+                                false,
+                                ActiveCraftRecord.STATUS_ACTIVE),
+                        new ActiveCraftRecord(
+                                42,
+                                new BlockPos(11, 100, 10),
+                                new ItemStack(Items.DIAMOND_PICKAXE),
+                                1,
+                                2,
+                                new ItemStack(Items.STICK),
+                                2,
+                                4,
+                                5,
+                                20,
+                                true,
+                                ActiveCraftRecord.STATUS_PROCESSING_MACHINE),
+                        new ActiveCraftRecord(
+                                42,
+                                new BlockPos(12, 100, 10),
+                                new ItemStack(Items.DIAMOND_PICKAXE),
+                                1,
+                                2,
+                                new ItemStack(Items.OAK_PLANKS),
+                                0,
+                                4,
+                                20,
+                                20,
+                                true,
+                                ActiveCraftRecord.STATUS_WAITING_RESOURCES)),
+                List.of(
+                        new CraftResourceRecord(42, new ItemStack(Items.DIAMOND), 6),
+                        new CraftResourceRecord(42, new ItemStack(Items.OAK_LOG), 2)));
+        var screen = new AutocraftTerminalScreen(menu, inventory, Component.literal("Монитор автокрафта"));
+        minecraft.gui.setScreen(screen);
+        // Switch into the interactive dependency tree view and test HUD pinning overlay
+        screen.mouseClicked(
+                new MouseButtonEvent(screen.getLeftPos() + 260, screen.getTopPos() + 24, new MouseButtonInfo(0, 0)),
+                false);
+        check((boolean) readField(screen, "treeView"), "clicking Дер. switches Autocraft Monitor to Tree view");
+        AutocraftHudOverlay.receive(
+                new SyncPinnedCraftsPayload(
+                        List.of(
+                                new SyncPinnedCraftsPayload.PinnedCraftEntry(
+                                        42,
+                                        new ItemStack(Items.DIAMOND_PICKAXE),
+                                        2,
+                                        1,
+                                        ActiveCraftRecord.STATUS_ACTIVE,
+                                        3,
+                                        false))));
+        check(
+                AutocraftHudOverlay.pinnedCount() == 1 && AutocraftHudOverlay.isPinned(42),
+                "HUD pin overlay tracks job 42");
         check(
                 !FilteredMenu.class.isAssignableFrom(menu.getClass()),
                 "autocraft job monitor has no resource filter menu");

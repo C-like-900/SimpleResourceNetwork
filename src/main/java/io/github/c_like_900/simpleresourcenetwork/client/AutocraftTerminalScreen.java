@@ -1,5 +1,8 @@
 package io.github.c_like_900.simpleresourcenetwork.client;
 
+import io.github.c_like_900.simpleresourcenetwork.autocraft.AutocraftTreeLayout;
+import io.github.c_like_900.simpleresourcenetwork.autocraft.PinCraftHudPayload;
+import io.github.c_like_900.simpleresourcenetwork.autocraft.client.AutocraftHudOverlay;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
 import io.github.c_like_900.simpleresourcenetwork.client.gui.WirelessTerminalTabs;
 import io.github.c_like_900.simpleresourcenetwork.filter.TerminalSearch;
@@ -10,6 +13,7 @@ import io.github.c_like_900.simpleresourcenetwork.network.payload.CraftResourceR
 import io.github.c_like_900.simpleresourcenetwork.network.payload.UpdateStockKeepRulePayload;
 import io.github.c_like_900.simpleresourcenetwork.stock.StockKeepEntryView;
 import io.github.c_like_900.simpleresourcenetwork.stock.StockKeepRule;
+import io.github.c_like_900.simpleresourcenetwork.topology.client.NetworkWaypointRenderer;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -72,6 +76,14 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
     private static final int KEY_KP_ENTER = 335;
 
     private boolean stockPage;
+    private boolean treeView;
+    private float treePanX;
+    private float treePanY;
+    private float treeZoom = 1.0f;
+    private boolean draggingTree;
+    private double treeDragStartX;
+    private double treeDragStartY;
+    private boolean treeDidDrag;
     private int orderScrollOffset = 0;
     private int craftsScrollOffset = 0;
     private int resourcesScrollOffset = 0;
@@ -129,6 +141,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
     public static class AggregatedStep {
         public final ItemStack item;
+        public final BlockPos crafterPos;
         public int remaining;
         public int total;
         public int status;
@@ -138,6 +151,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
 
         public AggregatedStep(
                 ItemStack item,
+                BlockPos crafterPos,
                 int remaining,
                 int total,
                 int status,
@@ -145,6 +159,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 int speedDelay,
                 boolean isSubCraft) {
             this.item = item;
+            this.crafterPos = crafterPos;
             this.remaining = remaining;
             this.total = total;
             this.status = status;
@@ -508,6 +523,7 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                         key,
                         new AggregatedStep(
                                 record.currentStepOutput().copy(),
+                                record.crafterPos(),
                                 remaining,
                                 total,
                                 record.status(),
@@ -625,6 +641,12 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 }
             }
 
+            if (treeView && relX >= 126 && relX <= 305 && selected != null) {
+                float factor = scrollY > 0 ? 1.12f : (1.0f / 1.12f);
+                treeZoom = Math.clamp(treeZoom * factor, 0.60f, 1.60f);
+                return true;
+            }
+
             if (relX >= 126 && relX <= 214 && selected != null) {
                 List<AggregatedStep> steps = aggregateSteps(selected);
                 int max = Math.max(0, steps.size() - VISIBLE_STEPS);
@@ -734,8 +756,40 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 return true;
             }
 
-            // Orders Tab: Left Window row selection & Cancel button
+            // Orders Tab: Right header view toggle (Список | Дерево) & HUD Pin button (★)
             List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
+            JobGroup curSelected = getSelectedGroup(groups);
+            if (curSelected != null && inside(mouseX, mouseY, x + 216, y + 20, 34, 11)) {
+                treeView = false;
+                playClickSound(1.05F);
+                return true;
+            }
+            if (curSelected != null && inside(mouseX, mouseY, x + 251, y + 20, 34, 11)) {
+                treeView = true;
+                treePanX = 0f;
+                treePanY = 0f;
+                treeZoom = 1.0f;
+                playClickSound(1.05F);
+                return true;
+            }
+            if (curSelected != null && inside(mouseX, mouseY, x + 286, y + 20, 15, 11)) {
+                boolean nextPin = !AutocraftHudOverlay.isPinned(curSelected.jobId);
+                ClientPacketDistributor.sendToServer(
+                        new PinCraftHudPayload(menu.containerId, curSelected.jobId, nextPin));
+                playClickSound(nextPin ? 1.25F : 0.9F);
+                return true;
+            }
+
+            // Orders Tab: Interactive Dependency Tree drag start
+            if (treeView && curSelected != null && inside(mouseX, mouseY, x + 128, y + 33, 173, 182)) {
+                draggingTree = true;
+                treeDragStartX = mouseX;
+                treeDragStartY = mouseY;
+                treeDidDrag = false;
+                return true;
+            }
+
+            // Orders Tab: Left Window row selection & Cancel button
             int orderListY = y + 33;
             int maxOrderScroll = Math.max(0, groups.size() - VISIBLE_ORDERS);
             int firstOrderIndex = Math.min(orderScrollOffset, maxOrderScroll);
@@ -768,6 +822,9 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                         selectedJobId = group.jobId;
                         craftsScrollOffset = 0;
                         resourcesScrollOffset = 0;
+                        treePanX = 0f;
+                        treePanY = 0f;
+                        treeZoom = 1.0f;
                         playClickSound(1.2F);
                     }
                     return true;
@@ -776,6 +833,35 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         }
 
         return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (draggingTree && event.button() == 0) {
+            if (!treeDidDrag && Math.hypot(event.x() - treeDragStartX, event.y() - treeDragStartY) > 3.0) {
+                treeDidDrag = true;
+            }
+            treePanX += (float) (deltaX / Math.max(0.5f, treeZoom));
+            treePanY += (float) (deltaY / Math.max(0.5f, treeZoom));
+            return true;
+        }
+        return super.mouseDragged(event, deltaX, deltaY);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (draggingTree && event.button() == 0) {
+            draggingTree = false;
+            if (!treeDidDrag && treeView && !stockPage) {
+                List<JobGroup> groups = groupJobs(this.menu.getActiveJobs());
+                JobGroup selected = getSelectedGroup(groups);
+                if (selected != null) {
+                    handleTreeNodeClick(event.x(), event.y(), selected);
+                }
+            }
+            return true;
+        }
+        return super.mouseReleased(event);
     }
 
     @Override
@@ -1283,8 +1369,8 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
         extractor.fill(detailBoxX + 1, detailBoxY + 1, detailBoxX + detailBoxWidth - 1, detailBoxY + 13, 0xFF1C1C21);
         String rightHeaderTitle = "Детали заказа";
         if (selected != null) {
-            String fullTitle = "Детали: " + selected.rootOutput.getHoverName().getString();
-            rightHeaderTitle = this.font.plainSubstrByWidth(fullTitle, 165);
+            String fullTitle = selected.rootOutput.getHoverName().getString();
+            rightHeaderTitle = this.font.plainSubstrByWidth(fullTitle, 82);
             if (!rightHeaderTitle.equals(fullTitle)) {
                 rightHeaderTitle += "…";
             }
@@ -1297,6 +1383,22 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                 COLOR_HEADING,
                 false);
 
+        if (selected != null) {
+            // Segmented view switcher: Список | Дерево + HUD pin star
+            drawSmallToggle(extractor, x + 216, y + 20, 34, 11, "Спис.", !treeView, mouseX, mouseY, 0xFF4BE5FF);
+            drawSmallToggle(extractor, x + 251, y + 20, 34, 11, "Дер.", treeView, mouseX, mouseY, 0xFF4BE5FF);
+            boolean pinned = AutocraftHudOverlay.isPinned(selected.jobId);
+            drawSmallToggle(extractor, x + 286, y + 20, 15, 11, pinned ? "★" : "☆", pinned, mouseX, mouseY, 0xFFF2C84B);
+            if (inside(mouseX, mouseY, x + 286, y + 20, 15, 11)) {
+                extractor.setTooltipForNextFrame(
+                        font,
+                        Component.literal(
+                                pinned ? "Убрать прогресс с экрана (HUD)" : "Закрепить прогресс на экране (HUD)"),
+                        mouseX,
+                        mouseY);
+            }
+        }
+
         if (selected == null) {
             int centerY = detailBoxY + detailBoxHeight / 2;
             int emptyTextWidth = this.font.width("Выберите заказ слева");
@@ -1307,6 +1409,16 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
                     centerY - 4,
                     0xFF777777,
                     false);
+        } else if (treeView) {
+            drawDependencyTree(
+                    extractor,
+                    mouseX,
+                    mouseY,
+                    detailBoxX + 2,
+                    detailBoxY + 14,
+                    detailBoxWidth - 4,
+                    detailBoxHeight - 16,
+                    selected);
         } else {
             int craftsX = detailBoxX + 2;
             int craftsY = detailBoxY + 14;
@@ -1507,6 +1619,230 @@ public class AutocraftTerminalScreen extends AbstractContainerScreen<AutocraftTe
             case ActiveCraftRecord.STATUS_PROCESSING_MACHINE -> 1;
             case ActiveCraftRecord.STATUS_WAITING_RESOURCES -> 2;
             default -> 3;
+        };
+    }
+
+    private void drawSmallToggle(
+            GuiGraphicsExtractor g,
+            int x,
+            int y,
+            int w,
+            int h,
+            String label,
+            boolean active,
+            int mx,
+            int my,
+            int accent) {
+        boolean hover = inside(mx, my, x, y, w, h);
+        int bg = active ? 0xFF1B3646 : (hover ? 0xFF2B313C : 0xFF161920);
+        int br = active ? accent : (hover ? 0xFF5D6B7D : 0xFF343B46);
+        g.fill(x, y, x + w, y + h, bg);
+        g.outline(x, y, w, h, br);
+        int tw = font.width(label);
+        g.text(font, Component.literal(label), x + (w - tw) / 2, y + 2, active ? accent : 0xFFBAC4D0, false);
+    }
+
+    private record TreeNodePayload(
+            ItemStack item,
+            String subtitle,
+            int statusColor,
+            String statusLabel,
+            @Nullable BlockPos crafterPos,
+            float progressRatio) {}
+
+    private record BuiltTree(AutocraftTreeLayout.Graph graph, Map<Integer, TreeNodePayload> payloads) {}
+
+    private BuiltTree buildTreeForJob(JobGroup selected) {
+        List<AggregatedStep> steps = aggregateSteps(selected);
+        List<CraftResourceRecord> resources = menu.getResourcesForJob(selected.jobId);
+
+        List<AutocraftTreeLayout.NodeInput> roots = new ArrayList<>();
+        List<AutocraftTreeLayout.NodeInput> subs = new ArrayList<>();
+        List<AutocraftTreeLayout.NodeInput> resInputs = new ArrayList<>();
+        Map<Integer, TreeNodePayload> payloads = new HashMap<>();
+
+        int nextId = 0;
+        int rootDone = Math.max(0, selected.rootTotal - selected.rootRemaining);
+        float rootRatio = selected.rootTotal > 0 ? Math.clamp((float) rootDone / selected.rootTotal, 0f, 1f) : 0f;
+        int rootStatus = steps.isEmpty() ? ActiveCraftRecord.STATUS_ACTIVE : steps.getFirst().status;
+        int rootId = nextId++;
+        roots.add(new AutocraftTreeLayout.NodeInput(rootId, AutocraftTreeLayout.TIER_ROOT, rootStatus));
+        payloads.put(
+                rootId,
+                new TreeNodePayload(
+                        selected.rootOutput,
+                        rootDone + "/" + selected.rootTotal,
+                        statusColorOf(rootStatus),
+                        statusTextOf(rootStatus),
+                        selected.primaryCrafterPos,
+                        rootRatio));
+
+        for (AggregatedStep step : steps) {
+            if (!step.isSubCraft && ItemStack.isSameItemSameComponents(step.item, selected.rootOutput)) {
+                continue;
+            }
+            int sid = nextId++;
+            int done = Math.max(0, step.total - step.remaining);
+            float ratio = step.total > 0 ? Math.clamp((float) done / step.total, 0f, 1f) : 0f;
+            subs.add(new AutocraftTreeLayout.NodeInput(sid, AutocraftTreeLayout.TIER_SUBCRAFT, step.status));
+            payloads.put(
+                    sid,
+                    new TreeNodePayload(
+                            step.item,
+                            done + "/" + step.total,
+                            statusColorOf(step.status),
+                            statusTextOf(step.status),
+                            step.crafterPos,
+                            ratio));
+        }
+
+        for (CraftResourceRecord res : resources) {
+            int rid = nextId++;
+            resInputs.add(new AutocraftTreeLayout.NodeInput(rid, AutocraftTreeLayout.TIER_RESOURCE, 0));
+            payloads.put(
+                    rid, new TreeNodePayload(res.item(), "×" + res.count(), 0xFF6B859E, "Взято из сети", null, 1.0f));
+        }
+
+        return new BuiltTree(AutocraftTreeLayout.compute(roots, subs, resInputs), payloads);
+    }
+
+    private void drawDependencyTree(
+            GuiGraphicsExtractor g, int mouseX, int mouseY, int vx, int vy, int vw, int vh, JobGroup selected) {
+        g.fill(vx, vy, vx + vw, vy + vh, 0xFF0E131B);
+        g.outline(vx, vy, vw, vh, 0xFF283545);
+
+        BuiltTree built = buildTreeForJob(selected);
+        AutocraftTreeLayout.Graph graph = built.graph();
+        float originX = vx + vw * 0.5f + treePanX * treeZoom;
+        float originY = vy + 18f + treePanY * treeZoom;
+
+        g.enableScissor(vx + 1, vy + 1, vx + vw - 1, vy + vh - 1);
+        // 1. Orthogonal connector pipes between tiers
+        for (AutocraftTreeLayout.Edge edge : graph.edges()) {
+            var parent = graph.nodes().get(edge.parentIndex());
+            var child = graph.nodes().get(edge.childIndex());
+            int px = Math.round(originX + parent.centerX() * treeZoom);
+            int py = Math.round(originY + parent.bottomY() * treeZoom);
+            int cx = Math.round(originX + child.centerX() * treeZoom);
+            int cy = Math.round(originY + child.topY() * treeZoom);
+            int midY = (py + cy) / 2;
+            TreeNodePayload childData = built.payloads().get(child.id());
+            int lineCol = childData != null ? ((childData.statusColor() & 0x00FFFFFF) | 0xBB000000) : 0xAA4BE5FF;
+
+            g.fill(px - 1, Math.min(py, midY), px + 1, Math.max(py, midY) + 1, lineCol);
+            g.fill(Math.min(px, cx), midY - 1, Math.max(px, cx) + 1, midY + 1, lineCol);
+            g.fill(cx - 1, Math.min(midY, cy), cx + 1, Math.max(midY, cy) + 1, lineCol);
+        }
+
+        // 2. Tree nodes with real icons, progress fill bar, and crisp status border
+        TreeNodePayload hoveredPayload = null;
+        for (AutocraftTreeLayout.PlacedNode node : graph.nodes()) {
+            TreeNodePayload data = built.payloads().get(node.id());
+            if (data == null) {
+                continue;
+            }
+            int nx = Math.round(originX + node.x() * treeZoom);
+            int ny = Math.round(originY + node.y() * treeZoom);
+            int nw = Math.max(24, Math.round(node.w() * treeZoom));
+            int nh = Math.max(18, Math.round(node.h() * treeZoom));
+            boolean hover = inside(mouseX, mouseY, vx, vy, vw, vh) && inside(mouseX, mouseY, nx, ny, nw, nh);
+            if (hover) {
+                hoveredPayload = data;
+            }
+            int bg = hover ? 0xFF213142 : 0xFF151C26;
+            g.fill(nx, ny, nx + nw, ny + nh, bg);
+            g.outline(nx, ny, nw, nh, hover ? 0xFFFFFFFF : data.statusColor());
+            // Mini progress bar at bottom of node
+            int barW = Math.max(0, Math.round((nw - 2) * data.progressRatio()));
+            if (barW > 0) {
+                g.fill(nx + 1, ny + nh - 3, nx + 1 + barW, ny + nh - 1, data.statusColor());
+            }
+            g.item(data.item(), nx + 2, ny + Math.max(1, (nh - 18) / 2));
+            if (nw >= 40) {
+                String sub = font.plainSubstrByWidth(data.subtitle(), nw - 22);
+                g.text(font, Component.literal(sub), nx + 20, ny + Math.max(3, (nh - 12) / 2), 0xFFEAF0F7, false);
+            }
+        }
+        g.disableScissor();
+
+        String hint = "Тяни ЛКМ · Колесо: зум · Клик: маяк";
+        int hw = font.width(hint);
+        if (hw + 6 < vw) {
+            g.text(font, Component.literal(hint), vx + vw - hw - 4, vy + vh - 10, 0xAA889CAE, false);
+        }
+
+        if (hoveredPayload != null) {
+            List<Component> lines = new ArrayList<>();
+            lines.add(hoveredPayload.item().getHoverName().copy().withStyle(ChatFormatting.WHITE));
+            lines.add(
+                    Component.literal(hoveredPayload.statusLabel() + " · " + hoveredPayload.subtitle())
+                            .withStyle(ChatFormatting.GOLD));
+            if (hoveredPayload.crafterPos() != null && !hoveredPayload.crafterPos().equals(BlockPos.ZERO)) {
+                BlockPos cp = hoveredPayload.crafterPos();
+                lines.add(
+                        Component.literal("Поставщик: " + cp.getX() + ", " + cp.getY() + ", " + cp.getZ())
+                                .withStyle(ChatFormatting.AQUA));
+                lines.add(Component.literal("ЛКМ — подсветить блок в мире").withStyle(ChatFormatting.GRAY));
+            }
+            g.setTooltipForNextFrame(
+                    font, lines.stream().flatMap(c -> font.split(c, 200).stream()).toList(), mouseX, mouseY);
+        }
+    }
+
+    private void handleTreeNodeClick(double mouseX, double mouseY, JobGroup selected) {
+        int vx = leftPos + 128;
+        int vy = topPos + 33;
+        int vw = 173;
+        int vh = 182;
+        if (!inside(mouseX, mouseY, vx, vy, vw, vh)) {
+            return;
+        }
+        BuiltTree built = buildTreeForJob(selected);
+        float originX = vx + vw * 0.5f + treePanX * treeZoom;
+        float originY = vy + 18f + treePanY * treeZoom;
+        for (AutocraftTreeLayout.PlacedNode node : built.graph().nodes()) {
+            int nx = Math.round(originX + node.x() * treeZoom);
+            int ny = Math.round(originY + node.y() * treeZoom);
+            int nw = Math.max(24, Math.round(node.w() * treeZoom));
+            int nh = Math.max(18, Math.round(node.h() * treeZoom));
+            if (inside(mouseX, mouseY, nx, ny, nw, nh)) {
+                TreeNodePayload data = built.payloads().get(node.id());
+                if (data != null
+                        && data.crafterPos() != null
+                        && !data.crafterPos().equals(BlockPos.ZERO)
+                        && minecraft != null
+                        && minecraft.level != null) {
+                    NetworkWaypointRenderer.highlight(
+                            data.crafterPos(),
+                            minecraft.level.dimension().identifier().toString(),
+                            "Поставщик: " + data.item().getHoverName().getString(),
+                            data.statusColor());
+                    playClickSound(1.2F);
+                    onClose();
+                }
+                return;
+            }
+        }
+    }
+
+    private static int statusColorOf(int status) {
+        return switch (status) {
+            case ActiveCraftRecord.STATUS_ACTIVE -> 0xFF56E394;
+            case ActiveCraftRecord.STATUS_PROCESSING_MACHINE, ActiveCraftRecord.STATUS_WAITING_RETURN -> 0xFF4BE5FF;
+            case ActiveCraftRecord.STATUS_WAITING_RESOURCES -> 0xFFFF665E;
+            case ActiveCraftRecord.STATUS_WAITING_MACHINE -> 0xFFF2AA42;
+            default -> 0xFF8C9EAE;
+        };
+    }
+
+    private static String statusTextOf(int status) {
+        return switch (status) {
+            case ActiveCraftRecord.STATUS_ACTIVE -> "Крафтится";
+            case ActiveCraftRecord.STATUS_PROCESSING_MACHINE -> "В механизме";
+            case ActiveCraftRecord.STATUS_WAITING_RESOURCES -> "Ждёт ресурсы";
+            case ActiveCraftRecord.STATUS_WAITING_MACHINE -> "Ждёт станок";
+            case ActiveCraftRecord.STATUS_WAITING_RETURN -> "Ждёт возврат";
+            default -> "В очереди";
         };
     }
 }
