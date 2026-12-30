@@ -1,6 +1,7 @@
 package io.github.c_like_900.simpleresourcenetwork.spawncontrol.client;
 
 import io.github.c_like_900.simpleresourcenetwork.client.gui.DarkButton;
+import io.github.c_like_900.simpleresourcenetwork.energycell.EnergyCellFeature;
 import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnControlFeature;
 import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnControlMath;
 import io.github.c_like_900.simpleresourcenetwork.spawncontrol.SpawnerModulatorMenu;
@@ -9,6 +10,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 /**
@@ -42,6 +45,13 @@ public final class SpawnerModulatorScreen extends AbstractContainerScreen<Spawne
     private DarkButton weakBtn;
     private DarkButton silentBtn;
     private DarkButton rsBtn;
+
+    private final ItemStack sugarIcon = new ItemStack(Items.SUGAR);
+    private final ItemStack fleshIcon = new ItemStack(Items.ROTTEN_FLESH);
+    private final ItemStack redstoneIcon = new ItemStack(Items.REDSTONE);
+    private final ItemStack pearlIcon = new ItemStack(Items.ENDER_PEARL);
+    private final ItemStack spiderEyeIcon = new ItemStack(Items.SPIDER_EYE);
+    private final ItemStack silentIcon = new ItemStack(EnergyCellFeature.ITEM.get());
 
     public SpawnerModulatorScreen(SpawnerModulatorMenu menu, Inventory inv, Component title) {
         super(menu, inv, title, SpawnerModulatorMenu.WIDTH, SpawnerModulatorMenu.HEIGHT);
@@ -149,7 +159,7 @@ public final class SpawnerModulatorScreen extends AbstractContainerScreen<Spawne
                                             redstoneMode = (redstoneMode + 1) % 3;
                                             pushConfig();
                                         })
-                                .bounds(x + 12, y + 188, 280, 18)
+                                .bounds(x + 12, y + 188, imageWidth - 24, 18)
                                 .build());
 
         refreshLabels();
@@ -216,37 +226,30 @@ public final class SpawnerModulatorScreen extends AbstractContainerScreen<Spawne
             g.fill(barX, barY, barX + fillW, barY + 3, GREEN);
         }
 
-        // Right-column live consumable cost tags for each modifier row
-        int costX = x + 164;
-        drawCostTag(
+        // Right-column consumable resource icons & costs — ALWAYS visible so players know what each toggle requires!
+        int iconX = x + 162;
+        int costX = x + 182;
+        drawCostRow(
                 g,
+                sugarIcon,
+                iconX,
                 costX,
-                y + 58,
-                speedLevel > 0 ? ("Сахар ×" + speedLevel) : "Без расхода",
+                y + 55,
+                speedLevel > 0 ? ("Сахар ×" + speedLevel) : "Сахар ×1..3",
                 speedLevel > 0 ? GOLD : MUTED);
-        drawCostTag(
+        drawCostRow(
                 g,
+                fleshIcon,
+                iconX,
                 costX,
-                y + 80,
-                extraMobs > 0 ? ("Гнил. плоть ×" + (extraMobs * 2)) : "Без расхода",
+                y + 77,
+                extraMobs > 0 ? ("Гнил. плоть ×" + (extraMobs * 2)) : "Гнил. плоть ×2/моб",
                 extraMobs > 0 ? GOLD : MUTED);
-        drawCostTag(
-                g,
-                costX,
-                y + 102,
-                ignoreConditions ? "Кр. пыль ×2 + 60 FE" : "Свет / игрок ≤16",
-                ignoreConditions ? GOLD : MUTED);
-        drawCostTag(
-                g,
-                costX,
-                y + 124,
-                noAi
-                        ? (SpawnControlMath.noAiXpCost(cfg, SpawnControlMath.totalMobsPerCycle(extraMobs))
-                                + " XP / Жемчуг")
-                        : "Обычный ИИ",
-                noAi ? CYAN : MUTED);
-        drawCostTag(g, costX, y + 146, weakened ? "Паучий глаз ×1" : "Полное HP", weakened ? GOLD : MUTED);
-        drawCostTag(g, costX, y + 168, silent ? "+40 FE / цикл" : "Обычный звук", silent ? GOLD : MUTED);
+        drawCostRow(g, redstoneIcon, iconX, costX, y + 99, "Кр. пыль ×2 + 60 FE", ignoreConditions ? GOLD : MUTED);
+        int plannedXp = SpawnControlMath.NO_AI_XP_PER_MOB * SpawnControlMath.totalMobsPerCycle(extraMobs);
+        drawCostRow(g, pearlIcon, iconX, costX, y + 121, plannedXp + " XP / Жемчуг", noAi ? CYAN : MUTED);
+        drawCostRow(g, spiderEyeIcon, iconX, costX, y + 143, "Паучий глаз ×1", weakened ? GOLD : MUTED);
+        drawCostRow(g, silentIcon, iconX, costX, y + 165, "+40 FE / цикл", silent ? GOLD : MUTED);
 
         // Bottom status/warning footer
         String footer =
@@ -257,8 +260,10 @@ public final class SpawnerModulatorScreen extends AbstractContainerScreen<Spawne
         g.text(font, Component.literal(footer), x + 12, y + 213, fCol, false);
     }
 
-    private void drawCostTag(GuiGraphicsExtractor g, int x, int y, String text, int color) {
-        g.text(font, Component.literal(text), x, y, color, false);
+    private void drawCostRow(
+            GuiGraphicsExtractor g, ItemStack icon, int iconX, int textX, int rowY, String text, int color) {
+        g.item(icon, iconX, rowY);
+        g.text(font, Component.literal(text), textX, rowY + 4, color, false);
     }
 
     @Override

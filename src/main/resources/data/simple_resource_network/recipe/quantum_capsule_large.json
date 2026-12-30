@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["ONO", "EQE", "ODO"],
+  "key": {
+    "O": "minecraft:crying_obsidian",
+    "N": "minecraft:netherite_ingot",
+    "E": "minecraft:ender_eye",
+    "Q": "simple_resource_network:quantum_capsule",
+    "D": "minecraft:diamond_block"
+  },
+  "result": {
+    "id": "simple_resource_network:quantum_capsule_large",
+    "count": 1
+  }
+}

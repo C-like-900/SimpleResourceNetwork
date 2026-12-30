@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
 
 /** Configuration menu for the Pheromone Spawner Modulator (no inventory slots). */
 public final class SpawnerModulatorMenu extends AbstractContainerMenu {
-    public static final int WIDTH = 304;
+    public static final int WIDTH = 332;
     public static final int HEIGHT = 232;
 
     private final ContainerLevelAccess access;

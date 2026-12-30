@@ -35,15 +35,20 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntConsumer;
 
 /**
  * Spatial capture, full-BlockEntity NBT serialization, GZIP compression, collision validation, and 2-pass rotated
- * deployment engine for the Quantum Capsule (Stage V).
+ * deployment engine for the 3-tier Quantum Capsules (3×3×3, 9×9×9, 15×15×15).
  */
 public final class QuantumCapsuleSerializer {
-    private static final long MAX_UNCOMPRESSED_NBT_BYTES = 4L * 1024 * 1024;
-    private static final String CAPSULE_ITEM_ID = SimpleResourceNetwork.MODID + ":quantum_capsule";
+    private static final long MAX_UNCOMPRESSED_NBT_BYTES = 8L * 1024 * 1024;
+    private static final Set<String> CAPSULE_ITEM_IDS =
+            Set.of(
+                    SimpleResourceNetwork.MODID + ":quantum_capsule_small",
+                    SimpleResourceNetwork.MODID + ":quantum_capsule",
+                    SimpleResourceNetwork.MODID + ":quantum_capsule_large");
     private static final String CAPSULE_COMP_ID = SimpleResourceNetwork.MODID + ":quantum_capsule_data";
 
     private static final int CACHE_LIMIT = 24;
@@ -81,11 +86,7 @@ public final class QuantumCapsuleSerializer {
         };
     }
 
-    /**
-     * Captures every allowed non-air block + full BlockEntity NBT inside {@code [origin .. origin + (size-1)]}, removes
-     * them cleanly from the world without dropping container contents, and returns the updated {@link
-     * QuantumCapsuleData}.
-     */
+    /** Convenience cubic capture helper wrapping {@link #captureBounds}. */
     public static CaptureResult captureRegion(
             ServerLevel level,
             BlockPos origin,
@@ -94,17 +95,76 @@ public final class QuantumCapsuleSerializer {
             boolean creativeFree,
             int extraNetworkEnergy,
             @Nullable IntConsumer drainNetworkEnergy) {
-        int s = QuantumCapsuleMath.sanitizeSize(size);
+        int s = Math.clamp(size, 1, QuantumCapsuleMath.MAX_SIZE);
+        return captureBounds(
+                level,
+                origin,
+                origin.offset(s - 1, s - 1, s - 1),
+                s,
+                QuantumCapsuleMath.MAX_STORED_ENERGY,
+                currentData,
+                creativeFree,
+                extraNetworkEnergy,
+                drainNetworkEnergy);
+    }
+
+    /**
+     * Captures every allowed non-air block + full BlockEntity NBT inside the inclusive bounding box {@code [p1 .. p2]},
+     * validates it against {@code maxSide}, removes captured blocks cleanly without dropping duplicate container loot,
+     * and returns the updated {@link QuantumCapsuleData}.
+     */
+    public static CaptureResult captureBounds(
+            ServerLevel level,
+            BlockPos corner1,
+            BlockPos corner2,
+            int maxSide,
+            int maxEnergyCap,
+            QuantumCapsuleData currentData,
+            boolean creativeFree,
+            int extraNetworkEnergy,
+            @Nullable IntConsumer drainNetworkEnergy) {
+        int limit = Math.clamp(maxSide, 1, QuantumCapsuleMath.MAX_SIZE);
+        int x0 = Math.min(corner1.getX(), corner2.getX());
+        int y0 = Math.min(corner1.getY(), corner2.getY());
+        int z0 = Math.min(corner1.getZ(), corner2.getZ());
+        int x1 = Math.max(corner1.getX(), corner2.getX());
+        int y1 = Math.max(corner1.getY(), corner2.getY());
+        int z1 = Math.max(corner1.getZ(), corner2.getZ());
+
+        int spanX = x1 - x0 + 1;
+        int spanY = y1 - y0 + 1;
+        int spanZ = z1 - z0 + 1;
+        if (spanX > limit || spanY > limit || spanZ > limit) {
+            return new CaptureResult(
+                    false,
+                    "Область "
+                            + spanX
+                            + "×"
+                            + spanY
+                            + "×"
+                            + spanZ
+                            + " превышает лимит капсулы ("
+                            + limit
+                            + "×"
+                            + limit
+                            + "×"
+                            + limit
+                            + ")",
+                    null,
+                    0,
+                    0);
+        }
+
         HolderLookup.Provider registries = level.registryAccess();
 
         record RawEntry(BlockPos worldPos, BlockState state, @Nullable CompoundTag beTag) {}
         List<RawEntry> raw = new ArrayList<>();
         int skippedBlacklisted = 0;
 
-        for (int dy = 0; dy < s; dy++) {
-            for (int dz = 0; dz < s; dz++) {
-                for (int dx = 0; dx < s; dx++) {
-                    BlockPos pos = origin.offset(dx, dy, dz);
+        for (int y = y0; y <= y1; y++) {
+            for (int z = z0; z <= z1; z++) {
+                for (int x = x0; x <= x1; x++) {
+                    BlockPos pos = new BlockPos(x, y, z);
                     if (!level.isInWorldBounds(pos)) {
                         continue;
                     }
@@ -126,7 +186,7 @@ public final class QuantumCapsuleSerializer {
                                     false, "Нельзя упаковать заполненную Квантовую капсулу внутрь другой!", null, 0, 0);
                         }
                     }
-                    raw.add(new RawEntry(pos.immutable(), state, beTag));
+                    raw.add(new RawEntry(pos, state, beTag));
                 }
             }
         }
@@ -135,11 +195,11 @@ public final class QuantumCapsuleSerializer {
             String msg =
                     skippedBlacklisted > 0
                             ? "В области только защищённые блоки (бедрок/командные блоки)"
-                            : "В выбранной области нет блоков для захвата";
+                            : "В выделенной области нет блоков для захвата";
             return new CaptureResult(false, msg, null, 0, 0);
         }
 
-        int energyCost = creativeFree ? 0 : QuantumCapsuleMath.captureEnergyCost(raw.size());
+        int energyCost = creativeFree ? 0 : QuantumCapsuleMath.captureEnergyCost(raw.size(), maxEnergyCap);
         int localEnergy = currentData.storedEnergy();
         int totalAvailable = localEnergy + Math.max(0, extraNetworkEnergy);
         if (!creativeFree && totalAvailable < energyCost) {
@@ -151,7 +211,7 @@ public final class QuantumCapsuleSerializer {
                     0);
         }
 
-        // Compute tight bounding box so flat/small builds (like a 5x1x5 End Portal ring) carry no empty air padding
+        // Compute tight bounding box around captured non-air blocks
         int minX = Integer.MAX_VALUE;
         int minY = Integer.MAX_VALUE;
         int minZ = Integer.MAX_VALUE;
@@ -196,10 +256,9 @@ public final class QuantumCapsuleSerializer {
             return new CaptureResult(false, "Ошибка сжатия данных капсулы", null, 0, 0);
         }
         if (payload.length > QuantumCapsuleMath.MAX_PAYLOAD_BYTES) {
-            return new CaptureResult(false, "Слишком большой объём NBT внутри области (> 512 КБ)", null, 0, 0);
+            return new CaptureResult(false, "Слишком большой объём NBT внутри области (> 1 МБ)", null, 0, 0);
         }
 
-        // Spend FE cleanly
         int remainingLocal = localEnergy;
         if (!creativeFree && energyCost > 0) {
             int fromLocal = Math.min(remainingLocal, energyCost);
@@ -210,7 +269,7 @@ public final class QuantumCapsuleSerializer {
             }
         }
 
-        // Safely clear original blocks WITHOUT dropping duplicate chest items or cascading breaks mid-cut
+        // Safely clear original blocks WITHOUT dropping duplicate chest loot or cascading breaks
         for (RawEntry e : raw) {
             BlockEntity be = level.getBlockEntity(e.worldPos());
             if (be instanceof Clearable clearable) {
@@ -232,7 +291,6 @@ public final class QuantumCapsuleSerializer {
         QuantumCapsuleData nextData =
                 new QuantumCapsuleData(
                         true,
-                        currentData.captureSize(),
                         0,
                         remainingLocal,
                         sizeX,
@@ -241,7 +299,11 @@ public final class QuantumCapsuleSerializer {
                         normalized.size(),
                         beCount,
                         summary,
-                        payload);
+                        payload,
+                        false,
+                        BlockPos.ZERO,
+                        BlockPos.ZERO,
+                        "");
 
         String okMsg =
                 "Захвачено: "
@@ -329,7 +391,6 @@ public final class QuantumCapsuleSerializer {
             level.setBlock(e.pos(), e.state(), placeFlags);
         }
 
-        // Restore full BlockEntity NBT (chests, spawners, SRN machines, signs, etc.)
         HolderLookup.Provider registries = level.registryAccess();
         List<PlacedEntry> all = new ArrayList<>(solidPass.size() + detailPass.size());
         all.addAll(solidPass);
@@ -349,7 +410,6 @@ public final class QuantumCapsuleSerializer {
             }
         }
 
-        // Final sync & neighbor notifications so fences, double chests, redstone, and cables link up cleanly
         for (PlacedEntry e : all) {
             level.sendBlockUpdated(e.pos(), e.state(), e.state(), Block.UPDATE_ALL);
             level.updateNeighborsAt(e.pos(), e.state().getBlock(), null);
@@ -377,7 +437,6 @@ public final class QuantumCapsuleSerializer {
             }
             return new QuantumCapsuleData(
                     true,
-                    QuantumCapsuleMath.DEFAULT_SIZE,
                     0,
                     storedEnergy,
                     sizeX,
@@ -386,13 +445,16 @@ public final class QuantumCapsuleSerializer {
                     blocks.size(),
                     beCount,
                     buildSummary(counts),
-                    payload);
+                    payload,
+                    false,
+                    BlockPos.ZERO,
+                    BlockPos.ZERO,
+                    "");
         } catch (IOException ex) {
             throw new IllegalStateException("Failed to pack test capsule", ex);
         }
     }
 
-    /** Decodes and caches a capsule's compressed block snapshot for client 3D preview, hologram, or server deploy. */
     public static DecodedCapsule decode(QuantumCapsuleData data, HolderLookup.Provider registries) {
         if (data == null || !data.hasContent()) {
             return DecodedCapsule.EMPTY;
@@ -508,7 +570,7 @@ public final class QuantumCapsuleSerializer {
                 }
             }
             String id = compound.getStringOr("id", "");
-            if (CAPSULE_ITEM_ID.equals(id) && compound.contains("components")) {
+            if (CAPSULE_ITEM_IDS.contains(id) && compound.contains("components")) {
                 CompoundTag comps = compound.getCompoundOrEmpty("components");
                 if (comps.contains(CAPSULE_COMP_ID)
                         && comps.getCompoundOrEmpty(CAPSULE_COMP_ID).getBooleanOr("filled", false)) {

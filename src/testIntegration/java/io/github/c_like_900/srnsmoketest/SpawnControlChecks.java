@@ -126,7 +126,24 @@ final class SpawnControlChecks {
                 level.getEntitiesOfClass(Creeper.class, new AABB(spawnerPos).inflate(8.0), Creeper::isAlive);
         check(creepers.size() == spawned, "all spawned Creepers exist live in world");
         for (Creeper c : creepers) {
-            check(c.isNoAi(), "NoAI modifier applied cleanly to spawned Creeper");
+            check(
+                    SpawnControlRegistry.isPhysicsStasisNoAi(c),
+                    "Physics-preserving NoAI stasis tag applied cleanly to spawned Creeper");
+            check(!c.isNoAi(), "vanilla NoAI flag stays false so gravity & water physics still work");
+            // Lift Creeper 4 blocks in the air and tick it — must fall cleanly under gravity!
+            double startY = spawnerPos.getY() + 4.0;
+            c.snapTo(spawnerPos.getX() + 0.5, startY, spawnerPos.getZ() + 2.5, 0.0f, 0.0f);
+            for (int t = 0; t < 10; t++) {
+                c.tick();
+            }
+            check(
+                    c.getY() < startY - 0.5,
+                    "NoAI Creeper falls under real gravity instead of floating (startY="
+                            + startY
+                            + ", afterY="
+                            + c.getY()
+                            + ")");
+            check(c.getTarget() == null, "NoAI Creeper never acquires a target");
             check(c.isSilent(), "Silent modifier applied cleanly to spawned Creeper");
             check(
                     c.getHealth() <= 2.01f,

@@ -2,15 +2,23 @@ package io.github.c_like_900.simpleresourcenetwork.spawncontrol;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Phantom;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,6 +28,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * blocking) and Spawner Modulators (suppressing vanilla double-spawns on modulated spawners).
  */
 public final class SpawnControlRegistry {
+    /** Persistent entity tag marking a mob pacified by the Spawner Modulator with full gravity &amp; water physics. */
+    public static final String STASIS_NO_AI_TAG = "srn_stasis_noai";
+
     private static final Set<SpawnSuppressorBlockEntity> SUPPRESSORS = ConcurrentHashMap.newKeySet();
     private static final Set<SpawnerModulatorBlockEntity> MODULATORS = ConcurrentHashMap.newKeySet();
     private static boolean eventsRegistered;
@@ -30,6 +41,78 @@ public final class SpawnControlRegistry {
         if (!eventsRegistered) {
             eventsRegistered = true;
             NeoForge.EVENT_BUS.addListener(SpawnControlRegistry::onPositionCheck);
+            NeoForge.EVENT_BUS.addListener(SpawnControlRegistry::onEntityJoinLevel);
+            NeoForge.EVENT_BUS.addListener(SpawnControlRegistry::onLivingChangeTarget);
+            NeoForge.EVENT_BUS.addListener(SpawnControlRegistry::onEntityTickPre);
+        }
+    }
+
+    /**
+     * Disables a mob's AI goals, targeting, and self-movement WITHOUT setting vanilla {@code NoAI}, so native Minecraft
+     * gravity, falling, water currents, pistons, and knockback still act normally.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static void applyPhysicsStasisNoAi(Mob mob) {
+        if (mob == null) {
+            return;
+        }
+        mob.addTag(STASIS_NO_AI_TAG);
+        mob.setNoAi(false);
+        mob.setNoGravity(false);
+        mob.goalSelector.removeAllGoals(g -> true);
+        mob.targetSelector.removeAllGoals(g -> true);
+        mob.setTarget(null);
+        mob.setAggressive(false);
+        mob.getNavigation().stop();
+        mob.setXxa(0.0f);
+        mob.setYya(0.0f);
+        mob.setZza(0.0f);
+        mob.setJumping(false);
+        if (mob instanceof Creeper creeper) {
+            creeper.setSwellDir(-1);
+        }
+        if (mob.level() instanceof ServerLevel sl) {
+            Brain brain = mob.getBrain();
+            brain.stopAll(sl, (LivingEntity) mob);
+            brain.clearMemories();
+        }
+    }
+
+    public static boolean isPhysicsStasisNoAi(Entity entity) {
+        return entity != null && entity.entityTags().contains(STASIS_NO_AI_TAG);
+    }
+
+    private static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide()) {
+            return;
+        }
+        if (event.getEntity() instanceof Mob mob && isPhysicsStasisNoAi(mob)) {
+            applyPhysicsStasisNoAi(mob);
+        }
+    }
+
+    private static void onLivingChangeTarget(LivingChangeTargetEvent event) {
+        if (isPhysicsStasisNoAi(event.getEntity())) {
+            event.setNewAboutToBeSetTarget(null);
+            event.setCanceled(true);
+        }
+    }
+
+    private static void onEntityTickPre(EntityTickEvent.Pre event) {
+        Entity entity = event.getEntity();
+        if (entity.level().isClientSide() || !(entity instanceof Mob mob) || !isPhysicsStasisNoAi(mob)) {
+            return;
+        }
+        mob.setNoGravity(false);
+        mob.setTarget(null);
+        mob.setAggressive(false);
+        mob.getNavigation().stop();
+        mob.setXxa(0.0f);
+        mob.setYya(0.0f);
+        mob.setZza(0.0f);
+        mob.setJumping(false);
+        if (mob instanceof Creeper creeper) {
+            creeper.setSwellDir(-1);
         }
     }
 

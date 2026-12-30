@@ -75,10 +75,36 @@ final class QuantumCapsuleChecks {
 
         level.setBlock(bedrockPos, Blocks.BEDROCK.defaultBlockState(), 3);
 
-        // 1. Capture the 5x5x5 cube
+        // 0. Verify 3 distinct capsule tiers (3x3, 9x9, 15x15) & strict tier-size enforcement
+        check(CapsuleFeature.CAPSULE_SMALL.get().getMaxSide() == 3, "Small Quantum Capsule maxSide = 3");
+        check(CapsuleFeature.CAPSULE_ITEM.get().getMaxSide() == 9, "Medium Quantum Capsule maxSide = 9");
+        check(CapsuleFeature.CAPSULE_LARGE.get().getMaxSide() == 15, "Large Quantum Capsule maxSide = 15");
+        QuantumCapsuleSerializer.CaptureResult oversizeSmall =
+                QuantumCapsuleSerializer.captureBounds(
+                        level,
+                        SRC_ORIGIN,
+                        SRC_ORIGIN.offset(4, 0, 4),
+                        CapsuleFeature.CAPSULE_SMALL.get().getMaxSide(),
+                        CapsuleFeature.CAPSULE_SMALL.get().getMaxEnergy(),
+                        QuantumCapsuleData.fresh(25_000),
+                        true,
+                        0,
+                        null);
+        check(!oversizeSmall.success(), "Small 3x3 capsule strictly rejects capturing a 5x1x5 selection");
+
+        // 1. Capture the drag-selected 5x5x5 cube using the Medium (9x9) capsule
         QuantumCapsuleData initial = QuantumCapsuleData.FRESH;
         QuantumCapsuleSerializer.CaptureResult capRes =
-                QuantumCapsuleSerializer.captureRegion(level, SRC_ORIGIN, 5, initial, false, 0, null);
+                QuantumCapsuleSerializer.captureBounds(
+                        level,
+                        SRC_ORIGIN,
+                        SRC_ORIGIN.offset(4, 4, 4),
+                        CapsuleFeature.CAPSULE_ITEM.get().getMaxSide(),
+                        CapsuleFeature.CAPSULE_ITEM.get().getMaxEnergy(),
+                        initial,
+                        false,
+                        0,
+                        null);
         check(capRes.success() && capRes.data() != null, "capture succeeded cleanly: " + capRes.message());
         check(capRes.capturedCount() == 3, "captured exactly 3 allowed blocks (excluding Bedrock)");
         check(capRes.data().blockEntityCount() == 2, "recorded 2 BlockEntities (Chest + Spawner)");

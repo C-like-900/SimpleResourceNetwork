@@ -139,6 +139,7 @@ public class SimpleResourceNetwork {
         modEventBus.addListener(TelemetryFeature::registerPayloads);
         modEventBus.addListener(AutocraftFeature::registerPayloads);
         modEventBus.addListener(SpawnControlFeature::registerPayloads);
+        modEventBus.addListener(CapsuleFeature::registerPayloads);
         modEventBus.addListener(AnchorFeature::registerTicketControllers);
         AnchorChunkLoader.registerEvents();
         AutocraftPinnedTracker.registerEvents();

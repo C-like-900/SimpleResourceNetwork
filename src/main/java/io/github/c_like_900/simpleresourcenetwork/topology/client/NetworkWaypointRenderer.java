@@ -83,29 +83,50 @@ public final class NetworkWaypointRenderer {
         }
 
         long now = System.currentTimeMillis();
-        float pulse = 0.5f + 0.5f * (float) Math.sin(now * 0.009);
         int mainColor = wp.color();
         int brightColor = NetworkLinkerRenderer.getHighlightColor(mainColor);
-        double pad = 0.03 + 0.045 * pulse;
-
-        double x0 = wp.pos().getX() - pad;
-        double y0 = wp.pos().getY() - pad;
-        double z0 = wp.pos().getZ() - pad;
-        double x1 = wp.pos().getX() + 1.0 + pad;
-        double y1 = wp.pos().getY() + 1.0 + pad;
-        double z1 = wp.pos().getZ() + 1.0 + pad;
 
         DrawableGizmoPrimitives primitives = new DrawableGizmoPrimitives();
-        float lineW = 3.2f;
 
-        // 12 wireframe edges of glowing X-ray cube
-        addBoxWireframe(primitives, x0, y0, z0, x1, y1, z1, brightColor, lineW);
-        // Glowing core orb at block center
-        NetworkLinkerRenderer.renderSolidSphere(primitives, center, 0.14 + 0.04 * pulse, brightColor, true);
-        // Vertical light beacon rising cleanly above the block
-        Vec3 beaconTop = center.add(0, 7.5 + 1.5 * pulse, 0);
-        NetworkLinkerRenderer.renderThickLine(primitives, center.add(0, 0.5, 0), beaconTop, mainColor, true);
-        NetworkLinkerRenderer.renderSolidSphere(primitives, beaconTop, 0.11, brightColor, true);
+        // 1. Blinking X-Ray outline hugging the target block itself (no tall sky pillar!)
+        double blink = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(now * 0.011));
+        int baseOutlineColor = withAlpha(blink > 0.65 ? brightColor : mainColor, blink);
+        double basePad = 0.015;
+        addBoxWireframe(
+                primitives,
+                wp.pos().getX() - basePad,
+                wp.pos().getY() - basePad,
+                wp.pos().getZ() - basePad,
+                wp.pos().getX() + 1.0 + basePad,
+                wp.pos().getY() + 1.0 + basePad,
+                wp.pos().getZ() + 1.0 + basePad,
+                baseOutlineColor,
+                3.0f);
+
+        // 2. Dual rhythmic shrinking pulse outlines: start slightly larger on all 6 sides and contract onto the block!
+        double cycleMs = 1150.0;
+        for (int wave = 0; wave < 2; wave++) {
+            double phase = ((now % (long) cycleMs) / cycleMs + wave * 0.5) % 1.0;
+            double shrinkPad = 0.015 + 0.42 * Math.pow(1.0 - phase, 1.35);
+            double fadeIn = Math.min(1.0, phase * 4.5);
+            double fadeOut = phase > 0.88 ? Math.max(0.0, 1.0 - (phase - 0.88) / 0.12) : 1.0;
+            double alpha = fadeIn * fadeOut * 0.95;
+            if (alpha <= 0.04) {
+                continue;
+            }
+            int waveColor = withAlpha(brightColor, alpha);
+            float waveWidth = 2.0f + 1.6f * (float) phase;
+            addBoxWireframe(
+                    primitives,
+                    wp.pos().getX() - shrinkPad,
+                    wp.pos().getY() - shrinkPad,
+                    wp.pos().getZ() - shrinkPad,
+                    wp.pos().getX() + 1.0 + shrinkPad,
+                    wp.pos().getY() + 1.0 + shrinkPad,
+                    wp.pos().getZ() + 1.0 + shrinkPad,
+                    waveColor,
+                    waveWidth);
+        }
 
         primitives.submit(event.getSubmitNodeCollector(), camera, true);
     }
@@ -158,6 +179,11 @@ public final class NetworkWaypointRenderer {
         g.outline(x, y, w, h, wp.color());
         String fitted = font.plainSubstrByWidth(text, w - 12);
         g.text(font, Component.literal(fitted), x + (w - font.width(fitted)) / 2, y + 5, 0xFFEBF5FF, false);
+    }
+
+    private static int withAlpha(int argb, double alphaFactor) {
+        int a = Math.clamp((int) Math.round(255.0 * Math.clamp(alphaFactor, 0.0, 1.0)), 0, 255);
+        return (a << 24) | (argb & 0x00FFFFFF);
     }
 
     private static void addBoxWireframe(

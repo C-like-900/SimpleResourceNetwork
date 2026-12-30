@@ -102,7 +102,9 @@ public class ModCreativeTabs {
                                                 output.accept(PipeFeature.WRENCH.get());
                                                 output.accept(SchematicFeature.BLANK_BLUEPRINT.get());
                                                 output.accept(SchematicFeature.BLUEPRINT.get());
+                                                output.accept(CapsuleFeature.CAPSULE_SMALL.get().getDefaultInstance());
                                                 output.accept(CapsuleFeature.CAPSULE_ITEM.get().getDefaultInstance());
+                                                output.accept(CapsuleFeature.CAPSULE_LARGE.get().getDefaultInstance());
 
                                                 // Wireless Terminal
                                                 output.accept(ModItems.WIRELESS_TERMINAL.get().getDefaultInstance());

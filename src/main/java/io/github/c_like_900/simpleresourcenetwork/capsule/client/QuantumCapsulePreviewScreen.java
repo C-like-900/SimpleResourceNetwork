@@ -145,7 +145,7 @@ public final class QuantumCapsulePreviewScreen extends Screen {
     @Override
     protected void init() {
         lastFrameNanos = System.nanoTime();
-        capsuleIcon = new ItemStack(CapsuleFeature.CAPSULE_ITEM.get());
+        capsuleIcon = capsuleStack.isEmpty() ? new ItemStack(CapsuleFeature.CAPSULE_ITEM.get()) : capsuleStack.copy();
 
         if (decoded.isEmpty() && minecraft != null && minecraft.level != null && data.hasContent()) {
             decoded = QuantumCapsuleSerializer.decode(data, minecraft.level.registryAccess());

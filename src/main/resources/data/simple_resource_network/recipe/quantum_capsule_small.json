@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["OEO", "EIE", "OCO"],
+  "key": {
+    "O": "minecraft:obsidian",
+    "E": "minecraft:ender_pearl",
+    "I": "minecraft:iron_block",
+    "C": "simple_resource_network:cable"
+  },
+  "result": {
+    "id": "simple_resource_network:quantum_capsule_small",
+    "count": 1
+  }
+}

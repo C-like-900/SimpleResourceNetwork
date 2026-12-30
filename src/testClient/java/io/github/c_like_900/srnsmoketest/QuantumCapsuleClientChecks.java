@@ -91,6 +91,14 @@ final class QuantumCapsuleClientChecks {
         ItemStack stack = new ItemStack(CapsuleFeature.CAPSULE_ITEM.get());
         QuantumCapsuleItem.setData(stack, data);
         check(QuantumCapsuleItem.isFilled(stack), "synthetic filled Quantum Capsule created cleanly");
+        check(CapsuleFeature.CAPSULE_SMALL.get().getMaxSide() == 3, "Small capsule tier = 3");
+        check(CapsuleFeature.CAPSULE_LARGE.get().getMaxSide() == 15, "Large capsule tier = 15");
+        var clampedFar =
+                io.github.c_like_900.simpleresourcenetwork.client.NetworkLinkerRenderer.clampLineToRenderDistance(
+                        new net.minecraft.world.phys.Vec3(0, 64, 0),
+                        new net.minecraft.world.phys.Vec3(1_000_000, 64, 0),
+                        192.0);
+        check(Math.abs(clampedFar.x - 192.0) < 0.01, "1M-block transceiver beam clips cleanly to render distance");
 
         QuantumCapsulePreviewScreen.open(stack, null);
     }

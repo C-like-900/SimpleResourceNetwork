@@ -32,11 +32,10 @@ import java.util.Set;
  * Renders network links and link points when the player holds the Network Linker tool. - Hardware X-ray rendering
  * (alwaysOnTop): Lines and endpoint node points are visible THROUGH solid blocks. - ONE thick solid line for links
  * (single volumetric glowing stroke, no ribs/cage). - Spheres for all connection nodes (3D spherical wireframe orbs
- * with glowing core). - Multiple connections share the relay data channel color. - Same dimension &lt;= 16 blocks:
- * Single thick solid cable connecting the two node spheres. - Same dimension &gt; 16 blocks (Dimensional Transceiver):
- * Directional vector arrow pointing towards target block. - Cross-dimensional link: Compact neat antenna with sphere
- * node on top of the block rendered in the target dimension's color. - Atmospheric colored particles rising from the
- * antenna or transceiver top.
+ * with glowing core). - Multiple connections share the relay data channel color. - Same dimension: Full thick solid
+ * beam connecting the two nodes, cleanly clipped to the client's effective render distance for distant links (even
+ * millions of blocks away). - Cross-dimensional link: Compact neat antenna with sphere node on top of the block
+ * rendered in the target dimension's color. - Atmospheric colored particles rising from the antenna or transceiver top.
  */
 public class NetworkLinkerRenderer {
 
@@ -194,7 +193,9 @@ public class NetworkLinkerRenderer {
 
         // 2. Active established links + X-ray target dots on all nearby transceivers while linking!
         BlockPos playerPos = player.blockPosition();
-        int searchRadius = pending != null ? 96 : 36;
+        double maxRenderDist = Math.max(32.0, mc.options.getEffectiveRenderDistance() * 16.0);
+        int linkScanRadius = Math.clamp((int) maxRenderDist, 48, 128);
+        int searchRadius = pending != null ? Math.max(96, linkScanRadius) : linkScanRadius;
         int minChunkX = (playerPos.getX() - searchRadius) >> 4;
         int maxChunkX = (playerPos.getX() + searchRadius) >> 4;
         int minChunkZ = (playerPos.getZ() - searchRadius) >> 4;
@@ -239,33 +240,34 @@ public class NetworkLinkerRenderer {
                             renderSolidSphere(primitives, p1, dotRadius, dotColor, true);
                         }
 
-                        if (bPos.distSqr(playerPos) > 36 * 36) {
+                        if (bPos.distSqr(playerPos) > (double) linkScanRadius * linkScanRadius) {
                             continue;
                         }
 
                         for (WirelessTransceiverBlockEntity.TargetLink target : transceiver.getTargets()) {
                             if (target.dimension().equals(level.dimension())) {
                                 BlockPos tPos = target.pos();
-                                double dist = Math.sqrt(bPos.distSqr(tPos));
+                                Vec3 p2 = Vec3.atCenterOf(tPos);
+                                double dist = p1.distanceTo(p2);
+                                int linkColor = transceiver.getRelayChannel().color();
 
-                                if (dist <= 16.0) {
-                                    // Near connection (<= 16 blocks): draw ONE thick line between two solid spheres
+                                if (dist <= maxRenderDist) {
+                                    // Within render distance: draw full solid beam between both node spheres
                                     String key =
                                             bPos.compareTo(tPos) <= 0 ? (bPos + "<->" + tPos) : (tPos + "<->" + bPos);
                                     if (drawnLinks.add(key)) {
-                                        Vec3 p2 = Vec3.atCenterOf(tPos);
-                                        int linkColor = transceiver.getRelayChannel().color();
                                         renderSolidSphere(primitives, p1, 0.08, linkColor, active);
                                         renderSolidSphere(primitives, p2, 0.08, linkColor, active);
                                         renderThickLine(primitives, p1, p2, linkColor, active);
                                     }
                                 } else {
-                                    // Far connection (> 16 blocks): draw direction vector arrow
-                                    String key = "VEC:" + bPos + "->" + tPos;
+                                    // Beyond render distance (even millions of blocks away): draw full solid beam
+                                    // straight toward the target clipped cleanly to client render distance!
+                                    String key = "FAR:" + bPos + "->" + tPos;
                                     if (drawnLinks.add(key)) {
-                                        Vec3 p2 = Vec3.atCenterOf(tPos);
-                                        int linkColor = transceiver.getRelayChannel().color();
-                                        renderDirectionVector(primitives, p1, p2, linkColor, active);
+                                        Vec3 horizonEnd = clampLineToRenderDistance(p1, p2, maxRenderDist);
+                                        renderSolidSphere(primitives, p1, 0.08, linkColor, active);
+                                        renderThickLine(primitives, p1, horizonEnd, linkColor, active);
                                     }
                                 }
                             } else {
@@ -363,6 +365,17 @@ public class NetworkLinkerRenderer {
             }
             prev = p;
         }
+    }
+
+    /** Clips a distant same-dimension link beam cleanly to the client's effective render distance. */
+    public static Vec3 clampLineToRenderDistance(Vec3 start, Vec3 target, double maxRenderDist) {
+        Vec3 diff = target.subtract(start);
+        double len = diff.length();
+        double limit = Math.max(16.0, maxRenderDist);
+        if (len <= limit || len < 0.001) {
+            return target;
+        }
+        return start.add(diff.scale(limit / len));
     }
 
     /**

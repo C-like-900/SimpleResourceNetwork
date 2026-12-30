@@ -281,7 +281,7 @@ public final class SpawnerModulatorBlockEntity extends BlockEntity implements IN
             }
             if (created instanceof Mob mob) {
                 if (effNoAi) {
-                    mob.setNoAi(true);
+                    SpawnControlRegistry.applyPhysicsStasisNoAi(mob);
                 }
                 if (effSilent) {
                     mob.setSilent(true);

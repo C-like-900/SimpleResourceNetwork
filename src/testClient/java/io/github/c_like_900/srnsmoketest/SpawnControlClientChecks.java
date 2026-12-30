@@ -71,7 +71,7 @@ final class SpawnControlClientChecks {
                     var mod = (SpawnerModulatorBlockEntity) level.getBlockEntity(CTRL_POS.offset(2, 0, 0));
                     mod.applyConfig(
                             new SpawnControlMath.ModulatorConfig(
-                                    2, 2, true, true, true, false, SpawnControlMath.RS_ALWAYS));
+                                    0, 0, false, true, false, false, SpawnControlMath.RS_ALWAYS));
                     mod.serverTick();
 
                     var player = server.getPlayerList().getPlayers().getFirst();

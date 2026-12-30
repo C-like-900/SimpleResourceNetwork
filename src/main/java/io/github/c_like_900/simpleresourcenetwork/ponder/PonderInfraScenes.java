@@ -1553,13 +1553,13 @@ final class PonderInfraScenes {
                 new PonderScene(
                         "quantum_capsule",
                         "Квантовая капсула",
-                        "Перенос областей 3×3×3..9×9×9 вместе с сундуками, спавнерами и рамками портала Энда",
+                        "3 тира (3×3×3, 9×9×9, 15×15×15) с переносом сундуков, спавнеров и рамок портала Энда",
                         new ItemStack(CapsuleFeature.CAPSULE_ITEM.get()),
                         7,
                         7,
                         b -> {
                             b.showBasePlate().cameraFocus(3.5, 1.5, 3.5);
-                            b.chapter("1. Захват области с BlockEntity");
+                            b.chapter("1. Зажать ПКМ → потянуть рамку");
                             b.placeBlock(3, 1, 3, Blocks.SPAWNER.defaultBlockState());
                             b.placeBlock(2, 1, 3, Blocks.CHEST.defaultBlockState());
                             b.placeBlock(4, 1, 3, Blocks.END_PORTAL_FRAME.defaultBlockState());
@@ -1570,9 +1570,9 @@ final class PonderInfraScenes {
                                     2.5,
                                     3.5,
                                     ACCENT_CYAN,
-                                    "Shift+ПКМ — вырезать куб",
-                                    "ПКМ в воздухе выбирает размер 3×3×3..9×9×9. Shift+ПКМ по блоку вырезает"
-                                            + " постройку с NBT сундуков, спавнеров и рамок портала Энда.");
+                                    "Drag-выделение + Shift+ПКМ",
+                                    "Зажмите ПКМ на первом блоке, отведите взгляд (в воздух или на другой блок) и"
+                                            + " отпустите — рамка зафиксируется. Shift+ПКМ заберёт постройку.");
                             b.idle(74);
 
                             b.chapter("2. 3D-предпросмотр в инвентаре");
@@ -1589,7 +1589,11 @@ final class PonderInfraScenes {
                             b.idle(74);
                         });
 
-        PonderRegistry.register(quantumCapsuleScene, CapsuleFeature.CAPSULE_ITEM.get());
+        PonderRegistry.register(
+                quantumCapsuleScene,
+                CapsuleFeature.CAPSULE_SMALL.get(),
+                CapsuleFeature.CAPSULE_ITEM.get(),
+                CapsuleFeature.CAPSULE_LARGE.get());
         PonderRegistry.register(
                 matterProjectorScene,
                 SchematicFeature.PROJECTOR_ITEM.get(),
@@ -1611,7 +1615,9 @@ final class PonderInfraScenes {
                 SchematicFeature.PROJECTOR_ITEM.get(),
                 SchematicFeature.BLANK_BLUEPRINT.get(),
                 SchematicFeature.BLUEPRINT.get(),
-                CapsuleFeature.CAPSULE_ITEM.get());
+                CapsuleFeature.CAPSULE_SMALL.get(),
+                CapsuleFeature.CAPSULE_ITEM.get(),
+                CapsuleFeature.CAPSULE_LARGE.get());
         PonderRegistry.registerGroup(
                 "Шины, маршрутизация и связь",
                 ACCENT_CYAN,
